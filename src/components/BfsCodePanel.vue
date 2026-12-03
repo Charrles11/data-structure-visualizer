@@ -7,6 +7,7 @@ const props = defineProps<{ anchors: readonly string[]; input: BfsInput }>()
 const emit = defineEmits<{ inspect: [] }>()
 const mode = ref<'pseudo' | 'cpp'>('pseudo')
 const codeList = ref<HTMLOListElement>()
+const openByDefault = window.matchMedia('(min-width: 761px)').matches
 const copyStatus = ref('')
 const lines = computed(() => mode.value === 'cpp' ? bfsCppLines : bfsPseudocode)
 const activeLines = computed(() => lines.value.filter(({ anchor }) => anchor && props.anchors.includes(anchor)))
@@ -42,13 +43,14 @@ async function copyCpp() {
 </script>
 
 <template>
-  <div class="code-options" role="group" aria-label="BFS 代码视图">
-    <button type="button" :aria-pressed="mode === 'pseudo'" @click="setMode('pseudo')">伪代码</button>
-    <button type="button" :aria-pressed="mode === 'cpp'" @click="setMode('cpp')">C++17 对照</button>
-  </div>
   <div v-if="currentLine" class="current-code mono"><span>当前代码</span><code>{{ currentLine }}</code></div>
-  <details class="code-detail" open @toggle="locateActiveLines">
-    <summary>完整{{ mode === 'cpp' ? ' C++17 代码' : '伪代码' }}</summary>
+  <slot />
+  <details class="code-detail" :open="openByDefault" @toggle="locateActiveLines">
+    <summary>完整代码</summary>
+    <div class="code-options" role="group" aria-label="BFS 代码视图">
+      <button type="button" :aria-pressed="mode === 'pseudo'" @click="setMode('pseudo')">伪代码</button>
+      <button type="button" :aria-pressed="mode === 'cpp'" @click="setMode('cpp')">C++17 对照</button>
+    </div>
     <ol ref="codeList" class="code-list mono" :class="{ 'cpp-list': mode === 'cpp' }"
       :aria-label="mode === 'cpp' ? 'BFS C++17 代码' : 'BFS 伪代码'" tabindex="0">
       <li v-for="(line, index) in lines" :key="index"
@@ -57,14 +59,14 @@ async function copyCpp() {
         <code>{{ line.text || ' ' }}</code>
       </li>
     </ol>
+    <div v-if="mode === 'cpp'" class="cpp-controls">
+      <button type="button" @click="copyCpp">复制 C++17</button>
+      <details>
+        <summary>本地复现当前输入</summary>
+        <p>编译示例后，在终端运行以下命令。</p>
+        <code class="command">{{ command }}</code>
+      </details>
+      <p v-if="copyStatus" role="status">{{ copyStatus }}</p>
+    </div>
   </details>
-  <div v-if="mode === 'cpp'" class="cpp-controls">
-    <button type="button" @click="copyCpp">复制 C++17</button>
-    <details>
-      <summary>本地复现当前输入</summary>
-      <p>编译示例后，在终端运行以下命令。</p>
-      <code class="command">{{ command }}</code>
-    </details>
-    <p v-if="copyStatus" role="status">{{ copyStatus }}</p>
-  </div>
 </template>

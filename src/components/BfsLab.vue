@@ -4,7 +4,10 @@ import { RouterLink } from 'vue-router'
 import { adjacencyList, createBfsSteps, parseBfsInput } from '../algorithms/bfs'
 import type { BfsInput, BfsInputErrors, NeighborOrder } from '../algorithms/bfs'
 import { bfsPresets } from '../algorithms/bfs-presets'
-import BfsGraph from './BfsGraph.vue'
+import { bfsActionLabel, bfsMilestones, bfsPacing, bfsTimelineMarks } from '../algorithms/bfs-presentation'
+import { useStepPlayback } from '../composables/useStepPlayback'
+import BfsQueueGraph from './BfsQueueGraph.vue'
+import BfsPlayer from './BfsPlayer.vue'
 import BfsCodePanel from './BfsCodePanel.vue'
 import BfsOrderComparison from './BfsOrderComparison.vue'
 
@@ -12,12 +15,15 @@ const firstPreset = bfsPresets[0]
 const input = ref<BfsInput>({ ...firstPreset, order: 'asc' })
 const presetId = ref<string>(firstPreset.id)
 const steps = computed(() => createBfsSteps(input.value))
-const cursor = ref(0)
-const step = computed(() => steps.value[cursor.value])
-const last = computed(() => steps.value.length - 1)
-const playing = ref(false)
-const speed = ref(1)
-let timer: number | undefined
+const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)')
+const systemReducedMotion = ref(motionPreference.matches)
+const userReducedMotion = ref(false)
+const reducedMotion = computed(() => systemReducedMotion.value || userReducedMotion.value)
+const { cursor, step, previous, last, playing, speed, motion, replaying, jump, stop, toggle, replay } =
+  useStepPlayback(steps, bfsPacing, reducedMotion)
+const marks = computed(() => bfsTimelineMarks(steps.value))
+const milestones = computed(() => bfsMilestones(steps.value))
+const canReplay = computed(() => bfsPacing(step.value).motion > 0)
 
 const editing = ref(false)
 const inputButton = ref<HTMLButtonElement>()
@@ -29,46 +35,27 @@ const edgesField = ref<HTMLInputElement>()
 const startField = ref<HTMLInputElement>()
 const errors = ref<BfsInputErrors>({})
 const adjacency = computed(() => adjacencyList(input.value))
-const previousQueue = computed(() => steps.value[Math.max(0, cursor.value - 1)].snapshot.queue)
-const actionLabel = computed(() => {
-  const action = step.value.action
-  switch (action.kind) {
-    case 'init': return '初始状态'
-    case 'enqueue':
-    case 'discover': return `${action.node} 入队`
-    case 'dequeue': return `${action.node} 出队`
-    case 'check': return `检查 ${action.from}–${action.node}`
-    case 'skip': return `跳过 ${action.node}`
-    case 'processed': return `${action.node} 处理完成`
-    case 'finish': return '遍历完成'
-  }
-})
+const previousQueue = computed(() => previous.value.snapshot.queue)
+const labGrid = ref<HTMLDivElement>()
+const stepHeading = ref<HTMLHeadingElement>()
+const actionLabel = computed(() => bfsActionLabel(step.value.action))
+const queueChanged = computed(() => previousQueue.value.join(',') !== step.value.snapshot.queue.join(','))
 
-function pause() {
-  playing.value = false
-  window.clearTimeout(timer)
+function changeMotionPreference(event: MediaQueryListEvent) {
+  stop()
+  systemReducedMotion.value = event.matches
 }
 
-function jump(index: number) {
-  pause()
-  cursor.value = Math.min(Math.max(index, 0), last.value)
+async function jumpFromList(index: number) {
+  jump(index)
+  await nextTick()
+  labGrid.value?.scrollIntoView({ block: 'start' })
+  stepHeading.value?.focus({ preventScroll: true })
 }
 
-function tick() {
-  if (!playing.value) return
-  cursor.value += 1
-  if (cursor.value === last.value) pause()
-  else timer = window.setTimeout(tick, 850 / speed.value)
-}
-
-function togglePlayback() {
-  if (playing.value) {
-    pause()
-    return
-  }
-  if (cursor.value === last.value) cursor.value = 0
-  playing.value = true
-  tick()
+function setReducedMotion(enabled: boolean) {
+  stop()
+  userReducedMotion.value = enabled
 }
 
 function loadPreset(event: Event) {
@@ -91,7 +78,7 @@ async function openEditor() {
     closeEditor()
     return
   }
-  pause()
+  stop()
   draftNodes.value = input.value.nodes.join(' ')
   draftEdges.value = input.value.edges.map((edge) => edge.join('-')).join(', ')
   draftStart.value = input.value.start
@@ -122,23 +109,17 @@ async function submitInput() {
   await closeEditor()
 }
 
-function useShortcuts(event: KeyboardEvent) {
-  if (event.target !== event.currentTarget || event.altKey || event.metaKey || event.ctrlKey) return
-  if (event.key === ' ') togglePlayback()
-  else if (event.key === 'ArrowLeft') jump(cursor.value - 1)
-  else if (event.key === 'ArrowRight') jump(cursor.value + 1)
-  else return
-  event.preventDefault()
-}
-
 function pauseWhenHidden() {
-  if (document.hidden) pause()
+  if (document.hidden) stop()
 }
 
-onMounted(() => document.addEventListener('visibilitychange', pauseWhenHidden))
+onMounted(() => {
+  document.addEventListener('visibilitychange', pauseWhenHidden)
+  motionPreference.addEventListener('change', changeMotionPreference)
+})
 onUnmounted(() => {
-  pause()
   document.removeEventListener('visibilitychange', pauseWhenHidden)
+  motionPreference.removeEventListener('change', changeMotionPreference)
 })
 </script>
 
@@ -150,13 +131,13 @@ onUnmounted(() => {
       <p>观察无向无权图的遍历顺序、最短边数和父节点。</p>
     </div>
     <div class="lab-inputs">
-      <label>示例图
+      <label><span class="lab-input-label">示例图</span>
         <select :value="presetId" @change="loadPreset">
           <option v-if="!presetId" value="" disabled>自定义图</option>
           <option v-for="preset in bfsPresets" :key="preset.id" :value="preset.id">{{ preset.title }}</option>
         </select>
       </label>
-      <label>邻居顺序
+      <label><span class="lab-input-label">邻居顺序</span>
         <select :value="input.order" @change="updateOrder">
           <option value="asc">标签升序</option>
           <option value="desc">标签降序</option>
@@ -186,65 +167,40 @@ onUnmounted(() => {
     <div class="form-buttons"><button type="submit" class="primary">应用输入</button><button type="button" @click="closeEditor">取消</button></div>
   </form>
 
-  <div class="lab-grid">
-    <section class="panel graph-panel" aria-labelledby="graph-title">
-      <div class="panel-heading">
-        <h2 id="graph-title">图与队列</h2>
-        <span class="start-label">起点 <b>{{ input.start }}</b></span>
-      </div>
-      <div class="legend" aria-hidden="true">
-        <span><i class="legend-dot unseen"></i>未发现</span><span><i class="legend-dot queued"></i>已入队</span>
-        <span><i class="legend-dot current"></i>处理中</span><span><i class="legend-dot processed"></i>已处理</span>
-      </div>
-      <div class="graph-surface">
-        <BfsGraph :input="input" :step="step" :diamond="presetId === 'diamond'" />
-      </div>
-      <div class="queue-line">
-        <strong>队列</strong>
-        <span v-if="step.snapshot.queue.length === 0" class="empty-chip">空队列</span>
-        <template v-else>
-          <span class="queue-label">队首</span>
-          <TransitionGroup class="queue-items" tag="ol" name="queue" aria-label="从队首到队尾">
-            <li v-for="node in step.snapshot.queue" :key="node" class="queue-chip">{{ node }}</li>
-          </TransitionGroup>
-          <span class="queue-label">队尾</span>
-        </template>
-      </div>
-    </section>
+  <div ref="labGrid" class="lab-grid">
+    <BfsQueueGraph :input="input" :step="step" :diamond="presetId === 'diamond'" :motion="motion"
+      :reduced-motion="reducedMotion" />
 
     <section class="panel explanation" aria-labelledby="step-title">
       <p class="eyebrow">本步变化</p>
       <div :aria-live="playing ? 'off' : 'polite'" aria-atomic="true">
-        <h2 id="step-title">{{ actionLabel }}</h2>
-        <p>{{ step.explanation }}</p>
+        <h2 id="step-title" ref="stepHeading" tabindex="-1" aria-describedby="step-explanation">{{ actionLabel }}</h2>
       </div>
-      <div v-if="previousQueue.join(' ') !== step.snapshot.queue.join(' ')" class="queue-diff mono">
-        [{{ previousQueue.join(', ') }}] → [{{ step.snapshot.queue.join(', ') }}]
-      </div>
-      <BfsCodePanel :anchors="step.codeAnchors" :input="input" @inspect="pause" />
+      <BfsCodePanel :anchors="step.codeAnchors" :input="input" @inspect="stop">
+        <p id="step-explanation" class="step-explanation">{{ step.explanation }}</p>
+        <div v-if="replaying || queueChanged" class="queue-diff mono" :class="{ 'is-replay': replaying }">
+          <span v-if="replaying">重看本步 · </span>[{{ previousQueue.join(', ') }}] → [{{ step.snapshot.queue.join(', ') }}]
+        </div>
+      </BfsCodePanel>
     </section>
+    <BfsPlayer :cursor="cursor" :last="last" :action="actionLabel" :playing="playing" :can-replay="canReplay"
+      :reduced-motion="reducedMotion" :system-reduced-motion="systemReducedMotion" :marks="marks"
+      v-model:speed="speed" @jump="jump" @move="jump(cursor + $event, true)" @toggle="toggle"
+      @replay="replay" @reduce="setReducedMotion" />
   </div>
 
-  <section class="panel player" tabindex="0" aria-label="播放控制，聚焦此区域后可使用空格和方向键" @keydown="useShortcuts">
-    <div class="timeline">
-      <label for="step-cursor">进度</label>
-      <input id="step-cursor" type="range" min="0" :max="last" :value="cursor" @input="jump(Number(($event.target as HTMLInputElement).value))" />
-      <output for="step-cursor" class="mono">{{ cursor }} / {{ last }}</output>
-    </div>
-    <div class="player-controls">
-      <button type="button" :disabled="cursor === 0" @click="jump(cursor - 1)">上一步</button>
-      <button type="button" class="primary play-button" @click="togglePlayback">{{ playing ? '暂停' : cursor === last ? '重播' : '播放' }}</button>
-      <button type="button" :disabled="cursor === last" @click="jump(cursor + 1)">下一步</button>
-      <label class="speed">倍速
-        <select v-model.number="speed" aria-label="播放速度">
-          <option :value="0.5">0.5×</option><option :value="1">1×</option><option :value="1.5">1.5×</option><option :value="2">2×</option>
-        </select>
-      </label>
-    </div>
-  </section>
-
   <div class="lab-details">
-    <BfsOrderComparison :input="input" @inspect="pause" />
+    <details class="panel">
+      <summary>关键步骤（{{ milestones.length }}）</summary>
+      <ul class="milestones">
+        <li v-for="mark in milestones" :key="mark.index">
+          <button type="button" :aria-current="cursor === mark.index ? 'step' : undefined" @click="jumpFromList(mark.index)">
+            <span class="mono">{{ mark.index }}</span> {{ mark.label }}
+          </button>
+        </li>
+      </ul>
+    </details>
+    <BfsOrderComparison :input="input" @inspect="stop" />
     <details class="panel">
       <summary>节点状态与邻接顺序</summary>
       <table>
@@ -258,14 +214,6 @@ onUnmounted(() => {
           </tr>
         </tbody>
       </table>
-    </details>
-    <details class="panel">
-      <summary>关键步骤</summary>
-      <ul class="milestones">
-        <li v-for="(item, index) in steps" :key="index" v-show="item.milestone">
-          <button v-if="item.milestone" type="button" @click="jump(index)"><span class="mono">{{ index }}</span> {{ item.milestone.label }}</button>
-        </li>
-      </ul>
     </details>
   </div>
 </template>

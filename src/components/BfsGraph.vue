@@ -37,10 +37,11 @@ function isActiveEdge(from: string, to: string) {
       :x2="positions.get(to)?.x" :y2="positions.get(to)?.y"
       class="graph-edge" :class="{ active: isActiveEdge(from, to) }" />
     <g v-for="node in input.nodes" :key="node"
+      :data-graph-node="node"
       :transform="`translate(${positions.get(node)?.x},${positions.get(node)?.y})`"
       class="graph-node" :class="nodeState(node)">
       <circle v-if="nodeState(node) === 'current'" class="node-ring" r="35" />
-      <circle r="27" />
+      <circle class="node-body" r="27" />
       <text :font-size="node.length > 4 ? 12 : 18" text-anchor="middle" dominant-baseline="central">{{ node }}</text>
       <text v-if="step.snapshot.distance.has(node)" text-anchor="middle" y="46" class="graph-distance">距离 {{ step.snapshot.distance.get(node) }}</text>
     </g>

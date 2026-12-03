@@ -15,7 +15,7 @@ pnpm build
 | 路由 | 当前内容 |
 | --- | --- |
 | `/#/` | 学习地图与 BFS 入口 |
-| `/#/lab/bfs` | BFS 工作台，可切换预设、手动输入、对比邻居顺序、切换 C++17 代码，并播放、暂停、单步和跳转 |
+| `/#/lab/bfs` | BFS 工作台，可切换预设、手动输入、对比邻居顺序、切换 C++17 代码，并播放、暂停、重看本步或跳到关键步骤 |
 | `/#/lab/linked-list`、`/#/lab/quicksort` | 课程接入入口 |
 | `/#/practice` | 练习与记录的接入入口 |
 
@@ -23,7 +23,7 @@ pnpm build
 
 - 在 `src/algorithms/step.ts` 查看共用步骤接口。快照是本步完成后的状态，第 0 步是初态。BFS 通过 `bfs.*` 锚点同步说明与代码，通过 `milestone` 和 `checkpointId` 暴露可定位时刻。
 - 在 `src/algorithms/bfs-presets.ts` 复用预设图，在 `src/algorithms/bfs.ts` 获取经过校验的输入和算法步骤。队列与状态副本独立，可直接回到历史步骤。
-- `src/components/BfsLab.vue` 包含初版播放交互，`BfsGraph.vue` 单独接收图和步骤。接入第二门课时，可在共用接口上将播放逻辑提取为可复用模块。
+- `src/components/BfsLab.vue` 将进度、画布和代码接到同一份算法快照，`BfsGraph.vue` 单独接收图和步骤。共用播放控制位于 src/composables/useStepPlayback.ts，可接入新的步骤序列。
 
 ### C++17 对照示例
 

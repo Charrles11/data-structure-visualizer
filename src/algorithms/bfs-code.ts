@@ -12,7 +12,8 @@ export const bfsCppSource = bfsCppLines.map(({ text }) => text).join('\n') + '\n
 
 export const bfsPseudocode = [
   { anchor: 'bfs.init', text: 'queue, distance, parent = 空' },
-  { anchor: 'bfs.enqueue', text: 'distance[start] = 0，queue.push(start)' },
+  { anchor: 'bfs.enqueue', text: 'distance[start] = 0' },
+  { anchor: 'bfs.enqueue', text: 'queue.push(start)' },
   { anchor: 'bfs.dequeue', text: '  u = queue.pop_front()' },
   { anchor: 'bfs.check', text: '  依次检查 u 的邻居 v' },
   { anchor: 'bfs.skip', text: '    如果 v 已发现，跳过' },
