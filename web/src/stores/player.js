@@ -1,0 +1,106 @@
+import { defineStore } from 'pinia'
+import { buildSteps, hasDemo, demoMeta } from '@/data/algo'
+
+/**
+ * 播放器 store：共享状态的第一处（课程要求：至少一次共享状态管理）
+ * 图形、代码高亮、步骤说明三处都从这里读同一份 frame，保证三者严格同步。
+ */
+export const usePlayerStore = defineStore('player', {
+  state: () => ({
+    algoKey: '',
+    values: [10, 20, 30],
+    frames: [],
+    code: [],
+    cursor: 0,
+    playing: false,
+    speed: 1,
+    timer: null,
+  }),
+
+  getters: {
+    frame: (s) => s.frames[s.cursor] || null,
+    total: (s) => s.frames.length,
+    progress: (s) => (s.frames.length <= 1 ? 0 : s.cursor / (s.frames.length - 1)),
+    atStart: (s) => s.cursor === 0,
+    atEnd: (s) => s.cursor >= s.frames.length - 1,
+    supported: (s) => hasDemo(s.algoKey),
+    codeLines: (s) => s.code,
+    currentLine: (s) => (s.frames[s.cursor] ? s.frames[s.cursor].line : -1),
+    description: (s) => (s.frames[s.cursor] ? s.frames[s.cursor].desc : ''),
+    canvasState: (s) => (s.frames[s.cursor] ? s.frames[s.cursor].state : null),
+    vars: (s) => (s.frames[s.cursor] ? s.frames[s.cursor].vars : null),
+  },
+
+  actions: {
+    load(algoKey, values) {
+      this.pause()
+      this.algoKey = algoKey
+      const meta = demoMeta(algoKey)
+      const vals = values && values.length ? values : meta?.def || []
+      this.values = vals
+      const { frames, code } = buildSteps(algoKey, vals)
+      this.frames = frames
+      this.code = code
+      this.cursor = 0
+    },
+
+    /** 自定义代码：帧由解释器现算，直接灌进来 */
+    loadFrames(frames, codeLines, key = '@custom') {
+      this.pause()
+      this.algoKey = key
+      this.values = []
+      this.frames = Array.isArray(frames) ? frames : []
+      this.code = Array.isArray(codeLines) ? codeLines : []
+      this.cursor = 0
+    },
+
+    stepForward() {
+      if (this.cursor < this.frames.length - 1) this.cursor++
+      if (this.atEnd) this.pause()
+    },
+
+    stepBack() {
+      if (this.cursor > 0) this.cursor--
+    },
+
+    seek(i) {
+      this.cursor = Math.min(Math.max(0, i), Math.max(0, this.frames.length - 1))
+    },
+
+    toggle() {
+      if (this.playing) this.pause()
+      else this.play()
+    },
+
+    play() {
+      if (!this.frames.length) return
+      if (this.atEnd) this.cursor = 0
+      this.playing = true
+      this.tick()
+    },
+
+    tick() {
+      clearTimeout(this.timer)
+      if (!this.playing) return
+      this.timer = setTimeout(() => {
+        if (this.atEnd) {
+          this.pause()
+          return
+        }
+        this.cursor++
+        this.tick()
+      }, 1100 / this.speed)
+    },
+
+    pause() {
+      this.playing = false
+      clearTimeout(this.timer)
+      this.timer = null
+    },
+
+    setSpeed(v) {
+      this.speed = v
+      if (this.playing) this.tick()
+    },
+  },
+})

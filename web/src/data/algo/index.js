@@ -1,0 +1,62 @@
+/**
+ * 58 个算法的演示数据总索引
+ * 每项：{ code, def, input, noInput, build(vals) => frames }
+ */
+import { listDemos } from './list'
+import { listDemos2 } from './list2'
+import { stackQueueDemos } from './stackqueue'
+import { stackQueueDemos2 } from './stackqueue2'
+import { arrayDemos } from './arrayx'
+import { stringDemos } from './string'
+import { treeDemos } from './tree'
+import { graphDemos } from './graph'
+import { graphDemos2 } from './graph2'
+import { searchDemos } from './search'
+import { sortDemos } from './sort'
+import { sortDemos2 } from './sort2'
+
+export const demos = {
+  ...listDemos,
+  ...listDemos2,
+  ...stackQueueDemos,
+  ...stackQueueDemos2,
+  ...arrayDemos,
+  ...stringDemos,
+  ...treeDemos,
+  ...graphDemos,
+  ...graphDemos2,
+  ...searchDemos,
+  ...sortDemos,
+  ...sortDemos2,
+}
+
+export function hasDemo(key) {
+  return Boolean(demos[key])
+}
+
+export function demoMeta(key) {
+  const d = demos[key]
+  if (!d) return null
+  return { code: d.code, def: d.def || [], input: d.input ?? '', noInput: Boolean(d.noInput) }
+}
+
+/**
+ * 生成演示帧
+ * @param {string} key   算法 slug
+ * @param {number[]} values 用户输入的数据（空则用默认）
+ */
+export function buildSteps(key, values) {
+  const d = demos[key]
+  if (!d) return { frames: [], code: [] }
+  const vals = Array.isArray(values) && values.length ? values : d.def || []
+  let frames = []
+  try {
+    frames = d.build(vals) || []
+  } catch (err) {
+    console.warn(`[algo] ${key} 生成演示失败`, err)
+    frames = []
+  }
+  return { frames, code: d.code || [] }
+}
+
+export const demoCount = Object.keys(demos).length

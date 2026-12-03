@@ -1,0 +1,360 @@
+<script setup>
+/**
+ * 数组类渲染器：顺序表 / 栈 / 队列 / 循环队列 / 排序柱状图
+ *
+ * state 约定
+ *   arr        : 值数组
+ *   bars       : true 时用柱状图（排序类）
+ *   highlight  : [i]         当前关注
+ *   compare    : [i, j]      正在比较的两个
+ *   sorted     : [i]         已归位
+ *   markers    : [{ i, label, tone }]   下标指针（low/high/i/j/top/front/rear）
+ *   empty      : [i]         空位（已挖空待填）
+ *   ghost      : [i]         幽灵值（枢轴暂存，不占位）
+ *   note       : 画布顶部一句提示
+ */
+import { computed } from 'vue'
+
+const props = defineProps({
+  state: { type: Object, default: null },
+  empty: { type: Boolean, default: false },
+})
+
+const VB_W = 1000
+const VB_H = 540
+
+const arr = computed(() => (props.state?.arr ? props.state.arr : []))
+const bars = computed(() => Boolean(props.state?.bars))
+
+const hashSet = (k) => new Set(props.state?.[k] || [])
+
+const hl = computed(() => hashSet('highlight'))
+const cmp = computed(() => hashSet('compare'))
+const srt = computed(() => hashSet('sorted'))
+const emp = computed(() => hashSet('empty'))
+
+/* 槽位布局：小数据量放大格子（6 个元素铺到 84% 宽），20 格以上自动收窄 */
+const layout = computed(() => {
+  const n = arr.value.length || 1
+  const slot = Math.min(140, Math.floor((VB_W - 90) / n))
+  const gap = n > 14 ? 10 : 20
+  const boxW = Math.max(26, slot - gap)
+  const boxH = Math.min(96, Math.max(52, Math.round(slot * 0.68)))
+  const total = n * slot
+  const startX = Math.max(45, (VB_W - total) / 2)
+  const baseY = bars.value ? 400 : 250
+  return { n, slot, boxW, boxH, startX, baseY }
+})
+
+const cells = computed(() =>
+  arr.value.map((v, i) => {
+    const { slot, boxW, boxH, startX, baseY } = layout.value
+    return {
+      i,
+      v,
+      x: startX + i * slot + (slot - boxW) / 2,
+      cx: startX + i * slot + slot / 2,
+      baseY,
+      boxW,
+      boxH,
+      on: hl.value.has(i),
+      hot: cmp.value.has(i),
+      done: srt.value.has(i),
+      blank: emp.value.has(i),
+    }
+  })
+)
+
+const markers = computed(() => {
+  const list = props.state?.markers || []
+  const { baseY, boxH } = layout.value
+  // 同一下标可能叠多个指针，按序号错开高度
+  const stack = {}
+  return list
+    .filter((m) => m && Number.isInteger(m.i))
+    .map((m) => {
+      const c = cells.value[m.i]
+      if (!c) return null
+      const k = m.i
+      stack[k] = (stack[k] || 0) + 1
+      return {
+        ...m,
+        x: c.cx,
+        y: baseY + (bars.value ? 0 : boxH / 2 + 12) + (stack[k] - 1) * 22,
+      }
+    })
+    .filter(Boolean)
+})
+
+const maxVal = computed(() => Math.max(1, ...arr.value.map((v) => Math.abs(Number(v) || 0))))
+
+/* 栈 / 队列的边界框 */
+const frame = computed(() => {
+  const s = props.state
+  if (!s) return null
+  const stackTop = Number.isInteger(s.stackTop) ? s.stackTop : null
+  const front = Number.isInteger(s.queueFront) ? s.queueFront : null
+  const rear = Number.isInteger(s.queueRear) ? s.queueRear : null
+  if (stackTop === null && front === null && rear === null) return null
+  return { stackTop, front, rear }
+})
+</script>
+
+<template>
+  <svg v-if="arr.length" class="cv" :viewBox="`0 0 ${VB_W} ${VB_H}`" preserveAspectRatio="xMidYMid meet">
+    <!-- 提示 -->
+    <text v-if="state?.note" :x="VB_W / 2" y="46" class="cv__note">{{ state.note }}</text>
+
+    <!-- 柱状图模式 -->
+    <g v-if="bars">
+      <rect
+        v-for="c in cells"
+        :key="'b' + c.i"
+        :x="c.x"
+        :y="c.baseY - (Math.abs(Number(c.v) || 0) / maxVal) * 260"
+        :width="c.boxW"
+        :height="(Math.abs(Number(c.v) || 0) / maxVal) * 260"
+        rx="3"
+        class="cv__bar"
+        :class="{ 'is-on': c.on, 'is-hot': c.hot, 'is-done': c.done }"
+      />
+      <text
+        v-for="c in cells"
+        :key="'bt' + c.i"
+        :x="c.cx"
+        :y="c.baseY - (Math.abs(Number(c.v) || 0) / maxVal) * 260 - 10"
+        class="cv__barnum"
+        :class="{ 'is-on': c.on || c.hot }"
+      >
+        {{ c.v }}
+      </text>
+      <text v-for="c in cells" :key="'bx' + c.i" :x="c.cx" :y="c.baseY + 20" class="cv__idx">
+        {{ c.i }}
+      </text>
+      <line :x1="60" :x2="VB_W - 60" :y1="layout.baseY" :y2="layout.baseY" class="cv__axis" />
+    </g>
+
+    <!-- 方格模式 -->
+    <g v-else>
+      <g v-for="c in cells" :key="'c' + c.i">
+        <rect
+          :x="c.x"
+          :y="c.baseY - c.boxH / 2"
+          :width="c.boxW"
+          :height="c.boxH"
+          :rx="c.boxH > 70 ? 6 : 3"
+          class="cv__cell"
+          :class="{ 'is-on': c.on, 'is-hot': c.hot, 'is-done': c.done, 'is-blank': c.blank }"
+        />
+        <text v-if="!c.blank" :x="c.cx" :y="c.baseY + 8" class="cv__val">
+          {{ c.v }}
+        </text>
+        <text :x="c.cx" :y="c.baseY + c.boxH / 2 + 26" class="cv__idx">{{ c.i }}</text>
+      </g>
+    </g>
+
+    <!-- 指针标记 -->
+    <g v-for="(m, k) in markers" :key="'m' + k">
+      <path
+        :d="`M${m.x - 5},${m.y - 7} L${m.x + 5},${m.y - 7} L${m.x},${m.y} Z`"
+        class="cv__ptrArrow"
+        :class="`tone-${m.tone || 'pri'}`"
+      />
+      <text :x="m.x" :y="m.y + 14" class="cv__ptr" :class="`tone-${m.tone || 'pri'}`">
+        {{ m.label }}
+      </text>
+    </g>
+
+    <!-- 栈 / 队列外壳 -->
+    <g v-if="frame">
+      <text v-if="frame.stackTop !== null" :x="cells[frame.stackTop]?.cx ?? 0" :y="layout.baseY - layout.boxH / 2 - 14" class="cv__badge">
+        top
+      </text>
+      <text v-if="frame.front !== null" :x="cells[frame.front]?.cx ?? 0" :y="layout.baseY + 96" class="cv__badge tone-gold">
+        front
+      </text>
+      <text v-if="frame.rear !== null" :x="cells[frame.rear]?.cx ?? 0" :y="layout.baseY + 118" class="cv__badge tone-cyan">
+        rear
+      </text>
+    </g>
+
+    <!-- 幽灵值（枢轴暂存等） -->
+    <g v-if="state?.ghostText">
+      <rect x="60" y="80" width="150" height="34" rx="4" class="cv__ghostBox" />
+      <text x="135" y="102" class="cv__ghostText">{{ state.ghostText }}</text>
+    </g>
+  </svg>
+
+  <div v-else class="cv__blank">
+    <p>{{ empty ? '这个算法还没有接入演示' : '当前帧没有数据' }}</p>
+  </div>
+</template>
+
+<style scoped>
+.cv {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.cv__note {
+  fill: rgba(255, 255, 255, 0.82);
+  font-size: 15px;
+  text-anchor: middle;
+}
+
+.cv__cell {
+  fill: rgba(255, 255, 255, 0.09);
+  stroke: rgba(255, 255, 255, 0.55);
+  stroke-width: 1.2;
+  transition: fill 0.22s ease, stroke 0.22s ease;
+}
+
+.cv__cell.is-on {
+  fill: #fff;
+  stroke: #fff;
+}
+
+.cv__cell.is-hot {
+  fill: #ffd92b;
+  stroke: #ffd92b;
+}
+
+.cv__cell.is-done {
+  fill: rgba(24, 160, 88, 0.55);
+  stroke: rgba(255, 255, 255, 0.7);
+}
+
+.cv__cell.is-blank {
+  fill: rgba(255, 255, 255, 0.02);
+  stroke: rgba(255, 255, 255, 0.4);
+  stroke-dasharray: 4 3;
+}
+
+.cv__val {
+  fill: #fff;
+  font-family: var(--font-mono);
+  font-size: 26px;
+  font-weight: 600;
+  text-anchor: middle;
+}
+
+.cv__cell.is-on + .cv__val,
+.cv__cell.is-hot + .cv__val {
+  fill: var(--primary);
+}
+
+.cv__idx {
+  fill: rgba(255, 255, 255, 0.55);
+  font-family: var(--font-mono);
+  font-size: 15px;
+  text-anchor: middle;
+}
+
+.cv__bar {
+  fill: rgba(255, 255, 255, 0.45);
+  transition: fill 0.22s ease;
+}
+
+.cv__bar.is-on {
+  fill: #fff;
+}
+
+.cv__bar.is-hot {
+  fill: #ffd92b;
+}
+
+.cv__bar.is-done {
+  fill: rgba(24, 160, 88, 0.9);
+}
+
+.cv__barnum {
+  fill: rgba(255, 255, 255, 0.9);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  text-anchor: middle;
+}
+
+.cv__barnum.is-on {
+  fill: #fff;
+  font-weight: 700;
+}
+
+.cv__axis {
+  stroke: rgba(255, 255, 255, 0.3);
+  stroke-width: 1;
+}
+
+.cv__ptr {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  text-anchor: middle;
+  fill: #fff;
+}
+
+.cv__ptr.tone-gold {
+  fill: #ffd92b;
+}
+
+.cv__ptr.tone-cyan {
+  fill: #6ee7ff;
+}
+
+.cv__ptr.tone-pink {
+  fill: #ff9ec4;
+}
+
+.cv__ptrArrow {
+  fill: #fff;
+}
+
+.cv__ptrArrow.tone-gold {
+  fill: #ffd92b;
+}
+
+.cv__ptrArrow.tone-cyan {
+  fill: #6ee7ff;
+}
+
+.cv__ptrArrow.tone-pink {
+  fill: #ff9ec4;
+}
+
+.cv__badge {
+  fill: #fff;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  text-anchor: middle;
+}
+
+.cv__badge.tone-gold {
+  fill: #ffd92b;
+}
+
+.cv__badge.tone-cyan {
+  fill: #6ee7ff;
+}
+
+.cv__ghostBox {
+  fill: rgba(0, 0, 0, 0.18);
+  stroke: rgba(255, 255, 255, 0.4);
+  stroke-dasharray: 4 3;
+}
+
+.cv__ghostText {
+  fill: rgba(255, 255, 255, 0.9);
+  font-family: var(--font-mono);
+  font-size: 14px;
+  text-anchor: middle;
+}
+
+.cv__blank {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.6);
+}
+</style>

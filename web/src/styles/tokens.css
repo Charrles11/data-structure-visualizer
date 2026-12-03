@@ -1,0 +1,246 @@
+/* ============================================================
+   设计令牌 · 蚂蚁阿福风
+   规范（EXTRAS 四十二 A，2026-11-23 修订）：
+     底 #F4F5FF / 纯白卡（圆角 20~24、近乎无阴影）/ 唯一主色亮紫 #5B4DF0
+     深蓝灰字 #1B1D2E / 线性图标 / 白色胶囊 tab / 渐变只做顶部光晕
+   禁：屎黄、刺眼暖橙（永久）
+   工作台画布单独一套深底令牌（算法动画必须深底才看得清彩色节点）
+   ============================================================ */
+
+:root {
+  /* 主色只有一个：亮紫 */
+  --primary: #5b4df0;
+  --primary-rgb: 91, 77, 240;
+  --primary-deep: #4436d6;
+  --primary-soft: rgba(91, 77, 240, 0.08);
+  --primary-line: rgba(91, 77, 240, 0.16);
+  --primary-glow: rgba(91, 77, 240, 0.28);
+
+  /* 底与卡：页面底是淡紫灰，卡片纯白 */
+  --bg1: #f4f5ff;
+  --bg2: #ffffff;
+  --bg3: #eeeefb;
+  --card: #ffffff;
+  --card-2: #fafaff;
+  --layout: #ffffff;
+  --border: #e8e8f5;
+  --border-rgb: 232, 232, 245;
+  --border-soft: #f0f0fa;
+
+  --text1: #1b1d2e;
+  --text2: #464a63;
+  --text3: #8b8fa8;
+  --text3-rgb: 139, 143, 168;
+
+  --hover: #f4f5ff;
+  --error: #e5484d;
+  --error-rgb: 229, 72, 77;
+  --success: #18a058;
+  --success-rgb: 24, 160, 88;
+  --warning: #f0a020;
+  --warning-rgb: 240, 160, 32;
+  --gold: #ffd92b;
+
+  --tag1: #eeeefb;
+  --tag1-rgb: 238, 238, 251;
+
+  /* 顶栏：需要自己一套令牌，否则深色下会跟页面底糊成一片 */
+  --head-bg: rgba(255, 255, 255, 0.84);
+  --head-line: #ecedf9;
+  --nav-bg: #ffffff;
+  --nav-line: #e8e8f5;
+  --nav-shadow: 0 1px 2px rgba(27, 29, 46, 0.04);
+  --tab-on-bg: #5b4df0;
+  --tab-on-fg: #ffffff;
+  --tab-on-line: transparent;
+  --logo-a: #5b4df0;
+  --logo-b: #8b7dff;
+  --logo-dot: #5b4df0;
+  --logo-shadow: 0 3px 10px rgba(91, 77, 240, 0.22);
+  --scrollbar: #e8e8f5;
+  --scrollbar-thumb: #d5d6e8;
+
+  /* 代码 token 配色（编辑器与代码面板共用） */
+  --tok-kw: #7a4ff0;
+  --tok-st: #0f7b6c;
+  --tok-nu: #c2388c;
+  --tok-cm: #9aa0b8;
+  --tok-fn: #2f6fed;
+  --tok-bi: #3c5ba8;
+  --tok-pu: #7c8091;
+
+  /* 代码区：白底紫调，不再是图码的灰 */
+  --code-bg: #fbfbfe;
+  --code-bg2: #f2f2fb;
+  --code-text: #2f3247;
+  --code-selected-bg: rgba(91, 77, 240, 0.08);
+  --code-selected-border: #5b4df0;
+
+  /* 工作台画布：深紫，与主色同族。算法动画必须深底，否则彩色节点糊成一片 */
+  --am-bg: #241a45;
+  --am-bg-2: #3a2f7a;
+  --am-grid: rgba(255, 255, 255, 0.045);
+  --am-hint-bg: rgba(255, 255, 255, 0.12);
+  --am-node: #ffffff;
+  --am-node-text: #241a45;
+
+  /* 阿福风：近乎无阴影，靠留白分层 */
+  --shadow-sm: 0 1px 2px rgba(27, 29, 46, 0.04);
+  --shadow: 0 2px 10px rgba(27, 29, 46, 0.05);
+  --shadow-lg: 0 10px 30px rgba(27, 29, 46, 0.08);
+  --header-shadow: 0 1px 0 rgba(91, 77, 240, 0.06);
+
+  /* 大圆角 */
+  --radius-xs: 8px;
+  --radius-sm: 10px;
+  --radius: 16px;
+  --radius-lg: 22px;
+  --radius-pill: 999px;
+
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+    'HarmonyOS Sans SC', 'Microsoft YaHei', '微软雅黑', sans-serif;
+  --font-mono: 'JetBrains Mono', 'Cascadia Code', 'Fira Code', Consolas, 'Courier New', monospace;
+
+  --header-h: 60px;
+  --aside-w: 252px;
+  --code-w: 430px;
+  --shell-max: 1200px;
+}
+
+[data-theme='dark'] {
+  --primary: #8b7dff;
+  --primary-rgb: 139, 125, 255;
+  --primary-deep: #a596ff;
+  --primary-soft: rgba(139, 125, 255, 0.12);
+  --primary-line: rgba(139, 125, 255, 0.22);
+  --primary-glow: rgba(139, 125, 255, 0.3);
+
+  --bg1: #14141f;
+  --bg2: #1d1e2c;
+  --bg3: #262738;
+  --card: #1d1e2c;
+  --card-2: #232432;
+  --layout: #1d1e2c;
+  --border: #2c2d3f;
+  --border-rgb: 44, 45, 63;
+  --border-soft: #24252f;
+
+  --text1: #f0f0f7;
+  --text2: #c2c5d8;
+  --text3: #8b8fa8;
+
+  --hover: #262738;
+  --tag1: #262738;
+  --tag1-rgb: 38, 39, 56;
+
+  /* 顶栏比页面底亮一档才有实体感；胶囊再亮一档，靠亮度差分层不靠描边 */
+  --head-bg: rgba(23, 23, 36, 0.9);
+  --head-line: rgba(255, 255, 255, 0.055);
+  --nav-bg: #1e2030;
+  --nav-line: rgba(255, 255, 255, 0.07);
+  --nav-shadow: none;
+  --tab-on-bg: rgba(139, 125, 255, 0.16);
+  --tab-on-fg: #c0b7ff;
+  --tab-on-line: rgba(139, 125, 255, 0.32);
+  --logo-a: #4d40dd;
+  --logo-b: #7a6cf5;
+  --logo-dot: #2b2170;
+  --logo-shadow: 0 3px 10px rgba(0, 0, 0, 0.4);
+  --scrollbar: #2c2d3f;
+  --scrollbar-thumb: #3a3b52;
+
+  --tok-kw: #b6a6ff;
+  --tok-st: #6fd0a8;
+  --tok-nu: #f39ac9;
+  --tok-cm: #6b7088;
+  --tok-fn: #82b4ff;
+  --tok-bi: #9db4e8;
+  --tok-pu: #9aa0b8;
+
+  --code-bg: #191a26;
+  --code-bg2: #21222f;
+  --code-text: #d6d8e8;
+
+  --am-bg: #1a1430;
+  --am-bg-2: #2b2260;
+  --am-grid: rgba(255, 255, 255, 0.05);
+  --am-hint-bg: rgba(255, 255, 255, 0.14);
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 10px 30px rgba(0, 0, 0, 0.45);
+  --header-shadow: 0 1px 0 rgba(139, 125, 255, 0.1);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: var(--font-sans);
+  background: var(--bg1);
+  color: var(--text1);
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+  border: none;
+  background: none;
+  color: inherit;
+}
+
+input,
+select {
+  font-family: inherit;
+  color: inherit;
+}
+
+::selection {
+  background: rgba(var(--primary-rgb), 0.18);
+}
+
+/* 细滚动条 */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 4px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--text3);
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+@media (max-width: 1100px) {
+  :root {
+    --aside-w: 240px;
+    --code-w: 340px;
+  }
+}

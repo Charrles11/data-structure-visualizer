@@ -1,0 +1,318 @@
+<script setup>
+/**
+ * 算法目录侧栏 —— 对齐图码 .c-algorithms-aside
+ * 实测值：宽 250（min）~300（max）/ 一级 16px·700·padding 20px 0 6px
+ * 二级 14px·line-height 20px·a padding 8px 0·默认 opacity .7
+ * 选中：背景 rgba(primary,.1) + 左侧 5px 蓝条（右圆角 5px）
+ */
+import { computed, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ChevronDown, Search, X } from 'lucide-vue-next'
+import { catIcon } from '@/lib/catIcons'
+import { categories } from '@/data/algorithms'
+import { useUiStore } from '@/stores/ui'
+
+const route = useRoute()
+const router = useRouter()
+const ui = useUiStore()
+
+const keyword = ref('')
+const collapsed = ref(new Set())
+
+const filtered = computed(() => {
+  const k = keyword.value.trim().toLowerCase()
+  if (!k) return categories
+  return categories
+    .map((c) => ({
+      ...c,
+      items: c.items.filter((i) => i.name.toLowerCase().includes(k) || i.slug.includes(k)),
+    }))
+    .filter((c) => c.items.length)
+})
+
+function isOn(catId, slug) {
+  return route.params.category === catId && route.params.slug === slug
+}
+
+function toggle(catId) {
+  const next = new Set(collapsed.value)
+  if (next.has(catId)) next.delete(catId)
+  else next.add(catId)
+  collapsed.value = next
+}
+
+function pick(catId, slug) {
+  router.push({ name: 'workbench', params: { category: catId, slug } })
+  if (window.innerWidth <= 900) ui.sidebarOpen = false
+}
+</script>
+
+<template>
+  <aside class="side" :class="{ 'side--open': ui.sidebarOpen }">
+    <div class="side__top">
+      <label class="side__search">
+        <Search :size="13" class="side__search-icon" />
+        <input
+          v-model="keyword"
+          class="side__search-input"
+          type="text"
+          placeholder="搜索算法"
+          aria-label="搜索算法"
+        />
+        <button v-if="keyword" class="side__clear" @click="keyword = ''" aria-label="清空">
+          <X :size="12" />
+        </button>
+      </label>
+      <button class="side__close" @click="ui.sidebarOpen = false" aria-label="关闭目录">
+        <X :size="16" />
+      </button>
+    </div>
+
+    <nav class="side__body">
+      <div v-for="cat in filtered" :key="cat.id" class="nav1">
+        <h2 class="nav1__head" @click="toggle(cat.id)">
+          <component :is="catIcon(cat.id)" :size="14" :stroke-width="1.9" class="nav1__icon" />
+          <span>{{ cat.name }}</span>
+          <ChevronDown :size="13" class="nav1__chev" :class="{ 'is-closed': collapsed.has(cat.id) }" />
+        </h2>
+
+        <ul v-show="!collapsed.has(cat.id)" class="nav1__list">
+          <li v-for="item in cat.items" :key="item.slug" class="nav2" :class="{ on: isOn(cat.id, item.slug) }">
+            <h3 class="nav2__title">
+              <button class="nav2__link" :title="item.desc" @click="pick(cat.id, item.slug)">
+                {{ item.name }}
+              </button>
+            </h3>
+          </li>
+        </ul>
+      </div>
+
+      <p v-if="!filtered.length" class="side__empty">没有匹配的算法</p>
+
+      <p class="side__help">
+        没有找到想要的算法？
+        <router-link to="/editor" class="side__help-link">使用自定义代码转动画</router-link>
+      </p>
+    </nav>
+  </aside>
+</template>
+
+<style scoped>
+.side {
+  display: flex;
+  flex-direction: column;
+  width: var(--aside-w);
+  flex: none;
+  height: 100%;
+  background: var(--bg1);
+  border-right: 1px solid var(--border);
+  min-height: 0;
+}
+
+.side__top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 12px 6px 20px;
+  flex: none;
+}
+
+.side__search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+}
+
+.side__search-icon {
+  position: absolute;
+  left: 9px;
+  color: var(--text3);
+  pointer-events: none;
+}
+
+.side__search-input {
+  width: 100%;
+  height: 30px;
+  padding: 0 24px 0 28px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg2);
+  font-size: 13px;
+  outline: none;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.side__search-input::placeholder {
+  color: var(--text3);
+}
+
+.side__search-input:focus {
+  background: var(--bg1);
+  border-color: var(--primary);
+}
+
+.side__clear {
+  position: absolute;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  color: var(--text3);
+  background: var(--border);
+}
+
+.side__close {
+  display: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 5px;
+  color: var(--text3);
+}
+
+.side__body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 10px 30px 20px;
+}
+
+.nav1__icon {
+  flex: none;
+  color: var(--primary);
+  opacity: 0.72;
+}
+
+.nav1__head {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 5px;
+  margin: 0;
+  padding: 20px 0 6px;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text1);
+  cursor: pointer;
+  user-select: none;
+}
+
+.nav1__chev {
+  color: var(--text3);
+  transition: transform 0.25s ease;
+}
+
+.nav1__chev.is-closed {
+  transform: rotate(-90deg);
+}
+
+.nav1__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.nav2 {
+  position: relative;
+  padding-left: 10px;
+  transition: background-color 0.3s ease-in-out;
+}
+
+.nav2:hover,
+.nav2.on {
+  background-color: rgba(var(--primary-rgb), 0.1);
+}
+
+/* 选中：左 5px 蓝条，右圆角 —— 图码用 h3:after 定位 left:-30px */
+.nav2.on::after {
+  content: '';
+  position: absolute;
+  left: -30px;
+  top: 0;
+  width: 5px;
+  height: 100%;
+  background: var(--primary);
+  border-top-right-radius: 5px;
+  border-bottom-right-radius: 5px;
+}
+
+.nav2__title {
+  margin: 0;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+}
+
+.nav2__link {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 8px 0;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+  color: var(--text1);
+  opacity: 0.7;
+  text-align: left;
+  text-decoration: none;
+  transition: opacity 0.25s ease, font-weight 0.2s ease;
+}
+
+.nav2:hover .nav2__link,
+.nav2.on .nav2__link {
+  opacity: 1;
+  font-weight: 700;
+}
+
+.nav2__link:hover {
+  text-decoration: underline;
+}
+
+.side__empty {
+  padding: 20px 0;
+  font-size: 13px;
+  color: var(--text3);
+}
+
+.side__help {
+  margin: 26px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--text3);
+}
+
+.side__help-link {
+  color: var(--primary);
+}
+
+@media (max-width: 900px) {
+  .side {
+    position: fixed;
+    top: var(--header-h);
+    left: 0;
+    bottom: 0;
+    z-index: 25;
+    transform: translateX(-100%);
+    transition: transform 0.28s ease;
+    box-shadow: 4px 0 24px rgba(0, 0, 0, 0.12);
+  }
+
+  .side--open {
+    transform: translateX(0);
+  }
+
+  .side__close {
+    display: grid;
+  }
+
+  .nav2.on::after {
+    left: -20px;
+  }
+}
+</style>

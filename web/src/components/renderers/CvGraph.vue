@@ -1,0 +1,306 @@
+<script setup>
+/**
+ * 图渲染器：邻接矩阵 / 邻接表 / BFS / DFS / Prim / Kruskal / Dijkstra /
+ *          Floyd / BellmanFord / 拓扑排序 / 关键路径
+ *
+ * state 约定
+ *   nodes     : [{ id, x, y }]         x/y 取 0~1 归一化
+ *   edges     : [{ u, v, w, state }]   state: '' | 'tree' | 'hot' | 'drop'
+ *   directed  : 有向图
+ *   visited   : [id]   已访问
+ *   current   : 当前顶点
+ *   scanning  : [id]   正在检查的邻居
+ *   queue / stack : [id]  容器内容（队列条 / 栈条）
+ *   labels    : [{ id, text, tone }]  节点旁小标注（dist / 入度 / 最早开始）
+ *   note      : 顶部提示
+ */
+import { computed } from 'vue'
+
+const props = defineProps({
+  state: { type: Object, default: null },
+  empty: { type: Boolean, default: false },
+})
+
+const VB_W = 1000
+const VB_H = 520
+const R = 22
+
+const nodes = computed(() => props.state?.nodes || [])
+const pos = computed(() => {
+  const m = new Map()
+  nodes.value.forEach((n) => {
+    m.set(n.id, {
+      x: 90 + (n.x ?? 0.5) * (VB_W - 180),
+      y: 70 + (n.y ?? 0.5) * (VB_H - 170),
+    })
+  })
+  return m
+})
+
+const visited = computed(() => new Set(props.state?.visited || []))
+const scanning = computed(() => new Set(props.state?.scanning || []))
+
+const items = computed(() =>
+  nodes.value.map((n) => {
+    const p = pos.value.get(n.id) || { x: VB_W / 2, y: VB_H / 2 }
+    return {
+      ...n,
+      cx: p.x,
+      cy: p.y,
+      on: n.id === props.state?.current,
+      done: visited.value.has(n.id),
+      scan: scanning.value.has(n.id),
+    }
+  })
+)
+
+const byId = computed(() => new Map(items.value.map((n) => [n.id, n])))
+
+const edges = computed(() =>
+  (props.state?.edges || [])
+    .map((e) => {
+      const a = byId.value.get(e.u)
+      const b = byId.value.get(e.v)
+      if (!a || !b) return null
+      const dx = b.cx - a.cx
+      const dy = b.cy - a.cy
+      const len = Math.hypot(dx, dy) || 1
+      const ux = dx / len
+      const uy = dy / len
+      return {
+        ...e,
+        x1: a.cx + ux * R,
+        y1: a.cy + uy * R,
+        x2: b.cx - ux * (R + 2),
+        y2: b.cy - uy * (R + 2),
+        mx: (a.cx + b.cx) / 2,
+        my: (a.cy + b.cy) / 2 - 8,
+        cls: e.state || (e.inTree ? 'tree' : ''),
+        w: e.w,
+        directed: Boolean(props.state?.directed),
+      }
+    })
+    .filter(Boolean)
+)
+
+const labels = computed(() => {
+  const list = props.state?.labels || []
+  return list
+    .map((l) => {
+      const n = byId.value.get(l.id)
+      if (!n) return null
+      return { ...l, x: n.cx + 30, y: n.cy - 24 }
+    })
+    .filter(Boolean)
+})
+
+const queue = computed(() => props.state?.queue || [])
+const stack = computed(() => props.state?.stack || [])
+const bar = computed(() => {
+  if (queue.value.length) return { title: '队列 Q', list: queue.value, tone: 'cyan' }
+  if (stack.value.length) return { title: '栈 S', list: stack.value, tone: 'gold' }
+  return null
+})
+</script>
+
+<template>
+  <svg v-if="items.length" class="cv" :viewBox="`0 0 ${VB_W} ${VB_H}`" preserveAspectRatio="xMidYMid meet">
+    <defs>
+      <marker id="gArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" fill="rgba(255,255,255,.75)" />
+      </marker>
+      <marker id="gArrowHot" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" fill="#ffd92b" />
+      </marker>
+    </defs>
+
+    <text v-if="state?.note" :x="VB_W / 2" y="32" class="cv__note">{{ state.note }}</text>
+
+    <g>
+      <line
+        v-for="(e, k) in edges"
+        :key="'e' + k"
+        :x1="e.x1"
+        :y1="e.y1"
+        :x2="e.x2"
+        :y2="e.y2"
+        class="cv__edge"
+        :class="`is-${e.cls || 'plain'}`"
+        :marker-end="e.cls === 'hot' ? 'url(#gArrowHot)' : 'url(#gArrow)'"
+      />
+      <text v-for="(e, k) in edges" :key="'w' + k" :x="e.mx" :y="e.my" class="cv__w" :class="`is-${e.cls || 'plain'}`">
+        {{ e.w }}
+      </text>
+    </g>
+
+    <g v-for="n in items" :key="n.id">
+      <circle :cx="n.cx" :cy="n.cy" :r="R" class="cv__node" :class="{ 'is-on': n.on, 'is-done': n.done, 'is-scan': n.scan }" />
+      <text :x="n.cx" :y="n.cy + 6" class="cv__val">{{ n.id }}</text>
+    </g>
+
+    <g v-for="(l, k) in labels" :key="'l' + k">
+      <text :x="l.x" :y="l.y" class="cv__label" :class="`tone-${l.tone || 'gold'}`">{{ l.text }}</text>
+    </g>
+
+    <!-- 队列 / 栈条 -->
+    <g v-if="bar" :transform="`translate(${VB_W / 2 - 160}, ${VB_H - 62})`">
+      <rect x="0" y="0" width="320" height="34" rx="4" class="cv__barBox" />
+      <text x="10" y="22" class="cv__barTitle">{{ bar.title }}</text>
+      <g v-for="(v, k) in bar.list" :key="k">
+        <rect :x="66 + k * 34" y="5" width="28" height="24" rx="3" class="cv__barItem" :class="`tone-${bar.tone}`" />
+        <text :x="80 + k * 34" y="22" class="cv__barVal">{{ v }}</text>
+      </g>
+      <text v-if="!bar.list.length" x="72" y="22" class="cv__barEmpty">空</text>
+    </g>
+  </svg>
+
+  <div v-else class="cv__blank">
+    <p>{{ empty ? '这个算法还没有接入演示' : '当前帧没有顶点' }}</p>
+  </div>
+</template>
+
+<style scoped>
+.cv {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.cv__note {
+  fill: rgba(255, 255, 255, 0.82);
+  font-size: 15px;
+  text-anchor: middle;
+}
+
+.cv__edge {
+  stroke: rgba(255, 255, 255, 0.45);
+  stroke-width: 1.5;
+  transition: stroke 0.22s ease, stroke-width 0.22s ease;
+}
+
+.cv__edge.is-tree {
+  stroke: #fff;
+  stroke-width: 2.6;
+}
+
+.cv__edge.is-hot {
+  stroke: #ffd92b;
+  stroke-width: 3;
+}
+
+.cv__edge.is-drop {
+  stroke: rgba(255, 120, 120, 0.55);
+  stroke-dasharray: 5 4;
+}
+
+.cv__w {
+  fill: rgba(255, 255, 255, 0.75);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-anchor: middle;
+}
+
+.cv__w.is-tree {
+  fill: #fff;
+  font-weight: 700;
+}
+
+.cv__w.is-hot {
+  fill: #ffd92b;
+  font-weight: 700;
+}
+
+.cv__w.is-drop {
+  fill: rgba(255, 160, 160, 0.9);
+}
+
+.cv__node {
+  fill: rgba(255, 255, 255, 0.1);
+  stroke: rgba(255, 255, 255, 0.72);
+  stroke-width: 1.6;
+  transition: fill 0.22s ease;
+}
+
+.cv__node.is-done {
+  fill: rgba(24, 160, 88, 0.6);
+  stroke: #fff;
+}
+
+.cv__node.is-scan {
+  stroke: #6ee7ff;
+  stroke-width: 2.6;
+}
+
+.cv__node.is-on {
+  fill: #fff;
+  stroke: #fff;
+}
+
+.cv__val {
+  fill: #fff;
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: 700;
+  text-anchor: middle;
+}
+
+.cv__node.is-on + .cv__val {
+  fill: var(--primary);
+}
+
+.cv__label {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.cv__label.tone-gold {
+  fill: #ffd92b;
+}
+
+.cv__label.tone-cyan {
+  fill: #6ee7ff;
+}
+
+.cv__barBox {
+  fill: rgba(0, 0, 0, 0.2);
+  stroke: rgba(255, 255, 255, 0.28);
+}
+
+.cv__barTitle {
+  fill: rgba(255, 255, 255, 0.8);
+  font-size: 12px;
+}
+
+.cv__barItem {
+  stroke: rgba(255, 255, 255, 0.6);
+}
+
+.cv__barItem.tone-cyan {
+  fill: rgba(110, 231, 255, 0.22);
+}
+
+.cv__barItem.tone-gold {
+  fill: rgba(255, 217, 43, 0.22);
+}
+
+.cv__barVal {
+  fill: #fff;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-anchor: middle;
+}
+
+.cv__barEmpty {
+  fill: rgba(255, 255, 255, 0.45);
+  font-size: 12px;
+}
+
+.cv__blank {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.6);
+}
+</style>
