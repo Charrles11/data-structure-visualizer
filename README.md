@@ -2,6 +2,41 @@
 
 五人小组前端课程项目。学生可以输入数据、逐步观察代码如何改变数据结构，并通过「猜下一步」检验理解。
 
+## 本地运行
+
+使用 Node.js 22.13+（22 系列）或 24+（推荐 24 LTS），以及 pnpm 11.25.0。Vite 终端输出会显示开发地址。
+
+```sh
+pnpm install --frozen-lockfile
+pnpm dev
+pnpm build
+```
+
+| 路由 | 当前内容 |
+| --- | --- |
+| `/#/` | 学习地图与 BFS 入口 |
+| `/#/lab/bfs` | BFS 工作台，可切换预设、手动输入、切换邻居顺序，并播放、暂停、单步和跳转 |
+| `/#/lab/linked-list`、`/#/lab/quicksort` | 课程接入入口 |
+| `/#/practice` | 练习与记录的接入入口 |
+
+### 模块接入
+
+- 在 `src/algorithms/step.ts` 查看共用步骤接口。快照是本步完成后的状态，第 0 步是初态。BFS 通过 `bfs.*` 锚点同步说明与代码，通过 `milestone` 和 `checkpointId` 暴露可定位时刻。
+- 在 `src/algorithms/bfs-presets.ts` 复用预设图，在 `src/algorithms/bfs.ts` 获取经过校验的输入和算法步骤。队列与状态副本独立，可直接回到历史步骤。
+- `src/components/BfsLab.vue` 包含初版播放交互，`BfsGraph.vue` 单独接收图和步骤。接入第二门课时，可在共用接口上将播放逻辑提取为可复用模块。
+
+### C++17 对照示例
+
+```sh
+g++ -std=c++17 -O2 examples/bfs.cpp -o bfs
+./bfs
+./bfs desc A A B C D -- A-B A-C B-D C-D
+./bfs asc A A B C D E -- A-B A-C B-C D-E
+```
+
+Windows PowerShell 中可将 `./bfs` 写成 `./bfs.exe`。每行依次输出步骤类型、涉及节点、检查边的起点以及本步完成后的队列。最后输出各节点的距离和父节点。
+
+
 ## 项目流程
 
 1. 定义首页、演示工作台、练习页和共用步骤接口。
