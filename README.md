@@ -27,6 +27,8 @@ pnpm build
 
 ### C++17 对照示例
 
+网站展示和供用户复制的 C++ 演示代码统一在 `#include` 区块后写 `using namespace std;`。新增演示沿用这一约定。
+
 ```sh
 g++ -std=c++17 -O2 examples/bfs.cpp -o bfs
 ./bfs
