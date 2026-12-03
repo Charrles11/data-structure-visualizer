@@ -1,22 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
-import cppSource from '../../examples/bfs.cpp?raw'
 import { adjacencyList, createBfsSteps, parseBfsInput } from '../algorithms/bfs'
 import type { BfsInput, BfsInputErrors, NeighborOrder } from '../algorithms/bfs'
 import { bfsPresets } from '../algorithms/bfs-presets'
 import BfsGraph from './BfsGraph.vue'
-
-const code = [
-  { anchor: 'init', text: '创建队列、距离表和父节点表' },
-  { anchor: 'enqueue', text: '标记起点，距离设为 0，然后入队' },
-  { anchor: 'dequeue', text: '  u = 队首出队' },
-  { anchor: 'check', text: '  依次检查 u 的邻居 v' },
-  { anchor: 'skip', text: '    若 v 已发现，跳过' },
-  { anchor: 'discover', text: '    记录 v 的距离和父节点，v 入队' },
-  { anchor: 'processed', text: '  标记 u 处理完成，继续直到队列为空' },
-  { anchor: 'finish', text: '返回遍历结果' },
-]
+import BfsCodePanel from './BfsCodePanel.vue'
+import BfsOrderComparison from './BfsOrderComparison.vue'
 
 const firstPreset = bfsPresets[0]
 const input = ref<BfsInput>({ ...firstPreset, order: 'asc' })
@@ -38,8 +28,6 @@ const nodesField = ref<HTMLInputElement>()
 const edgesField = ref<HTMLInputElement>()
 const startField = ref<HTMLInputElement>()
 const errors = ref<BfsInputErrors>({})
-const copyStatus = ref('')
-const codeLine = computed(() => code.find((line) => step.value.codeAnchors.includes('bfs.' + line.anchor)))
 const adjacency = computed(() => adjacencyList(input.value))
 const previousQueue = computed(() => steps.value[Math.max(0, cursor.value - 1)].snapshot.queue)
 const actionLabel = computed(() => {
@@ -147,15 +135,6 @@ function pauseWhenHidden() {
   if (document.hidden) pause()
 }
 
-async function copyCpp() {
-  try {
-    await navigator.clipboard.writeText(cppSource)
-    copyStatus.value = '已复制 C++17 示例。'
-  } catch {
-    copyStatus.value = '复制失败，可以选中下方代码手动复制。'
-  }
-}
-
 onMounted(() => document.addEventListener('visibilitychange', pauseWhenHidden))
 onUnmounted(() => {
   pause()
@@ -242,12 +221,7 @@ onUnmounted(() => {
       <div v-if="previousQueue.join(' ') !== step.snapshot.queue.join(' ')" class="queue-diff mono">
         [{{ previousQueue.join(', ') }}] → [{{ step.snapshot.queue.join(', ') }}]
       </div>
-      <div v-if="codeLine" class="current-code mono">{{ codeLine.text.trim() }}</div>
-      <ol class="code-list mono" aria-label="BFS 伪代码">
-        <li v-for="line in code" :key="line.anchor" :aria-current="line === codeLine ? 'step' : undefined">
-          <code>{{ line.text }}</code>
-        </li>
-      </ol>
+      <BfsCodePanel :anchors="step.codeAnchors" :input="input" @inspect="pause" />
     </section>
   </div>
 
@@ -270,6 +244,7 @@ onUnmounted(() => {
   </section>
 
   <div class="lab-details">
+    <BfsOrderComparison :input="input" @inspect="pause" />
     <details class="panel">
       <summary>节点状态与邻接顺序</summary>
       <table>
@@ -291,13 +266,6 @@ onUnmounted(() => {
           <button v-if="item.milestone" type="button" @click="jump(index)"><span class="mono">{{ index }}</span> {{ item.milestone.label }}</button>
         </li>
       </ul>
-    </details>
-    <details class="panel cpp">
-      <summary>C++17 对照代码</summary>
-      <p>对应同一套 BFS 步骤，可复制后在本地编译。</p>
-      <button type="button" @click="copyCpp">复制 C++17</button>
-      <p v-if="copyStatus" role="status">{{ copyStatus }}</p>
-      <pre><code>{{ cppSource }}</code></pre>
     </details>
   </div>
 </template>

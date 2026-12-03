@@ -103,6 +103,7 @@ export function adjacencyList(input: BfsInput): ReadonlyMap<string, readonly str
 export function createBfsSteps(input: BfsInput): readonly BfsStep[] {
   const adjacency = adjacencyList(input)
   const queue: string[] = []
+  let head = 0
   const processed: string[] = []
   const distance = new Map<string, number>()
   const parent = new Map<string, string | null>()
@@ -118,7 +119,7 @@ export function createBfsSteps(input: BfsInput): readonly BfsStep[] {
   ) {
     steps.push({
       snapshot: {
-        queue: [...queue],
+        queue: queue.slice(head),
         processed: [...processed],
         distance: new Map(distance),
         parent: new Map(parent),
@@ -141,8 +142,8 @@ export function createBfsSteps(input: BfsInput): readonly BfsStep[] {
   })
 
   let lastLayer = 0
-  while (queue.length) {
-    const node = queue.shift()!
+  while (head < queue.length) {
+    const node = queue[head++]
     const layer = distance.get(node)!
     current = node
     const newLayer = layer > lastLayer
@@ -167,7 +168,7 @@ export function createBfsSteps(input: BfsInput): readonly BfsStep[] {
 
     processed.push(node)
     current = null
-    const checkpointId = processed.length === 1 && queue.length >= 2 ? 'bfs.next-dequeue' : undefined
+    const checkpointId = processed.length === 1 && queue.length - head >= 2 ? 'bfs.next-dequeue' : undefined
     emit({ kind: 'processed', node }, 'processed', `${node} 的所有邻居都检查完了。`, undefined, checkpointId)
   }
 

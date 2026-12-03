@@ -76,36 +76,36 @@ void trace(const string& event, const string& node, const string& from,
 }
 
 void bfs(const Input& input, const Graph& graph) {
-    std::deque<string> queue;
-    std::map<string, int> distance;
-    std::map<string, string> parent;
+    std::deque<string> queue;       // @bfs.init
+    std::map<string, int> distance;  // @bfs.init
+    std::map<string, string> parent; // @bfs.init
     trace("init", "", "", queue);
 
-    distance[input.start] = 0;
-    queue.push_back(input.start);
+    distance[input.start] = 0;     // @bfs.enqueue
+    queue.push_back(input.start); // @bfs.enqueue
     trace("enqueue", input.start, "", queue);
 
     while (!queue.empty()) {
-        const string u = queue.front();
-        queue.pop_front();
+        const string u = queue.front(); // @bfs.dequeue
+        queue.pop_front();              // @bfs.dequeue
         trace("dequeue", u, "", queue);
 
-        for (const auto& v : graph.at(u)) {
+        for (const auto& v : graph.at(u)) { // @bfs.check
             trace("check", v, u, queue);
-            if (distance.count(v)) {
+            if (distance.count(v)) { // @bfs.skip
                 trace("skip", v, u, queue);
-                continue;
+                continue; // @bfs.skip
             }
 
             // Assigning the distance marks v as discovered before it enters the queue.
-            distance[v] = distance.at(u) + 1;
-            parent[v] = u;
-            queue.push_back(v);
+            distance[v] = distance.at(u) + 1; // @bfs.discover
+            parent[v] = u;                    // @bfs.discover
+            queue.push_back(v);              // @bfs.discover
             trace("discover", v, u, queue);
         }
-        trace("processed", u, "", queue);
+        trace("processed", u, "", queue); // @bfs.processed
     }
-    trace("finish", "", "", queue);
+    trace("finish", "", "", queue); // @bfs.finish
 
     std::cout << "node|distance|parent\n";
     for (const auto& node : input.nodes) {

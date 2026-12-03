@@ -15,7 +15,7 @@ pnpm build
 | 路由 | 当前内容 |
 | --- | --- |
 | `/#/` | 学习地图与 BFS 入口 |
-| `/#/lab/bfs` | BFS 工作台，可切换预设、手动输入、切换邻居顺序，并播放、暂停、单步和跳转 |
+| `/#/lab/bfs` | BFS 工作台，可切换预设、手动输入、对比邻居顺序、切换 C++17 代码，并播放、暂停、单步和跳转 |
 | `/#/lab/linked-list`、`/#/lab/quicksort` | 课程接入入口 |
 | `/#/practice` | 练习与记录的接入入口 |
 
@@ -34,7 +34,7 @@ g++ -std=c++17 -O2 examples/bfs.cpp -o bfs
 ./bfs asc A A B C D E -- A-B A-C B-C D-E
 ```
 
-Windows PowerShell 中可将 `./bfs` 写成 `./bfs.exe`。每行依次输出步骤类型、涉及节点、检查边的起点以及本步完成后的队列。最后输出各节点的距离和父节点。
+Windows PowerShell 中可将 `./bfs` 写成 `./bfs.exe`。每行依次输出步骤类型、涉及节点、检查边的起点以及本步完成后的队列。最后输出各节点的距离和父节点。运行 `pnpm verify:bfs` 可逐步核对两个版本，需有 C++17 编译器。
 
 
 ## 项目流程
@@ -66,3 +66,4 @@ Windows PowerShell 中可将 `./bfs` 写成 `./bfs.exe`。每行依次输出步�
 - [网站设计方案](docs/网站设计方案.md)
 - [可视化课程目录与扩展路线](docs/可视化课程目录与扩展路线.md)
 - [项目流程、五人分工与验收](docs/项目流程与分工.md)
+- [BFS 阶段验收与交接](docs/BFS阶段验收与交接.md)
