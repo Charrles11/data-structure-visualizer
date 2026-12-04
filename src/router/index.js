@@ -1,4 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { findAlgorithm } from '@/data/algorithms'
+
+const bfsWorkbench = { name: 'workbench', params: { category: 'graph', slug: 'bfs' } }
 
 const routes = [
   {
@@ -32,8 +35,13 @@ const routes = [
     component: () => import('@/views/PracticeView.vue'),
     meta: { title: '练习与记录' },
   },
-  { path: '/lab/bfs', redirect: { name: 'workbench', params: { category: 'graph', slug: 'bfs' } } },
-  { path: '/:pathMatch(.*)*', redirect: '/' },
+  { path: '/lab/bfs', redirect: bfsWorkbench },
+  {
+    path: '/:pathMatch(.*)*',
+    name: 'not-found',
+    component: () => import('@/views/NotFoundView.vue'),
+    meta: { title: '页面未找到' },
+  },
 ]
 
 const router = createRouter({
@@ -43,8 +51,22 @@ const router = createRouter({
 })
 
 router.beforeEach((to) => {
-  if (to.path === '/' && to.hash === '#/lab/bfs') {
-    return { name: 'workbench', params: { category: 'graph', slug: 'bfs' } }
+  if (to.path === '/' && /^#\/lab\/bfs\/?(?:[?#]|$)/i.test(to.hash)) {
+    const legacyLocation = router.resolve(to.hash.slice(1))
+    return {
+      ...bfsWorkbench,
+      query: { ...to.query, ...legacyLocation.query },
+      hash: legacyLocation.hash,
+    }
+  }
+
+  if (to.name === 'workbench' && !findAlgorithm(to.params.category, to.params.slug)) {
+    return {
+      name: 'not-found',
+      params: { pathMatch: ['algorithms', to.params.category, to.params.slug] },
+      query: to.query,
+      hash: to.hash,
+    }
   }
 })
 

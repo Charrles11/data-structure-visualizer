@@ -1,5 +1,7 @@
 import type { AlgorithmStep } from './step'
 
+export const BFS_NEXT_DEQUEUE_CHECKPOINT = 'bfs.next-dequeue'
+
 export type NeighborOrder = 'asc' | 'desc'
 export type Edge = readonly [from: string, to: string]
 
@@ -112,7 +114,6 @@ export function createBfsSteps(input: BfsInput): readonly BfsStep[] {
 
   function emit(
     action: BfsAction,
-    anchor: string,
     explanation: string,
     milestone?: BfsStep['milestone'],
     checkpointId?: string,
@@ -125,7 +126,7 @@ export function createBfsSteps(input: BfsInput): readonly BfsStep[] {
         parent: new Map(parent),
         current,
       },
-      codeAnchors: [`bfs.${anchor}`],
+      codeAnchors: [`bfs.${action.kind}`],
       explanation,
       action,
       milestone,
@@ -133,11 +134,11 @@ export function createBfsSteps(input: BfsInput): readonly BfsStep[] {
     })
   }
 
-  emit({ kind: 'init' }, 'init', `从 ${input.start} 开始。先观察起点如何进入队列。`)
+  emit({ kind: 'init' }, `从 ${input.start} 开始。先观察起点如何进入队列。`)
   distance.set(input.start, 0)
   parent.set(input.start, null)
   queue.push(input.start)
-  emit({ kind: 'enqueue', node: input.start }, 'enqueue', `标记起点 ${input.start}，距离设为 0，然后入队。`, {
+  emit({ kind: 'enqueue', node: input.start }, `标记起点 ${input.start}，距离设为 0，然后入队。`, {
     label: `${input.start} 入队`,
   })
 
@@ -148,33 +149,33 @@ export function createBfsSteps(input: BfsInput): readonly BfsStep[] {
     current = node
     const newLayer = layer > lastLayer
     lastLayer = layer
-    emit({ kind: 'dequeue', node }, 'dequeue', `${node} 在队首，先出队。当前距离为 ${layer}。`,
+    emit({ kind: 'dequeue', node }, `${node} 在队首，先出队。当前距离为 ${layer}。`,
       newLayer ? { label: `进入距离 ${layer} 的层` } : undefined)
 
     for (const neighbor of adjacency.get(node)!) {
-      emit({ kind: 'check', node: neighbor, from: node }, 'check', `检查边 ${node}–${neighbor}。`)
+      emit({ kind: 'check', node: neighbor, from: node }, `检查边 ${node}–${neighbor}。`)
       if (distance.has(neighbor)) {
-        emit({ kind: 'skip', node: neighbor, from: node }, 'skip', `${neighbor} 已被发现，跳过这条边。`,
+        emit({ kind: 'skip', node: neighbor, from: node }, `${neighbor} 已被发现，跳过这条边。`,
           { label: `沿 ${node}–${neighbor} 跳过 ${neighbor}` })
         continue
       }
       distance.set(neighbor, layer + 1)
       parent.set(neighbor, node)
       queue.push(neighbor)
-      emit({ kind: 'discover', node: neighbor, from: node }, 'discover',
+      emit({ kind: 'discover', node: neighbor, from: node },
         `${neighbor} 首次被发现，父节点为 ${node}，距离为 ${layer + 1}，加入队尾。`,
         { label: `${neighbor} 首次入队` })
     }
 
     processed.push(node)
     current = null
-    const checkpointId = processed.length === 1 && queue.length - head >= 2 ? 'bfs.next-dequeue' : undefined
-    emit({ kind: 'processed', node }, 'processed', `${node} 的所有邻居都检查完了。`, undefined, checkpointId)
+    const checkpointId = processed.length === 1 && queue.length - head >= 2 ? BFS_NEXT_DEQUEUE_CHECKPOINT : undefined
+    emit({ kind: 'processed', node }, `${node} 的所有邻居都检查完了。`, undefined, checkpointId)
   }
 
   const unreachable = input.nodes.filter((node) => !distance.has(node))
   const summary = unreachable.length ? ` 不可达节点：${unreachable.join('、')}。` : ''
-  emit({ kind: 'finish' }, 'finish', `遍历完成。出队顺序为 ${processed.join(' → ')}。${summary}`, {
+  emit({ kind: 'finish' }, `遍历完成。出队顺序为 ${processed.join(' → ')}。${summary}`, {
     label: '遍历完成',
   })
   return steps

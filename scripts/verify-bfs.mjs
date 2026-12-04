@@ -12,9 +12,18 @@ const root = fileURLToPath(new URL('..', import.meta.url))
 const sourcePath = 'examples/bfs.cpp'
 const cppSource = readFileSync(join(root, sourcePath), 'utf8')
 const anchors = new Set(Array.from(cppSource.matchAll(/\/\/ @(bfs\.\w+)\r?$/gm), (match) => match[1]))
+assert.match(cppSource, /^using namespace std;\r?$/m, 'C++ demonstrations must declare using namespace std;')
 const compiler = process.env.CXX || 'g++'
 const single = { id: 'single', nodes: ['A'], edges: [], start: 'A' }
-const cases = [...bfsPresets, single]
+const custom = parseBfsInput({
+  nodes: 'N2，A a A_1 N03 N4 Node05 Z',
+  edges: 'N2-A N2-a，N2-A_1 A-N03 a-N03 A_1-N4 N03-N4 N03-Node05 N4-Node05 Node05-Z a-Z Z-A_1',
+  start: ' N2 ',
+}, 'asc')
+assert('input' in custom, 'The maximum-size custom graph must pass input validation')
+assert.equal(custom.input.nodes.length, 8)
+assert.equal(custom.input.edges.length, 12)
+const cases = [...bfsPresets, single, { ...custom.input, id: 'custom-limits' }]
 
 function serializeTrace(input, steps) {
   const last = steps.at(-1).snapshot
@@ -31,24 +40,48 @@ function serializeTrace(input, steps) {
 }
 
 function verifyEvents(input, steps) {
-  const reached = new Set()
-  for (const [index, step] of steps.entries()) {
-    const { action, snapshot, codeAnchors } = step
-    for (const anchor of codeAnchors) assert(anchors.has(anchor), 'Missing C++17 anchor ' + anchor)
+  assert.equal(steps[0].action.kind, 'init')
+  assert.equal(steps.at(-1).action.kind, 'finish')
+  const seen = new Set()
+  let lastDistance = 0
+
+  for (const [index, { action, snapshot, codeAnchors }] of steps.entries()) {
+    const previous = steps[index - 1]?.snapshot
+    const previousQueue = previous?.queue ?? []
+
+    assert.deepEqual(codeAnchors, ['bfs.' + action.kind], 'A step must highlight its own action')
+    assert(anchors.has(codeAnchors[0]), 'Missing C++17 anchor ' + codeAnchors[0])
+
     if (action.kind === 'enqueue' || action.kind === 'discover') {
-      assert(!reached.has(action.node), 'Node entered the queue twice: ' + action.node)
-      assert.equal(snapshot.queue.at(-1), action.node, 'New node belongs at queue tail')
-      reached.add(action.node)
+      assert(!seen.has(action.node), 'Node entered the queue twice: ' + action.node)
+      assert.deepEqual(snapshot.queue, [...previousQueue, action.node])
+      seen.add(action.node)
+
+      if (action.kind === 'discover') {
+        assert.equal(snapshot.parent.get(action.node), action.from)
+        assert.equal(snapshot.distance.get(action.node), previous.distance.get(action.from) + 1)
+      } else {
+        assert.equal(action.node, input.start)
+        assert.equal(snapshot.parent.get(action.node), null)
+        assert.equal(snapshot.distance.get(action.node), 0)
+      }
     } else if (action.kind === 'dequeue') {
-      assert.equal(action.node, steps[index - 1].snapshot.queue[0], 'Dequeue must take the queue head')
+      assert.equal(action.node, previousQueue[0], 'Dequeue must take the queue head')
+      assert.deepEqual(snapshot.queue, previousQueue.slice(1))
+      const distance = snapshot.distance.get(action.node)
+      assert(distance >= lastDistance, 'BFS must process layers in order')
+      lastDistance = distance
+    } else {
+      assert.deepEqual(snapshot.queue, previousQueue, 'This action must leave the queue unchanged')
     }
-    assert.equal(snapshot.distance.size, reached.size)
+
+    assert.equal(snapshot.distance.size, seen.size)
+    assert.equal(snapshot.parent.size, seen.size)
   }
-  assert.deepEqual(steps[0].snapshot.queue, [])
-  assert.equal(steps[0].snapshot.distance.size, 0)
-  assert.deepEqual(steps.at(-1).snapshot.queue, [])
-  assert.equal(steps.at(-1).snapshot.processed.length, reached.size)
-  assert.equal(steps.at(-1).snapshot.distance.get(input.start), 0)
+
+  const last = steps.at(-1).snapshot
+  assert.deepEqual(last.queue, [])
+  assert.equal(last.processed.length, seen.size)
 }
 
 function verifyLessonExamples() {
@@ -69,6 +102,7 @@ function verifyLessonExamples() {
   const { guided, transfer } = createBfsPracticeScenarios()
   assert.deepEqual(guided.options, ['B', 'C'])
   assert.equal(guided.answer, 'B')
+  assert.equal(guided.revealAt, guided.checkpoint + 1)
   assert.deepEqual(transfer.initial.queue, ['P', 'X'])
   assert.deepEqual(transfer.prompts.map((prompt) => prompt.queue), [['P', 'X'], ['X']])
 }
@@ -91,12 +125,29 @@ try {
     }
   }
 
-  for (const [input, args] of [
-    [{ nodes: 'A B', edges: 'A-Z', start: 'A' }, ['asc', 'A', 'A', 'B', '--', 'A-Z']],
-    [{ nodes: 'A B', edges: 'A-B B-A', start: 'A' }, ['asc', 'A', 'A', 'B', '--', 'A-B', 'B-A']],
-    [{ nodes: 'A', edges: 'A-A', start: 'A' }, ['asc', 'A', 'A', '--', 'A-A']],
-  ]) {
-    assert('errors' in parseBfsInput(input, 'asc'))
+  const invalidDrafts = [
+    [{ nodes: 'A B', edges: 'A-Z', start: 'A' }, 'edges'],
+    [{ nodes: 'A B', edges: 'A-B B-A', start: 'A' }, 'edges'],
+    [{ nodes: 'A', edges: 'A-A', start: 'A' }, 'edges'],
+    [{ nodes: 'A B', edges: 'A-B-C', start: 'A' }, 'edges'],
+    [{ nodes: 'A B', edges: 'A-B', start: 'Z' }, 'start'],
+    [{ nodes: 'A A', edges: '', start: 'A' }, 'nodes'],
+    [{ nodes: '', edges: '', start: 'A' }, 'nodes'],
+    [{ nodes: 'A 1B', edges: '', start: 'A' }, 'nodes'],
+    [{ nodes: 'A LongABC', edges: '', start: 'A' }, 'nodes'],
+    [{ nodes: 'A B C D E F G H I', edges: '', start: 'A' }, 'nodes'],
+    [{
+      nodes: custom.input.nodes.join(' '),
+      edges: [...custom.input.edges.map((edge) => edge.join('-')), 'A-Z'].join(' '),
+      start: custom.input.start,
+    }, 'edges'],
+  ]
+
+  for (const [draft, field] of invalidDrafts) {
+    const result = parseBfsInput(draft, 'asc')
+    assert(result.errors?.[field], 'Expected an error on ' + field + ': ' + JSON.stringify(draft))
+    const args = ['asc', draft.start, ...draft.nodes.split(' ').filter(Boolean), '--',
+      ...draft.edges.split(' ').filter(Boolean)]
     assert.throws(() => execFileSync(executable, args, { stdio: 'pipe' }), { status: 1 })
   }
 

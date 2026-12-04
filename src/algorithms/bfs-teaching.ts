@@ -1,4 +1,4 @@
-import { createBfsSteps } from './bfs.ts'
+import { BFS_NEXT_DEQUEUE_CHECKPOINT, createBfsSteps } from './bfs.ts'
 import type { BfsInput } from './bfs'
 import { bfsPresets } from './bfs-presets.ts'
 
@@ -6,7 +6,7 @@ import { bfsPresets } from './bfs-presets.ts'
 export function createBfsPracticeScenarios() {
   const guidedInput: BfsInput = { ...bfsPresets[0], order: 'asc' }
   const guidedSteps = createBfsSteps(guidedInput)
-  const guidedIndex = guidedSteps.findIndex((step) => step.checkpointId === 'bfs.next-dequeue')
+  const guidedIndex = guidedSteps.findIndex((step) => step.checkpointId === BFS_NEXT_DEQUEUE_CHECKPOINT)
   const nextStep = guidedSteps[guidedIndex + 1]
   if (guidedIndex < 0 || nextStep?.action.kind !== 'dequeue') {
     throw new Error('BFS guided practice is missing its dequeue event.')
