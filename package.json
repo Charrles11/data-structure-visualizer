@@ -6,8 +6,9 @@
   "description": "数据结构与算法可视化学习平台 · C 部分（页面与组件）工作台骨架",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview --port 4173"
+    "build": "vue-tsc --noEmit && vite build",
+    "preview": "vite preview --port 4173",
+    "verify:bfs": "node --experimental-strip-types scripts/verify-bfs.mjs"
   },
   "dependencies": {
     "@phosphor-icons/vue": "^2.2.1",
@@ -20,6 +21,8 @@
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "^5.2.1",
-    "vite": "^5.4.11"
+    "typescript": "5.9.3",
+    "vite": "^5.4.11",
+    "vue-tsc": "3.1.8"
   }
 }

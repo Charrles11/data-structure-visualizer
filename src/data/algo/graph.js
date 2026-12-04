@@ -1,3 +1,4 @@
+import { bfsCatalogueDemo } from '@/algorithms/bfs-graph-frame'
 /**
  * 图结构 · 前 5 个：邻接矩阵 / 邻接链表 / BFS / DFS / 拓扑排序
  */
@@ -144,89 +145,6 @@ function buildAdjLink() {
   r.add(1, `建完。注意每个顶点的边表长度就是它的度。想判断 ${vs[0]} 和 ${vs[5]} 是否相邻，得扫表——这是邻接表比矩阵慢的地方。`, st(
     '边表长度 = 顶点度数'
   ), [{ k: '空间', v: 'O(n + e)' }, { k: '判断相邻', v: 'O(度)' }])
-
-  return r.frames
-}
-
-/* ==================== BFS ==================== */
-const bfsCode = [
-  'void BFS(Graph G, int v) {',
-  '    visit(v); visited[v] = 1;',
-  '    InitQueue(Q); EnQueue(Q, v);          // 起点入队',
-  '    while (!isEmpty(Q)) {',
-  '        DeQueue(Q, u);                    // 队首出队',
-  '        for (w = FirstNeighbor(G, u); w >= 0; w = NextNeighbor(G, u, w)) {',
-  '            if (!visited[w]) {',
-  '                visit(w); visited[w] = 1;',
-  '                EnQueue(Q, w);            // 未访问的邻居入队',
-  '            }',
-  '        }',
-  '    }',
-  '}',
-]
-
-function buildBfs() {
-  const r = recorder()
-  const adj = {}
-  G6.nodes.forEach((n) => (adj[n.id] = []))
-  G6.edges.forEach(([a, b]) => {
-    adj[a].push(b)
-    adj[b].push(a)
-  })
-  Object.keys(adj).forEach((k) => adj[k].sort())
-
-  const visited = new Set(['A'])
-  const queue = ['A']
-  const treeEdges = []
-
-  const st = (note, extra = {}) => ({
-    kind: 'graph',
-    nodes: G6.nodes.map((n) => ({ ...n })),
-    edges: G6.edges.map(([u, v, w]) => ({
-      u, v, w,
-      state: treeEdges.some(([a, b]) => (a === u && b === v) || (a === v && b === u)) ? 'tree' : '',
-    })),
-    visited: Array.from(visited),
-    queue: queue.slice(),
-    note,
-    ...extra,
-  })
-
-  r.add(2, '从 A 出发。BFS 的铁律：先进先出。它保证先访问距离 1 的，再距离 2 的——无权图上第一次到达就是最短路径。', st('A 入队'), [
-    { k: '队列', v: 'A' },
-    { k: '已访问', v: '1' },
-  ])
-
-  let guard = 0
-  while (queue.length && guard++ < 40) {
-    const u = queue.shift()
-    r.add(4, `队首 ${u} 出队，接下来扫它的所有邻居：${adj[u].join('、')}。`, st(`${u} 出队，检查邻居`, { current: u }), [
-      { k: '当前', v: u },
-      { k: '队列长度', v: String(queue.length) },
-    ])
-
-    for (const w of adj[u]) {
-      const seen = visited.has(w)
-      r.add(5, `看邻居 ${w}：${seen ? '已经访问过，跳过。' : '没访问过，标记并入队。'}`, st(
-        `检查 ${u} → ${w}`,
-        { current: u, scanning: [w] }
-      ), [{ k: '邻居', v: w }, { k: '状态', v: seen ? '已访问' : '入队' }])
-
-      if (!seen) {
-        visited.add(w)
-        treeEdges.push([u, w])
-        queue.push(w)
-        r.add(8, `${w} 标记已访问并入队。边 ${u}—${w} 成为广度优先生成树的一条边。`, st(
-          `${w} 入队，队列 [${queue.join(',')}]`,
-          { current: u, scanning: [w] }
-        ), [{ k: '队列', v: queue.join(',') }, { k: '已访问', v: String(visited.size) }])
-      }
-    }
-  }
-
-  r.add(11, `队列空，全部 ${visited.size} 个顶点访问完。生成树有 ${treeEdges.length} 条边，正好是 n−1。按出队顺序看，就是一圈一圈往外扩散。`, st(
-    'BFS 完成'
-  ), [{ k: '生成树边数', v: String(treeEdges.length) }, { k: '已访问', v: String(visited.size) }])
 
   return r.frames
 }
@@ -404,7 +322,7 @@ function buildTopo() {
 export const graphDemos = {
   'graph-matrix': { code: matrixCode, def: [], input: '', noInput: true, build: () => buildAdjMatrix() },
   'graph-link': { code: adjLinkCode, def: [], input: '', noInput: true, build: () => buildAdjLink() },
-  bfs: { code: bfsCode, def: [], input: '', noInput: true, build: () => buildBfs() },
+  bfs: bfsCatalogueDemo,
   dfs: { code: dfsCode, def: [], input: '', noInput: true, build: () => buildDfs() },
   topological: { code: topoCode, def: [], input: '', noInput: true, build: () => buildTopo() },
 }

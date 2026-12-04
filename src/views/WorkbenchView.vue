@@ -11,6 +11,7 @@ import VisualCanvas from '@/components/VisualCanvas.vue'
 import CodePanel from '@/components/CodePanel.vue'
 import PlayerControls from '@/components/PlayerControls.vue'
 import DataInputBar from '@/components/DataInputBar.vue'
+import BfsLab from '@/components/BfsLab.vue'
 import { findAlgorithm } from '@/data/algorithms'
 import { hasDemo, demoMeta } from '@/data/algo'
 import { usePlayerStore } from '@/stores/player'
@@ -20,6 +21,12 @@ const route = useRoute()
 const router = useRouter()
 const player = usePlayerStore()
 const ui = useUiStore()
+
+const isBfs = computed(() => route.params.category === 'graph' && route.params.slug === 'bfs')
+const bfsInitialStep = computed(() => {
+  const value = Number(route.query.step)
+  return Number.isSafeInteger(value) && value >= 0 ? value : 0
+})
 
 const algo = computed(() => findAlgorithm(route.params.category, route.params.slug))
 const supported = computed(() => hasDemo(route.params.slug))
@@ -67,6 +74,10 @@ watch(palette, (v) => {
 })
 
 function boot() {
+  if (isBfs.value) {
+    player.pause()
+    return
+  }
   const slug = route.params.slug
   player.load(slug, [])
   const step = Number(route.query.step)
@@ -81,6 +92,7 @@ watch(
 )
 
 function onKey(e) {
+  if (isBfs.value) return
   const tag = (e.target?.tagName || '').toLowerCase()
   if (tag === 'input' || tag === 'textarea') return
   if (e.key === 'ArrowRight') {
@@ -105,10 +117,11 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="wb">
+  <div class="wb" :class="{ 'wb--bfs': isBfs }">
     <AlgoSidebar class="wb__side" />
 
-    <section class="wb__stage">
+    <BfsLab v-if="isBfs" :initial-step="bfsInitialStep" />
+    <section v-else class="wb__stage">
       <header class="wb__bar">
         <div class="wb__title-wrap">
           <h1 class="wb__title">{{ algo?.name || '未找到该算法' }}</h1>
@@ -174,7 +187,7 @@ onBeforeUnmount(() => {
       <DataInputBar v-if="supported" />
     </section>
 
-    <CodePanel class="wb__code" :lines="player.codeLines" :current-line="supported ? player.currentLine : -1" />
+    <CodePanel v-if="!isBfs" class="wb__code" :lines="player.codeLines" :current-line="supported ? player.currentLine : -1" />
   </div>
 </template>
 

@@ -21,28 +21,33 @@ const props = defineProps({
   empty: { type: Boolean, default: false },
 })
 
-const VB_W = 1000
-const VB_H = 520
-const R = 22
+const compact = computed(() => props.state?.compact === true)
+const VB_W = computed(() => compact.value ? 520 : 1000)
+const VB_H = computed(() => compact.value ? 310 : 520)
+const R = computed(() => compact.value ? 23 : 22)
+const padX = computed(() => compact.value ? 43 : 90)
+const padTop = computed(() => compact.value ? 34 : 70)
+const padBottom = computed(() => compact.value ? 44 : 100)
 
 const nodes = computed(() => props.state?.nodes || [])
 const pos = computed(() => {
   const m = new Map()
   nodes.value.forEach((n) => {
     m.set(n.id, {
-      x: 90 + (n.x ?? 0.5) * (VB_W - 180),
-      y: 70 + (n.y ?? 0.5) * (VB_H - 170),
+      x: padX.value + (n.x ?? 0.5) * (VB_W.value - 2 * padX.value),
+      y: padTop.value + (n.y ?? 0.5) * (VB_H.value - padTop.value - padBottom.value),
     })
   })
   return m
 })
 
 const visited = computed(() => new Set(props.state?.visited || []))
+const discovered = computed(() => new Set(props.state?.discovered || []))
 const scanning = computed(() => new Set(props.state?.scanning || []))
 
 const items = computed(() =>
   nodes.value.map((n) => {
-    const p = pos.value.get(n.id) || { x: VB_W / 2, y: VB_H / 2 }
+    const p = pos.value.get(n.id) || { x: VB_W.value / 2, y: VB_H.value / 2 }
     return {
       ...n,
       cx: p.x,
@@ -50,6 +55,7 @@ const items = computed(() =>
       on: n.id === props.state?.current,
       done: visited.value.has(n.id),
       scan: scanning.value.has(n.id),
+      queued: discovered.value.has(n.id) && !visited.value.has(n.id) && n.id !== props.state?.current,
     }
   })
 )
@@ -69,10 +75,10 @@ const edges = computed(() =>
       const uy = dy / len
       return {
         ...e,
-        x1: a.cx + ux * R,
-        y1: a.cy + uy * R,
-        x2: b.cx - ux * (R + 2),
-        y2: b.cy - uy * (R + 2),
+        x1: a.cx + ux * R.value,
+        y1: a.cy + uy * R.value,
+        x2: b.cx - ux * (R.value + 2),
+        y2: b.cy - uy * (R.value + 2),
         mx: (a.cx + b.cx) / 2,
         my: (a.cy + b.cy) / 2 - 8,
         cls: e.state || (e.inTree ? 'tree' : ''),
@@ -126,16 +132,16 @@ const bar = computed(() => {
         :y2="e.y2"
         class="cv__edge"
         :class="`is-${e.cls || 'plain'}`"
-        :marker-end="e.cls === 'hot' ? 'url(#gArrowHot)' : 'url(#gArrow)'"
+        :marker-end="state?.directed === false ? undefined : e.cls === 'hot' ? 'url(#gArrowHot)' : 'url(#gArrow)'"
       />
       <text v-for="(e, k) in edges" :key="'w' + k" :x="e.mx" :y="e.my" class="cv__w" :class="`is-${e.cls || 'plain'}`">
         {{ e.w }}
       </text>
     </g>
 
-    <g v-for="n in items" :key="n.id">
-      <circle :cx="n.cx" :cy="n.cy" :r="R" class="cv__node" :class="{ 'is-on': n.on, 'is-done': n.done, 'is-scan': n.scan }" />
-      <text :x="n.cx" :y="n.cy + 6" class="cv__val">{{ n.id }}</text>
+    <g v-for="n in items" :key="n.id" :data-graph-node="n.id">
+      <circle :cx="n.cx" :cy="n.cy" :r="R" class="cv__node node-body" :class="{ 'is-on': n.on, 'is-done': n.done, 'is-scan': n.scan, 'is-queued': n.queued }" />
+      <text :x="n.cx" :y="n.cy + 6" class="cv__val" :class="{ 'is-long': compact && n.id.length > 4 }">{{ n.id }}</text>
     </g>
 
     <g v-for="(l, k) in labels" :key="'l' + k">
@@ -221,6 +227,13 @@ const bar = computed(() => {
   transition: fill 0.22s ease;
 }
 
+.cv__node.is-queued {
+  stroke: #80e4e1;
+  stroke-dasharray: 4 2;
+}
+.cv__val.is-long {
+  font-size: 12px;
+}
 .cv__node.is-done {
   fill: rgba(24, 160, 88, 0.6);
   stroke: #fff;

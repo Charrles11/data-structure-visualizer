@@ -3,3 +3,4 @@ dist
 shots/*.png
 .DS_Store
 *.local
+*.exe

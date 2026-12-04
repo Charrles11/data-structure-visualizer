@@ -32,6 +32,7 @@ const routes = [
     component: () => import('@/views/PracticeView.vue'),
     meta: { title: '练习与记录' },
   },
+  { path: '/lab/bfs', redirect: { name: 'workbench', params: { category: 'graph', slug: 'bfs' } } },
   { path: '/:pathMatch(.*)*', redirect: '/' },
 ]
 
@@ -39,6 +40,12 @@ const router = createRouter({
   history: createWebHistory(),
   routes,
   scrollBehavior: () => ({ top: 0 }),
+})
+
+router.beforeEach((to) => {
+  if (to.path === '/' && to.hash === '#/lab/bfs') {
+    return { name: 'workbench', params: { category: 'graph', slug: 'bfs' } }
+  }
 })
 
 router.afterEach((to) => {
