@@ -1,7 +1,11 @@
 <script setup lang="ts">
-defineProps<{
+import { computed } from 'vue'
+
+const props = defineProps<{
   cursor: number
   last: number
+  /** 检查点上限（含）。不传或等于 last 表示不限制。 */
+  reach?: number
   action: string
   playing: boolean
   canReplay: boolean
@@ -12,6 +16,7 @@ defineProps<{
 
 const emit = defineEmits<{
   jump: [index: number]
+  preview: [index: number]
   move: [direction: -1 | 1]
   toggle: []
   replay: []
@@ -19,13 +24,26 @@ const emit = defineEmits<{
 }>()
 const speed = defineModel<number>('speed', { required: true })
 
+const max = computed(() => Math.min(props.reach ?? props.last, props.last))
+const limited = computed(() => max.value < props.last)
+const atLimit = computed(() => limited.value && props.cursor >= max.value)
+const visibleMarks = computed(() => props.marks.filter((mark) => mark.index <= max.value))
+const primaryLabel = computed(() => props.playing ? '暂停' : atLimit.value ? '已到检查点' : props.cursor >= props.last ? '重播' : '播放')
+
 function useShortcuts(event: KeyboardEvent) {
   if (event.target !== event.currentTarget || event.altKey || event.metaKey || event.ctrlKey) return
-  if (event.key === ' ') emit('toggle')
-  else if (event.key === 'ArrowLeft') emit('move', -1)
-  else if (event.key === 'ArrowRight') emit('move', 1)
-  else return
+  if (event.key === ' ') {
+    if (!atLimit.value || props.playing) emit('toggle')
+  } else if (event.key === 'ArrowLeft') {
+    if (props.cursor > 0) emit('move', -1)
+  } else if (event.key === 'ArrowRight') {
+    if (props.cursor < max.value) emit('move', 1)
+  } else return
   event.preventDefault()
+}
+
+function rangeValue(event: Event) {
+  return Number((event.target as HTMLInputElement).value)
 }
 </script>
 
@@ -34,11 +52,11 @@ function useShortcuts(event: KeyboardEvent) {
     <div class="timeline">
       <label for="step-cursor">进度</label>
       <div class="timeline-track">
-        <input id="step-cursor" type="range" min="0" :max="last" :value="cursor" :aria-valuetext="`第 ${cursor} 步，共 ${last} 步，${action}`"
-          @input="emit('jump', Number(($event.target as HTMLInputElement).value))" />
+        <input id="step-cursor" type="range" min="0" :max="max" :value="cursor" :aria-valuetext="`第 ${cursor} 步，共 ${last} 步，${action}`"
+          @input="emit('preview', rangeValue($event))" @change="emit('jump', rangeValue($event))" />
         <div class="timeline-marks" aria-label="关键步骤标记">
-          <button v-for="mark in marks" :key="mark.index" class="timeline-mark" type="button"
-            :style="{ '--mark': (mark.index / last) * 100 + '%' }"
+          <button v-for="mark in visibleMarks" :key="mark.index" class="timeline-mark" type="button"
+            :style="{ '--mark': (max > 0 ? mark.index / max : 0) * 100 + '%' }"
             :aria-label="`第 ${mark.index} 步，${mark.label}`"
             :aria-current="cursor === mark.index ? 'step' : undefined"
             :title="mark.label" @click="emit('jump', mark.index)" />
@@ -46,10 +64,13 @@ function useShortcuts(event: KeyboardEvent) {
       </div>
       <output for="step-cursor" class="mono">{{ cursor }} / {{ last }}</output>
     </div>
+    <p v-if="limited" class="player-limit" role="status">
+      {{ atLimit ? `已到检查点（第 ${max} 步）。提交答案后才能继续。` : `练习中：最多可前进到第 ${max} 步。` }}
+    </p>
     <div class="player-controls">
       <button type="button" :disabled="cursor === 0" @click="emit('move', -1)">上一步</button>
-      <button type="button" class="primary play-button" @click="emit('toggle')">{{ playing ? '暂停' : cursor === last ? '重播' : '播放' }}</button>
-      <button type="button" :disabled="cursor === last" @click="emit('move', 1)">下一步</button>
+      <button type="button" class="primary play-button" :disabled="atLimit && !playing" @click="emit('toggle')">{{ primaryLabel }}</button>
+      <button type="button" :disabled="cursor >= max" @click="emit('move', 1)">下一步</button>
       <button type="button" :disabled="!canReplay" @click="emit('replay')">重看本步</button>
       <details class="player-settings">
         <summary>设置</summary>
@@ -70,3 +91,13 @@ function useShortcuts(event: KeyboardEvent) {
     </div>
   </section>
 </template>
+
+<style scoped>
+.player-limit {
+  flex-basis: 100%;
+  order: 2;
+  margin: 0;
+  font-size: .82rem;
+  color: var(--text2, inherit);
+}
+</style>
