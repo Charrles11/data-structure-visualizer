@@ -198,90 +198,93 @@ const frame = computed(() => {
 }
 
 .cv__note {
-  fill: rgba(255, 255, 255, 0.82);
+  fill: var(--cv-ink-82);
   font-size: 15px;
   text-anchor: middle;
 }
 
 .cv__cell {
-  fill: rgba(255, 255, 255, 0.09);
-  stroke: rgba(255, 255, 255, 0.55);
+  fill: var(--cv-fill-09);
+  stroke: var(--cv-ink-55);
   stroke-width: 1.2;
   transition: fill 0.22s ease, stroke 0.22s ease;
 }
 
 .cv__cell.is-on {
-  fill: #fff;
-  stroke: #fff;
+  fill: var(--cv-emph);
+  stroke: var(--cv-emph-stroke);
 }
 
 .cv__cell.is-hot {
-  fill: #ffd92b;
-  stroke: #ffd92b;
+  fill: var(--cv-amber);
+  stroke: var(--cv-amber);
 }
 
 .cv__cell.is-done {
-  fill: rgba(24, 160, 88, 0.55);
-  stroke: rgba(255, 255, 255, 0.7);
+  fill: var(--cv-green-soft);
+  stroke: var(--cv-ink-70);
 }
 
 .cv__cell.is-blank {
-  fill: rgba(255, 255, 255, 0.02);
-  stroke: rgba(255, 255, 255, 0.4);
+  fill: var(--cv-fill-02);
+  stroke: var(--cv-ink-40);
   stroke-dasharray: 4 3;
 }
 
 .cv__val {
-  fill: #fff;
+  fill: var(--cv-ink);
   font-family: var(--font-mono);
   font-size: 26px;
   font-weight: 600;
   text-anchor: middle;
 }
 
-.cv__cell.is-on + .cv__val,
+.cv__cell.is-on + .cv__val {
+  fill: var(--cv-emph-ink);
+}
+
 .cv__cell.is-hot + .cv__val {
-  fill: var(--primary);
+  fill: var(--cv-amber-ink);
 }
 
 .cv__idx {
-  fill: rgba(255, 255, 255, 0.55);
+  fill: var(--cv-ink-55);
   font-family: var(--font-mono);
   font-size: 15px;
   text-anchor: middle;
 }
 
 .cv__bar {
-  fill: rgba(255, 255, 255, 0.45);
+  fill: var(--cv-bar);
   transition: fill 0.22s ease;
 }
 
 .cv__bar.is-on {
-  fill: #fff;
+  fill: var(--cv-emph);
 }
 
 .cv__bar.is-hot {
-  fill: #ffd92b;
+  fill: var(--cv-amber);
 }
 
 .cv__bar.is-done {
-  fill: rgba(24, 160, 88, 0.9);
+  fill: var(--cv-green);
 }
 
 .cv__barnum {
-  fill: rgba(255, 255, 255, 0.9);
+  fill: var(--cv-ink-90);
   font-family: var(--font-mono);
   font-size: 13px;
   text-anchor: middle;
 }
 
 .cv__barnum.is-on {
-  fill: #fff;
+  fill: var(--cv-ink);
   font-weight: 700;
 }
 
 .cv__axis {
-  stroke: rgba(255, 255, 255, 0.3);
+  stroke: var(--cv-axis);
   stroke-width: 1;
 }
 
@@ -289,39 +292,39 @@ const frame = computed(() => {
   font-family: var(--font-mono);
   font-size: 13px;
   text-anchor: middle;
-  fill: #fff;
+  fill: var(--cv-ink);
 }
 
 .cv__ptr.tone-gold {
-  fill: #ffd92b;
+  fill: var(--cv-amber);
 }
 
 .cv__ptr.tone-cyan {
-  fill: #6ee7ff;
+  fill: var(--cv-cyan);
 }
 
 .cv__ptr.tone-pink {
-  fill: #ff9ec4;
+  fill: var(--cv-pink);
 }
 
 .cv__ptrArrow {
-  fill: #fff;
+  fill: var(--cv-ink);
 }
 
 .cv__ptrArrow.tone-gold {
-  fill: #ffd92b;
+  fill: var(--cv-amber);
 }
 
 .cv__ptrArrow.tone-cyan {
-  fill: #6ee7ff;
+  fill: var(--cv-cyan);
 }
 
 .cv__ptrArrow.tone-pink {
-  fill: #ff9ec4;
+  fill: var(--cv-pink);
 }
 
 .cv__badge {
-  fill: #fff;
+  fill: var(--cv-ink);
   font-family: var(--font-mono);
   font-size: 13px;
   font-weight: 700;
@@ -329,21 +332,21 @@ const frame = computed(() => {
 }
 
 .cv__badge.tone-gold {
-  fill: #ffd92b;
+  fill: var(--cv-amber);
 }
 
 .cv__badge.tone-cyan {
-  fill: #6ee7ff;
+  fill: var(--cv-cyan);
 }
 
 .cv__ghostBox {
-  fill: rgba(0, 0, 0, 0.18);
-  stroke: rgba(255, 255, 255, 0.4);
+  fill: var(--cv-ghost-bg);
+  stroke: var(--cv-ink-40);
   stroke-dasharray: 4 3;
 }
 
 .cv__ghostText {
-  fill: rgba(255, 255, 255, 0.9);
+  fill: var(--cv-ink-90);
   font-family: var(--font-mono);
   font-size: 14px;
   text-anchor: middle;
@@ -355,6 +358,6 @@ const frame = computed(() => {
   width: 100%;
   height: 100%;
   font-size: 14px;
-  color: rgba(255, 255, 255, 0.6);
+  color: var(--cv-ink-60);
 }
 </style>

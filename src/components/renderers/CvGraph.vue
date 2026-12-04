@@ -113,10 +113,10 @@ const bar = computed(() => {
   <svg v-if="items.length" class="cv" :viewBox="`0 0 ${VB_W} ${VB_H}`" preserveAspectRatio="xMidYMid meet">
     <defs>
       <marker id="gArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-        <path d="M0,0 L10,5 L0,10 z" fill="rgba(255,255,255,.75)" />
+        <path d="M0,0 L10,5 L0,10 z" fill="var(--cv-ink-75)" />
       </marker>
       <marker id="gArrowHot" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-        <path d="M0,0 L10,5 L0,10 z" fill="#ffd92b" />
+        <path d="M0,0 L10,5 L0,10 z" fill="var(--cv-amber)" />
       </marker>
     </defs>
 
@@ -173,24 +173,24 @@ const bar = computed(() => {
 }
 
 .cv__note {
-  fill: rgba(255, 255, 255, 0.82);
+  fill: var(--cv-ink-82);
   font-size: 15px;
   text-anchor: middle;
 }
 
 .cv__edge {
-  stroke: rgba(255, 255, 255, 0.45);
+  stroke: var(--cv-ink-45);
   stroke-width: 1.5;
   transition: stroke 0.22s ease, stroke-width 0.22s ease;
 }
 
 .cv__edge.is-tree {
-  stroke: #fff;
+  stroke: var(--cv-ink);
   stroke-width: 2.6;
 }
 
 .cv__edge.is-hot {
-  stroke: #ffd92b;
+  stroke: var(--cv-amber);
   stroke-width: 3;
 }
 
@@ -200,19 +200,19 @@ const bar = computed(() => {
 }
 
 .cv__w {
-  fill: rgba(255, 255, 255, 0.75);
+  fill: var(--cv-ink-75);
   font-family: var(--font-mono);
   font-size: 12px;
   text-anchor: middle;
 }
 
 .cv__w.is-tree {
-  fill: #fff;
+  fill: var(--cv-ink);
   font-weight: 700;
 }
 
 .cv__w.is-hot {
-  fill: #ffd92b;
+  fill: var(--cv-amber);
   font-weight: 700;
 }
 
@@ -221,36 +221,36 @@ const bar = computed(() => {
 }
 
 .cv__node {
-  fill: rgba(255, 255, 255, 0.1);
-  stroke: rgba(255, 255, 255, 0.72);
+  fill: var(--cv-fill-10);
+  stroke: var(--cv-ink-72);
   stroke-width: 1.6;
   transition: fill 0.22s ease;
 }
 
 .cv__node.is-queued {
-  stroke: #80e4e1;
+  stroke: var(--cv-cyan);
   stroke-dasharray: 4 2;
 }
 .cv__val.is-long {
   font-size: 12px;
 }
 .cv__node.is-done {
-  fill: rgba(24, 160, 88, 0.6);
-  stroke: #fff;
+  fill: var(--cv-green-soft);
+  stroke: var(--cv-ink);
 }
 
 .cv__node.is-scan {
-  stroke: #6ee7ff;
+  stroke: var(--cv-cyan);
   stroke-width: 2.6;
 }
 
 .cv__node.is-on {
-  fill: #fff;
-  stroke: #fff;
+  fill: var(--cv-emph);
+  stroke: var(--cv-emph-stroke);
 }
 
 .cv__val {
-  fill: #fff;
+  fill: var(--cv-ink);
   font-family: var(--font-mono);
   font-size: 15px;
   font-weight: 700;
@@ -258,7 +258,7 @@ const bar = computed(() => {
 }
 
 .cv__node.is-on + .cv__val {
-  fill: var(--primary);
+  fill: var(--cv-emph-ink);
 }
 
 .cv__label {
@@ -267,25 +267,25 @@ const bar = computed(() => {
 }
 
 .cv__label.tone-gold {
-  fill: #ffd92b;
+  fill: var(--cv-amber);
 }
 
 .cv__label.tone-cyan {
-  fill: #6ee7ff;
+  fill: var(--cv-cyan);
 }
 
 .cv__barBox {
-  fill: rgba(0, 0, 0, 0.2);
-  stroke: rgba(255, 255, 255, 0.28);
+  fill: var(--cv-ghost-bg);
+  stroke: var(--cv-ink-40);
 }
 
 .cv__barTitle {
-  fill: rgba(255, 255, 255, 0.8);
+  fill: var(--cv-ink-82);
   font-size: 12px;
 }
 
 .cv__barItem {
-  stroke: rgba(255, 255, 255, 0.6);
+  stroke: var(--cv-ink-60);
 }
 
 .cv__barItem.tone-cyan {
@@ -297,14 +297,14 @@ const bar = computed(() => {
 }
 
 .cv__barVal {
-  fill: #fff;
+  fill: var(--cv-ink);
   font-family: var(--font-mono);
   font-size: 12px;
   text-anchor: middle;
 }
 
 .cv__barEmpty {
-  fill: rgba(255, 255, 255, 0.45);
+  fill: var(--cv-ink-45);
   font-size: 12px;
 }
 
@@ -314,6 +314,6 @@ const bar = computed(() => {
   width: 100%;
   height: 100%;
   font-size: 14px;
-  color: rgba(255, 255, 255, 0.6);
+  color: var(--cv-ink-60);
 }
 </style>

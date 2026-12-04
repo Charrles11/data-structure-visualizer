@@ -213,7 +213,7 @@ const hints = computed(() => {
   <svg v-if="items.length || state?.note" class="cv" :viewBox="`0 0 ${VB_W} ${VB_H}`" preserveAspectRatio="xMidYMid meet">
     <defs>
       <marker id="treeArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-        <path d="M0,0 L10,5 L0,10 z" fill="rgba(255,255,255,.8)" />
+        <path d="M0,0 L10,5 L0,10 z" fill="var(--cv-ink-82)" />
       </marker>
     </defs>
 
@@ -293,66 +293,66 @@ const hints = computed(() => {
 }
 
 .cv__note {
-  fill: rgba(255, 255, 255, 0.82);
+  fill: var(--cv-ink-82);
   font-size: 15px;
   text-anchor: middle;
 }
 
 .cv__edge {
-  stroke: rgba(255, 255, 255, 0.55);
+  stroke: var(--cv-ink-55);
   stroke-width: 1.4;
   transition: stroke 0.22s ease;
 }
 
 .cv__edge.is-hot {
-  stroke: #ffd92b;
+  stroke: var(--cv-amber);
   stroke-width: 2.4;
 }
 
 .cv__thread {
-  stroke: #6ee7ff;
+  stroke: var(--cv-cyan);
   stroke-width: 1.2;
   stroke-dasharray: 5 4;
   opacity: 0.8;
 }
 
 .cv__node {
-  fill: rgba(255, 255, 255, 0.1);
-  stroke: rgba(255, 255, 255, 0.7);
+  fill: var(--cv-fill-10);
+  stroke: var(--cv-ink-70);
   stroke-width: 1.5;
   transition: fill 0.22s ease, stroke 0.22s ease;
 }
 
 .cv__node.is-hot {
-  stroke: #ffd92b;
+  stroke: var(--cv-amber);
   stroke-width: 2.2;
 }
 
 .cv__node.is-done {
   fill: rgba(24, 160, 88, 0.65);
-  stroke: #fff;
+  stroke: var(--cv-ink);
 }
 
 .cv__node.is-on {
-  fill: #fff;
-  stroke: #fff;
+  fill: var(--cv-emph);
+  stroke: var(--cv-emph-stroke);
 }
 
 /* ---------- 红黑树配色 ---------- */
 .cv__node.tone-red {
   fill: #e0473c;
-  stroke: #ff8a80;
+  stroke: var(--cv-red);
 }
 
 .cv__node.tone-black {
   fill: #1b1e28;
-  stroke: rgba(255, 255, 255, 0.85);
+  stroke: var(--cv-ink-90);
   stroke-width: 2;
 }
 
 .cv__node.tone-new {
-  fill: #ffd92b;
-  stroke: #fff3b0;
+  fill: var(--cv-amber);
+  stroke: var(--cv-amber-soft);
 }
 
 .cv__node.tone-new + .cv__val {
@@ -360,53 +360,53 @@ const hints = computed(() => {
 }
 
 .cv__node.tone-rot {
-  stroke: #6ee7ff;
+  stroke: var(--cv-cyan);
   stroke-width: 3;
 }
 
 /* ---------- B 树多关键字节点 ---------- */
 .cv__keys {
-  fill: rgba(255, 255, 255, 0.12);
-  stroke: rgba(255, 255, 255, 0.75);
+  fill: var(--cv-fill-10);
+  stroke: var(--cv-ink-75);
   stroke-width: 1.6;
   transition: fill 0.22s ease, stroke 0.22s ease;
 }
 
 .cv__keys.is-hot {
-  stroke: #ffd92b;
+  stroke: var(--cv-amber);
   stroke-width: 2.4;
 }
 
 .cv__keys.is-done {
-  fill: rgba(24, 160, 88, 0.55);
+  fill: var(--cv-green-soft);
 }
 
 .cv__keys.is-on {
-  fill: rgba(255, 255, 255, 0.92);
+  fill: var(--cv-ink-92);
 }
 
 .cv__keys.is-on ~ text.cv__val {
-  fill: var(--primary);
+  fill: var(--cv-emph-ink);
 }
 
 .cv__keys.tone-new {
   fill: rgba(255, 217, 43, 0.9);
-  stroke: #fff3b0;
+  stroke: var(--cv-amber-soft);
 }
 
 .cv__keys.tone-split {
   fill: rgba(224, 71, 60, 0.85);
-  stroke: #ff8a80;
+  stroke: var(--cv-red);
   stroke-width: 2.4;
 }
 
 .cv__keydiv {
-  stroke: rgba(255, 255, 255, 0.4);
+  stroke: var(--cv-ink-40);
   stroke-width: 1;
 }
 
 .cv__val {
-  fill: #fff;
+  fill: var(--cv-ink);
   font-family: var(--font-mono);
   font-size: 15px;
   font-weight: 600;
@@ -414,7 +414,7 @@ const hints = computed(() => {
 }
 
 .cv__hint {
-  fill: #ffd92b;
+  fill: var(--cv-amber);
   font-family: var(--font-mono);
   font-size: 12px;
 }
@@ -425,6 +425,6 @@ const hints = computed(() => {
   width: 100%;
   height: 100%;
   font-size: 14px;
-  color: rgba(255, 255, 255, 0.6);
+  color: var(--cv-ink-60);
 }
 </style>

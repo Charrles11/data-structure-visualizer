@@ -124,6 +124,22 @@ if (dark) {
   await sleep(2600)
 }
 
+const hoverArg = process.argv.find((a) => a.startsWith('--hover='))
+if (hoverArg) {
+  // --hover=x,y —— 在坐标处派发一次真实的 pointermove，验证 hover 类交互
+  // （Input.dispatchMouseEvent 不一定能触发 pointer 事件，这里直接派发 PointerEvent）
+  const [hx, hy] = hoverArg.split('=')[1].split(',').map(Number)
+  await send('Runtime.evaluate', {
+    expression: `(() => {
+      const el = document.elementFromPoint(${hx}, ${hy}) || document.body
+      const init = { clientX: ${hx}, clientY: ${hy}, bubbles: true, pointerType: 'mouse' }
+      el.dispatchEvent(new PointerEvent('pointerover', init))
+      el.dispatchEvent(new PointerEvent('pointermove', init))
+    })()`,
+  })
+  await sleep(800)
+}
+
 let shot
 const clipArg = process.argv.find((a) => a.startsWith('--clip='))
 if (clipArg) {

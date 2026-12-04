@@ -76,13 +76,15 @@
   --code-selected-bg: rgba(91, 77, 240, 0.08);
   --code-selected-border: #5b4df0;
 
-  /* 工作台画布：深紫，与主色同族。算法动画必须深底，否则彩色节点糊成一片 */
-  --am-bg: #241a45;
-  --am-bg-2: #3a2f7a;
-  --am-grid: rgba(255, 255, 255, 0.045);
-  --am-hint-bg: rgba(255, 255, 255, 0.12);
-  --am-node: #ffffff;
-  --am-node-text: #241a45;
+  /* 画布：跟主题走。浅色下是淡紫底 + 紫色节点，
+   * 深色一套在 [data-theme='dark'] 里覆盖。
+   * 之前这里写死深紫，导致切浅色后整页白壳中间嵌一块深紫板。 */
+  --am-bg: #f6f5ff;
+  --am-bg-2: #eceaff;
+  --am-grid: rgba(91, 77, 240, 0.1);
+  --am-hint-bg: rgba(27, 29, 46, 0.06);
+  --am-node: #5b4df0;
+  --am-node-text: #ffffff;
 
   /* 阿福风：近乎无阴影，靠留白分层 */
   --shadow-sm: 0 1px 2px rgba(27, 29, 46, 0.04);
