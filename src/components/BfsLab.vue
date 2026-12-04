@@ -6,6 +6,7 @@ import type { BfsInput, BfsInputErrors, NeighborOrder } from '../algorithms/bfs'
 import { bfsPresets } from '../algorithms/bfs-presets'
 import { bfsActionLabel, bfsMilestones, bfsPacing, bfsTimelineMarks } from '../algorithms/bfs-presentation'
 import { useStepPlayback } from '../composables/useStepPlayback'
+import { loadProgress, saveProgress } from '../progress/learningProgress'
 import BfsQueueGraph from './BfsQueueGraph.vue'
 import BfsPlayer from './BfsPlayer.vue'
 import BfsCodePanel from './BfsCodePanel.vue'
@@ -15,16 +16,21 @@ import '../styles/bfs-workbench.css'
 const props = defineProps<{ initialStep?: number }>()
 
 const firstPreset = bfsPresets[0]
-const input = ref<BfsInput>({ ...firstPreset, order: 'asc' })
-const presetId = ref<string>(firstPreset.id)
+const saved = loadProgress()
+const input = ref<BfsInput>(saved.status === 'ok' ? saved.input : { ...firstPreset, order: 'asc' })
+const presetId = ref<string>(saved.status === 'ok' ? saved.record.input.presetId ?? '' : firstPreset.id)
 const steps = computed(() => createBfsSteps(input.value))
 const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)')
 const systemReducedMotion = ref(motionPreference.matches)
 const userReducedMotion = ref(false)
 const reducedMotion = computed(() => systemReducedMotion.value || userReducedMotion.value)
-const { cursor, step, previous, last, playing, speed, motion, replaying, jump, stop, toggle, replay } =
+const { cursor, step, previous, last, reach, playing, speed, motion, replaying, jump, preview, move, stop, toggle, replay, restore, onCommit } =
   useStepPlayback(steps, bfsPacing, reducedMotion)
 watch(() => props.initialStep, (value) => jump(value ?? 0), { immediate: true })
+if (saved.status === 'ok' && !props.initialStep) restore(saved.record.step)
+onCommit(({ index, reason }) => {
+  if (reason !== 'restore') saveProgress({ input: input.value, presetId: presetId.value || null, step: index })
+})
 const marks = computed(() => bfsTimelineMarks(steps.value))
 const milestones = computed(() => bfsMilestones(steps.value))
 const canReplay = computed(() => bfsPacing(step.value).motion > 0)
@@ -113,16 +119,10 @@ async function submitInput() {
   await closeEditor()
 }
 
-function pauseWhenHidden() {
-  if (document.hidden) stop()
-}
-
 onMounted(() => {
-  document.addEventListener('visibilitychange', pauseWhenHidden)
   motionPreference.addEventListener('change', changeMotionPreference)
 })
 onUnmounted(() => {
-  document.removeEventListener('visibilitychange', pauseWhenHidden)
   motionPreference.removeEventListener('change', changeMotionPreference)
 })
 </script>
@@ -188,9 +188,9 @@ onUnmounted(() => {
           </div>
         </BfsCodePanel>
       </section>
-      <BfsPlayer :cursor="cursor" :last="last" :action="actionLabel" :playing="playing" :can-replay="canReplay"
+      <BfsPlayer :cursor="cursor" :last="last" :reach="reach" :action="actionLabel" :playing="playing" :can-replay="canReplay"
         :reduced-motion="reducedMotion" :system-reduced-motion="systemReducedMotion" :marks="marks"
-        v-model:speed="speed" @jump="jump" @move="jump(cursor + $event, true)" @toggle="toggle"
+        v-model:speed="speed" @jump="jump" @preview="preview" @move="move" @toggle="toggle"
         @replay="replay" @reduce="setReducedMotion" />
     </div>
 
