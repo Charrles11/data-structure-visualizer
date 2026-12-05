@@ -4,9 +4,12 @@ import { useRouter } from 'vue-router'
 import { Trash2, Timer, Flame, Layers, ChevronLeft, ChevronRight, CircleCheck, CircleDashed } from 'lucide-vue-next'
 import { categories } from '@/data/algorithms'
 import { useRecordsStore } from '@/stores/records'
+import { useBfsAnswerStore } from '@/practice/answerRecords'
+import BfsPracticeQuiz from '@/components/BfsPracticeQuiz.vue'
 
 const router = useRouter()
 const store = useRecordsStore()
+const answerStore = useBfsAnswerStore()
 
 const catFilter = ref('all')
 const statusFilter = ref('all')
@@ -14,10 +17,31 @@ const sortBy = ref('recent')
 const page = ref(1)
 const PAGE_SIZE = 6
 
-onMounted(() => store.load())
+onMounted(() => {
+  store.load()
+  answerStore.load()
+})
+
+/** 原播放记录保持不变，真实作答来自分工 E 的独立存储。 */
+const allRecords = computed(() => [...answerStore.records, ...store.records])
+const recordCount = computed(() => allRecords.value.length)
+const totalMinutes = computed(() => Math.round(
+  allRecords.value.reduce((sum, r) => sum + (r.seconds || 0), 0) / 60,
+))
+const streakDays = computed(() => {
+  const days = new Set(allRecords.value.map((r) => r.date))
+  let n = 0
+  const d = new Date()
+  for (;;) {
+    if (!days.has(dayKey(d))) break
+    n++
+    d.setDate(d.getDate() - 1)
+  }
+  return n
+})
 
 const filtered = computed(() => {
-  let arr = store.records
+  let arr = allRecords.value
   if (catFilter.value !== 'all') arr = arr.filter((r) => r.categoryName === catFilter.value)
   if (statusFilter.value !== 'all') {
     const want = statusFilter.value === 'done'
@@ -52,9 +76,35 @@ function resetPage() {
   page.value = 1
 }
 
-function del(id) {
-  store.remove(id)
+function isAnswer(r) {
+  return r.kind === 'bfs-answer'
+}
+
+function isDemo(r) {
+  return !isAnswer(r) && (r.demo === true || String(r.id).startsWith('seed'))
+}
+
+function del(r) {
+  if (isAnswer(r)) answerStore.remove(r.id)
+  else store.remove(r.id)
   if (page.value > totalPages.value) page.value = totalPages.value
+}
+
+function clearAll() {
+  answerStore.clear()
+  store.clear()
+  page.value = 1
+}
+
+function resetExamples() {
+  answerStore.clear()
+  store.reset()
+  page.value = 1
+}
+
+function dayKey(d) {
+  const p = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
 }
 
 function goAlgo(r) {
@@ -69,23 +119,25 @@ function goAlgo(r) {
     <header class="pv__head">
       <div>
         <h1 class="pv__title">练习与记录</h1>
-        <p class="pv__sub">每跑完一次演示记一条，数据存在本机浏览器里，换设备不会同步</p>
+        <p class="pv__sub">先做下面的 BFS 出队预测，提交后会记入练习记录；带「示例」标记的是初始样例，可以清空或恢复</p>
       </div>
-      <button class="btn btn--ghost btn--sm" @click="store.reset()">恢复示例数据</button>
+      <button class="btn btn--ghost btn--sm" @click="resetExamples">恢复示例数据</button>
     </header>
+
+    <BfsPracticeQuiz />
 
     <div class="pv__stats">
       <div class="sbox">
         <Layers :size="16" />
-        <div><strong>{{ store.count }}</strong><span>条记录</span></div>
+        <div><strong>{{ recordCount }}</strong><span>条记录</span></div>
       </div>
       <div class="sbox">
         <Timer :size="16" />
-        <div><strong>{{ store.totalMinutes }}</strong><span>分钟总时长</span></div>
+        <div><strong>{{ totalMinutes }}</strong><span>分钟总时长</span></div>
       </div>
       <div class="sbox">
         <Flame :size="16" />
-        <div><strong>{{ store.streakDays }}</strong><span>天连续练习</span></div>
+        <div><strong>{{ streakDays }}</strong><span>天连续练习</span></div>
       </div>
     </div>
 
@@ -113,7 +165,7 @@ function goAlgo(r) {
           <option value="algo">按算法名</option>
         </select>
       </div>
-      <button class="pv__clear" @click="store.clear()">
+      <button class="pv__clear" @click="clearAll">
         <Trash2 :size="13" />
         清空全部
       </button>
@@ -130,8 +182,14 @@ function goAlgo(r) {
       </div>
       <div v-for="r in paged" :key="r.id" class="row" @click="goAlgo(r)">
         <div class="row__algo">
-          <strong>{{ r.algoName }}</strong>
-          <span>{{ r.categoryName }}</span>
+          <strong>
+            {{ r.algoName }}
+            <em v-if="isDemo(r)" class="row__flag">示例</em>
+          </strong>
+          <span>
+            {{ r.categoryName }}
+            <template v-if="isAnswer(r)"> · {{ r.correct ? '答对' : '答错' }}</template>
+          </span>
         </div>
         <code class="row__vals">{{ r.values }}</code>
         <span class="row__dur">{{ fmt(r.seconds) }}</span>
@@ -141,7 +199,7 @@ function goAlgo(r) {
           <CircleDashed v-else :size="13" />
           {{ r.finished ? '已完成' : '未完成' }}
         </span>
-        <button class="row__del" title="删除这条记录" @click.stop="del(r.id)">
+        <button class="row__del" title="删除这条记录" @click.stop="del(r)">
           <Trash2 :size="13" />
         </button>
       </div>
@@ -312,6 +370,16 @@ function goAlgo(r) {
   display: block;
   margin-top: 2px;
   font-size: 11px;
+  color: var(--text3);
+}
+
+.row__flag {
+  margin-left: 6px;
+  padding: 1px 5px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  font-size: 10px;
+  font-style: normal;
   color: var(--text3);
 }
 
