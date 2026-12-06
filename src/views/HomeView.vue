@@ -10,7 +10,7 @@
  *   border-glow(路径卡) click-spark(全局点击) ripple-grid(卡墙底) ascii-text(收口)
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
 import {
   ArrowRight, Code2, MousePointerClick, Route, Play,
   Sparkles, Terminal, ChevronRight,
@@ -21,8 +21,14 @@ import { PhBooks, PhStack, PhLightning, PhPlayCircle, PhCode } from '@phosphor-i
 import { createPenArc } from '@/lib/penArc'
 import { mountBit } from '@/composables/useBits'
 import { bit } from '@/lib/bits'
+import { BFS_COURSE_ID, progressCourses, readContinueLearning } from '@/progress/learningProgress'
 
 const router = useRouter()
+const lastLearning = readContinueLearning()
+const learningTarget = lastLearning?.to ?? progressCourses[BFS_COURSE_ID].to
+const learningLabel = lastLearning
+  ? (lastLearning.finished ? '查看上次演示' : '继续学习')
+  : '进入 BFS 演示'
 
 /* 分类 → 线性图标（阿福风：图标全部线性，统一 stroke） */
 const CAT_ICON = {
@@ -113,10 +119,6 @@ const chips = [{ id: 'all', name: '全部' }, ...categories.map((c) => ({ id: c.
 const list = computed(() =>
   activeCat.value === 'all' ? allAlgorithms : allAlgorithms.filter((a) => a.category === activeCat.value)
 )
-
-function open(a) {
-  router.push({ name: 'workbench', params: { category: a.category, slug: a.slug } })
-}
 
 /* ───────────── 容器查询（模板里不用任何 ref）─────────────
  * 静态 ref 挂在完全静态的元素上时，Vue 生产构建会静态提升 vnode，
@@ -429,15 +431,22 @@ const frames = [
         <p class="hv-hero__sub">代码执行到哪一行，数据结构就变到哪一帧。</p>
 
         <div class="hv-hero__btns">
-          <button class="hv-btn hv-btn--primary" @click="router.push('/algorithms/list/link-head-node')">
-            {{ totalCount }} 个算法动画
-            <ArrowRight :size="15" :stroke-width="2.2" />
-          </button>
-          <button class="hv-btn hv-btn--ghost" @click="router.push('/algorithms/sort/quick-sort')">
-            <Play :size="14" :stroke-width="2" />
-            直接看一个演示
-          </button>
+          <RouterLink class="hv-btn hv-btn--primary" :to="learningTarget"
+            :aria-describedby="lastLearning ? 'home-learning-progress' : undefined">
+            {{ learningLabel }}
+            <ArrowRight :size="15" :stroke-width="2.2" aria-hidden="true" />
+          </RouterLink>
+          <RouterLink class="hv-btn hv-btn--ghost" :to="{ name: 'workbench', params: { category: 'sort', slug: 'quick-sort' } }">
+            <Play :size="14" :stroke-width="2" aria-hidden="true" />
+            查看快速排序
+          </RouterLink>
         </div>
+
+        <p v-if="lastLearning" id="home-learning-progress" class="hv-hero__progress">
+          <strong>{{ lastLearning.title }}</strong>
+          <span>{{ lastLearning.inputLabel }} · {{ lastLearning.order === 'desc' ? '邻居降序' : '邻居升序' }}</span>
+          <span>{{ lastLearning.stepLabel }}</span>
+        </p>
 
         <ul class="hv-stats">
           <li v-for="(s, i) in stats" :key="s.label" class="hv-stat">
@@ -459,14 +468,13 @@ const frames = [
           <b>01</b><i aria-hidden="true" /><span>算法可视化</span>
         </div>
 
-        <div class="hv-chips" role="tablist">
+        <div class="hv-chips" role="group" aria-label="算法分类">
           <button
             v-for="c in chips"
             :key="c.id"
             class="hv-chip"
             :class="{ 'is-on': activeCat === c.id }"
-            role="tab"
-            :aria-selected="activeCat === c.id"
+            :aria-pressed="activeCat === c.id"
             @click="activeCat = c.id"
           >
             {{ c.name }}
@@ -474,26 +482,26 @@ const frames = [
         </div>
 
         <div class="hv-cards">
-          <article
+          <RouterLink
             v-for="a in list"
             :key="a.category + a.slug"
             :data-card="a.category + a.slug"
             class="hv-card"
-            tabindex="0"
-            role="button"
-            @click="open(a)"
-            @keyup.enter="open(a)"
+            :to="{ name: 'workbench', params: { category: a.category, slug: a.slug } }"
           >
             <div class="hv-card__top">
               <span class="hv-card__ico" aria-hidden="true">
                 <component :is="catIcon(a.category)" :size="16" :stroke-width="1.9" />
               </span>
               <span class="hv-card__cat">{{ a.categoryName }}</span>
-              <ChevronRight :size="14" :stroke-width="2" class="hv-card__arrow" />
+              <ChevronRight :size="14" :stroke-width="2" class="hv-card__arrow" aria-hidden="true" />
             </div>
             <h3 class="hv-card__name">{{ a.name }}</h3>
             <p class="hv-card__desc">{{ a.desc }}</p>
-          </article>
+            <span class="hv-card__mode" :class="{ 'hv-card__mode--guided': a.learningMode === 'guided' }">
+              {{ a.learningMode === 'guided' ? '引导学习' : '基础演示' }}
+            </span>
+          </RouterLink>
         </div>
       </div>
     </section>
