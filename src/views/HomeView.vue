@@ -132,10 +132,24 @@ function keep(inst) {
   return inst
 }
 
+/* 系统开关「减少动态效果」：动画全停，数值直接落终值。
+ * 只停动画不停状态——统计数字、卡片、点阵都还在，只是没有过渡。 */
+const reduceMotion = (() => {
+  try {
+    return window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ?? false
+  } catch (e) {
+    return false
+  }
+})()
+
 /* 数字滚动：自己写，不用 count-up。
  * 组件走 spring/lerp，WebGL 背景拖慢 RAF 时停不住，实测 63/100；
  * 这里的硬上限保证 1.5s 后一定是终值。 */
 function countTo(el, target, delay = 0) {
+  if (reduceMotion) {
+    el.textContent = String(target)
+    return
+  }
   const dur = 700
   let done = false
   const t0 = performance.now() + delay
@@ -222,6 +236,7 @@ function remountBallpit() {
 }
 
 function mountBallpit(stage) {
+  if (reduceMotion) return // 开关打开时不加载 three.js
   const el = stage || document.querySelector('[data-ball]')
   if (!el || ballIO) return
   const isDark = () => document.documentElement.getAttribute('data-theme') === 'dark'
@@ -265,17 +280,23 @@ onMounted(async () => {
   homeEl.value = document.querySelector('.hv')
   const q = (sel) => homeEl.value?.querySelector(sel)
 
+  /* 减少动态效果：以下这几个都是纯装饰的运动，一律不挂。
+   * 文字类保留了原文（没挂就还是静态文本），球池保留底色渐变，不会留白。 */
+  const still = reduceMotion
+
   /* 全局点击回声，压小压短，只做点按反馈 */
-  sparkInst = await mountBit(document.body, bit('click-spark'), {
-    sparkColor: '#5b4df0', sparkSize: 9, sparkRadius: 22, sparkCount: 6,
-    sparkWidth: 1.6, duration: 420, extraScale: 1, shape: 'line', layer: 'front',
-  })
+  if (!still) {
+    sparkInst = await mountBit(document.body, bit('click-spark'), {
+      sparkColor: '#5b4df0', sparkSize: 9, sparkRadius: 22, sparkCount: 6,
+      sparkWidth: 1.6, duration: 420, extraScale: 1, shape: 'line', layer: 'front',
+    })
+  }
 
   /* 标题逐字入场：split-text 会替换宿主节点（createElement 重建），
    * 挂上去整行文字直接消失，改用 CSS 逐字。 */
 
   /* eyebrow 解码：text 必须显式传，组件不读 DOM 文字，不传就 text.split 崩 */
-  if (q('[data-decrypt]')) {
+  if (q('[data-decrypt]') && !still) {
     await mountBit(q('[data-decrypt]'), bit('decrypted-text'), {
       text: 'DATA STRUCTURE · 逐帧可视',
       characters: '01<>{}[]/\\|=+-*ABCDEF',
@@ -284,7 +305,7 @@ onMounted(async () => {
   }
 
   /* 卡墙底纹：只追加不清空，安全铺在卡片后面 */
-  if (q('[data-ripple]')) {
+  if (q('[data-ripple]') && !still) {
     keep(await mountBit(q('[data-ripple]'), bit('ripple-grid'), {
       color: '#5b4df0', variant: 'lines', cellSize: 56, lineWidth: 1, glow: 0.35,
       rippleStrength: 0.7, rippleSpeed: 0.8, rippleSize: 0.9,
@@ -318,7 +339,7 @@ onMounted(async () => {
 
   /* 彩球池：three.js 700KB，不在首屏就绝不加载。
    * 用 IntersectionObserver 等球池快进视口才挂，滚过去了也不销毁（球会卡住不好看） */
-  mountBallpit()
+  if (!still) mountBallpit()
 
   /* 数字滚动：终值选项名是 to，传 end 会静默回落到 100 */
   themeWatch.observe(document.documentElement, {

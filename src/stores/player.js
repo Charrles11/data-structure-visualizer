@@ -54,17 +54,26 @@ export const usePlayerStore = defineStore('player', {
       this.cursor = 0
     },
 
+    /* 手动切步时若正在播放，必须把待触发的定时器按新位置重排：
+     * 否则连点「下一帧」会先跳一格、定时器到点再跳一格，视觉上像吞帧/多走一步。
+     * 重排用 tick() 自己 clearTimeout 的语义，最终画面永远等于最新 cursor。 */
     stepForward() {
       if (this.cursor < this.frames.length - 1) this.cursor++
       if (this.atEnd) this.pause()
+      else if (this.playing) this.tick()
     },
 
     stepBack() {
       if (this.cursor > 0) this.cursor--
+      if (this.playing) this.tick()
     },
 
     seek(i) {
       this.cursor = Math.min(Math.max(0, i), Math.max(0, this.frames.length - 1))
+      if (this.playing) {
+        if (this.atEnd) this.pause()
+        else this.tick()
+      }
     },
 
     toggle() {

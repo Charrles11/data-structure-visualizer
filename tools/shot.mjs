@@ -124,6 +124,29 @@ if (dark) {
   await sleep(2600)
 }
 
+const reduceArg = process.argv.includes('--reduce')
+if (reduceArg) {
+  // 模拟系统「减少动态效果」开关
+  await send('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
+  })
+}
+
+const clickArg = process.argv.find((a) => a.startsWith('--click='))
+if (clickArg) {
+  // --click=x,y —— 在真实元素上派发一次 click，用来截「切换后」的状态
+  const [cx, cy] = clickArg.split('=')[1].split(',').map(Number)
+  await send('Runtime.evaluate', {
+    expression: `(() => {
+      const el = document.elementFromPoint(${cx}, ${cy})
+      if (!el) return 'no-el'
+      el.dispatchEvent(new MouseEvent('click', { clientX: ${cx}, clientY: ${cy}, bubbles: true }))
+      return el.tagName
+    })()`,
+  })
+  await sleep(700)
+}
+
 const hoverArg = process.argv.find((a) => a.startsWith('--hover='))
 if (hoverArg) {
   // --hover=x,y —— 在坐标处派发一次真实的 pointermove，验证 hover 类交互
