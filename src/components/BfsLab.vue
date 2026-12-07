@@ -30,6 +30,18 @@ const milestones = computed(() => bfsMilestones(steps.value))
 const canReplay = computed(() => bfsPacing(step.value).motion > 0)
 
 const editing = ref(false)
+
+/* 窄屏「图 / 代码」分段：手机上图、队列、代码上下堆叠，
+ * 滚到代码就看不见图，滚回图又看不见代码行。一次只显示一块，位置固定。
+ * 播放控制（BfsPlayer）不受切换影响，两种状态都能单步。 */
+const _mq = window.matchMedia('(max-width: 900px)')
+const isNarrow = ref(_mq.matches)
+const pane = ref<'graph' | 'code'>('graph')
+const onMq = (e: MediaQueryListEvent) => {
+  isNarrow.value = e.matches
+  if (!e.matches) pane.value = 'graph'
+}
+_mq.addEventListener?.('change', onMq)
 const inputButton = ref<HTMLButtonElement>()
 const draftNodes = ref('')
 const draftEdges = ref('')
@@ -122,6 +134,7 @@ onMounted(() => {
   motionPreference.addEventListener('change', changeMotionPreference)
 })
 onUnmounted(() => {
+  _mq.removeEventListener?.('change', onMq)
   document.removeEventListener('visibilitychange', pauseWhenHidden)
   motionPreference.removeEventListener('change', changeMotionPreference)
 })
@@ -172,7 +185,12 @@ onUnmounted(() => {
       <div class="form-buttons"><button type="submit" class="primary">应用输入</button><button type="button" @click="closeEditor">取消</button></div>
     </form>
 
-    <div ref="labGrid" class="lab-grid">
+    <div v-if="isNarrow" class="bfs-seg" role="group" aria-label="切换图与代码">
+      <button type="button" :class="{ 'is-on': pane === 'graph' }" @click="pane = 'graph'">图与队列</button>
+      <button type="button" :class="{ 'is-on': pane === 'code' }" @click="pane = 'code'">代码</button>
+    </div>
+
+    <div ref="labGrid" class="lab-grid" :class="isNarrow ? `is-pane-${pane}` : ''">
       <BfsQueueGraph :input="input" :step="step" :diamond="presetId === 'diamond'" :motion="motion"
         :reduced-motion="reducedMotion" />
 
@@ -181,7 +199,7 @@ onUnmounted(() => {
         <div :aria-live="playing ? 'off' : 'polite'" aria-atomic="true">
           <h2 id="step-title" ref="stepHeading" tabindex="-1" aria-describedby="step-explanation">{{ actionLabel }}</h2>
         </div>
-        <BfsCodePanel :anchors="step.codeAnchors" :input="input" @inspect="stop">
+        <BfsCodePanel :anchors="step.codeAnchors" :input="input" :force-open="isNarrow && pane === 'code'" @inspect="stop">
           <p id="step-explanation" class="step-explanation">{{ step.explanation }}</p>
           <div v-if="replaying || queueChanged" class="queue-diff mono" :class="{ 'is-replay': replaying }">
             <span v-if="replaying">重看本步 · </span>[{{ previousQueue.join(', ') }}] → [{{ step.snapshot.queue.join(', ') }}]
