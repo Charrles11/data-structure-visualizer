@@ -36,7 +36,7 @@ const hoveredMark = ref<{ index: number; label: string }>()
 const focusedMark = ref<{ index: number; label: string }>()
 const markerPreview = computed(() => {
   const mark = focusedMark.value ?? hoveredMark.value
-  return mark && visibleMarks.value.includes(mark) ? mark : undefined
+  return visibleMarks.value.find(({ index }) => index === mark?.index)
 })
 
 function pickMilestone(event: Event) {
