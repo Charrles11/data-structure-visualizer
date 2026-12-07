@@ -91,17 +91,31 @@ watch(
   () => boot()
 )
 
+/* 键盘快捷键：验收要求「键盘可以完成核心播放」。
+ * ← / → 切步，空格播放暂停，Home 回到第一帧（重看），End 跳到末帧。
+ * 两条细节：
+ * 1) 焦点在按钮或链接上时空格交给元素自己点，否则一次按键会触发两次；
+ * 2) 输入框里的方向键和光标移动不能被抢，所以 input/textarea/select 直接放行。
+ * BFS 页由 BfsPlayer 自己处理（它整块可聚焦，还写了 aria-label 说明）。 */
 function onKey(e) {
   if (isBfs.value) return
   const tag = (e.target?.tagName || '').toLowerCase()
-  if (tag === 'input' || tag === 'textarea') return
+  if (tag === 'input' || tag === 'textarea' || tag === 'select') return
+  const spaceOwned = tag === 'button' || tag === 'a'
+
   if (e.key === 'ArrowRight') {
     player.stepForward()
     e.preventDefault()
   } else if (e.key === 'ArrowLeft') {
     player.stepBack()
     e.preventDefault()
-  } else if (e.code === 'Space') {
+  } else if (e.key === 'Home') {
+    player.seek(0)
+    e.preventDefault()
+  } else if (e.key === 'End') {
+    player.seek(player.frames.length - 1)
+    e.preventDefault()
+  } else if (e.code === 'Space' && !spaceOwned) {
     player.toggle()
     e.preventDefault()
   }

@@ -246,3 +246,18 @@ select {
     --code-w: 340px;
   }
 }
+
+/* ───────────── 键盘聚焦可见 ─────────────
+ * 验收要求「键盘可以完成核心播放与作答，焦点可见」。此前只有 BFS 区和首页卡片
+ * 写了 focus-visible，播放条、侧栏目录、数据输入这些原生 button 用 tab 过去毫无提示。
+ * :where() 把特异性压到 0，组件自己的 hover/active 照样能盖它；只在键盘聚焦时出现，
+ * 鼠标点击不会冒出描边。outline 会自动跟随元素圆角，这里不设 border-radius。 */
+:where(a, button, [tabindex], summary, input, select, textarea):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* 深色底上主色偏暗，换个更亮的环 */
+:root[data-theme='dark'] :where(a, button, [tabindex], summary):focus-visible {
+  outline-color: #a99dff;
+}
