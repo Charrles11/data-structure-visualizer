@@ -187,7 +187,7 @@ onBeforeUnmount(() => {
       <DataInputBar v-if="supported" />
     </section>
 
-    <CodePanel v-if="!isBfs" class="wb__code" :lines="player.codeLines" :current-line="supported ? player.currentLine : -1" />
+    <CodePanel v-if="!isBfs" class="wb__code" :lesson="String(route.params.slug)" :lines="player.codeLines" :current-line="supported ? player.currentLine : -1" />
   </div>
 </template>
 
