@@ -225,6 +225,12 @@ onBeforeUnmount(() => {
     </section>
 
     <CodePanel v-if="!isBfs" v-show="!narrow || pane === 'code'" class="wb__code" :lines="player.codeLines" :current-line="supported ? player.currentLine : -1" />
+
+    <!-- 手机上切到代码后画布（含内嵌播放条）整块隐藏，这里补一条独立播放控制，
+         否则读代码时无法单步/回退/暂停，违反「手机也能完成核心播放」 -->
+    <div v-if="narrow && supported && !isBfs" v-show="pane === 'code'" class="wb__codectl">
+      <PlayerControls />
+    </div>
   </div>
 </template>
 
@@ -619,10 +625,32 @@ onBeforeUnmount(() => {
   .wb__code {
     width: 100%;
     flex: none;
-    height: calc(100dvh - 240px);
-    min-height: 340px;
+    height: calc(100dvh - 296px);
+    min-height: 300px;
     border-left: none;
     border-top: 1px solid var(--border);
+  }
+
+  /* 代码态播放条：复用同一个播放组件，只把绝对定位改回静态 */
+  .wb__codectl {
+    flex: none;
+    position: relative;
+    padding: 6px 10px 10px;
+    border-top: 1px solid var(--border);
+    background: var(--bg2);
+  }
+
+  .wb__codectl :deep(.pl) {
+    position: static;
+    left: auto;
+    right: auto;
+    bottom: auto;
+    height: 44px;
+    z-index: 1;
+  }
+
+  .wb__codectl :deep(.pl__count) {
+    display: none;
   }
 
   .wb__vars {
