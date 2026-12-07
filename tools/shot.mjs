@@ -144,6 +144,18 @@ if (tabArg) {
   await sleep(400)
 }
 
+const nextArg = process.argv.find((a) => a.startsWith('--next='))
+if (nextArg) {
+  // --next=N —— 连按 N 次右方向键，用来直接停在指定的某一帧
+  const n = Number(nextArg.split('=')[1]) || 1
+  for (let i = 0; i < n; i++) {
+    await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 })
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 })
+    await sleep(110)
+  }
+  await sleep(600)
+}
+
 const clickArg = process.argv.find((a) => a.startsWith('--click='))
 if (clickArg) {
   // --click=x,y —— 在真实元素上派发一次 click，用来截「切换后」的状态
