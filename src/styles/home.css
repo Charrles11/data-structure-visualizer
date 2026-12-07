@@ -398,6 +398,32 @@
   justify-content: center;
 }
 
+.hv-hero__progress {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 12px;
+  margin: 10px 0 0;
+  color: var(--text2);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.hv-hero__progress strong {
+  color: var(--text1);
+}
+
+.hv-hero__progress span:last-child {
+  font-variant-numeric: tabular-nums;
+}
+
+.hv-hero__btns .hv-btn:focus-visible,
+.hv-chips .hv-chip:focus-visible,
+.hv-cards .hv-card:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+
 .hv-stats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -608,6 +634,18 @@
   font-weight: 700;
   letter-spacing: -0.2px;
   color: var(--text1);
+}
+
+.hv-card__mode {
+  margin-top: auto;
+  padding-top: 8px;
+  color: var(--text2);
+  font-size: 13px;
+}
+
+.hv-card__mode--guided {
+  color: var(--text1);
+  font-weight: 700;
 }
 
 .hv-card__desc {
