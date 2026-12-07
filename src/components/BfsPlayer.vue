@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 
 const props = defineProps<{
   cursor: number
@@ -12,6 +12,7 @@ const props = defineProps<{
   reducedMotion: boolean
   systemReducedMotion: boolean
   marks: readonly { index: number; label: string }[]
+  milestones: readonly { index: number; label: string }[]
 }>()
 
 const emit = defineEmits<{
@@ -29,6 +30,20 @@ const limited = computed(() => max.value < props.last)
 const atLimit = computed(() => limited.value && props.cursor >= max.value)
 const visibleMarks = computed(() => props.marks.filter((mark) => mark.index <= max.value))
 const primaryLabel = computed(() => props.playing ? '暂停' : atLimit.value ? '已到检查点' : props.cursor >= props.last ? '重播' : '播放')
+
+const visibleMilestones = computed(() => props.milestones.filter(({ index }) => index <= max.value))
+const hoveredMark = ref<{ index: number; label: string }>()
+const focusedMark = ref<{ index: number; label: string }>()
+const markerPreview = computed(() => {
+  const mark = focusedMark.value ?? hoveredMark.value
+  return mark && visibleMarks.value.includes(mark) ? mark : undefined
+})
+
+function pickMilestone(event: Event) {
+  const field = event.target as HTMLSelectElement
+  if (field.value) emit('jump', Number(field.value))
+  field.value = ''
+}
 
 function useShortcuts(event: KeyboardEvent) {
   if (event.target !== event.currentTarget || event.altKey || event.metaKey || event.ctrlKey) return
@@ -52,6 +67,7 @@ function rangeValue(event: Event) {
     <div class="timeline">
       <label for="step-cursor">进度</label>
       <div class="timeline-track">
+        <span v-if="markerPreview" class="timeline-preview" aria-hidden="true">第 {{ markerPreview.index }} 步 · {{ markerPreview.label }}</span>
         <input id="step-cursor" type="range" min="0" :max="max" :value="cursor" :aria-valuetext="`第 ${cursor} 步，共 ${last} 步，${action}`"
           @input="emit('preview', rangeValue($event))" @change="emit('jump', rangeValue($event))" />
         <div class="timeline-marks" aria-label="关键步骤标记">
@@ -59,11 +75,17 @@ function rangeValue(event: Event) {
             :style="{ '--mark': (max > 0 ? mark.index / max : 0) * 100 + '%' }"
             :aria-label="`第 ${mark.index} 步，${mark.label}`"
             :aria-current="cursor === mark.index ? 'step' : undefined"
-            :title="mark.label" @click="emit('jump', mark.index)" />
+            @pointerenter="hoveredMark = mark" @pointerleave="hoveredMark = undefined" @focus="focusedMark = mark" @blur="focusedMark = undefined" @click="emit('jump', mark.index)" />
         </div>
       </div>
       <output for="step-cursor" class="mono">{{ cursor }} / {{ last }}</output>
     </div>
+    <select class="milestone-picker" aria-label="跳到关键步骤" @change="pickMilestone">
+      <option value="">跳到关键步骤</option>
+      <option v-for="mark in visibleMilestones" :key="mark.index" :value="mark.index">
+        第 {{ mark.index }} 步 · {{ mark.label }}
+      </option>
+    </select>
     <p v-if="limited" class="player-limit" role="status">
       {{ atLimit ? `已到检查点（第 ${max} 步）。提交答案后才能继续。` : `练习中：最多可前进到第 ${max} 步。` }}
     </p>
@@ -99,5 +121,11 @@ function rangeValue(event: Event) {
   margin: 0;
   font-size: .82rem;
   color: var(--text2, inherit);
+}
+.timeline-track { position: relative; }
+.timeline-preview { position: absolute; z-index: 2; inset-inline-start: 0; bottom: 100%; max-width: 100%; padding: .3rem .55rem; border: 1px solid var(--border); border-radius: var(--radius-xs); background: var(--bg2); box-shadow: var(--shadow); font-size: .8rem; pointer-events: none; }
+.milestone-picker { display: none; }
+@media (max-width: 900px) {
+  .milestone-picker { display: block; min-height: 36px; width: 100%; }
 }
 </style>

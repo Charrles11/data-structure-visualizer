@@ -9,6 +9,7 @@
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview --port 4173",
     "verify:bfs": "node --experimental-strip-types scripts/verify-bfs.mjs",
+    "verify:practice": "node --experimental-strip-types scripts/verify-practice.mjs",
     "verify:playback": "node --experimental-strip-types scripts/verify-playback.mjs"
   },
   "dependencies": {

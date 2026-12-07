@@ -5,7 +5,7 @@
  *   数据全部来自本地记录，不引图表库：柱状图和横条都是纯 CSS。
  */
 import { computed, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
 import {
   Trash2, Timer, Flame, Layers, ChevronLeft, ChevronRight,
   CircleCheck, CircleDashed, TrendingUp, Sparkles,
@@ -14,8 +14,12 @@ import { categories } from '@/data/algorithms'
 import { catIcon } from '@/lib/catIcons'
 import { useRecordsStore } from '@/stores/records'
 
+import { useBfsAnswerStore } from '@/practice/answerRecords'
+import { bfsLinkQuery } from '@/algorithms/bfs-link'
+
 const router = useRouter()
 const store = useRecordsStore()
+const answerStore = useBfsAnswerStore()
 
 const catFilter = ref('all')
 const statusFilter = ref('all')
@@ -23,7 +27,28 @@ const sortBy = ref('recent')
 const page = ref(1)
 const PAGE_SIZE = 6
 
-onMounted(() => store.load())
+onMounted(() => {
+  store.load()
+  answerStore.load()
+})
+
+function isDemo(record) {
+  return record.demo === true || record.id.startsWith('seed')
+}
+
+const allRecords = computed(() => [...answerStore.records, ...store.records])
+const activeRecords = computed(() => allRecords.value.filter((record) => !isDemo(record)))
+const totalMinutes = computed(() => Math.round(activeRecords.value.reduce((sum, record) => sum + (record.seconds || 0), 0) / 60))
+const streakDays = computed(() => {
+  const days = new Set(activeRecords.value.map((record) => record.date))
+  const current = new Date()
+  let streak = 0
+  while (days.has(dayKey(current))) {
+    streak += 1
+    current.setDate(current.getDate() - 1)
+  }
+  return streak
+})
 
 const catIdOf = computed(() => {
   const m = new Map()
@@ -35,7 +60,7 @@ const catIdOf = computed(() => {
 })
 
 const filtered = computed(() => {
-  let arr = store.records
+  let arr = allRecords.value
   if (catFilter.value !== 'all') arr = arr.filter((r) => r.categoryName === catFilter.value)
   if (statusFilter.value !== 'all') {
     const want = statusFilter.value === 'done'
@@ -63,14 +88,14 @@ const catNames = computed(() => ['all', ...categories.map((c) => c.name)])
 /* ── 看板数据 ── */
 
 const doneRate = computed(() => {
-  if (!store.records.length) return 0
-  return Math.round((store.records.filter((r) => r.finished).length / store.records.length) * 100)
+  if (!activeRecords.value.length) return 0
+  return Math.round((activeRecords.value.filter((r) => r.finished).length / activeRecords.value.length) * 100)
 })
 
 /** 最近 7 天：按天聚合总时长（秒），今天在最右 */
 const week = computed(() => {
   const map = new Map()
-  store.records.forEach((r) => {
+  activeRecords.value.forEach((r) => {
     map.set(r.date, (map.get(r.date) || 0) + (r.seconds || 0))
   })
   const out = []
@@ -94,7 +119,7 @@ const week = computed(() => {
 /** 分类分布：按总时长降序 */
 const dist = computed(() => {
   const map = new Map()
-  store.records.forEach((r) => {
+  activeRecords.value.forEach((r) => {
     const cur = map.get(r.categoryName) || { name: r.categoryName, seconds: 0, count: 0 }
     cur.seconds += r.seconds || 0
     cur.count += 1
@@ -129,15 +154,27 @@ function resetPage() {
   page.value = 1
 }
 
-function del(id) {
-  store.remove(id)
+function del(record) {
+  if (record.kind === 'bfs-answer') answerStore.remove(record.id)
+  else store.remove(record.id)
   if (page.value > totalPages.value) page.value = totalPages.value
 }
 
-function goAlgo(r) {
-  const cat = categories.find((c) => c.name === r.categoryName)
+function clearAll() {
+  answerStore.clear()
+  store.clear()
+  resetPage()
+}
+
+function goAlgo(record) {
+  const cat = categories.find((category) => category.name === record.categoryName)
   if (!cat) return
-  router.push({ name: 'workbench', params: { category: cat.id, slug: r.algoKey } })
+  const query = record.kind === 'bfs-answer' && record.input ? bfsLinkQuery({
+    input: record.input,
+    presetId: null,
+    step: record.step,
+  }) : {}
+  router.push({ name: 'workbench', params: { category: cat.id, slug: record.algoKey }, query })
 }
 </script>
 
@@ -150,29 +187,34 @@ function goAlgo(r) {
           本地记录 · 不联网
         </span>
         <h1 class="pv__title">练习与记录</h1>
-        <p class="pv__sub">每跑完一次演示记一条，数据存在本机浏览器里，换设备不会同步</p>
+        <p class="pv__sub">演示和作答保存在这台设备。统计采用真实记录，示例单独标注。</p>
       </div>
-      <button class="pv__reset" @click="store.reset()">
-        <Sparkles :size="13" />
-        恢复示例数据
-      </button>
+      <div class="pv__actions">
+        <RouterLink class="btn btn--primary" :to="{ name: 'workbench', params: { category: 'graph', slug: 'bfs' }, query: { practice: '1' } }">
+          做一道 BFS 出队预测
+        </RouterLink>
+        <button class="pv__reset" @click="store.reset()">
+          <Sparkles :size="13" />
+          恢复示例数据
+        </button>
+      </div>
     </header>
 
     <!-- KPI -->
     <div class="pv__kpis">
       <div class="kpi">
         <span class="kpi__ico"><Layers :size="16" /></span>
-        <strong>{{ store.count }}</strong>
+        <strong>{{ activeRecords.length }}</strong>
         <span class="kpi__label">条记录</span>
       </div>
       <div class="kpi">
         <span class="kpi__ico"><Timer :size="16" /></span>
-        <strong>{{ store.totalMinutes }}</strong>
+        <strong>{{ totalMinutes }}</strong>
         <span class="kpi__label">分钟总时长</span>
       </div>
       <div class="kpi">
         <span class="kpi__ico"><Flame :size="16" /></span>
-        <strong>{{ store.streakDays }}</strong>
+        <strong>{{ streakDays }}</strong>
         <span class="kpi__label">天连续练习</span>
       </div>
       <div class="kpi">
@@ -257,7 +299,7 @@ function goAlgo(r) {
               <option value="algo">按算法名</option>
             </select>
           </label>
-          <button class="pv__clear" @click="store.clear()">
+          <button class="pv__clear" @click="clearAll">
             <Trash2 :size="13" />
             清空全部
           </button>
@@ -271,7 +313,7 @@ function goAlgo(r) {
           </span>
           <div class="row__algo">
             <strong>{{ r.algoName }}</strong>
-            <span>{{ r.categoryName }}</span>
+            <span>{{ r.categoryName }}<template v-if="isDemo(r)"> · 示例</template><template v-else-if="r.kind === 'bfs-answer'"> · {{ r.correct ? '答对' : '答错' }}</template></span>
           </div>
           <code class="row__vals">{{ r.values }}</code>
           <span class="row__dur">{{ fmt(r.seconds) }}</span>
@@ -281,7 +323,7 @@ function goAlgo(r) {
             <CircleDashed v-else :size="13" />
             {{ r.finished ? '已完成' : '未完成' }}
           </span>
-          <button class="row__del" title="删除这条记录" @click.stop="del(r.id)">
+          <button class="row__del" title="删除这条记录" @click.stop="del(r)">
             <Trash2 :size="13" />
           </button>
         </div>
@@ -289,7 +331,7 @@ function goAlgo(r) {
 
       <div v-else class="pv__empty">
         <span class="pv__empty-ico"><Layers :size="22" /></span>
-        <p>{{ store.records.length ? '没有符合筛选条件的记录' : '还没有练习记录' }}</p>
+        <p>{{ allRecords.length ? '没有符合筛选条件的记录' : '还没有练习记录' }}</p>
         <button class="pv__empty-btn" @click="router.push('/')">去算法目录挑一个</button>
       </div>
 
@@ -344,6 +386,8 @@ function goAlgo(r) {
   font-size: 13px;
   color: var(--text3);
 }
+
+.pv__actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 
 .pv__reset {
   display: inline-flex;

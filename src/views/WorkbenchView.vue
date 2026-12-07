@@ -23,10 +23,6 @@ const player = usePlayerStore()
 const ui = useUiStore()
 
 const isBfs = computed(() => route.params.category === 'graph' && route.params.slug === 'bfs')
-const bfsInitialStep = computed(() => {
-  const value = Number(route.query.step)
-  return Number.isSafeInteger(value) && value >= 0 ? value : 0
-})
 
 const algo = computed(() => findAlgorithm(route.params.category, route.params.slug))
 const supported = computed(() => hasDemo(route.params.slug))
@@ -120,7 +116,7 @@ onBeforeUnmount(() => {
   <div class="wb" :class="{ 'wb--bfs': isBfs }">
     <AlgoSidebar class="wb__side" />
 
-    <BfsLab v-if="isBfs" :initial-step="bfsInitialStep" />
+    <BfsLab v-if="isBfs" />
     <section v-else class="wb__stage">
       <header class="wb__bar">
         <div class="wb__title-wrap">
