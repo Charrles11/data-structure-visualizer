@@ -139,44 +139,44 @@ const nextArr = computed(() => props.state?.next || [])
 }
 
 .cv__note {
-  fill: rgba(255, 255, 255, 0.82);
+  fill: var(--cv-ink-82);
   font-size: 15px;
   text-anchor: middle;
 }
 
 .cv__side {
-  fill: rgba(255, 255, 255, 0.6);
+  fill: var(--cv-ink-60);
   font-size: 13px;
 }
 
 .cv__cell {
-  fill: rgba(255, 255, 255, 0.06);
-  stroke: rgba(255, 255, 255, 0.38);
+  fill: var(--cv-fill-09);
+  stroke: var(--cv-ink-40);
   stroke-width: 1;
   transition: fill 0.2s ease;
 }
 
 .cv__cell.is-range {
-  fill: rgba(255, 255, 255, 0.14);
+  fill: var(--cv-fill-10);
 }
 
 .cv__cell.is-on {
-  fill: #fff;
-  stroke: #fff;
+  fill: var(--cv-emph);
+  stroke: var(--cv-emph-stroke);
 }
 
 .cv__cell.is-ok {
-  fill: rgba(24, 160, 88, 0.6);
-  stroke: rgba(255, 255, 255, 0.7);
+  fill: var(--cv-green-soft);
+  stroke: var(--cv-ink-70);
 }
 
 .cv__cell.is-bad {
-  fill: rgba(255, 90, 90, 0.75);
-  stroke: #ff8a8a;
+  fill: var(--cv-red-soft);
+  stroke: var(--cv-red);
 }
 
 .cv__val {
-  fill: #fff;
+  fill: var(--cv-ink);
   font-family: var(--font-mono);
   font-size: 17px;
   font-weight: 600;
@@ -184,15 +184,15 @@ const nextArr = computed(() => props.state?.next || [])
 }
 
 .cv__val.is-on {
-  fill: var(--primary);
+  fill: var(--cv-emph-ink);
 }
 
 .cv__val.is-bad {
-  fill: #fff;
+  fill: var(--cv-ink);
 }
 
 .cv__idx {
-  fill: rgba(255, 255, 255, 0.45);
+  fill: var(--cv-ink-45);
   font-family: var(--font-mono);
   font-size: 11px;
   text-anchor: middle;
@@ -200,13 +200,13 @@ const nextArr = computed(() => props.state?.next || [])
 
 .cv__frame {
   fill: none;
-  stroke: #ffd92b;
+  stroke: var(--cv-amber);
   stroke-width: 1.6;
   stroke-dasharray: 6 4;
 }
 
 .cv__fail {
-  fill: #ffd92b;
+  fill: var(--cv-amber);
   font-size: 14px;
   text-anchor: middle;
 }
@@ -217,6 +217,6 @@ const nextArr = computed(() => props.state?.next || [])
   width: 100%;
   height: 100%;
   font-size: 14px;
-  color: rgba(255, 255, 255, 0.6);
+  color: var(--cv-ink-60);
 }
 </style>

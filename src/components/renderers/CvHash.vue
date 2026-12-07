@@ -87,90 +87,90 @@ const rows = computed(() =>
 }
 
 .cv__note {
-  fill: rgba(255, 255, 255, 0.82);
+  fill: var(--cv-ink-82);
   font-size: 15px;
   text-anchor: middle;
 }
 
 .cv__bucket {
-  fill: rgba(255, 255, 255, 0.1);
-  stroke: rgba(255, 255, 255, 0.5);
+  fill: var(--cv-fill-10);
+  stroke: var(--cv-ink-55);
 }
 
 .cv__bucket.is-on {
-  fill: #ffd92b;
-  stroke: #ffd92b;
+  fill: var(--cv-amber);
+  stroke: var(--cv-amber);
 }
 
 .cv__bucketVal {
-  fill: #fff;
+  fill: var(--cv-ink);
   font-family: var(--font-mono);
   font-size: 14px;
   text-anchor: middle;
 }
 
 .cv__bucketVal.is-on {
-  fill: #3a2b00;
+  fill: var(--cv-amber-ink);
   font-weight: 700;
 }
 
 .cv__arrow {
-  fill: rgba(255, 255, 255, 0.6);
+  fill: var(--cv-ink-60);
   font-size: 14px;
   text-anchor: middle;
 }
 
 .cv__node {
-  fill: rgba(255, 255, 255, 0.08);
-  stroke: rgba(255, 255, 255, 0.55);
+  fill: var(--cv-fill-09);
+  stroke: var(--cv-ink-55);
 }
 
 .cv__node.is-on {
-  fill: #fff;
-  stroke: #fff;
+  fill: var(--cv-emph);
+  stroke: var(--cv-emph-stroke);
 }
 
 .cv__nodeVal {
-  fill: #fff;
+  fill: var(--cv-ink);
   font-family: var(--font-mono);
   font-size: 14px;
   text-anchor: middle;
 }
 
 .cv__nodeVal.is-on {
-  fill: var(--primary);
+  fill: var(--cv-emph-ink);
   font-weight: 700;
 }
 
 .cv__nil {
-  fill: rgba(255, 255, 255, 0.35);
+  fill: var(--cv-ink-40);
   font-family: var(--font-mono);
   font-size: 12px;
 }
 
 .cv__slot {
-  fill: rgba(255, 255, 255, 0.07);
-  stroke: rgba(255, 255, 255, 0.4);
+  fill: var(--cv-fill-09);
+  stroke: var(--cv-ink-40);
 }
 
 .cv__slot.is-hi,
 .cv__slot.is-on {
-  fill: #ffd92b;
-  stroke: #ffd92b;
+  fill: var(--cv-amber);
+  stroke: var(--cv-amber);
 }
 
 .cv__slot.is-probe {
   fill: rgba(110, 231, 255, 0.35);
-  stroke: #6ee7ff;
+  stroke: var(--cv-cyan);
 }
 
 .cv__slot.is-hit {
   fill: rgba(24, 160, 88, 0.75);
-  stroke: #fff;
+  stroke: var(--cv-ink);
 }
 
 .cv__slotVal {
-  fill: #fff;
+  fill: var(--cv-ink);
   font-family: var(--font-mono);
   font-size: 16px;
   font-weight: 600;
@@ -178,14 +178,14 @@ const rows = computed(() =>
 }
 
 .cv__idx {
-  fill: rgba(255, 255, 255, 0.45);
+  fill: var(--cv-ink-45);
   font-family: var(--font-mono);
   font-size: 11px;
   text-anchor: middle;
 }
 
 .cv__hint {
-  fill: rgba(255, 255, 255, 0.55);
+  fill: var(--cv-ink-55);
   font-size: 13px;
   text-anchor: middle;
 }
@@ -196,6 +196,6 @@ const rows = computed(() =>
   width: 100%;
   height: 100%;
   font-size: 14px;
-  color: rgba(255, 255, 255, 0.6);
+  color: var(--cv-ink-60);
 }
 </style>

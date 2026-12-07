@@ -805,6 +805,14 @@ onBeforeUnmount(() => {
   background-size: 100% 100%, 21px 21px, 21px 21px;
 }
 
+:root[data-theme='light'] .ed__canvas {
+  background-image:
+    radial-gradient(110% 80% at 50% 0%, rgba(91, 77, 240, 0.08), transparent 68%),
+    linear-gradient(var(--am-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--am-grid) 1px, transparent 1px);
+  background-size: 100% 100%, 21px 21px, 21px 21px;
+}
+
 /* 变量条：画布下方一条横带，跟 console 同一种卡片语言 */
 .ed__vars {
   flex: none;
@@ -871,8 +879,8 @@ onBeforeUnmount(() => {
   border-radius: 9px;
   font-size: 12px;
   line-height: 1.5;
-  color: #fff;
-  background: rgba(20, 14, 46, 0.42);
+  color: var(--cv-ink);
+  background: var(--cv-pl-bg);
   backdrop-filter: blur(6px);
 }
 
@@ -882,7 +890,8 @@ onBeforeUnmount(() => {
   margin-right: 6px;
   padding: 0 4px;
   border-radius: 4px;
-  background: rgba(255, 255, 255, 0.2);
+  background: var(--cv-fill-10);
+  color: var(--cv-ink);
   font-family: var(--font-mono);
   font-size: 10.5px;
   text-align: center;
@@ -908,8 +917,8 @@ onBeforeUnmount(() => {
   padding: 9px 16px;
   border-radius: 10px;
   font-size: 12.5px;
-  color: rgba(255, 255, 255, 0.7);
-  background: rgba(20, 14, 46, 0.4);
+  color: var(--cv-ink-70);
+  background: var(--cv-pl-bg);
   text-align: center;
 }
 
@@ -918,7 +927,7 @@ onBeforeUnmount(() => {
   bottom: 72px;
   transform: translateX(-50%);
   font-size: 11.5px;
-  color: rgba(255, 255, 255, 0.55);
+  color: var(--cv-ink-55);
   background: transparent;
 }
 

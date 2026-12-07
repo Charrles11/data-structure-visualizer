@@ -37,6 +37,57 @@ const CAT_ICON = {
 }
 const catIcon = (id) => CAT_ICON[id] || LayoutGrid
 
+/* ───────────── 背景光斑 ─────────────
+ * 点阵本体是 CSS 画的，这里只把光标坐标写进两个变量，
+ * 由 mask 和光晕去响应；rAF 节流，一帧最多一次。触屏没有 hover，直接不绑。 */
+let spotOff = null
+
+function bindSpot() {
+  const root = document.querySelector('.hv')
+  const spot = root?.querySelector('.hv__spot')
+  const glow = root?.querySelector('.hv__glow')
+  if (!root || !spot || !glow) return
+  if (!window.matchMedia?.('(hover: hover) and (pointer: fine)')?.matches) return
+
+  let last = 0
+  let rect = root.getBoundingClientRect()
+
+  const apply = (x, y) => {
+    root.style.setProperty('--mx', `${x}px`)
+    root.style.setProperty('--my', `${y}px`)
+    spot.classList.add('is-on')
+    glow.classList.add('is-on')
+  }
+
+  /* 按时间节流（约 60fps）而不是 rAF：无头环境里 rAF 可能被降频甚至不派发，
+   * 那样光斑就永远不亮；写两个 CSS 变量本身很便宜，不需要等下一帧。 */
+  const onMove = (e) => {
+    const now = performance.now()
+    if (now - last < 16) return
+    last = now
+    apply(e.clientX - rect.left, e.clientY - rect.top)
+  }
+
+  const onLeave = () => {
+    spot.classList.remove('is-on')
+    glow.classList.remove('is-on')
+  }
+
+  const onScroll = () => {
+    rect = root.getBoundingClientRect()
+  }
+
+  root.addEventListener('pointermove', onMove, { passive: true })
+  root.addEventListener('pointerleave', onLeave, { passive: true })
+  window.addEventListener('scroll', onScroll, { passive: true })
+  spotOff = () => {
+    root.removeEventListener('pointermove', onMove)
+    root.removeEventListener('pointerleave', onLeave)
+    window.removeEventListener('scroll', onScroll)
+    spotOff = null
+  }
+}
+
 /* ───────────── 标题手绘圈 ─────────────
  * 不闭合的弧 + 跟着笔尖走的小圆点，实现见 lib/penArc.js。
  * 颜色全部走 CSS 变量，切主题不需要重画。 */
@@ -279,6 +330,7 @@ onMounted(async () => {
 
   /* 等字体真正加载完再起笔：中文字体后到，早画圈会按 fallback 字宽偏出去 */
   mountArc()
+  bindSpot()
   if (document.fonts?.ready) document.fonts.ready.then(() => arcInst?.settle?.())
   window.addEventListener('resize', redrawArc)
 
@@ -294,6 +346,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('resize', redrawArc)
   try { arcInst?.destroy?.() } catch (e) { /* noop */ }
   arcInst = null
+  spotOff?.()
   try { ballIO?.disconnect?.() } catch (e) { /* noop */ }
   ballIO = null
   cardInsts.forEach((v) => {
@@ -350,6 +403,9 @@ const frames = [
 
 <template>
   <div class="hv">
+    <div class="hv__glow" aria-hidden="true" />
+    <div class="hv__spot" aria-hidden="true" />
+
     <!-- ① Hero -->
     <section class="hv-hero">
       <div class="hv-hero__wash" aria-hidden="true" />

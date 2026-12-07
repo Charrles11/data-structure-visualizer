@@ -7,6 +7,7 @@ import './styles/tokens.css'
 import './styles/base.css'
 import './styles/home.css'
 import './styles/home-b.css'
+import './styles/canvas.css'
 
 const app = createApp(App)
 app.use(createPinia())

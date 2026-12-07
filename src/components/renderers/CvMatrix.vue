@@ -128,63 +128,63 @@ const linear = computed(() => props.state?.linear || [])
 }
 
 .cv__note {
-  fill: rgba(255, 255, 255, 0.82);
+  fill: var(--cv-ink-82);
   font-size: 15px;
   text-anchor: middle;
 }
 
 .cv__cell {
-  fill: rgba(255, 255, 255, 0.08);
-  stroke: rgba(255, 255, 255, 0.4);
+  fill: var(--cv-fill-09);
+  stroke: var(--cv-ink-40);
   stroke-width: 1;
   transition: fill 0.22s ease;
 }
 
 .cv__cell.is-on {
-  fill: #fff;
-  stroke: #fff;
+  fill: var(--cv-emph);
+  stroke: var(--cv-emph-stroke);
 }
 
 .cv__cell.is-hi {
   fill: rgba(255, 217, 43, 0.85);
-  stroke: #ffd92b;
+  stroke: var(--cv-amber);
 }
 
 .cv__cell.is-dim {
-  fill: rgba(255, 255, 255, 0.02);
-  stroke: rgba(255, 255, 255, 0.15);
+  fill: var(--cv-fill-02);
+  stroke: var(--cv-fill-10);
 }
 
 .cv__val {
-  fill: #fff;
+  fill: var(--cv-ink);
   font-family: var(--font-mono);
   font-size: 14px;
   text-anchor: middle;
 }
 
 .cv__val.is-on {
-  fill: var(--primary);
+  fill: var(--cv-emph-ink);
   font-weight: 700;
 }
 
 .cv__val.is-hi {
-  fill: #3a2b00;
+  fill: var(--cv-amber-ink);
   font-weight: 700;
 }
 
 .cv__val.is-dim {
-  fill: rgba(255, 255, 255, 0.4);
+  fill: var(--cv-ink-40);
 }
 
 .cv__axisLabel {
-  fill: rgba(255, 255, 255, 0.6);
+  fill: var(--cv-ink-60);
   font-family: var(--font-mono);
   font-size: 12px;
   text-anchor: middle;
 }
 
 .cv__linearTitle {
-  fill: rgba(255, 255, 255, 0.7);
+  fill: var(--cv-ink-70);
   font-size: 13px;
 }
 
@@ -194,6 +194,6 @@ const linear = computed(() => props.state?.linear || [])
   width: 100%;
   height: 100%;
   font-size: 14px;
-  color: rgba(255, 255, 255, 0.6);
+  color: var(--cv-ink-60);
 }
 </style>

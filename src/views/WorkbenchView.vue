@@ -59,17 +59,17 @@ function resetZoom() {
 /* 配色跟编辑器页统一：深紫为默认，另给石墨与浅色。
  * 旧的「经典蓝」#1362e8 已废弃——亮蓝占屏一半，跟紫主色互相打架 */
 const palettes = [
-  { id: 'blue', name: '深紫' },
+  { id: 'auto', name: '跟随主题' },
+  { id: 'plum', name: '深紫' },
   { id: 'slate', name: '石墨' },
-  { id: 'light', name: '浅色' },
 ]
-/* v2：旧 key 里可能存着 'light'，会让深色模式下画布一直是白的。
- * 换 key 让默认回到深紫，用户手动选的仍会记住。 */
-const palette = ref(localStorage.getItem('wb-palette-v2') || 'blue')
+/* v3：'auto' 是新的默认——画布底色跟全局主题走，浅色主题下不再是一块深紫。
+ * 老的 v2 里存着 'light'（那个配色本身是坏的），直接换 key 不继承。 */
+const palette = ref(localStorage.getItem('wb-palette-v3') || 'auto')
 const paletteOpen = ref(false)
 
 watch(palette, (v) => {
-  localStorage.setItem('wb-palette-v2', v)
+  localStorage.setItem('wb-palette-v3', v)
   paletteOpen.value = false
 })
 
@@ -351,6 +351,10 @@ onBeforeUnmount(() => {
   transition: background-color 0.3s ease;
 }
 
+.wb__canvas.is-plum {
+  background-color: #241a45;
+}
+
 .wb__canvas.is-slate {
   background-color: #1f2126;
   background-image:
@@ -359,56 +363,11 @@ onBeforeUnmount(() => {
   background-size: 21px 21px;
 }
 
-.wb__canvas.is-light {
-  background-color: #f4f6fa;
-  background-image:
-    linear-gradient(rgba(0, 0, 0, 0.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(0, 0, 0, 0.05) 1px, transparent 1px);
-  background-size: 21px 21px;
-}
-
 .wb__canvas-inner {
   position: absolute;
   inset: 0;
   transform-origin: center center;
   transition: transform 0.2s ease;
-}
-
-/* 浅色画布下反色文字 */
-.wb__canvas.is-light :deep(.cv__val),
-.wb__canvas.is-light :deep(.cv__note),
-.wb__canvas.is-light :deep(.cv__ptr),
-.wb__canvas.is-light :deep(.cv__null),
-.wb__canvas.is-light :deep(.cv__bucketVal),
-.wb__canvas.is-light :deep(.cv__nodeVal),
-.wb__canvas.is-light :deep(.cv__barVal),
-.wb__canvas.is-light :deep(.cv__barTitle),
-.wb__canvas.is-light :deep(.cv__slotVal),
-.wb__canvas.is-light :deep(.cv__barnum) {
-  fill: #2c3e50;
-}
-
-.wb__canvas.is-light :deep(.cv__cell),
-.wb__canvas.is-light :deep(.cv__box),
-.wb__canvas.is-light :deep(.cv__node),
-.wb__canvas.is-light :deep(.cv__bucket),
-.wb__canvas.is-light :deep(.cv__slot) {
-  stroke: rgba(44, 62, 80, 0.55);
-  fill: rgba(34, 94, 252, 0.06);
-}
-
-.wb__canvas.is-light :deep(.cv__edge),
-.wb__canvas.is-light :deep(.cv__link) {
-  stroke: rgba(44, 62, 80, 0.5);
-}
-
-.wb__canvas.is-light :deep(.cv__bar) {
-  fill: rgba(34, 94, 252, 0.45);
-}
-
-.wb__canvas.is-light :deep(.cv__idx),
-.wb__canvas.is-light :deep(.cv__axisLabel) {
-  fill: rgba(44, 62, 80, 0.5);
 }
 
 /* 主要变量 */
@@ -420,8 +379,8 @@ onBeforeUnmount(() => {
   min-width: 128px;
   padding: 7px 9px;
   border-radius: 4px;
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  background: rgba(0, 0, 0, 0.16);
+  border: 1px solid var(--cv-pl-line);
+  background: var(--cv-pl-bg);
   backdrop-filter: blur(2px);
 }
 
@@ -429,9 +388,9 @@ onBeforeUnmount(() => {
   display: block;
   margin-bottom: 4px;
   padding-bottom: 4px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.18);
+  border-bottom: 1px solid var(--cv-pl-line);
   font-size: 11px;
-  color: rgba(255, 255, 255, 0.7);
+  color: var(--cv-ink-70);
 }
 
 .wb__vars-list {
@@ -444,31 +403,13 @@ onBeforeUnmount(() => {
 }
 
 .wb__vars-list dt {
-  color: rgba(255, 255, 255, 0.62);
+  color: var(--cv-ink-60);
 }
 
 .wb__vars-list dd {
   margin: 0;
-  color: #fff;
+  color: var(--cv-ink);
   text-align: right;
-}
-
-.wb__canvas.is-light .wb__vars {
-  border-color: rgba(0, 0, 0, 0.12);
-  background: rgba(255, 255, 255, 0.72);
-}
-
-.wb__canvas.is-light .wb__vars-title {
-  border-bottom-color: rgba(0, 0, 0, 0.1);
-  color: rgba(44, 62, 80, 0.65);
-}
-
-.wb__canvas.is-light .wb__vars-list dt {
-  color: rgba(44, 62, 80, 0.6);
-}
-
-.wb__canvas.is-light .wb__vars-list dd {
-  color: #2c3e50;
 }
 
 /* 步骤说明 */
@@ -483,9 +424,9 @@ onBeforeUnmount(() => {
   border-radius: 4px;
   font-size: 12.5px;
   line-height: 1.55;
-  color: #fff;
-  background: rgba(0, 0, 0, 0.2);
-  backdrop-filter: blur(2px);
+  color: var(--cv-ink);
+  background: var(--cv-pl-bg);
+  backdrop-filter: blur(6px);
 }
 
 .wb__desc-idx {
@@ -494,20 +435,11 @@ onBeforeUnmount(() => {
   margin-right: 6px;
   padding: 0 4px;
   border-radius: 3px;
-  background: rgba(255, 255, 255, 0.26);
+  background: var(--cv-fill-10);
+  color: var(--cv-ink);
   font-family: var(--font-mono);
   font-size: 11px;
   text-align: center;
-}
-
-.wb__canvas.is-light .wb__desc {
-  color: #2c3e50;
-  background: rgba(255, 255, 255, 0.75);
-}
-
-.wb__canvas.is-light .wb__desc-idx {
-  background: rgba(34, 94, 252, 0.15);
-  color: var(--primary);
 }
 
 /* 右下工具栏 */
@@ -521,8 +453,8 @@ onBeforeUnmount(() => {
   width: 30px;
   height: 30px;
   border-radius: 8px;
-  color: rgba(255, 255, 255, 0.88);
-  background: rgba(0, 0, 0, 0.2);
+  color: var(--cv-ink-90);
+  background: var(--cv-pl-bg);
   backdrop-filter: blur(4px);
   transition: background-color 0.18s ease, color 0.18s ease;
 }

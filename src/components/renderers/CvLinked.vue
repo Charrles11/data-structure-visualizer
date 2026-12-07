@@ -201,40 +201,40 @@ const pointers = computed(() => {
 }
 
 .cv__note {
-  fill: rgba(255, 255, 255, 0.82);
+  fill: var(--cv-ink-82);
   font-size: 15px;
   text-anchor: middle;
 }
 
 .cv__box {
-  fill: rgba(255, 255, 255, 0.08);
-  stroke: rgba(255, 255, 255, 0.7);
+  fill: var(--cv-fill-09);
+  stroke: var(--cv-ink-70);
   stroke-width: 1.4;
   transition: fill 0.22s ease, stroke 0.22s ease;
 }
 
 .cv__box.is-on {
-  fill: #fff;
-  stroke: #fff;
+  fill: var(--cv-emph);
+  stroke: var(--cv-emph-stroke);
 }
 
 .cv__box.is-fresh {
-  stroke: #ffd92b;
+  stroke: var(--cv-amber);
   stroke-dasharray: 5 3;
   stroke-width: 1.6;
 }
 
 .cv__div {
-  stroke: rgba(255, 255, 255, 0.55);
+  stroke: var(--cv-ink-55);
   stroke-width: 1;
 }
 
 .cv__dot {
-  fill: rgba(255, 255, 255, 0.75);
+  fill: var(--cv-ink-75);
 }
 
 .cv__val {
-  fill: #fff;
+  fill: var(--cv-ink);
   font-family: var(--font-mono);
   font-size: 16px;
   font-weight: 600;
@@ -243,33 +243,33 @@ const pointers = computed(() => {
 
 .cv__box.is-on + .cv__div + .cv__dot ~ .cv__val,
 .cv__box.is-on ~ .cv__val {
-  fill: var(--primary);
+  fill: var(--cv-emph-ink);
 }
 
 .cv__link {
   fill: none;
-  stroke: rgba(255, 255, 255, 0.72);
+  stroke: var(--cv-ink-72);
   stroke-width: 1.6;
   marker-end: url(#arrow);
 }
 
 .cv__link.is-prior {
-  stroke: rgba(255, 255, 255, 0.42);
+  stroke: var(--cv-ink-40);
   stroke-dasharray: 4 3;
 }
 
 .cv__link.is-hot {
-  stroke: #ffd92b;
+  stroke: var(--cv-amber);
   stroke-width: 2.4;
 }
 
 .cv__link--loop {
-  stroke: rgba(255, 255, 255, 0.4);
+  stroke: var(--cv-ink-40);
   stroke-dasharray: 6 4;
 }
 
 .cv__null {
-  fill: rgba(255, 255, 255, 0.9);
+  fill: var(--cv-ink-90);
   font-family: var(--font-mono);
   font-size: 15px;
   font-weight: 700;
@@ -279,35 +279,35 @@ const pointers = computed(() => {
   font-family: var(--font-mono);
   font-size: 13px;
   text-anchor: middle;
-  fill: #fff;
+  fill: var(--cv-ink);
 }
 
 .cv__ptr.tone-gold {
-  fill: #ffd92b;
+  fill: var(--cv-amber);
 }
 
 .cv__ptr.tone-cyan {
-  fill: #6ee7ff;
+  fill: var(--cv-cyan);
 }
 
 .cv__ptr.tone-pink {
-  fill: #ff9ec4;
+  fill: var(--cv-pink);
 }
 
 .cv__ptrArrow {
-  fill: #fff;
+  fill: var(--cv-ink);
 }
 
 .cv__ptrArrow.tone-gold {
-  fill: #ffd92b;
+  fill: var(--cv-amber);
 }
 
 .cv__ptrArrow.tone-cyan {
-  fill: #6ee7ff;
+  fill: var(--cv-cyan);
 }
 
 .cv__ptrArrow.tone-pink {
-  fill: #ff9ec4;
+  fill: var(--cv-pink);
 }
 
 .cv__blank {
@@ -316,6 +316,6 @@ const pointers = computed(() => {
   width: 100%;
   height: 100%;
   font-size: 14px;
-  color: rgba(255, 255, 255, 0.6);
+  color: var(--cv-ink-60);
 }
 </style>

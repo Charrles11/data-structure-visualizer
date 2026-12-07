@@ -61,7 +61,8 @@ function onSeek(e) {
   gap: 12px;
   padding: 0 10px;
   border-radius: 4px;
-  background: rgba(0, 0, 0, 0.22);
+  background: var(--cv-pl-bg);
+  border: 1px solid var(--cv-pl-line);
   backdrop-filter: blur(2px);
   z-index: 3;
 }
@@ -71,7 +72,7 @@ function onSeek(e) {
   flex: 1;
   height: 6px;
   border-radius: 3px;
-  background: rgba(255, 255, 255, 0.22);
+  background: var(--cv-pl-track);
   cursor: pointer;
 }
 
@@ -81,7 +82,7 @@ function onSeek(e) {
   top: 0;
   bottom: 0;
   border-radius: 3px;
-  background: #fff;
+  background: var(--cv-pl-fill);
   transition: width 0.18s ease;
 }
 
@@ -92,10 +93,10 @@ function onSeek(e) {
   height: 10px;
   margin-left: -5px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--cv-pl-fill);
   transform: translateY(-50%);
   transition: left 0.18s ease;
-  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.15);
+  box-shadow: 0 0 0 2px var(--cv-pl-knob-ring);
 }
 
 .pl__count {
@@ -104,7 +105,7 @@ function onSeek(e) {
   top: -20px;
   font-family: var(--font-mono);
   font-size: 11px;
-  color: rgba(255, 255, 255, 0.75);
+  color: var(--cv-ink-75);
   white-space: nowrap;
 }
 
@@ -121,12 +122,12 @@ function onSeek(e) {
   width: 30px;
   height: 30px;
   border-radius: 4px;
-  color: rgba(255, 255, 255, 0.9);
+  color: var(--cv-ink-90);
   transition: background-color 0.18s ease, opacity 0.18s ease;
 }
 
 .pl__btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.18);
+  background: var(--cv-pl-hover);
 }
 
 .pl__btn:disabled {
@@ -137,12 +138,12 @@ function onSeek(e) {
 .pl__btn--play {
   width: 34px;
   height: 34px;
-  background: rgba(255, 255, 255, 0.95);
-  color: var(--primary);
+  background: var(--cv-pl-btn);
+  color: var(--cv-pl-btn-ink);
 }
 
 .pl__btn--play:hover {
-  background: #fff;
+  background: var(--cv-pl-btn-hover);
 }
 
 .pl__speed {
