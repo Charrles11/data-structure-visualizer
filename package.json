@@ -8,7 +8,8 @@
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview --port 4173",
-    "verify:bfs": "node --experimental-strip-types scripts/verify-bfs.mjs"
+    "verify:bfs": "node --experimental-strip-types scripts/verify-bfs.mjs",
+    "verify:linked-list": "node --experimental-strip-types scripts/verify-linked-list.mjs"
   },
   "dependencies": {
     "@phosphor-icons/vue": "^2.2.1",
