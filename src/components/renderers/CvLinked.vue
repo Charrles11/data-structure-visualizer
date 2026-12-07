@@ -1,0 +1,321 @@
+<script setup>
+/**
+ * 链表渲染器：单链表 / 双链表 / 循环链表 / 静态链表
+ *
+ * state 约定
+ *   nodes     : [{ id, val, next, prior, head, empty }]
+ *   pointers  : [{ id, label, tone }]      指针标签挂在节点下方
+ *   active    : 当前操作节点 id
+ *   newId     : 刚申请的新节点（虚线高亮）
+ *   linkFrom / linkTo : 本帧正在改的那条边
+ *   doubly    : 双链表（每节点三段）
+ *   circular  : 循环链表（尾回指头画弧线）
+ *   note      : 顶部提示
+ */
+import { computed } from 'vue'
+
+const props = defineProps({
+  state: { type: Object, default: null },
+  empty: { type: Boolean, default: false },
+})
+
+const VB_W = 1000
+const VB_H = 540
+
+const doubly = computed(() => Boolean(props.state?.doubly))
+const circular = computed(() => Boolean(props.state?.circular))
+
+const nodes = computed(() => props.state?.nodes || [])
+
+const BOX_H = 44
+const DATA_W = 46
+const PTR_W = 22
+
+const boxW = computed(() => (doubly.value ? DATA_W + PTR_W * 2 : DATA_W + PTR_W))
+
+const layout = computed(() => {
+  const n = nodes.value.length || 1
+  const gap = 38
+  const w = boxW.value
+  const total = n * w + (n - 1) * gap
+  const scale = total > VB_W - 80 ? (VB_W - 80) / total : 1
+  const startX = Math.max(40, (VB_W - total * scale) / 2)
+  const y = 200
+  return { n, gap, w, total, scale, startX, y }
+})
+
+const items = computed(() =>
+  nodes.value.map((n, i) => {
+    const L = layout.value
+    return {
+      ...n,
+      i,
+      x: L.startX + i * (L.w + L.gap) * L.scale,
+      w: L.w * L.scale,
+      y: L.y,
+      on: n.id === props.state?.active,
+      fresh: n.id === props.state?.newId,
+    }
+  })
+)
+
+const byId = computed(() => {
+  const m = new Map()
+  items.value.forEach((n) => m.set(n.id, n))
+  return m
+})
+
+/* 连线：next 用上方弧线，prior 用下方弧线 */
+const links = computed(() => {
+  const out = []
+  items.value.forEach((n) => {
+    if (n.next !== null && n.next !== undefined) {
+      const to = byId.value.get(n.next)
+      if (to) {
+        out.push({
+          key: `n-${n.id}-${to.id}`,
+          d: arc(n.x + n.w, n.y + BOX_H / 2, to.x, to.y + BOX_H / 2, -30),
+          hot: props.state?.linkFrom === n.id && props.state?.linkTo === to.id,
+          kind: 'next',
+        })
+      }
+    }
+    if (doubly.value && n.prior !== null && n.prior !== undefined) {
+      const to = byId.value.get(n.prior)
+      if (to) {
+        out.push({
+          key: `p-${n.id}-${to.id}`,
+          d: arc(n.x, n.y + BOX_H / 2, to.x + to.w, to.y + BOX_H / 2, 30),
+          hot: props.state?.linkFrom === n.id && props.state?.linkTo === to.id,
+          kind: 'prior',
+        })
+      }
+    }
+  })
+  return out
+})
+
+/* 循环链表：尾节点画一条大弧回到头结点 */
+const loopBack = computed(() => {
+  if (!circular.value || items.value.length < 2) return null
+  const first = items.value[0]
+  const last = items.value[items.value.length - 1]
+  const y = layout.value.y
+  const midX = (first.x + last.x) / 2
+  return {
+    d: `M${last.x + last.w / 2},${y} C${last.x + last.w / 2},${y - 150} ${first.x + first.w / 2},${y - 150} ${first.x + first.w / 2},${y}`,
+    hot: false,
+    midX,
+  }
+})
+
+function arc(x1, y1, x2, y2, bulge) {
+  const mx = (x1 + x2) / 2
+  return `M${x1},${y1} Q${mx},${y1 + bulge} ${x2},${y2}`
+}
+
+const pointers = computed(() => {
+  const list = props.state?.pointers || []
+  const stack = {}
+  return list
+    .map((p) => {
+      const n = byId.value.get(p.id)
+      if (!n) return null
+      stack[n.id] = (stack[n.id] || 0) + 1
+      return {
+        ...p,
+        x: n.x + n.w / 2,
+        y: n.y + BOX_H + 30 + (stack[n.id] - 1) * 22,
+      }
+    })
+    .filter(Boolean)
+})
+</script>
+
+<template>
+  <svg v-if="items.length" class="cv" :viewBox="`0 0 ${VB_W} ${VB_H}`" preserveAspectRatio="xMidYMid meet">
+    <text v-if="state?.note" :x="VB_W / 2" y="52" class="cv__note">{{ state.note }}</text>
+
+    <!-- 连线 -->
+    <g>
+      <path v-for="l in links" :key="l.key" :d="l.d" class="cv__link" :class="{ 'is-hot': l.hot, 'is-prior': l.kind === 'prior' }" />
+      <path v-if="loopBack" :d="loopBack.d" class="cv__link cv__link--loop" />
+    </g>
+
+    <!-- 节点 -->
+    <g v-for="n in items" :key="n.id">
+      <rect
+        :x="n.x"
+        :y="n.y"
+        :width="n.w"
+        height="44"
+        rx="3"
+        class="cv__box"
+        :class="{ 'is-on': n.on, 'is-fresh': n.fresh }"
+      />
+
+      <!-- 双链表：prior 区 -->
+      <template v-if="doubly">
+        <line :x1="n.x + PTR_W * layout.scale" :y1="n.y" :x2="n.x + PTR_W * layout.scale" :y2="n.y + 44" class="cv__div" />
+        <line :x1="n.x + (PTR_W + DATA_W) * layout.scale" :y1="n.y" :x2="n.x + (PTR_W + DATA_W) * layout.scale" :y2="n.y + 44" class="cv__div" />
+        <circle :cx="n.x + PTR_W * layout.scale * 0.5" :cy="n.y + 22" r="3" class="cv__dot" />
+        <circle :cx="n.x + (PTR_W + DATA_W + PTR_W * 0.5) * layout.scale" :cy="n.y + 22" r="3" class="cv__dot" />
+        <text :x="n.x + (PTR_W + DATA_W / 2) * layout.scale" :y="n.y + 28" class="cv__val">{{ n.val }}</text>
+      </template>
+
+      <!-- 单链表：右侧指针区一点 -->
+      <template v-else>
+        <line :x1="n.x + DATA_W * layout.scale" :y1="n.y" :x2="n.x + DATA_W * layout.scale" :y2="n.y + 44" class="cv__div" />
+        <circle :cx="n.x + (DATA_W + PTR_W * 0.5) * layout.scale" :cy="n.y + 22" r="3" class="cv__dot" />
+        <text :x="n.x + (DATA_W / 2) * layout.scale" :y="n.y + 28" class="cv__val">{{ n.val }}</text>
+      </template>
+    </g>
+
+    <!-- 末尾 NULL -->
+    <text
+      v-if="!circular && items.length"
+      :x="items[items.length - 1].x + items[items.length - 1].w + 34"
+      :y="layout.y + 28"
+      class="cv__null"
+    >
+      NULL
+    </text>
+
+    <!-- 指针 -->
+    <g v-for="(p, k) in pointers" :key="'p' + k">
+      <path :d="`M${p.x - 5},${p.y - 8} L${p.x + 5},${p.y - 8} L${p.x},${p.y - 1} Z`" class="cv__ptrArrow" :class="`tone-${p.tone || 'pri'}`" />
+      <text :x="p.x" :y="p.y + 14" class="cv__ptr" :class="`tone-${p.tone || 'pri'}`">{{ p.label }}</text>
+    </g>
+  </svg>
+
+  <div v-else class="cv__blank">
+    <p>{{ empty ? '这个算法还没有接入演示' : '当前帧没有节点' }}</p>
+  </div>
+</template>
+
+<style scoped>
+.cv {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.cv__note {
+  fill: var(--cv-ink-82);
+  font-size: 15px;
+  text-anchor: middle;
+}
+
+.cv__box {
+  fill: var(--cv-fill-09);
+  stroke: var(--cv-ink-70);
+  stroke-width: 1.4;
+  transition: fill 0.22s ease, stroke 0.22s ease;
+}
+
+.cv__box.is-on {
+  fill: var(--cv-emph);
+  stroke: var(--cv-emph-stroke);
+}
+
+.cv__box.is-fresh {
+  stroke: var(--cv-amber);
+  stroke-dasharray: 5 3;
+  stroke-width: 1.6;
+}
+
+.cv__div {
+  stroke: var(--cv-ink-55);
+  stroke-width: 1;
+}
+
+.cv__dot {
+  fill: var(--cv-ink-75);
+}
+
+.cv__val {
+  fill: var(--cv-ink);
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: 600;
+  text-anchor: middle;
+}
+
+.cv__box.is-on + .cv__div + .cv__dot ~ .cv__val,
+.cv__box.is-on ~ .cv__val {
+  fill: var(--cv-emph-ink);
+}
+
+.cv__link {
+  fill: none;
+  stroke: var(--cv-ink-72);
+  stroke-width: 1.6;
+  marker-end: url(#arrow);
+}
+
+.cv__link.is-prior {
+  stroke: var(--cv-ink-40);
+  stroke-dasharray: 4 3;
+}
+
+.cv__link.is-hot {
+  stroke: var(--cv-amber);
+  stroke-width: 2.4;
+}
+
+.cv__link--loop {
+  stroke: var(--cv-ink-40);
+  stroke-dasharray: 6 4;
+}
+
+.cv__null {
+  fill: var(--cv-ink-90);
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.cv__ptr {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  text-anchor: middle;
+  fill: var(--cv-ink);
+}
+
+.cv__ptr.tone-gold {
+  fill: var(--cv-amber);
+}
+
+.cv__ptr.tone-cyan {
+  fill: var(--cv-cyan);
+}
+
+.cv__ptr.tone-pink {
+  fill: var(--cv-pink);
+}
+
+.cv__ptrArrow {
+  fill: var(--cv-ink);
+}
+
+.cv__ptrArrow.tone-gold {
+  fill: var(--cv-amber);
+}
+
+.cv__ptrArrow.tone-cyan {
+  fill: var(--cv-cyan);
+}
+
+.cv__ptrArrow.tone-pink {
+  fill: var(--cv-pink);
+}
+
+.cv__blank {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  font-size: 14px;
+  color: var(--cv-ink-60);
+}
+</style>
