@@ -8,6 +8,7 @@ import './styles/base.css'
 import './styles/home.css'
 import './styles/home-b.css'
 import './styles/canvas.css'
+import './styles/motion.css'
 
 const app = createApp(App)
 app.use(createPinia())
