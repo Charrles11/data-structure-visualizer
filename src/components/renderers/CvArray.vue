@@ -11,6 +11,7 @@
  *   markers    : [{ i, label, tone }]   下标指针（low/high/i/j/top/front/rear）
  *   empty      : [i]         空位（已挖空待填）
  *   ghost      : [i]         幽灵值（枢轴暂存，不占位）
+ *   pivot      : i           枢轴归位的下标（加粗描边 + 柱顶落定标记）
  *   note       : 画布顶部一句提示
  */
 import { computed } from 'vue'
@@ -46,9 +47,13 @@ const layout = computed(() => {
   return { n, slot, boxW, boxH, startX, baseY }
 })
 
+const maxVal = computed(() => Math.max(1, ...arr.value.map((v) => Math.abs(Number(v) || 0))))
+const pivotIdx = computed(() => (Number.isInteger(props.state?.pivot) ? props.state.pivot : null))
+
 const cells = computed(() =>
   arr.value.map((v, i) => {
     const { slot, boxW, boxH, startX, baseY } = layout.value
+    const mag = Math.abs(Number(v) || 0)
     return {
       i,
       v,
@@ -57,12 +62,25 @@ const cells = computed(() =>
       baseY,
       boxW,
       boxH,
+      top: baseY - (mag / maxVal.value) * 260,
       on: hl.value.has(i),
       hot: cmp.value.has(i),
       done: srt.value.has(i),
       blank: emp.value.has(i),
+      pivot: i === pivotIdx.value,
     }
   })
+)
+
+/* 枢轴归位标记：柱顶（或格子顶）落一个小三角，缩小到手机宽也还能看出形状 */
+const pivotMarks = computed(() =>
+  cells.value
+    .filter((c) => c.pivot)
+    .map((c) => ({
+      i: c.i,
+      cx: c.cx,
+      y: (bars.value ? c.top : c.baseY - c.boxH / 2) - 2,
+    }))
 )
 
 const markers = computed(() => {
@@ -85,8 +103,6 @@ const markers = computed(() => {
     })
     .filter(Boolean)
 })
-
-const maxVal = computed(() => Math.max(1, ...arr.value.map((v) => Math.abs(Number(v) || 0))))
 
 /* 栈 / 队列的边界框 */
 const frame = computed(() => {
@@ -111,20 +127,20 @@ const frame = computed(() => {
         v-for="c in cells"
         :key="'b' + c.i"
         :x="c.x"
-        :y="c.baseY - (Math.abs(Number(c.v) || 0) / maxVal) * 260"
+        :y="c.top"
         :width="c.boxW"
-        :height="(Math.abs(Number(c.v) || 0) / maxVal) * 260"
+        :height="c.baseY - c.top"
         rx="3"
         class="cv__bar"
-        :class="{ 'is-on': c.on, 'is-hot': c.hot, 'is-done': c.done }"
+        :class="{ 'is-on': c.on, 'is-hot': c.hot, 'is-done': c.done, 'is-pivot': c.pivot }"
       />
       <text
         v-for="c in cells"
         :key="'bt' + c.i"
         :x="c.cx"
-        :y="c.baseY - (Math.abs(Number(c.v) || 0) / maxVal) * 260 - 10"
+        :y="c.top - 10"
         class="cv__barnum"
-        :class="{ 'is-on': c.on || c.hot }"
+        :class="{ 'is-on': c.on || c.hot || c.pivot, 'is-pivot': c.pivot }"
       >
         {{ c.v }}
       </text>
@@ -144,7 +160,7 @@ const frame = computed(() => {
           :height="c.boxH"
           :rx="c.boxH > 70 ? 6 : 3"
           class="cv__cell"
-          :class="{ 'is-on': c.on, 'is-hot': c.hot, 'is-done': c.done, 'is-blank': c.blank }"
+          :class="{ 'is-on': c.on, 'is-hot': c.hot, 'is-done': c.done, 'is-blank': c.blank, 'is-pivot': c.pivot }"
         />
         <text v-if="!c.blank" :x="c.cx" :y="c.baseY + 8" class="cv__val">
           {{ c.v }}
@@ -182,6 +198,12 @@ const frame = computed(() => {
     <g v-if="state?.ghostText">
       <rect x="60" y="80" width="150" height="34" rx="4" class="cv__ghostBox" />
       <text x="135" y="102" class="cv__ghostText">{{ state.ghostText }}</text>
+    </g>
+
+    <!-- 枢轴归位落定标记（画在最上层） -->
+    <g v-for="p in pivotMarks" :key="'pv' + p.i">
+      <line :x1="p.cx - 13" :x2="p.cx + 13" :y1="p.y - 15" :y2="p.y - 15" class="cv__pivotCap" />
+      <path :d="`M${p.cx - 7},${p.y - 11} L${p.cx + 7},${p.y - 11} L${p.cx},${p.y - 1} Z`" class="cv__pivotMark" />
     </g>
   </svg>
 
@@ -271,6 +293,48 @@ const frame = computed(() => {
   fill: var(--cv-green);
 }
 
+/* 枢轴归位：柱子勾一圈墨色轮廓 + 顶上一道绿色封顶线与落定三角，
+   三层信号叠起来，柱身即使已变绿也能一眼认出「这根定死了」 */
+.cv__bar.is-pivot {
+  stroke: var(--cv-ink);
+  stroke-width: 2.4;
+  stroke-linejoin: round;
+}
+
+.cv__cell.is-pivot {
+  stroke: var(--cv-ink);
+  stroke-width: 2.4;
+}
+
+.cv__pivotCap {
+  stroke: var(--cv-green);
+  stroke-width: 4;
+  stroke-linecap: round;
+  animation: cvPivotLand 0.62s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+
+.cv__pivotMark {
+  fill: var(--cv-green);
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: cvPivotLand 0.62s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+
+@keyframes cvPivotLand {
+  0% {
+    transform: translateY(-10px) scale(0.5);
+    opacity: 0;
+  }
+  55% {
+    transform: translateY(0) scale(1.18);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
 .cv__barnum {
   fill: var(--cv-ink-90);
   font-family: var(--font-mono);
@@ -281,6 +345,11 @@ const frame = computed(() => {
 .cv__barnum.is-on {
   fill: var(--cv-ink);
   font-weight: 700;
+}
+
+/* 归位柱的数值往上让一格，给封顶线和落定三角腾位置 */
+.cv__barnum.is-pivot {
+  transform: translateY(-17px);
 }
 
 .cv__axis {

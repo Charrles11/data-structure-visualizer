@@ -43,7 +43,7 @@ function buildQuickSort(vals) {
   }
 
   push(1, `序列 ${arr.join(', ')}。快排的核心是划分：选一个枢轴，让左边都比它小、右边都比它大，然后对两半递归。`, {
-    low: 0, high: n - 1, note: '待处理区间 [0, 7]',
+    low: 0, high: n - 1, note: `待处理区间 [0, ${n - 1}]`,
   }, [{ k: 'low', v: '0' }, { k: 'high', v: String(n - 1) }])
 
   function partition(low, high) {
@@ -83,6 +83,7 @@ function buildQuickSort(vals) {
     sorted.add(low)
     push(9, `low 与 high 在 ${low} 相遇，枢轴 ${p} 归位。它左边都不大于 ${p}，右边都不小于 ${p}——这个位置定死了，以后不用再动。`, {
       low, high: low, note: `枢轴 ${p} 归位到 ${low}`, highlight: [low],
+      state: { pivot: low },
     }, [{ k: '枢轴', v: `${p} @ ${low}` }])
     return low
   }
