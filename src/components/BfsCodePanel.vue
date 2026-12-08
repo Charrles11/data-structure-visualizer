@@ -3,7 +3,13 @@ import { computed, ref, watch } from 'vue'
 import { bfsCommandArguments, bfsCppLines, bfsCppSource, bfsPseudocode } from '../algorithms/bfs-code'
 import type { BfsInput } from '../algorithms/bfs'
 
-const props = defineProps<{ anchors: readonly string[]; input: BfsInput }>()
+const props = defineProps<{
+  anchors: readonly string[]
+  input: BfsInput
+  /* 窄屏切到「代码」分段时强制展开：否则用户切过来看到的还是一个
+   * 「▶ 完整代码」标题，要多点一次才见到代码行，等于没切。 */
+  forceOpen?: boolean
+}>()
 const emit = defineEmits<{ inspect: [] }>()
 const mode = ref<'pseudo' | 'cpp'>('pseudo')
 const codeList = ref<HTMLOListElement>()
@@ -45,7 +51,7 @@ async function copyCpp() {
 <template>
   <div v-if="currentLine" class="current-code mono"><span>当前代码</span><code>{{ currentLine }}</code></div>
   <slot />
-  <details class="code-detail" :open="openByDefault" @toggle="locateActiveLines">
+  <details class="code-detail" :open="openByDefault || forceOpen" @toggle="locateActiveLines">
     <summary>完整代码</summary>
     <div class="code-options" role="group" aria-label="BFS 代码视图">
       <button type="button" :aria-pressed="mode === 'pseudo'" @click="setMode('pseudo')">伪代码</button>

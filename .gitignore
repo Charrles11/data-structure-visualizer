@@ -4,3 +4,6 @@ shots/*.png
 .DS_Store
 *.local
 *.exe
+
+# 本机推送脚本（含凭据路径与代理端口，不进仓库）
+tools/push-main.sh
