@@ -185,3 +185,17 @@
   :where(.bfs-lab) .player { padding: .25rem .42rem; }
   :where(.bfs-lab) .timeline input { min-height: 30px; }
 }
+
+:where(.bfs-lab) .lab-actions { display: flex; flex-wrap: wrap; gap: .35rem .5rem; align-items: center; margin-bottom: .58rem; }
+:where(.bfs-lab) .lab-action-feedback { font-size: .84rem; color: var(--bfs-muted); }
+:where(.bfs-lab) .lab-share-url { flex-basis: 100%; }
+:where(.bfs-lab) .lab-actions button:first-child { border-color: var(--primary-line); color: var(--text1); background: var(--primary-soft); }
+:where(.bfs-lab) .guided-quiz :is(button, input, h2, h3, a) { scroll-margin-block: .55rem; }
+
+@media (max-width: 900px) {
+  html:has(.bfs-lab) { scroll-padding-bottom: calc(9rem + env(safe-area-inset-bottom)); }
+}
+
+@media (max-width: 720px) {
+  html:has(.bfs-lab) { scroll-padding-bottom: calc(12.5rem + env(safe-area-inset-bottom)); }
+}

@@ -68,12 +68,10 @@ export const usePlayerStore = defineStore('player', {
       if (this.playing) this.tick()
     },
 
+    /** 拖动或点击进度条：先暂停，落定后保持暂停（与 useStepPlayback 一致）。 */
     seek(i) {
+      this.pause()
       this.cursor = Math.min(Math.max(0, i), Math.max(0, this.frames.length - 1))
-      if (this.playing) {
-        if (this.atEnd) this.pause()
-        else this.tick()
-      }
     },
 
     toggle() {

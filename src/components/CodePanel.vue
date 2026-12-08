@@ -4,74 +4,43 @@
  * 实测样式：atom-one-light 配色（浅色）/ atom-one-dark（深色）
  * 当前行高亮用左侧色条 + 浅底，不整行反白，避免抢画布
  */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { mountBit } from '@/composables/useBits'
-import { bit } from '@/lib/bits'
+import { computed, ref } from 'vue'
+import { makeCodeListings } from '@/data/algo/code-listings'
 
 const props = defineProps({
+  lesson: { type: String, required: true },
   lines: { type: Array, default: () => [] },
   currentLine: { type: Number, default: -1 },
 })
 
-const langs = [
-  { id: 'c', label: 'C/C++' },
+const languages = [
+  { id: 'c', label: 'C' },
+  { id: 'cpp', label: 'C++' },
   { id: 'java', label: 'Java' },
   { id: 'python', label: 'Python' },
 ]
-const lang = ref('c')
-
-/* 语言切换用炸药库 glide-select（下拉有滑动过渡），比三个平铺 tab 更有质感。
- * 组件只认具体色值、不读 CSS 变量，深色下必须换一套，否则就是一块白板。 */
-let langInst = null
-let themeObs = null
-
-const isDark = () => document.documentElement.getAttribute('data-theme') === 'dark'
-
-function langOptions() {
-  const dark = isDark()
-  return {
-    options: langs.map((l) => ({ value: l.id, label: l.label })),
-    placeholder: 'C/C++',
-    showTags: false,
-    value: 'c',
-    size: 'sm',
-    radius: 8,
-    menuWidth: 132,
-    accentColor: dark ? '#8b7dff' : '#5b4df0',
-    surfaceColor: dark ? '#232432' : '#ffffff',
-    highlightColor: dark ? 'rgba(139, 125, 255, 0.14)' : '#eef0ff',
-    textColor: dark ? '#f0f0f7' : '#1b1d2e',
-    popDuration: 160,
-    glideDuration: 200,
-    rememberPosition: true,
-    ariaLabel: '选择代码语言',
-    onChange: (v) => { lang.value = v },
-  }
-}
-
-async function mountLang() {
-  const el = document.querySelector('.cp__lang')
-  if (!el) return
-  try { langInst?.destroy?.() } catch (e) { /* noop */ }
-  langInst = null
-  el.innerHTML = ''
-  langInst = await mountBit(el, bit('glide-select'), langOptions())
-}
-
-onMounted(async () => {
-  await mountLang()
-  themeObs = new MutationObserver(() => mountLang())
-  themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+const selected = ref('c')
+const lastCodeLanguage = ref('c')
+const selector = ref(null)
+const listings = computed(() => makeCodeListings(props.lesson, props.lines))
+const language = computed({
+  get: () => selected.value === 'c' && !listings.value.c && listings.value.cpp ? 'cpp' : selected.value,
+  set: (value) => {
+    selected.value = value
+    if (listings.value[value]) lastCodeLanguage.value = value
+  },
 })
+const listing = computed(() => listings.value[language.value])
+const languageLabel = computed(() => languages.find(({ id }) => id === language.value).label)
+const returnLanguage = computed(() => listings.value[lastCodeLanguage.value] ? lastCodeLanguage.value : 'cpp')
 
-onBeforeUnmount(() => {
-  try { themeObs?.disconnect?.() } catch (e) { /* noop */ }
-  themeObs = null
-  try { langInst?.destroy?.() } catch (e) { /* noop */ }
-})
+function returnToCode() {
+  language.value = returnLanguage.value
+  selector.value?.focus()
+}
 
 const KEYWORDS =
-  /^(if|else|for|while|do|switch|case|default|break|continue|return|typedef|struct|void|int|char|float|double|long|short|bool|unsigned|const|static|sizeof|extern|NULL|true|false|define|include)$/
+  /^(if|else|for|while|do|switch|case|default|break|continue|return|typedef|struct|void|int|char|float|double|long|short|bool|unsigned|const|static|sizeof|extern|using|namespace|nullptr|NULL|true|false|define|include)$/
 
 const TYPES = /^(LinkList|LNode|SqList|SqStack|LiStack|SqQueue|LinkQueue|BiTree|BiTNode|BiThrTree|DNode|Graph|MGraph|ALGraph|ArcNode|VNode|AdjList|HuffmanTree|BTNode|RBTree|RBNode|Deque|Triple|TSMatrix|ElemType|MaxVertexNum|MAXSIZE|INF|EMPTY|RED|BLACK)$/
 
@@ -128,26 +97,29 @@ function tokenize(line) {
   return out
 }
 
-const rows = computed(() =>
-  props.lines.map((text, i) => ({
-    i,
-    on: i === props.currentLine,
-    tokens: tokenize(text),
-  }))
-)
-
-const isPlaceholder = computed(() => lang.value !== 'c')
+const rows = computed(() => {
+  if (!listing.value) return []
+  const { lines, lineOffset } = listing.value
+  const highlighted = props.currentLine >= 0 ? props.currentLine + lineOffset : -1
+  return lines.map((text, i) => ({ i, on: i === highlighted, tokens: tokenize(text) }))
+})
 </script>
 
 <template>
   <div class="cp">
     <div class="cp__tabs">
-      <span class="cp__lang" />
+      <select ref="selector" v-model="language" class="cp__lang" aria-label="选择代码语言">
+        <option v-for="item in languages" :key="item.id" :value="item.id" :disabled="item.id === 'c' && !listings.c">
+          {{ item.id === 'c' && !listings.c ? 'C（暂无）' : item.label }}
+        </option>
+      </select>
     </div>
 
-    <div v-if="isPlaceholder" class="cp__placeholder">
-      <p>本演示提供 C/C++ 版本完整代码。</p>
-      <p>{{ langs.find((l) => l.id === lang)?.label }} 版本由数据组补齐，切换回 C/C++ 可看当前演示对应的行。</p>
+    <div v-if="!listing" class="cp__placeholder">
+      <p role="status">当前演示暂无 {{ languageLabel }} 代码。</p>
+      <button v-if="listings[returnLanguage]" type="button" class="btn btn--ghost" @click="returnToCode">
+        返回 {{ returnLanguage === 'c' ? 'C' : 'C++' }} 代码
+      </button>
     </div>
 
     <div v-else class="cp__body">
@@ -186,56 +158,24 @@ const isPlaceholder = computed(() => lang.value !== 'c')
 }
 
 .cp__lang {
-  display: inline-flex;
-  align-items: center;
-  min-width: 104px;
-  height: 28px;
+  min-width: 88px;
+  min-height: 32px;
+  padding-inline: 8px;
+  border: 1px solid var(--border);
   border-radius: 8px;
-}
-
-/* glide-select 的 DOM 是运行时插进来的，没有 scoped 的 data 属性，必须 :deep */
-.cp__lang :deep(.glide-select__trigger) {
-  border-color: var(--border);
+  background: var(--bg2);
   color: var(--text1);
-  font-family: var(--font-sans);
-  font-weight: 500;
+  font: 500 13px var(--font-sans);
+  cursor: pointer;
 }
 
-.cp__lang :deep(.glide-select__trigger:hover) {
-  border-color: var(--primary-line);
-  color: var(--primary);
+:global([data-theme='dark']) .cp__lang {
+  color-scheme: dark;
 }
 
-.cp__tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 42px;
-  padding: 0 10px;
-  font-size: 13px;
-  color: var(--text1);
-  opacity: 0.6;
-  border-bottom: 2px solid transparent;
-  transition: all 0.2s ease;
-}
-
-.cp__tab:hover {
-  opacity: 1;
-}
-
-.cp__tab.is-on {
-  opacity: 1;
-  font-weight: 600;
-  color: var(--primary);
-  border-bottom-color: var(--primary);
-}
-
-.cp__dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-  opacity: 0.55;
+.cp__lang:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 .cp__body {
@@ -351,6 +291,10 @@ const isPlaceholder = computed(() => lang.value !== 'c')
   font-size: 13px;
   line-height: 1.7;
   color: var(--text3);
+}
+
+.cp__placeholder .btn {
+  align-self: flex-start;
 }
 
 .cp__placeholder p {
