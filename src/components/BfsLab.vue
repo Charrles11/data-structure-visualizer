@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { adjacencyList, createBfsSteps, parseBfsInput } from '../algorithms/bfs'
 import type { BfsInput, BfsInputErrors, NeighborOrder } from '../algorithms/bfs'
 import { bfsLinkQuery, hasBfsLink, readBfsLink } from '../algorithms/bfs-link'
+import type { BfsPosition } from '../algorithms/bfs-link'
 import { bfsPresets } from '../algorithms/bfs-presets'
 import { bfsActionLabel, bfsMilestones, bfsPacing, bfsTimelineMarks } from '../algorithms/bfs-presentation'
 import { useStepPlayback } from '../composables/useStepPlayback'
@@ -24,7 +25,8 @@ const input = ref<BfsInput>({ ...firstPreset, order: 'asc' })
 const presetId = ref<string>(firstPreset.id)
 const steps = computed(() => createBfsSteps(input.value))
 const question = computed(() => getBfsQuizQuestion(input.value, steps.value))
-const practicing = ref(false)
+const practiceReturn = shallowRef<BfsPosition | null>(null)
+const practicing = computed(() => practiceReturn.value !== null)
 const answer = ref<string | null>(null)
 const quizPanel = ref<InstanceType<typeof BfsPracticeQuiz>>()
 const practiceButton = ref<HTMLButtonElement>()
@@ -48,15 +50,34 @@ const canReplay = computed(() => bfsPacing(step.value).motion > 0)
 
 onCommit(({ index, reason }) => {
   if (loadingPosition || reason === 'restore') return
-  saveProgress({ input: input.value, presetId: presetId.value || null, step: index })
   shareStatus.value = ''
   shareUrl.value = ''
+  if (practicing.value) return
+  saveProgress({ input: input.value, presetId: presetId.value || null, step: index })
   if (hasBfsLink(route.query) || route.query.practice === '1') void router.replace({ query: {} })
 })
 
 function resetPrediction() {
-  practicing.value = false
+  practiceReturn.value = null
   answer.value = null
+}
+
+function defaultPosition(): BfsPosition {
+  return { input: { ...firstPreset, order: 'asc' }, presetId: firstPreset.id, step: 0 }
+}
+
+function restorePosition(position: BfsPosition) {
+  loadingPosition = true
+  try {
+    stop()
+    shareStatus.value = ''
+    shareUrl.value = ''
+    presetId.value = position.presetId ?? ''
+    input.value = position.input
+    restore(position.step)
+  } finally {
+    loadingPosition = false
+  }
 }
 
 function loadPosition() {
@@ -65,38 +86,40 @@ function loadPosition() {
   const saved = linked ? null : loadProgress()
   const active = shared ?? (saved?.status === 'ok'
     ? { input: saved.input, presetId: saved.record.input.presetId, step: saved.record.step }
-    : { input: { ...firstPreset, order: 'asc' as const }, presetId: firstPreset.id, step: 0 })
+    : defaultPosition())
   const requestedPractice = route.query.practice === '1'
 
-  loadingPosition = true
-  stop()
   resetPrediction()
-  presetId.value = active.presetId ?? ''
-  input.value = active.input
-  if (requestedPractice && !question.value) {
-    presetId.value = firstPreset.id
-    input.value = { ...firstPreset, order: 'asc' }
-  }
-  restore(active.step)
-  loadingPosition = false
+  restorePosition(active)
   linkError.value = linked && !shared
-  if (requestedPractice) void startPrediction()
+  if (requestedPractice) void startPrediction(true)
 }
 
-async function startPrediction() {
-  if (!question.value) return
+async function startPrediction(useDefault = false) {
+  if (practicing.value || (!question.value && !useDefault)) return
   stop()
+  practiceReturn.value = { input: input.value, presetId: presetId.value || null, step: cursor.value }
+  if (!question.value) restorePosition(defaultPosition())
+  const active = question.value
+  if (!active) {
+    await closePrediction()
+    return
+  }
   answer.value = null
   attemptId = createAttemptId()
   startedAt = Date.now()
-  practicing.value = true
-  jump(question.value.reach)
+  jump(active.reach)
   await nextTick()
   await quizPanel.value?.focusPrompt()
 }
 
 async function closePrediction() {
+  const returnTo = practiceReturn.value
   resetPrediction()
+  if (returnTo) restorePosition(returnTo)
+  if (route.query.practice === '1') {
+    await router.replace({ query: { ...route.query, practice: undefined } })
+  }
   await nextTick()
   practiceButton.value?.focus()
 }
@@ -275,7 +298,7 @@ onUnmounted(() => {
     </div>
 
     <div class="lab-actions">
-      <button v-if="!practicing" ref="practiceButton" type="button" :disabled="!question" @click="startPrediction">预测下一步</button>
+      <button v-if="!practicing" ref="practiceButton" type="button" :disabled="!question" @click="startPrediction()">预测下一步</button>
       <button type="button" @click="copyStepLink">复制当前步骤链接</button>
       <span v-if="!question" class="lab-action-feedback">此图的起点处理完毕后，队列至少有两个节点才可预测。</span>
       <span v-if="shareStatus" class="lab-action-feedback" role="status">{{ shareStatus }}</span>
