@@ -71,7 +71,7 @@ export const categories = [
     items: [
       { slug: 'graph-matrix', name: '存储结构-邻接矩阵', ready: true, desc: '二维数组表示边，稠密图省事，判断两点相邻是 O(1)。' },
       { slug: 'graph-link', name: '存储结构-邻接链表', ready: true, desc: '每个顶点挂一条边表，稀疏图省空间，遍历邻居快。' },
-      { slug: 'bfs', name: '广度优先搜索-BFS', ready: true, desc: '用队列一层层扩展，第一次到达就是最短路径（无权图）。' },
+      { slug: 'bfs', name: '广度优先搜索-BFS', ready: true, learningMode: 'guided', desc: '用队列一层层扩展，第一次到达就是最短路径（无权图）。' },
       { slug: 'dfs', name: '深度优先搜索-DFS', ready: true, desc: '递归或显式栈，一条路走到黑，回溯时换分支。' },
       { slug: 'prim', name: 'Prim(普里姆)算法', ready: true, desc: '从一点出发不断并入最近顶点，适合稠密图的最小生成树。' },
       { slug: 'kruskal', name: 'Kruskal(克鲁斯卡尔)算法', ready: true, desc: '按边权排序加边，用并查集判环，适合稀疏图。' },

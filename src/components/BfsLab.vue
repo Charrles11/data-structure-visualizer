@@ -1,33 +1,164 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { RouterLink } from 'vue-router'
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { adjacencyList, createBfsSteps, parseBfsInput } from '../algorithms/bfs'
 import type { BfsInput, BfsInputErrors, NeighborOrder } from '../algorithms/bfs'
+import { bfsLinkQuery, hasBfsLink, readBfsLink } from '../algorithms/bfs-link'
+import type { BfsPosition } from '../algorithms/bfs-link'
 import { bfsPresets } from '../algorithms/bfs-presets'
 import { bfsActionLabel, bfsMilestones, bfsPacing, bfsTimelineMarks } from '../algorithms/bfs-presentation'
 import { useStepPlayback } from '../composables/useStepPlayback'
+import { loadProgress, saveProgress } from '../progress/learningProgress'
 import BfsQueueGraph from './BfsQueueGraph.vue'
 import BfsPlayer from './BfsPlayer.vue'
+import BfsPracticeQuiz from './BfsPracticeQuiz.vue'
+import { buildAnswerRecord, createAttemptId, getBfsQuizQuestion } from '../practice/bfsQuiz'
+import { useBfsAnswerStore } from '../practice/answerRecords'
 import BfsCodePanel from './BfsCodePanel.vue'
 import BfsOrderComparison from './BfsOrderComparison.vue'
 import '../styles/bfs-workbench.css'
 
-const props = defineProps<{ initialStep?: number }>()
-
+const route = useRoute()
+const router = useRouter()
 const firstPreset = bfsPresets[0]
 const input = ref<BfsInput>({ ...firstPreset, order: 'asc' })
 const presetId = ref<string>(firstPreset.id)
 const steps = computed(() => createBfsSteps(input.value))
+const question = computed(() => getBfsQuizQuestion(input.value, steps.value))
+const practiceReturn = shallowRef<BfsPosition | null>(null)
+const practicing = computed(() => practiceReturn.value !== null)
+const answer = ref<string | null>(null)
+const quizPanel = ref<InstanceType<typeof BfsPracticeQuiz>>()
+const practiceButton = ref<HTMLButtonElement>()
+const limit = computed(() => practicing.value && answer.value === null ? question.value?.reach : undefined)
 const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)')
 const systemReducedMotion = ref(motionPreference.matches)
 const userReducedMotion = ref(false)
 const reducedMotion = computed(() => systemReducedMotion.value || userReducedMotion.value)
-const { cursor, step, previous, last, playing, speed, motion, replaying, jump, stop, toggle, replay } =
-  useStepPlayback(steps, bfsPacing, reducedMotion)
-watch(() => props.initialStep, (value) => jump(value ?? 0), { immediate: true })
+const { cursor, step, previous, last, reach, playing, speed, motion, replaying, jump, preview, move, stop, toggle, replay, restore, onCommit } =
+  useStepPlayback(steps, bfsPacing, reducedMotion, { limit })
+const answerStore = useBfsAnswerStore()
+let attemptId = ''
+let startedAt = 0
+let loadingPosition = false
+const linkError = ref(false)
+const shareStatus = ref('')
+const shareUrl = ref('')
 const marks = computed(() => bfsTimelineMarks(steps.value))
-const milestones = computed(() => bfsMilestones(steps.value))
+const milestones = computed(() => bfsMilestones(steps.value).filter(({ index }) => index <= reach.value))
 const canReplay = computed(() => bfsPacing(step.value).motion > 0)
+
+onCommit(({ index, reason }) => {
+  if (loadingPosition || reason === 'restore') return
+  shareStatus.value = ''
+  shareUrl.value = ''
+  if (practicing.value) return
+  saveProgress({ input: input.value, presetId: presetId.value || null, step: index })
+  if (hasBfsLink(route.query) || route.query.practice === '1') void router.replace({ query: {} })
+})
+
+function resetPrediction() {
+  practiceReturn.value = null
+  answer.value = null
+}
+
+function defaultPosition(): BfsPosition {
+  return { input: { ...firstPreset, order: 'asc' }, presetId: firstPreset.id, step: 0 }
+}
+
+function restorePosition(position: BfsPosition) {
+  loadingPosition = true
+  try {
+    stop()
+    shareStatus.value = ''
+    shareUrl.value = ''
+    presetId.value = position.presetId ?? ''
+    input.value = position.input
+    restore(position.step)
+  } finally {
+    loadingPosition = false
+  }
+}
+
+function loadPosition() {
+  const linked = hasBfsLink(route.query)
+  const shared = linked ? readBfsLink(route.query) : null
+  const saved = linked ? null : loadProgress()
+  const active = shared ?? (saved?.status === 'ok'
+    ? { input: saved.input, presetId: saved.record.input.presetId, step: saved.record.step }
+    : defaultPosition())
+  const requestedPractice = route.query.practice === '1'
+
+  resetPrediction()
+  restorePosition(active)
+  linkError.value = linked && !shared
+  if (requestedPractice) void startPrediction(true)
+}
+
+async function startPrediction(useDefault = false) {
+  if (practicing.value || (!question.value && !useDefault)) return
+  stop()
+  practiceReturn.value = { input: input.value, presetId: presetId.value || null, step: cursor.value }
+  if (!question.value) restorePosition(defaultPosition())
+  const active = question.value
+  if (!active) {
+    await closePrediction()
+    return
+  }
+  answer.value = null
+  attemptId = createAttemptId()
+  startedAt = Date.now()
+  jump(active.reach)
+  await nextTick()
+  await quizPanel.value?.focusPrompt()
+}
+
+async function closePrediction() {
+  const returnTo = practiceReturn.value
+  resetPrediction()
+  if (returnTo) restorePosition(returnTo)
+  if (route.query.practice === '1') {
+    await router.replace({ query: { ...route.query, practice: undefined } })
+  }
+  await nextTick()
+  practiceButton.value?.focus()
+}
+
+function returnToCheckpoint() {
+  if (question.value) jump(question.value.reach)
+}
+
+async function submitPrediction(node: string) {
+  const active = question.value
+  if (!practicing.value || !active || answer.value !== null || cursor.value !== active.reach || !active.options.includes(node)) return
+  answer.value = node
+  answerStore.add(buildAnswerRecord(active, node, { attemptId, seconds: (Date.now() - startedAt) / 1000 }))
+  jump(active.revealAt, true)
+  await quizPanel.value?.focusFeedback()
+}
+
+async function replayAnswer() {
+  if (!question.value || answer.value === null) return
+  jump(question.value.revealAt)
+  await nextTick()
+  labGrid.value?.scrollIntoView({ block: 'start' })
+  stepHeading.value?.focus({ preventScroll: true })
+  replay()
+}
+
+async function copyStepLink() {
+  const query = bfsLinkQuery({ input: input.value, presetId: presetId.value || null, step: cursor.value })
+  const href = router.resolve({ name: 'workbench', params: { category: 'graph', slug: 'bfs' }, query }).href
+  const url = new URL(href, window.location.href).href
+  try {
+    await navigator.clipboard.writeText(url)
+    shareStatus.value = '已复制当前步骤链接。'
+    shareUrl.value = ''
+  } catch {
+    shareStatus.value = '可手动复制以下链接。'
+    shareUrl.value = url
+  }
+}
 
 const editing = ref(false)
 
@@ -78,14 +209,14 @@ function loadPreset(event: Event) {
   const id = (event.target as HTMLSelectElement).value
   const preset = bfsPresets.find((item) => item.id === id)
   if (!preset) return
-  jump(0)
+  resetPrediction()
   presetId.value = preset.id
   input.value = { ...preset, order: input.value.order }
   editing.value = false
 }
 
 function updateOrder(event: Event) {
-  jump(0)
+  resetPrediction()
   input.value = { ...input.value, order: (event.target as HTMLSelectElement).value as NeighborOrder }
 }
 
@@ -119,23 +250,24 @@ async function submitInput() {
     field.value?.focus()
     return
   }
-  jump(0)
+  resetPrediction()
   presetId.value = ''
   input.value = result.input
   await closeEditor()
 }
 
-function pauseWhenHidden() {
-  if (document.hidden) stop()
-}
+loadPosition()
+watch(() => route.query, (query) => {
+  if (hasBfsLink(query) || query.practice === '1') loadPosition()
+})
 
 onMounted(() => {
-  document.addEventListener('visibilitychange', pauseWhenHidden)
+  window.addEventListener('pagehide', stop)
   motionPreference.addEventListener('change', changeMotionPreference)
 })
 onUnmounted(() => {
+  window.removeEventListener('pagehide', stop)
   _mq.removeEventListener?.('change', onMq)
-  document.removeEventListener('visibilitychange', pauseWhenHidden)
   motionPreference.removeEventListener('change', changeMotionPreference)
 })
 </script>
@@ -164,6 +296,15 @@ onUnmounted(() => {
         <button ref="inputButton" type="button" :aria-expanded="editing" aria-controls="bfs-input" @click="openEditor">自定义输入</button>
       </div>
     </div>
+
+    <div class="lab-actions">
+      <button v-if="!practicing" ref="practiceButton" type="button" :disabled="!question" @click="startPrediction()">预测下一步</button>
+      <button type="button" @click="copyStepLink">复制当前步骤链接</button>
+      <span v-if="!question" class="lab-action-feedback">此图的起点处理完毕后，队列至少有两个节点才可预测。</span>
+      <span v-if="shareStatus" class="lab-action-feedback" role="status">{{ shareStatus }}</span>
+      <input v-if="shareUrl" class="lab-share-url" :value="shareUrl" aria-label="当前步骤链接" readonly @focus="($event.target as HTMLInputElement).select()" />
+    </div>
+    <p v-if="linkError" role="status">此步骤链接无效，已打开默认示例。</p>
 
     <form v-if="editing" id="bfs-input" class="panel input-panel" @submit.prevent="submitInput" @keydown.esc.prevent="closeEditor">
       <h2>编辑图</h2>
@@ -206,9 +347,13 @@ onUnmounted(() => {
           </div>
         </BfsCodePanel>
       </section>
-      <BfsPlayer :cursor="cursor" :last="last" :action="actionLabel" :playing="playing" :can-replay="canReplay"
-        :reduced-motion="reducedMotion" :system-reduced-motion="systemReducedMotion" :marks="marks"
-        v-model:speed="speed" @jump="jump" @move="jump(cursor + $event, true)" @toggle="toggle"
+      <BfsPracticeQuiz v-if="practicing && question" ref="quizPanel" :question="question"
+        :answer="answer" :at-checkpoint="cursor === question.reach"
+        @submit="submitPrediction" @checkpoint="returnToCheckpoint" @replay="replayAnswer" @close="closePrediction" />
+
+      <BfsPlayer :cursor="cursor" :last="last" :reach="reach" :action="actionLabel" :playing="playing" :can-replay="canReplay"
+        :reduced-motion="reducedMotion" :system-reduced-motion="systemReducedMotion" :marks="marks" :milestones="milestones"
+        v-model:speed="speed" @jump="jump" @preview="preview" @move="move" @toggle="toggle"
         @replay="replay" @reduce="setReducedMotion" />
     </div>
 
@@ -223,7 +368,7 @@ onUnmounted(() => {
           </li>
         </ul>
       </details>
-      <BfsOrderComparison :input="input" @inspect="stop" />
+      <BfsOrderComparison v-if="limit === undefined" :input="input" @inspect="stop" />
       <details class="panel">
         <summary>节点状态与邻接顺序</summary>
         <table>
