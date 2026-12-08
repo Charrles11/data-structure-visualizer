@@ -124,6 +124,41 @@ if (dark) {
   await sleep(2600)
 }
 
+const reduceArg = process.argv.includes('--reduce')
+if (reduceArg) {
+  // 模拟系统「减少动态效果」开关
+  await send('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
+  })
+}
+
+const tabArg = process.argv.find((a) => a.startsWith('--tab='))
+if (tabArg) {
+  // --tab=N —— 真实按 N 次 Tab，验证键盘可见焦点（程序化 focus() 不匹配 :focus-visible）
+  const n = Number(tabArg.split('=')[1]) || 1
+  for (let i = 0; i < n; i++) {
+    await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 })
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 })
+    await sleep(90)
+  }
+  await sleep(400)
+}
+
+const clickArg = process.argv.find((a) => a.startsWith('--click='))
+if (clickArg) {
+  // --click=x,y —— 在真实元素上派发一次 click，用来截「切换后」的状态
+  const [cx, cy] = clickArg.split('=')[1].split(',').map(Number)
+  await send('Runtime.evaluate', {
+    expression: `(() => {
+      const el = document.elementFromPoint(${cx}, ${cy})
+      if (!el) return 'no-el'
+      el.dispatchEvent(new MouseEvent('click', { clientX: ${cx}, clientY: ${cy}, bubbles: true }))
+      return el.tagName
+    })()`,
+  })
+  await sleep(700)
+}
+
 const hoverArg = process.argv.find((a) => a.startsWith('--hover='))
 if (hoverArg) {
   // --hover=x,y —— 在坐标处派发一次真实的 pointermove，验证 hover 类交互
