@@ -12,6 +12,7 @@
     "verify:bfs": "node --experimental-strip-types scripts/verify-bfs.mjs",
     "verify:practice": "node --experimental-strip-types scripts/verify-practice.mjs",
     "verify:playback": "node --experimental-strip-types scripts/verify-playback.mjs",
+    "verify:workbench-track": "node --experimental-strip-types scripts/verify-workbench-track.mjs",
     "verify:quicksort": "node --experimental-strip-types scripts/verify-quicksort.mjs"
   },
   "dependencies": {

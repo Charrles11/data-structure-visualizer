@@ -1,0 +1,300 @@
+import assert from 'node:assert/strict'
+import { setTimeout as delay } from 'node:timers/promises'
+import { createPinia } from 'pinia'
+import { createSSRApp, effectScope, h, ref, shallowRef } from 'vue'
+import { renderToString } from 'vue/server-renderer'
+import { createServer } from 'vite'
+import { bfsPresets } from '../src/algorithms/bfs-presets.ts'
+import { createQuickSortSteps, quickSortAnchors } from '../src/algorithms/quicksort-lomuto.ts'
+import { lomutoAnchorLines, lomutoWorkbenchDemo as demo, parseQuickSortInput } from '../src/algorithms/quicksort-lomuto-workbench.ts'
+import { useStepPlayback } from '../src/composables/useStepPlayback.ts'
+import { makeCodeListings } from '../src/data/algo/code-listings.js'
+import { readContinueLearning, saveProgress } from '../src/progress/learningProgress.ts'
+import { toPlayerFrames } from '../src/workbench/track.ts'
+
+const steps = createQuickSortSteps(demo.def)
+const frames = demo.build(demo.def)
+const questions = [
+  { checkpoint: 2, revealAt: 3, prompt: '分区开始时先比较哪个索引？' },
+  { checkpoint: 10, revealAt: 11, prompt: '扫描结束后基准 5 会归位到哪个索引？' },
+]
+
+function memoryStorage() {
+  const data = new Map()
+  return {
+    getItem: (key) => data.get(key) ?? null,
+    setItem: (key, value) => data.set(key, value),
+    removeItem: (key) => data.delete(key),
+  }
+}
+
+function continueLearningSample() {
+  const storage = memoryStorage()
+  assert.equal(saveProgress({
+    input: { ...bfsPresets[0], order: 'asc' },
+    presetId: 'diamond',
+    step: 5,
+  }, storage, () => new Date('2026-01-01T00:00:00Z')), true)
+  return storage
+}
+
+if (process.argv.includes('--samples')) {
+  console.log(JSON.stringify({
+    huang: [frames[0], frames[11], frames.at(-1)],
+    liu: questions.map((question) => ({
+      ...question,
+      snapshot: steps[question.checkpoint].snapshot,
+    })),
+    jiang: readContinueLearning(continueLearningSample()),
+  }, null, 2))
+  process.exit(0)
+}
+
+let passed = 0
+async function check(name, verify) {
+  await verify()
+  passed++
+  console.log(`ok - ${name}`)
+}
+
+await check('frame lines map the primary anchor, including the C++ line offset', () => {
+  assert.deepEqual(Object.keys(lomutoAnchorLines), quickSortAnchors)
+  const listings = makeCodeListings('quick-sort-lomuto', demo.code)
+  assert.deepEqual(listings.c, { lines: demo.code, lineOffset: 0 })
+  assert.match(demo.code[lomutoAnchorLines['quick.pickPivot']], /arr\[high\]/)
+  assert.match(demo.code[lomutoAnchorLines['quick.compare']], /arr\[j\] <= pivot/)
+  assert.equal(frames.length, steps.length)
+  for (const [index, frame] of frames.entries()) {
+    assert.equal(frame.step, index)
+    assert.deepEqual(frame.anchors, steps[index].codeAnchors)
+    assert.equal(frame.line, lomutoAnchorLines[steps[index].codeAnchors[0]])
+    assert(frame.line >= 0 && frame.line < demo.code.length)
+    assert.equal(listings.cpp.lines[frame.line + listings.cpp.lineOffset], demo.code[frame.line])
+  }
+})
+
+await check('generic conversion keeps all anchors, the action, milestone and checkpoint ID', () => {
+  const step = {
+    snapshot: { value: 4 },
+    codeAnchors: ['second', 'first'],
+    action: { kind: 'inspect' },
+    explanation: 'inspect',
+    milestone: { label: '起点', group: '分区' },
+    checkpointId: 'checkpoint',
+  }
+  const options = {
+    anchorLines: { first: 3, second: 8 },
+    toState: ({ snapshot }) => ({ value: snapshot.value }),
+    toVars: (_, state) => [{ k: '值', v: state.value }],
+  }
+  assert.deepEqual(toPlayerFrames([step], options), [{
+    line: 8,
+    desc: 'inspect',
+    state: { value: 4 },
+    vars: [{ k: '值', v: 4 }],
+    step: 0,
+    anchors: ['second', 'first'],
+    action: { kind: 'inspect' },
+    milestone: { label: '起点', group: '分区' },
+    checkpointId: 'checkpoint',
+  }])
+  assert.throws(() => toPlayerFrames([step], { ...options, anchorLines: { second: 8 } }), /第 0 步.*first/)
+  assert.throws(() => toPlayerFrames([step], { ...options, anchorLines: { first: -1, second: 8 } }), /first/)
+  assert.throws(() => toPlayerFrames([{ ...step, codeAnchors: [] }], options), /没有代码锚点/)
+})
+
+await check('default sample: first partition, pivot marker, milestone and full totals', () => {
+  assert.equal(demo.input, '7,2,6,3,5')
+  assert.deepEqual(demo.def, [7, 2, 6, 3, 5])
+  const frame = frames.find(({ action }) => action.kind === 'placePivot')
+  assert.equal(frame.step, 11)
+  assert.equal(frame.action.to, 2)
+  assert.equal(frame.action.from, 4)
+  assert.deepEqual(frame.state.arr, [2, 3, 5, 7, 6])
+  assert.deepEqual(frame.state.sorted, [2])
+  assert.equal(frame.state.ids[2], frame.state.pivotId)
+  assert.deepEqual(frame.state.markers.find(({ label }) => label === 'pivot'), { i: 2, label: 'pivot', tone: 'gold' })
+  assert.match(frame.milestone.label, /下标 2/)
+  assert.deepEqual(Object.fromEntries(frame.vars.map(({ k, v }) => [k, v])), {
+    区间: '[0, 4]', 基准: 5, i: 1, j: '—', 比较次数: 4, 交换次数: 3,
+  })
+  assert.deepEqual([frames.length, frames.at(-1).state.comparisons, frames.at(-1).state.swaps], [23, 6, 4])
+})
+
+for (const [name, values] of [
+  ['ascending 16', Array.from({ length: 16 }, (_, index) => index)],
+  ['16 equal values', Array(16).fill(7)],
+]) {
+  await check(`${name}: 287 frames, 120 comparisons, zero exchanges`, () => {
+    const track = demo.build(values)
+    const { arr, comparisons, swaps, sorted } = track.at(-1).state
+    assert.deepEqual([track.length, comparisons, swaps], [287, 120, 0])
+    assert.deepEqual(arr, values)
+    assert.equal(sorted.length, values.length)
+  })
+}
+
+await check('every frame has independent state and position-aligned stable IDs, including duplicates', () => {
+  for (const values of [demo.def, [5, -2, 5, 0, -2], Array(16).fill(7)]) {
+    const track = demo.build(values)
+    const ids = values.map((_, index) => `e${index}`)
+    for (const name of ['arr', 'ids', 'highlight', 'compare', 'sorted', 'markers', 'empty']) {
+      assert.equal(new Set(track.map(({ state }) => state[name])).size, track.length)
+    }
+    assert.equal(new Set(track.map(({ state }) => state)).size, track.length)
+    for (const { state } of track) {
+      assert.deepEqual([...state.ids].sort(), [...ids].sort())
+      assert.deepEqual(state.ids.map((id) => values[Number(id.slice(1))]), state.arr)
+      assert(state.markers.every(({ i }) => i >= 0 && i < values.length))
+    }
+    assert.equal(track[0].state.bars, !values.some((value) => value < 0))
+  }
+})
+
+await check('nextJ stays within this partition and resets between subranges', () => {
+  assert.deepEqual(
+    [0, 1, 2, 3, 4, 8, 9, 10, 11, 17, 18, 19, 21, 22].map((index) => frames[index].state.nextJ),
+    [null, 0, 0, 1, 1, 3, null, null, null, 3, 3, null, null, null],
+  )
+  for (const index of [2, 18]) {
+    const { i, low, markers } = frames[index].state
+    assert.equal(i, low - 1)
+    assert.equal(markers.some(({ label }) => label === 'i'), false)
+  }
+  assert.deepEqual(frames[9].state.compare, [3, 4])
+  assert.deepEqual(frames[15].state.highlight, [0])
+})
+
+await check('invalid raw inputs return localized errors without throwing', () => {
+  for (const [text, error] of [
+    ['1.5', /不是整数/],
+    ['abc', /不是整数/],
+    [Array(17).fill(2).join(','), /17 个/],
+    ['1,100', /超出范围/],
+  ]) {
+    assert.match(parseQuickSortInput(text).error, error)
+  }
+  assert.deepEqual(parseQuickSortInput(' 7，2 6,3,5 '), { values: demo.def })
+  assert.throws(() => demo.build([1.5, 2]), /不是整数/)
+})
+
+await check('real teaching playback enforces both example checkpoints and clears a previous run', async () => {
+  const priorWindow = globalThis.window
+  let scheduled
+  globalThis.window = {
+    clearTimeout() {},
+    setTimeout(callback) { scheduled = callback; return 1 },
+  }
+  const scope = effectScope()
+  try {
+    const limit = ref(questions[0].checkpoint)
+    const track = shallowRef(steps)
+    const player = scope.run(() => useStepPlayback(
+      track, () => ({ motion: 100, reading: 180 }), ref(false), { limit },
+    ))
+    for (const { checkpoint, revealAt } of questions) {
+      limit.value = checkpoint
+      player.restore(checkpoint)
+      player.jump(revealAt)
+      player.preview(revealAt)
+      player.move(1)
+      player.toggle()
+      assert.equal(player.reach.value, checkpoint)
+      assert.equal(player.cursor.value, checkpoint)
+      assert.equal(player.playing.value, false)
+      limit.value = null
+      player.jump(revealAt, true)
+      assert.equal(player.cursor.value, revealAt)
+      assert.equal(player.motion.value.run, player.runId.value)
+    }
+    await Promise.resolve()
+    player.toggle()
+    const stale = scheduled
+    const run = player.runId.value
+    track.value = createQuickSortSteps([2, 1])
+    stale()
+    assert.equal(player.cursor.value, 0)
+    assert.equal(player.playing.value, false)
+    assert.equal(player.motion.value, null)
+    assert.notEqual(player.runId.value, run)
+  } finally {
+    scope.stop()
+    if (priorWindow === undefined) delete globalThis.window
+    else globalThis.window = priorWindow
+  }
+})
+
+await check('continue-learning reads only, with valid/invalid/missing/unavailable storage', () => {
+  const source = continueLearningSample()
+  const readOnly = {
+    getItem: source.getItem,
+    setItem() { assert.fail('readContinueLearning wrote storage') },
+    removeItem() { assert.fail('readContinueLearning removed storage') },
+  }
+  const info = readContinueLearning(readOnly)
+  assert.equal(info.courseId, 'graph/bfs')
+  assert.equal(info.step, 5)
+  assert.equal(info.stepLabel, '第 5 / 26 步')
+  assert.deepEqual(info.to, { name: 'workbench', params: { category: 'graph', slug: 'bfs' } })
+  assert.equal(info.finished, false)
+  assert.equal(readContinueLearning({ ...readOnly, getItem: () => '{bad json' }), null)
+  assert.equal(readContinueLearning({ ...readOnly, getItem() { throw new Error('storage blocked') } }), null)
+  assert.equal(readContinueLearning(null), null)
+})
+
+const vite = await createServer({ server: { middlewareMode: true, hmr: false, watch: null } })
+try {
+  await check('existing registry and Pinia store play an in-memory registered entry without changing the legacy demo', async () => {
+    const { demos, buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
+    const { usePlayerStore } = await vite.ssrLoadModule('/src/stores/player.js')
+    const key = 'quick-sort-lomuto'
+    assert.equal(Object.hasOwn(demos, key), false)
+    const legacy = demos['quick-sort']
+    const player = usePlayerStore(createPinia())
+    const warn = console.warn
+    try {
+      demos[key] = demo
+      assert.deepEqual(buildSteps(key, []), { code: demo.code, frames })
+      console.warn = (_, error) => assert.match(error.message, /不是整数/)
+      assert.deepEqual(buildSteps(key, [1.5, 2]), { code: demo.code, frames: [] })
+      console.warn = warn
+      player.load(key)
+      assert.equal(player.total, 23)
+      player.seek(11)
+      assert.deepEqual(player.canvasState.arr, [2, 3, 5, 7, 6])
+      assert.equal(player.currentLine, lomutoAnchorLines['quick.placePivot'])
+      player.stepBack()
+      assert.equal(player.frame.step, 10)
+      player.setSpeed(40)
+      player.play()
+      assert(player.timer)
+      player.load(key, [2, 1])
+      await delay(60)
+      assert.equal(player.frame.step, 0)
+      assert.equal(player.playing, false)
+      assert.equal(player.timer, null)
+      assert.deepEqual(player.canvasState.arr, [2, 1])
+      assert.equal(demos['quick-sort'], legacy)
+      assert.match(buildSteps('quick-sort', []).code[0], /首元素/)
+    } finally {
+      console.warn = warn
+      player.pause()
+      delete demos[key]
+    }
+  })
+
+  await check('existing VisualCanvas renders the array frame and marker labels via SSR', async () => {
+    const { default: Canvas } = await vite.ssrLoadModule('/src/components/VisualCanvas.vue')
+    const svg = await renderToString(createSSRApp({
+      render: () => h(Canvas, { state: frames[11].state }),
+    }))
+    assert.match(svg, /<svg/)
+    assert.match(svg, /cv__bar/)
+    assert.match(svg, /cv__ptr[^>]*>pivot<\/text>/)
+    assert.match(svg, /cv__barnum[^>]*>5<\/text>/)
+  })
+} finally {
+  await vite.close()
+}
+
+console.log(`Verified workbench track: ${passed} cases passed.`)
