@@ -63,7 +63,7 @@ function rangeValue(event: Event) {
 </script>
 
 <template>
-  <section class="panel player" tabindex="0" aria-label="播放控制，聚焦此区域后可使用空格和方向键" @keydown="useShortcuts">
+  <section class="player" tabindex="0" aria-label="播放控制，聚焦此区域后可使用空格和方向键" @keydown="useShortcuts">
     <div class="timeline">
       <label for="step-cursor">进度</label>
       <div class="timeline-track">
@@ -80,12 +80,6 @@ function rangeValue(event: Event) {
       </div>
       <output for="step-cursor" class="mono">{{ cursor }} / {{ last }}</output>
     </div>
-    <select class="milestone-picker" aria-label="跳到关键步骤" @change="pickMilestone">
-      <option value="">跳到关键步骤</option>
-      <option v-for="mark in visibleMilestones" :key="mark.index" :value="mark.index">
-        第 {{ mark.index }} 步 · {{ mark.label }}
-      </option>
-    </select>
     <p v-if="limited" class="player-limit" role="status">
       {{ atLimit ? `已到检查点（第 ${max} 步）。提交答案后才能继续。` : `练习中：最多可前进到第 ${max} 步。` }}
     </p>
@@ -97,6 +91,12 @@ function rangeValue(event: Event) {
       <details class="player-settings">
         <summary>设置</summary>
         <div class="player-settings-content panel">
+          <select aria-label="跳到关键步骤" @change="pickMilestone">
+            <option value="">跳到关键步骤</option>
+            <option v-for="mark in visibleMilestones" :key="mark.index" :value="mark.index">
+              第 {{ mark.index }} 步 · {{ mark.label }}
+            </option>
+          </select>
           <label class="speed">倍速
             <select v-model.number="speed" aria-label="播放速度">
               <option :value="0.5">0.5×</option><option :value="1">1×</option><option :value="1.5">1.5×</option><option :value="2">2×</option>
@@ -124,8 +124,4 @@ function rangeValue(event: Event) {
 }
 .timeline-track { position: relative; }
 .timeline-preview { position: absolute; z-index: 2; inset-inline-start: 0; bottom: 100%; max-width: 100%; padding: .3rem .55rem; border: 1px solid var(--border); border-radius: var(--radius-xs); background: var(--bg2); box-shadow: var(--shadow); font-size: .8rem; pointer-events: none; }
-.milestone-picker { display: none; }
-@media (max-width: 900px) {
-  .milestone-picker { display: block; min-height: 36px; width: 100%; }
-}
 </style>

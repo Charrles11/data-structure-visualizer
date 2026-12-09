@@ -17,6 +17,8 @@ const props = defineProps({
   kind: { type: String, default: 'array' },
   state: { type: Object, default: null },
   empty: { type: Boolean, default: false },
+  change: { type: Object, default: null },
+  motion: { type: Object, default: null },
 })
 
 const MAP = {
@@ -31,11 +33,14 @@ const MAP = {
 }
 
 const comp = computed(() => MAP[props.state?.kind || props.kind] || CvArray)
+const effects = computed(() => (comp.value === CvArray || comp.value === CvLinked)
+  ? { change: props.change, motion: props.motion }
+  : {})
 </script>
 
 <template>
   <div class="cvw">
-    <component :is="comp" :state="state" :empty="empty" />
+    <component :is="comp" :state="state" :empty="empty" v-bind="effects" />
   </div>
 </template>
 

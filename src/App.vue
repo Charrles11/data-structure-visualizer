@@ -60,6 +60,16 @@ onMounted(() => ui.init())
 .app--full,
 .app--fixed {
   height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.app--full {
+  position: fixed;
+  inset: 0;
+}
+
+:global(html:has(.app--full)) {
   overflow: hidden;
 }
 
@@ -70,11 +80,8 @@ onMounted(() => ui.init())
   }
 }
 
-/* 工作台 / 编辑器在窄屏必须放弃「一屏锁死」：
- * 原来 height:calc(100vh - 64px) + overflow:hidden，内容比屏幕高就直接被剪掉，
- * 手指怎么划都不动。窄屏改成随内容长高，交给文档滚动。 */
+/* 工作台内部滚动，播放栏始终可见。编辑器仍使用页面滚动。 */
 @media (max-width: 900px) {
-  .app--full,
   .app--fixed {
     height: auto;
     min-height: calc(100vh - var(--header-h));

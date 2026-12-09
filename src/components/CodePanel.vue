@@ -4,13 +4,14 @@
  * 实测样式：atom-one-light 配色（浅色）/ atom-one-dark（深色）
  * 当前行高亮用左侧色条 + 浅底，不整行反白，避免抢画布
  */
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { makeCodeListings } from '@/data/algo/code-listings'
 
 const props = defineProps({
   lesson: { type: String, required: true },
   lines: { type: Array, default: () => [] },
   currentLine: { type: Number, default: -1 },
+  visible: { type: Boolean, default: true },
 })
 
 const languages = [
@@ -22,6 +23,7 @@ const languages = [
 const selected = ref('c')
 const lastCodeLanguage = ref('c')
 const selector = ref(null)
+const body = ref(null)
 const listings = computed(() => makeCodeListings(props.lesson, props.lines))
 const language = computed({
   get: () => selected.value === 'c' && !listings.value.c && listings.value.cpp ? 'cpp' : selected.value,
@@ -103,6 +105,20 @@ const rows = computed(() => {
   const highlighted = props.currentLine >= 0 ? props.currentLine + lineOffset : -1
   return lines.map((text, i) => ({ i, on: i === highlighted, tokens: tokenize(text) }))
 })
+
+function revealCurrentLine() {
+  if (!props.visible || !body.value) return
+  const line = body.value.querySelector('.cp__line.is-on')
+  if (!line) return
+  const viewport = body.value.getBoundingClientRect()
+  const active = line.getBoundingClientRect()
+  if (active.top < viewport.top || active.bottom > viewport.bottom) {
+    body.value.scrollTop += active.top - viewport.top - body.value.clientHeight / 3
+  }
+}
+
+watch([() => props.currentLine, () => props.visible, listing], revealCurrentLine, { flush: 'post' })
+onMounted(revealCurrentLine)
 </script>
 
 <template>
@@ -122,7 +138,7 @@ const rows = computed(() => {
       </button>
     </div>
 
-    <div v-else class="cp__body">
+    <div v-else ref="body" class="cp__body">
       <div class="cp__gutter">
         <span v-for="r in rows" :key="r.i" class="cp__num" :class="{ 'is-on': r.on }">{{ r.i + 1 }}</span>
       </div>

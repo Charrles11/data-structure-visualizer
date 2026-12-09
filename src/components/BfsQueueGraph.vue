@@ -11,6 +11,7 @@ const props = defineProps<{
   diamond: boolean
   motion: StepMotion<BfsStep> | null
   reducedMotion: boolean
+  visible: boolean
 }>()
 const surface = ref<HTMLElement>()
 const queue = ref<HTMLOListElement>()
@@ -18,10 +19,10 @@ const graphState = computed(() => bfsGraphFrame(props.input, props.step, {
   diamond: props.diamond, compact: true, showQueue: false,
 }))
 
-watch(() => props.motion, (motion, _previous, onCleanup) => {
+watch([() => props.motion, () => props.reducedMotion, () => props.visible], ([motion, reduced, visible], [previousMotion], onCleanup) => {
   const pane = surface.value
   const lane = queue.value
-  if (!pane || !lane || !motion || props.reducedMotion) return
+  if (!pane || !lane || !motion || motion === previousMotion || reduced || !visible) return
 
   const { from, to, duration } = motion
   const action = to.action
@@ -44,15 +45,22 @@ watch(() => props.motion, (motion, _previous, onCleanup) => {
   const removing = action.kind === 'dequeue' && from.snapshot.queue[0] === action.node
   const adding = (action.kind === 'enqueue' || action.kind === 'discover')
     && to.snapshot.queue.at(-1) === action.node
-  if (node && (removing || adding) && typeof pane.animate === 'function') {
+  if (node && (adding || (removing && lane.scrollLeft === 0)) && typeof pane.animate === 'function') {
     const chip = [...lane.querySelectorAll<HTMLElement>('[data-queue-node]')]
       .find((element) => element.dataset.queueNode === action.node)
     const nodeRect = node.getBoundingClientRect()
     const laneRect = lane.getBoundingClientRect()
     const chipRect = chip?.getBoundingClientRect()
+    const laneStyle = getComputedStyle(lane)
+    ghost = document.createElement('span')
+    ghost.className = 'queue-chip queue-flight'
+    ghost.textContent = action.node
+    ghost.setAttribute('aria-hidden', 'true')
+    pane.append(ghost)
+    const ghostWidth = ghost.offsetWidth
     const queuePoint = {
-      x: chipRect ? chipRect.left + chipRect.width / 2 : laneRect.left + 18,
-      y: chipRect ? chipRect.top + chipRect.height / 2 : laneRect.top + laneRect.height / 2,
+      x: chipRect ? chipRect.left + chipRect.width / 2 : laneRect.left + parseFloat(laneStyle.paddingLeft) + ghostWidth / 2,
+      y: chipRect ? chipRect.top + chipRect.height / 2 : laneRect.top + parseFloat(laneStyle.paddingTop) + ghost.offsetHeight / 2,
     }
     const nodePoint = { x: nodeRect.left + nodeRect.width / 2, y: nodeRect.top + nodeRect.height / 2 }
 
@@ -62,13 +70,17 @@ watch(() => props.motion, (motion, _previous, onCleanup) => {
       const end = removing ? nodePoint : queuePoint
       const x = end.x - start.x
       const y = end.y - start.y
-      ghost = document.createElement('span')
-      ghost.className = 'queue-chip queue-flight'
-      ghost.textContent = action.node
-      ghost.setAttribute('aria-hidden', 'true')
-      ghost.style.left = `${start.x - paneRect.left}px`
-      ghost.style.top = `${start.y - paneRect.top}px`
-      pane.append(ghost)
+      ghost.style.left = `${start.x - paneRect.left - pane.clientLeft}px`
+      ghost.style.top = `${start.y - paneRect.top - pane.clientTop}px`
+      if (removing) {
+        const gap = parseFloat(laneStyle.columnGap) || 0
+        for (const remaining of lane.querySelectorAll('[data-queue-node]')) {
+          animate(remaining, [
+            { transform: `translateX(${ghostWidth + gap}px)` },
+            { transform: 'translateX(0)' },
+          ])
+        }
+      }
       const flight = animate(ghost, [
         { transform: 'translate(-50%, -50%) scale(.84)', opacity: .95 },
         { transform: `translate(calc(-50% + ${x * .55}px), calc(-50% + ${y * .42}px))`, opacity: 1, offset: .62 },
@@ -76,6 +88,8 @@ watch(() => props.motion, (motion, _previous, onCleanup) => {
       ])
       if (flight) flight.onfinish = () => ghost?.remove()
       if (adding) animate(chip, [{ opacity: 0 }, { opacity: 0, offset: .82 }, { opacity: 1 }])
+    } else {
+      ghost.remove()
     }
   }
 
@@ -108,5 +122,6 @@ watch(() => props.motion, (motion, _previous, onCleanup) => {
       </ol>
       <span class="queue-label" aria-hidden="true">队尾</span>
     </div>
+    <slot />
   </section>
 </template>

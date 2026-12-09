@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
+import type { RouteLocationRaw } from 'vue-router'
+import { Link2 } from 'lucide-vue-next'
 import { adjacencyList, createBfsSteps, parseBfsInput } from '../algorithms/bfs'
 import type { BfsInput, BfsInputErrors, NeighborOrder } from '../algorithms/bfs'
 import { bfsLinkQuery, hasBfsLink, readBfsLink } from '../algorithms/bfs-link'
@@ -18,6 +20,12 @@ import BfsCodePanel from './BfsCodePanel.vue'
 import BfsOrderComparison from './BfsOrderComparison.vue'
 import '../styles/bfs-workbench.css'
 
+const props = defineProps<{
+  returnTo: RouteLocationRaw
+  reducedMotion: boolean
+  systemReducedMotion: boolean
+}>()
+const emit = defineEmits<{ reduce: [enabled: boolean] }>()
 const route = useRoute()
 const router = useRouter()
 const firstPreset = bfsPresets[0]
@@ -31,10 +39,7 @@ const answer = ref<string | null>(null)
 const quizPanel = ref<InstanceType<typeof BfsPracticeQuiz>>()
 const practiceButton = ref<HTMLButtonElement>()
 const limit = computed(() => practicing.value && answer.value === null ? question.value?.reach : undefined)
-const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)')
-const systemReducedMotion = ref(motionPreference.matches)
-const userReducedMotion = ref(false)
-const reducedMotion = computed(() => systemReducedMotion.value || userReducedMotion.value)
+const reducedMotion = computed(() => props.reducedMotion)
 const { cursor, step, previous, last, reach, playing, speed, motion, replaying, jump, preview, move, stop, toggle, replay, restore, onCommit } =
   useStepPlayback(steps, bfsPacing, reducedMotion, { limit })
 const answerStore = useBfsAnswerStore()
@@ -186,23 +191,19 @@ const previousQueue = computed(() => previous.value.snapshot.queue)
 const labGrid = ref<HTMLDivElement>()
 const stepHeading = ref<HTMLHeadingElement>()
 const actionLabel = computed(() => bfsActionLabel(step.value.action))
-const queueChanged = computed(() => previousQueue.value.join(',') !== step.value.snapshot.queue.join(','))
-
-function changeMotionPreference(event: MediaQueryListEvent) {
-  stop()
-  systemReducedMotion.value = event.matches
-}
+const queueDiff = computed(() => {
+  const after = step.value.snapshot.queue
+  if (previousQueue.value.join(',') === after.join(',')) return ''
+  return `[${previousQueue.value.join(', ')}] → [${after.join(', ')}]`
+})
+const showGraph = computed(() => !isNarrow.value || pane.value === 'graph')
+watch(reducedMotion, stop, { flush: 'sync' })
 
 async function jumpFromList(index: number) {
   jump(index)
   await nextTick()
   labGrid.value?.scrollIntoView({ block: 'start' })
   stepHeading.value?.focus({ preventScroll: true })
-}
-
-function setReducedMotion(enabled: boolean) {
-  stop()
-  userReducedMotion.value = enabled
 }
 
 function loadPreset(event: Event) {
@@ -263,126 +264,133 @@ watch(() => route.query, (query) => {
 
 onMounted(() => {
   window.addEventListener('pagehide', stop)
-  motionPreference.addEventListener('change', changeMotionPreference)
 })
 onUnmounted(() => {
   window.removeEventListener('pagehide', stop)
   _mq.removeEventListener?.('change', onMq)
-  motionPreference.removeEventListener('change', changeMotionPreference)
 })
 </script>
 
 <template>
   <div class="bfs-lab">
-    <div class="lab-heading">
-      <div>
-        <RouterLink class="back-link" :to="{ name: 'home' }">学习地图</RouterLink>
-        <h1>广度优先搜索 <span>BFS</span></h1>
-        <p>观察无向无权图的遍历顺序、最短边数和父节点。</p>
-      </div>
-      <div class="lab-inputs">
-        <label><span class="lab-input-label">示例图</span>
-          <select :value="presetId" @change="loadPreset">
-            <option v-if="!presetId" value="" disabled>自定义图</option>
-            <option v-for="preset in bfsPresets" :key="preset.id" :value="preset.id">{{ preset.title }}</option>
-          </select>
-        </label>
-        <label><span class="lab-input-label">邻居顺序</span>
-          <select :value="input.order" @change="updateOrder">
-            <option value="asc">标签升序</option>
-            <option value="desc">标签降序</option>
-          </select>
-        </label>
-        <button ref="inputButton" type="button" :aria-expanded="editing" aria-controls="bfs-input" @click="openEditor">自定义输入</button>
-      </div>
-    </div>
-
-    <div class="lab-actions">
-      <button v-if="!practicing" ref="practiceButton" type="button" :disabled="!question" @click="startPrediction()">预测下一步</button>
-      <button type="button" @click="copyStepLink">复制当前步骤链接</button>
-      <span v-if="!question" class="lab-action-feedback">此图的起点处理完毕后，队列至少有两个节点才可预测。</span>
-      <span v-if="shareStatus" class="lab-action-feedback" role="status">{{ shareStatus }}</span>
-      <input v-if="shareUrl" class="lab-share-url" :value="shareUrl" aria-label="当前步骤链接" readonly @focus="($event.target as HTMLInputElement).select()" />
-    </div>
-    <p v-if="linkError" role="status">此步骤链接无效，已打开默认示例。</p>
-
-    <form v-if="editing" id="bfs-input" class="panel input-panel" @submit.prevent="submitInput" @keydown.esc.prevent="closeEditor">
-      <h2>编辑图</h2>
-      <div class="input-grid">
-        <label>节点
-          <input ref="nodesField" v-model="draftNodes" :aria-invalid="!!errors.nodes" :aria-describedby="errors.nodes ? 'error-nodes' : undefined" placeholder="A B C D" />
-          <small v-if="errors.nodes" id="error-nodes" class="error">{{ errors.nodes }}</small>
-        </label>
-        <label>无向边
-          <input ref="edgesField" v-model="draftEdges" :aria-invalid="!!errors.edges" :aria-describedby="errors.edges ? 'error-edges' : undefined" placeholder="A-B, A-C" />
-          <small v-if="errors.edges" id="error-edges" class="error">{{ errors.edges }}</small>
-        </label>
-        <label>起点
-          <input ref="startField" v-model="draftStart" :aria-invalid="!!errors.start" :aria-describedby="errors.start ? 'error-start' : undefined" placeholder="A" />
-          <small v-if="errors.start" id="error-start" class="error">{{ errors.start }}</small>
-        </label>
-      </div>
-      <p>用空格或逗号分隔节点和边。边可以留空，节点名区分大小写。</p>
-      <div class="form-buttons"><button type="submit" class="primary">应用输入</button><button type="button" @click="closeEditor">取消</button></div>
-    </form>
-
-    <div v-if="isNarrow" class="bfs-seg" role="group" aria-label="切换图与代码">
-      <button type="button" :class="{ 'is-on': pane === 'graph' }" @click="pane = 'graph'">图与队列</button>
-      <button type="button" :class="{ 'is-on': pane === 'code' }" @click="pane = 'code'">代码</button>
-    </div>
-
-    <div ref="labGrid" class="lab-grid" :class="isNarrow ? `is-pane-${pane}` : ''">
-      <BfsQueueGraph :input="input" :step="step" :diamond="presetId === 'diamond'" :motion="motion"
-        :reduced-motion="reducedMotion" />
-
-      <section class="panel explanation" aria-labelledby="step-title">
-        <p class="eyebrow">本步变化</p>
-        <div :aria-live="playing ? 'off' : 'polite'" aria-atomic="true">
-          <h2 id="step-title" ref="stepHeading" tabindex="-1" aria-describedby="step-explanation">{{ actionLabel }}</h2>
+    <div class="lab-scroll">
+      <div class="lab-heading">
+        <div>
+          <RouterLink class="back-link" :to="returnTo">返回目录</RouterLink>
+          <h1>广度优先搜索 <span>BFS</span></h1>
+          <p>观察无向无权图的遍历顺序、最短边数和父节点。</p>
         </div>
-        <BfsCodePanel :anchors="step.codeAnchors" :input="input" :force-open="isNarrow && pane === 'code'" @inspect="stop">
-          <p id="step-explanation" class="step-explanation">{{ step.explanation }}</p>
-          <div v-if="replaying || queueChanged" class="queue-diff mono" :class="{ 'is-replay': replaying }">
-            <span v-if="replaying">重看本步 · </span>[{{ previousQueue.join(', ') }}] → [{{ step.snapshot.queue.join(', ') }}]
+        <div class="lab-inputs">
+          <label><span class="lab-input-label">示例图</span>
+            <select :value="presetId" @change="loadPreset">
+              <option v-if="!presetId" value="" disabled>自定义图</option>
+              <option v-for="preset in bfsPresets" :key="preset.id" :value="preset.id">{{ preset.title }}</option>
+            </select>
+          </label>
+          <label><span class="lab-input-label">邻居顺序</span>
+            <select :value="input.order" @change="updateOrder">
+              <option value="asc">标签升序</option>
+              <option value="desc">标签降序</option>
+            </select>
+          </label>
+          <button ref="inputButton" type="button" :aria-expanded="editing" aria-controls="bfs-input" @click="openEditor">自定义输入</button>
+        </div>
+      </div>
+
+      <div class="lab-actions">
+        <div v-if="isNarrow" class="bfs-seg" role="group" aria-label="切换图与代码">
+          <button type="button" :class="{ 'is-on': pane === 'graph' }" :aria-pressed="pane === 'graph'" @click="pane = 'graph'">图与队列</button>
+          <button type="button" :class="{ 'is-on': pane === 'code' }" :aria-pressed="pane === 'code'" @click="pane = 'code'">代码</button>
+        </div>
+        <button v-if="!practicing" ref="practiceButton" type="button" class="lab-predict" :disabled="!question" @click="startPrediction()">预测下一步</button>
+        <button type="button" class="lab-share" aria-label="复制当前步骤链接" title="复制当前步骤链接" @click="copyStepLink">
+          <Link2 :size="17" aria-hidden="true" />
+          <span>复制当前步骤链接</span>
+        </button>
+        <span v-if="!question" class="lab-action-feedback">此图的起点处理完毕后，队列至少有两个节点才可预测。</span>
+        <span v-if="shareStatus" class="lab-action-feedback" role="status">{{ shareStatus }}</span>
+        <input v-if="shareUrl" class="lab-share-url" :value="shareUrl" aria-label="当前步骤链接" readonly @focus="($event.target as HTMLInputElement).select()" />
+      </div>
+      <p v-if="linkError" role="status">此步骤链接无效，已打开默认示例。</p>
+
+      <form v-if="editing" id="bfs-input" class="panel input-panel" @submit.prevent="submitInput" @keydown.esc.prevent="closeEditor">
+        <h2>编辑图</h2>
+        <div class="input-grid">
+          <label>节点
+            <input ref="nodesField" v-model="draftNodes" :aria-invalid="!!errors.nodes" :aria-describedby="errors.nodes ? 'error-nodes' : undefined" placeholder="A B C D" />
+            <small v-if="errors.nodes" id="error-nodes" class="error">{{ errors.nodes }}</small>
+          </label>
+          <label>无向边
+            <input ref="edgesField" v-model="draftEdges" :aria-invalid="!!errors.edges" :aria-describedby="errors.edges ? 'error-edges' : undefined" placeholder="A-B, A-C" />
+            <small v-if="errors.edges" id="error-edges" class="error">{{ errors.edges }}</small>
+          </label>
+          <label>起点
+            <input ref="startField" v-model="draftStart" :aria-invalid="!!errors.start" :aria-describedby="errors.start ? 'error-start' : undefined" placeholder="A" />
+            <small v-if="errors.start" id="error-start" class="error">{{ errors.start }}</small>
+          </label>
+        </div>
+        <p>用空格或逗号分隔节点和边。边可以留空，节点名区分大小写。</p>
+        <div class="form-buttons"><button type="submit" class="primary">应用输入</button><button type="button" @click="closeEditor">取消</button></div>
+      </form>
+
+      <div ref="labGrid" class="lab-grid" :class="isNarrow ? `is-pane-${pane}` : ''">
+        <BfsQueueGraph :input="input" :step="step" :diamond="presetId === 'diamond'" :motion="motion"
+          :reduced-motion="reducedMotion" :visible="showGraph">
+          <p v-if="queueDiff || replaying" class="queue-diff">
+            <span v-if="replaying">重看本步 · </span>{{ actionLabel }}
+            <span v-if="queueDiff" class="mono">{{ queueDiff }}</span>
+          </p>
+        </BfsQueueGraph>
+
+        <section class="panel explanation" aria-labelledby="step-title">
+          <p class="eyebrow">本步变化</p>
+          <div :aria-live="playing ? 'off' : 'polite'" aria-atomic="true">
+            <h2 id="step-title" ref="stepHeading" tabindex="-1" aria-describedby="step-explanation">{{ actionLabel }}</h2>
           </div>
-        </BfsCodePanel>
-      </section>
-      <BfsPracticeQuiz v-if="practicing && question" ref="quizPanel" :question="question"
-        :answer="answer" :at-checkpoint="cursor === question.reach"
-        @submit="submitPrediction" @checkpoint="returnToCheckpoint" @replay="replayAnswer" @close="closePrediction" />
+          <BfsCodePanel :anchors="step.codeAnchors" :input="input" :force-open="isNarrow && pane === 'code'" @inspect="stop">
+            <p id="step-explanation" class="step-explanation">{{ step.explanation }}</p>
+            <p v-if="!showGraph && (queueDiff || replaying)" class="queue-diff">
+              <span v-if="replaying">重看本步 · </span><span v-if="queueDiff" class="mono">{{ queueDiff }}</span>
+            </p>
+          </BfsCodePanel>
+        </section>
+        <BfsPracticeQuiz v-if="practicing && question" ref="quizPanel" :question="question"
+          :answer="answer" :at-checkpoint="cursor === question.reach"
+          @submit="submitPrediction" @checkpoint="returnToCheckpoint" @replay="replayAnswer" @close="closePrediction" />
+      </div>
 
-      <BfsPlayer :cursor="cursor" :last="last" :reach="reach" :action="actionLabel" :playing="playing" :can-replay="canReplay"
-        :reduced-motion="reducedMotion" :system-reduced-motion="systemReducedMotion" :marks="marks" :milestones="milestones"
-        v-model:speed="speed" @jump="jump" @preview="preview" @move="move" @toggle="toggle"
-        @replay="replay" @reduce="setReducedMotion" />
+      <div class="lab-details">
+        <details class="panel">
+          <summary>关键步骤（{{ milestones.length }}）</summary>
+          <ul class="milestones">
+            <li v-for="mark in milestones" :key="mark.index">
+              <button type="button" :aria-current="cursor === mark.index ? 'step' : undefined" @click="jumpFromList(mark.index)">
+                <span class="mono">{{ mark.index }}</span> {{ mark.label }}
+              </button>
+            </li>
+          </ul>
+        </details>
+        <BfsOrderComparison v-if="limit === undefined" :input="input" @inspect="stop" />
+        <details class="panel">
+          <summary>节点状态与邻接顺序</summary>
+          <table>
+            <thead><tr><th scope="col">节点</th><th scope="col">状态</th><th scope="col">距离</th><th scope="col">父节点</th><th scope="col">邻居</th></tr></thead>
+            <tbody>
+              <tr v-for="node in input.nodes" :key="node">
+                <th scope="row">{{ node }}</th>
+                <td>{{ step.snapshot.current === node ? '处理中' : step.snapshot.processed.includes(node) ? '已处理' : step.snapshot.queue.includes(node) ? '已入队' : step.action.kind === 'finish' ? '不可达' : '未发现' }}</td>
+                <td>{{ step.snapshot.distance.get(node) ?? '—' }}</td><td>{{ step.snapshot.parent.get(node) ?? '—' }}</td>
+                <td>{{ adjacency.get(node)?.join('、') || '无' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </details>
+      </div>
     </div>
 
-    <div class="lab-details">
-      <details class="panel">
-        <summary>关键步骤（{{ milestones.length }}）</summary>
-        <ul class="milestones">
-          <li v-for="mark in milestones" :key="mark.index">
-            <button type="button" :aria-current="cursor === mark.index ? 'step' : undefined" @click="jumpFromList(mark.index)">
-              <span class="mono">{{ mark.index }}</span> {{ mark.label }}
-            </button>
-          </li>
-        </ul>
-      </details>
-      <BfsOrderComparison v-if="limit === undefined" :input="input" @inspect="stop" />
-      <details class="panel">
-        <summary>节点状态与邻接顺序</summary>
-        <table>
-          <thead><tr><th scope="col">节点</th><th scope="col">状态</th><th scope="col">距离</th><th scope="col">父节点</th><th scope="col">邻居</th></tr></thead>
-          <tbody>
-            <tr v-for="node in input.nodes" :key="node">
-              <th scope="row">{{ node }}</th>
-              <td>{{ step.snapshot.current === node ? '处理中' : step.snapshot.processed.includes(node) ? '已处理' : step.snapshot.queue.includes(node) ? '已入队' : step.action.kind === 'finish' ? '不可达' : '未发现' }}</td>
-              <td>{{ step.snapshot.distance.get(node) ?? '—' }}</td><td>{{ step.snapshot.parent.get(node) ?? '—' }}</td>
-              <td>{{ adjacency.get(node)?.join('、') || '无' }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </details>
-    </div>
+    <BfsPlayer :cursor="cursor" :last="last" :reach="reach" :action="actionLabel" :playing="playing" :can-replay="canReplay"
+      :reduced-motion="reducedMotion" :system-reduced-motion="systemReducedMotion" :marks="marks" :milestones="milestones"
+      v-model:speed="speed" @jump="jump" @preview="preview" @move="move" @toggle="toggle"
+      @replay="replay" @reduce="emit('reduce', $event)" />
   </div>
 </template>

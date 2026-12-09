@@ -2,6 +2,9 @@
 // 用 node --experimental-strip-types 直接导入 TS；window / document / localStorage 用最小的假对象。
 import assert from 'node:assert/strict'
 import { effectScope, ref } from 'vue'
+import { describeFrameChange } from '../src/algorithms/frame-change.js'
+import { sortDemos } from '../src/data/algo/sort.js'
+import { sortDemos2 } from '../src/data/algo/sort2.js'
 
 // ---------- 假计时器、假 document ----------
 const timers = new Map()
@@ -81,6 +84,68 @@ function setup({ count = 11, limit, hidden } = {}) {
 }
 
 console.log('useStepPlayback')
+
+await test('连点时取消前一步动画，跳步静态落位，仍可重看当前步', () => {
+  const { player, scope } = setup()
+  player.move(1)
+  assert.equal(player.motion.value.to, 1)
+  player.move(1)
+  player.move(1)
+  assert.equal(player.cursor.value, 3)
+  assert.equal(player.motion.value, null)
+  player.replay()
+  assert.equal(player.cursor.value, 3)
+  assert.equal(player.motion.value.to, 3)
+  player.preview(5)
+  assert.equal(player.cursor.value, 5)
+  assert.equal(player.motion.value, null)
+  scope.stop()
+})
+
+await test('交换通过元素 ID 跟踪，重复值保持各自身份', () => {
+  const values = [3, 1, 3]
+  const frames = sortDemos['bubble-sort'].build(values)
+  const change = describeFrameChange(frames[0].state, frames[1].state)
+  assert.deepEqual(change.moves, [
+    { id: 1, from: 1, to: 0, value: 1 },
+    { id: 0, from: 0, to: 1, value: 3 },
+  ])
+  assert.deepEqual(frames.at(-1).state.elementIds, [1, 0, 2])
+})
+
+await test('排序轨迹的空位和元素 ID 一致，结束时每个输入值都在', () => {
+  const samples = [[3, 1, 3, -2, 0], [1, 1, 1], [9], [2, 1]]
+  const demos = [sortDemos['select-sort'], sortDemos2['quick-sort'], sortDemos2['heap-sort']]
+  for (const demo of demos) {
+    for (const values of samples) {
+      const frames = demo.build(values)
+      for (const { state } of frames) {
+        assert.equal(state.barMax, frames[0].state.barMax)
+        const ids = state.elementIds.filter((id) => id !== null)
+        assert.equal(new Set(ids).size, ids.length)
+        state.elementIds.forEach((id, index) => {
+          if (id === null) assert(state.empty.includes(index))
+          else assert.equal(state.arr[index], values[id])
+        })
+      }
+      assert.deepEqual(frames.at(-1).state.arr, [...values].sort((a, b) => a - b))
+      assert.equal(frames.at(-1).state.empty.length, 0)
+    }
+  }
+})
+
+await test('链表快照只报告有变化的 next 与尾指针', () => {
+  const nodes = [{ id: 0, head: true, next: null }, { id: 1, val: 30, next: null }]
+  const before = { kind: 'linked', nodes, pointers: [{ id: 0, label: 'pHead / pTail' }] }
+  const linked = { ...before, nodes: [{ ...nodes[0], next: 1 }, nodes[1]] }
+  const movedTail = { ...linked, pointers: [{ id: 0, label: 'pHead' }, { id: 1, label: 'pTail' }] }
+  const edge = describeFrameChange(before, linked)
+  assert.deepEqual(edge.links, [{ id: 0, field: 'next', detail: '头结点.next：NULL → 30' }])
+  assert.deepEqual(edge.pointers, [])
+  const pointer = describeFrameChange(linked, movedTail)
+  assert.deepEqual(pointer.links, [])
+  assert.deepEqual(pointer.pointers, [{ label: 'pTail', detail: 'pTail：头结点 → 30' }])
+})
 
 await test('运行标识：播放中跳步后，旧计时器回调不会改动 cursor', () => {
   const { player, scope } = setup()

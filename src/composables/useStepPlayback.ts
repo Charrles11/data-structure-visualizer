@@ -59,6 +59,8 @@ export function useStepPlayback<Step>(
   let run = 0
   const runId = ref(0)
   let timer: number | undefined
+  let motionEndsAt = 0
+  let lastMoveAt = -Infinity
   let pendingRestore: number | null = null
   const listeners = new Set<(commit: StepCommit) => void>()
 
@@ -87,6 +89,7 @@ export function useStepPlayback<Step>(
     playing.value = false
     replaying.value = false
     motion.value = null
+    motionEndsAt = 0
     return wasPlaying
   }
 
@@ -98,6 +101,7 @@ export function useStepPlayback<Step>(
     if (cursor.value === 0) return
     const duration = reducedMotion.value ? 0 : pacing(step.value).motion / speed.value
     motion.value = duration > 0 ? { from: previous.value, to: step.value, duration, run } : null
+    motionEndsAt = performance.now() + duration
   }
 
   function jump(index: number, animate = false) {
@@ -116,10 +120,13 @@ export function useStepPlayback<Step>(
 
   function move(direction: -1 | 1) {
     const before = cursor.value
+    const now = performance.now()
+    const skipMotion = now < motionEndsAt || now - lastMoveAt < 180
+    lastMoveAt = now
     halt()
     cursor.value = clamp(before + direction)
     if (cursor.value === before) return
-    if (direction === 1) showMotion()
+    if (direction === 1 && !skipMotion) showMotion()
     commit('step')
   }
 

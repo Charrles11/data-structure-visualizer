@@ -36,7 +36,7 @@ function locateActiveLines() {
   list.scrollTop += lineTop - listTop - list.clientHeight / 3
 }
 
-watch([mode, () => props.anchors], locateActiveLines, { flush: 'post' })
+watch([mode, () => props.anchors, () => props.forceOpen], locateActiveLines, { flush: 'post' })
 
 async function copyCpp() {
   try {

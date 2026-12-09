@@ -12,11 +12,13 @@
  *   circular  : 循环链表（尾回指头画弧线）
  *   note      : 顶部提示
  */
-import { computed } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 
 const props = defineProps({
   state: { type: Object, default: null },
   empty: { type: Boolean, default: false },
+  change: { type: Object, default: null },
+  motion: { type: Object, default: null },
 })
 
 const VB_W = 1000
@@ -26,6 +28,8 @@ const doubly = computed(() => Boolean(props.state?.doubly))
 const circular = computed(() => Boolean(props.state?.circular))
 
 const nodes = computed(() => props.state?.nodes || [])
+const svg = ref(null)
+const arrowId = useId()
 
 const BOX_H = 44
 const DATA_W = 46
@@ -65,6 +69,10 @@ const byId = computed(() => {
   return m
 })
 
+function changed(id, field) {
+  return props.change?.links?.some((item) => item.id === id && item.field === field)
+}
+
 /* 连线：next 用上方弧线，prior 用下方弧线 */
 const links = computed(() => {
   const out = []
@@ -74,8 +82,11 @@ const links = computed(() => {
       if (to) {
         out.push({
           key: `n-${n.id}-${to.id}`,
-          d: arc(n.x + n.w, n.y + BOX_H / 2, to.x, to.y + BOX_H / 2, -30),
+          d: circular.value && to.i <= n.i
+            ? loop(n, to)
+            : arc(n.x + n.w, n.y + BOX_H / 2, to.x, to.y + BOX_H / 2, -30),
           hot: props.state?.linkFrom === n.id && props.state?.linkTo === to.id,
+          changed: changed(n.id, 'next'),
           kind: 'next',
         })
       }
@@ -87,6 +98,7 @@ const links = computed(() => {
           key: `p-${n.id}-${to.id}`,
           d: arc(n.x, n.y + BOX_H / 2, to.x + to.w, to.y + BOX_H / 2, 30),
           hot: props.state?.linkFrom === n.id && props.state?.linkTo === to.id,
+          changed: changed(n.id, 'prior'),
           kind: 'prior',
         })
       }
@@ -95,19 +107,12 @@ const links = computed(() => {
   return out
 })
 
-/* 循环链表：尾节点画一条大弧回到头结点 */
-const loopBack = computed(() => {
-  if (!circular.value || items.value.length < 2) return null
-  const first = items.value[0]
-  const last = items.value[items.value.length - 1]
-  const y = layout.value.y
-  const midX = (first.x + last.x) / 2
-  return {
-    d: `M${last.x + last.w / 2},${y} C${last.x + last.w / 2},${y - 150} ${first.x + first.w / 2},${y - 150} ${first.x + first.w / 2},${y}`,
-    hot: false,
-    midX,
-  }
-})
+function loop(from, to) {
+  const start = from.x + from.w * .8
+  const end = to.x + to.w * .35
+  const y = from.y
+  return `M${start},${y} C${start + 25},${y - 108} ${end - 16},${y - 108} ${end},${y}`
+}
 
 function arc(x1, y1, x2, y2, bulge) {
   const mx = (x1 + x2) / 2
@@ -124,22 +129,40 @@ const pointers = computed(() => {
       stack[n.id] = (stack[n.id] || 0) + 1
       return {
         ...p,
+        changed: props.change?.pointers?.some(({ label }) => label === p.label),
         x: n.x + n.w / 2,
         y: n.y + BOX_H + 30 + (stack[n.id] - 1) * 22,
       }
     })
     .filter(Boolean)
 })
+
+watch(() => props.motion, (motion, _previous, onCleanup) => {
+  if (!motion || !svg.value) return
+  const animations = [...svg.value.querySelectorAll('.is-changed')].flatMap((element) => {
+    if (!element.animate) return []
+    const frames = element.classList.contains('cv__link')
+      ? [{ strokeDasharray: '1 1', strokeDashoffset: '1', opacity: .35 }, { strokeDasharray: '1 1', strokeDashoffset: '0', opacity: 1 }]
+      : [{ opacity: .35 }, { opacity: 1 }]
+    return [element.animate(frames, { duration: motion.duration, easing: 'ease-out' })]
+  })
+  onCleanup(() => animations.forEach((animation) => animation.cancel()))
+}, { flush: 'post' })
 </script>
 
 <template>
-  <svg v-if="items.length" class="cv" :viewBox="`0 0 ${VB_W} ${VB_H}`" preserveAspectRatio="xMidYMid meet">
+  <svg v-if="items.length" ref="svg" class="cv" :viewBox="`0 0 ${VB_W} ${VB_H}`" preserveAspectRatio="xMidYMid meet">
+    <defs>
+      <marker :id="arrowId" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto">
+        <path d="M0,0 L8,4 L0,8 Z" fill="context-stroke" />
+      </marker>
+    </defs>
     <text v-if="state?.note" :x="VB_W / 2" y="52" class="cv__note">{{ state.note }}</text>
 
     <!-- 连线 -->
     <g>
-      <path v-for="l in links" :key="l.key" :d="l.d" class="cv__link" :class="{ 'is-hot': l.hot, 'is-prior': l.kind === 'prior' }" />
-      <path v-if="loopBack" :d="loopBack.d" class="cv__link cv__link--loop" />
+      <path v-for="l in links" :key="l.key" :d="l.d" pathLength="1" :marker-end="`url(#${arrowId})`"
+        class="cv__link" :class="{ 'is-hot': l.hot, 'is-prior': l.kind === 'prior', 'is-changed': l.changed }" />
     </g>
 
     <!-- 节点 -->
@@ -158,15 +181,15 @@ const pointers = computed(() => {
       <template v-if="doubly">
         <line :x1="n.x + PTR_W * layout.scale" :y1="n.y" :x2="n.x + PTR_W * layout.scale" :y2="n.y + 44" class="cv__div" />
         <line :x1="n.x + (PTR_W + DATA_W) * layout.scale" :y1="n.y" :x2="n.x + (PTR_W + DATA_W) * layout.scale" :y2="n.y + 44" class="cv__div" />
-        <circle :cx="n.x + PTR_W * layout.scale * 0.5" :cy="n.y + 22" r="3" class="cv__dot" />
-        <circle :cx="n.x + (PTR_W + DATA_W + PTR_W * 0.5) * layout.scale" :cy="n.y + 22" r="3" class="cv__dot" />
+        <circle :cx="n.x + PTR_W * layout.scale * 0.5" :cy="n.y + 22" r="3" class="cv__dot" :class="{ 'is-changed': changed(n.id, 'prior') }" />
+        <circle :cx="n.x + (PTR_W + DATA_W + PTR_W * 0.5) * layout.scale" :cy="n.y + 22" r="3" class="cv__dot" :class="{ 'is-changed': changed(n.id, 'next') }" />
         <text :x="n.x + (PTR_W + DATA_W / 2) * layout.scale" :y="n.y + 28" class="cv__val">{{ n.val }}</text>
       </template>
 
       <!-- 单链表：右侧指针区一点 -->
       <template v-else>
         <line :x1="n.x + DATA_W * layout.scale" :y1="n.y" :x2="n.x + DATA_W * layout.scale" :y2="n.y + 44" class="cv__div" />
-        <circle :cx="n.x + (DATA_W + PTR_W * 0.5) * layout.scale" :cy="n.y + 22" r="3" class="cv__dot" />
+        <circle :cx="n.x + (DATA_W + PTR_W * 0.5) * layout.scale" :cy="n.y + 22" r="3" class="cv__dot" :class="{ 'is-changed': changed(n.id, 'next') }" />
         <text :x="n.x + (DATA_W / 2) * layout.scale" :y="n.y + 28" class="cv__val">{{ n.val }}</text>
       </template>
     </g>
@@ -182,7 +205,7 @@ const pointers = computed(() => {
     </text>
 
     <!-- 指针 -->
-    <g v-for="(p, k) in pointers" :key="'p' + k">
+    <g v-for="p in pointers" :key="p.label" class="cv__pointer" :class="{ 'is-changed': p.changed }">
       <path :d="`M${p.x - 5},${p.y - 8} L${p.x + 5},${p.y - 8} L${p.x},${p.y - 1} Z`" class="cv__ptrArrow" :class="`tone-${p.tone || 'pri'}`" />
       <text :x="p.x" :y="p.y + 14" class="cv__ptr" :class="`tone-${p.tone || 'pri'}`">{{ p.label }}</text>
     </g>
@@ -250,7 +273,6 @@ const pointers = computed(() => {
   fill: none;
   stroke: var(--cv-ink-72);
   stroke-width: 1.6;
-  marker-end: url(#arrow);
 }
 
 .cv__link.is-prior {
@@ -258,14 +280,18 @@ const pointers = computed(() => {
   stroke-dasharray: 4 3;
 }
 
-.cv__link.is-hot {
+.cv__link.is-hot,
+.cv__link.is-changed {
   stroke: var(--cv-amber);
   stroke-width: 2.4;
 }
 
-.cv__link--loop {
-  stroke: var(--cv-ink-40);
-  stroke-dasharray: 6 4;
+.cv__link.is-changed { stroke-dasharray: none; }
+
+.cv__dot.is-changed,
+.cv__pointer.is-changed :is(.cv__ptr, .cv__ptrArrow) {
+  fill: var(--cv-amber);
+  font-weight: 700;
 }
 
 .cv__null {

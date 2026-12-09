@@ -1,7 +1,7 @@
 /**
  * 排序 · 前 5 个：直接插入 / 折半插入 / 希尔 / 冒泡 / 简单选择
  */
-import { recorder, arrState } from './_util'
+import { recorder, arrState, arrayMagnitude, swapArrayEntries } from './_util.js'
 
 const bars = (arr, note, extra = {}) =>
   arrState(arr, { bars: true, note, ...extra })
@@ -256,12 +256,15 @@ const bubbleCode = [
 
 function buildBubbleSort(vals) {
   const arr = vals.slice(0, 10)
+  const elementIds = arr.map((_, index) => index)
+  const barMax = arrayMagnitude(arr)
+  const snapshot = (note, extra) => bars(arr, note, { elementIds, barMax, ...extra })
   const n = arr.length
   const r = recorder()
   let cmp = 0
   let swp = 0
 
-  r.add(2, `序列 ${arr.join(', ')}。冒泡排序每一轮从左到右扫一遍，相邻两个谁大谁往右挪，扫完最大值就被「冒」到了最右边。`, bars(arr, '开始第一趟'), [
+  r.add(2, `序列 ${arr.join(', ')}。冒泡排序每一轮从左到右扫一遍，相邻两个谁大谁往右挪，扫完最大值就被「冒」到了最右边。`, snapshot('开始第一趟'), [
     { k: '比较', v: '0' },
     { k: '交换', v: '0' },
   ])
@@ -271,29 +274,29 @@ function buildBubbleSort(vals) {
     for (let j = 0; j < n - 1 - i; j += 1) {
       cmp += 1
       if (arr[j] > arr[j + 1]) {
-        ;[arr[j], arr[j + 1]] = [arr[j + 1], arr[j]]
+        swapArrayEntries(arr, elementIds, j, j + 1)
         swp += 1
         flag = true
-        r.add(6, `A[${j}] = ${arr[j + 1]} > A[${j + 1}] = ${arr[j]}，交换。大的往右走。`, bars(arr, `交换 ${arr[j + 1]} ↔ ${arr[j]}`, {
+        r.add(6, `A[${j}] = ${arr[j + 1]} > A[${j + 1}] = ${arr[j]}，交换。大的往右走。`, snapshot(`交换 ${arr[j + 1]} ↔ ${arr[j]}`, {
           sorted: Array.from({ length: i }, (_, k) => n - 1 - k),
           highlight: [j, j + 1],
         }), [{ k: '比较', v: String(cmp) }, { k: '交换', v: String(swp) }])
       }
     }
 
-    r.add(9, `第 ${i + 1} 趟扫完，最大值 ${arr[n - 1 - i]} 已经落位到下标 ${n - 1 - i}。后面 ${i + 1} 个元素不用再管。`, bars(arr, `第 ${i + 1} 趟：${arr[n - 1 - i]} 归位`, {
+    r.add(9, `第 ${i + 1} 趟扫完，最大值 ${arr[n - 1 - i]} 已经落位到下标 ${n - 1 - i}。后面 ${i + 1} 个元素不用再管。`, snapshot(`第 ${i + 1} 趟：${arr[n - 1 - i]} 归位`, {
       sorted: Array.from({ length: i + 1 }, (_, k) => n - 1 - k),
     }), [{ k: '已归位', v: String(i + 1) }])
 
     if (!flag) {
-      r.add(10, `这一趟一次都没交换，说明序列已经有序了，提前结束——这是冒泡排序唯一的优化，让最好情况降到 O(n)。`, bars(arr, '无交换，提前结束', {
+      r.add(10, `这一趟一次都没交换，说明序列已经有序了，提前结束——这是冒泡排序唯一的优化，让最好情况降到 O(n)。`, snapshot('无交换，提前结束', {
         sorted: arr.map((_, k) => k),
       }), [{ k: '提前结束', v: `第 ${i + 1} 趟` }])
       break
     }
   }
 
-  r.add(2, `完成：${arr.join(', ')}。共比较 ${cmp} 次、交换 ${swp} 次。冒泡是稳定的，但交换次数通常比插入排序多。`, bars(arr, '全部有序', {
+  r.add(2, `完成：${arr.join(', ')}。共比较 ${cmp} 次、交换 ${swp} 次。冒泡是稳定的，但交换次数通常比插入排序多。`, snapshot('全部有序', {
     sorted: arr.map((_, k) => k),
   }), [{ k: '比较', v: String(cmp) }, { k: '交换', v: String(swp) }])
 
@@ -315,12 +318,15 @@ const selectCode = [
 
 function buildSelectSort(vals) {
   const arr = vals.slice(0, 10)
+  const elementIds = arr.map((_, index) => index)
+  const barMax = arrayMagnitude(arr)
+  const snapshot = (note, extra) => bars(arr, note, { elementIds, barMax, ...extra })
   const n = arr.length
   const r = recorder()
   let cmp = 0
   let swp = 0
 
-  r.add(2, `序列 ${arr.join(', ')}。选择排序每轮在未排序区找最小值，和区首交换。它的特点是：比较次数固定是 n(n−1)/2，但交换最多只有 n−1 次。`, bars(arr, '开始'), [
+  r.add(2, `序列 ${arr.join(', ')}。选择排序每轮在未排序区找最小值，和区首交换。它的特点是：比较次数固定是 n(n−1)/2，但交换最多只有 n−1 次。`, snapshot('开始'), [
     { k: '比较', v: '0' },
     { k: '交换', v: '0' },
   ])
@@ -331,7 +337,7 @@ function buildSelectSort(vals) {
       cmp += 1
       if (arr[j] < arr[min]) {
         min = j
-        r.add(5, `A[${j}] = ${arr[j]} < 目前最小的 ${arr[i]}，记下 min = ${j}。`, bars(arr, `发现更小：${arr[j]}`, {
+        r.add(5, `A[${j}] = ${arr[j]} < 目前最小的 ${arr[i]}，记下 min = ${j}。`, snapshot(`发现更小：${arr[j]}`, {
           sorted: Array.from({ length: i }, (_, k) => k),
           highlight: [j],
           markers: [{ i: min, label: 'min', tone: 'gold' }],
@@ -340,20 +346,20 @@ function buildSelectSort(vals) {
     }
 
     if (min !== i) {
-      ;[arr[i], arr[min]] = [arr[min], arr[i]]
+      swapArrayEntries(arr, elementIds, i, min)
       swp += 1
-      r.add(6, `未排序区最小值是 ${arr[i]}（原位置 ${min}），和位置 ${i} 交换。整轮只交换这一次。`, bars(arr, `交换 ${min} 与 ${i}`, {
+      r.add(6, `未排序区最小值是 ${arr[i]}（原位置 ${min}），和位置 ${i} 交换。整轮只交换这一次。`, snapshot(`交换 ${min} 与 ${i}`, {
         sorted: Array.from({ length: i + 1 }, (_, k) => k),
         highlight: [i],
       }), [{ k: '交换', v: String(swp) }])
     } else {
-      r.add(6, `位置 ${i} 本来就是最小值，不用交换。`, bars(arr, `位置 ${i} 已就位`, {
+      r.add(6, `位置 ${i} 本来就是最小值，不用交换。`, snapshot(`位置 ${i} 已就位`, {
         sorted: Array.from({ length: i + 1 }, (_, k) => k),
       }), [{ k: '交换', v: String(swp) }])
     }
   }
 
-  r.add(2, `完成：${arr.join(', ')}。比较 ${cmp} 次、交换 ${swp} 次。选择排序的交换次数最少，但比较次数固定，而且不稳定——交换会打乱相同元素的相对顺序。`, bars(arr, '全部有序', {
+  r.add(2, `完成：${arr.join(', ')}。比较 ${cmp} 次、交换 ${swp} 次。选择排序的交换次数最少，但比较次数固定，而且不稳定——交换会打乱相同元素的相对顺序。`, snapshot('全部有序', {
     sorted: arr.map((_, k) => k),
   }), [{ k: '比较', v: String(cmp) }, { k: '交换', v: String(swp) }, { k: '稳定性', v: '不稳定' }])
 

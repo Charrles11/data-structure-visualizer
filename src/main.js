@@ -5,8 +5,6 @@ import router from './router'
 
 import './styles/tokens.css'
 import './styles/base.css'
-import './styles/home.css'
-import './styles/home-b.css'
 import './styles/canvas.css'
 import './styles/motion.css'
 

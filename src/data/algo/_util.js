@@ -43,6 +43,19 @@ export function arrState(arr, extra = {}) {
   }
 }
 
+export function swapArrayEntries(values, ids, left, right) {
+  const value = values[left]
+  const id = ids[left]
+  values[left] = values[right]
+  ids[left] = ids[right]
+  values[right] = value
+  ids[right] = id
+}
+
+export function arrayMagnitude(values) {
+  return Math.max(1, ...values.map((value) => Math.abs(Number(value) || 0)))
+}
+
 /** 指针标记快捷构造 */
 export const mk = (i, label, tone = 'pri') => ({ i, label, tone })
 

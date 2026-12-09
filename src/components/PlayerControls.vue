@@ -5,12 +5,27 @@
  * 组成：进度条 + 播放 + 上一帧 / 下一帧 + 帧计数 + 速度
  */
 import { computed } from 'vue'
-import { Play, Pause, SkipBack, SkipForward, RotateCcw, ChevronLeft, ChevronRight } from 'lucide-vue-next'
+import { Play, Pause, RotateCcw, ChevronLeft, ChevronRight } from 'lucide-vue-next'
 import { usePlayerStore } from '@/stores/player'
 
+const props = defineProps({
+  docked: Boolean,
+  showReplay: Boolean,
+  canReplay: Boolean,
+  reducedMotion: Boolean,
+  systemReducedMotion: Boolean,
+})
+const emit = defineEmits(['reduce'])
 const player = usePlayerStore()
 
 const speedLabel = computed(() => (player.speed === 1 ? '1×' : `${player.speed}×`))
+const playLabel = computed(() => player.playing ? '暂停' : props.docked && player.atEnd ? '重播' : '播放')
+
+function move(direction) {
+  if (props.docked && player.playing) player.pause()
+  if (direction === 1) player.stepForward()
+  else player.stepBack()
+}
 
 function onSeek(e) {
   const el = e.currentTarget
@@ -21,28 +36,55 @@ function onSeek(e) {
 </script>
 
 <template>
-  <div class="pl">
-    <div class="pl__bar" @click="onSeek">
+  <div class="pl" :class="{ 'pl--docked': docked }" role="group" aria-label="播放控制">
+    <div v-if="docked" class="pl__timeline">
+      <input type="range" aria-label="播放进度" :max="Math.max(0, player.total - 1)" :value="player.cursor"
+        :disabled="player.total < 2" :aria-valuetext="`第 ${player.cursor + 1} 帧，共 ${player.total} 帧`"
+        @input="player.seek(Number($event.target.value))" />
+      <output>{{ player.cursor + 1 }} / {{ player.total }}</output>
+    </div>
+    <div v-else class="pl__bar" @click="onSeek">
       <div class="pl__fill" :style="{ width: `${player.progress * 100}%` }" />
       <div class="pl__knob" :style="{ left: `${player.progress * 100}%` }" />
       <span class="pl__count">{{ player.cursor + 1 }} / {{ player.total }}</span>
     </div>
 
     <div class="pl__btns">
-      <button class="pl__btn" title="回到第一帧" :disabled="player.atStart" @click="player.seek(0)">
+      <button v-if="!docked" type="button" class="pl__btn" title="回到第一帧" :disabled="player.atStart" @click="player.seek(0)">
         <RotateCcw :size="15" />
       </button>
-      <button class="pl__btn" title="上一帧（←）" :disabled="player.atStart" @click="player.stepBack()">
-        <ChevronLeft :size="17" />
+      <button type="button" class="pl__btn" :title="docked ? '上一步' : '上一帧（←）'" :disabled="player.atStart" @click="move(-1)">
+        <ChevronLeft :size="17" aria-hidden="true" />
+        <span v-if="docked">上一步</span>
       </button>
-      <button class="pl__btn pl__btn--play" :title="player.playing ? '暂停' : '播放'" @click="player.toggle()">
-        <Pause v-if="player.playing" :size="16" />
-        <Play v-else :size="16" />
+      <button type="button" class="pl__btn pl__btn--play" :title="playLabel" :disabled="player.total < 2" @click="player.toggle()">
+        <Pause v-if="player.playing" :size="16" aria-hidden="true" />
+        <Play v-else :size="16" aria-hidden="true" />
+        <span v-if="docked">{{ playLabel }}</span>
       </button>
-      <button class="pl__btn" title="下一帧（→）" :disabled="player.atEnd" @click="player.stepForward()">
-        <ChevronRight :size="17" />
+      <button type="button" class="pl__btn" :title="docked ? '下一步' : '下一帧（→）'" :disabled="player.atEnd" @click="move(1)">
+        <span v-if="docked">下一步</span>
+        <ChevronRight :size="17" aria-hidden="true" />
       </button>
-      <button class="pl__btn pl__speed" title="切换速度" @click="player.setSpeed(player.speed >= 2 ? 0.5 : player.speed * 2)">
+      <button v-if="showReplay" type="button" class="pl__btn" :disabled="!canReplay" @click="player.replayFrame()">重看本步</button>
+      <details v-if="docked" class="pl__settings">
+        <summary>设置</summary>
+        <div class="pl__settings-panel">
+          <label>倍速
+            <select :value="player.speed" aria-label="播放速度" @change="player.setSpeed(Number($event.target.value))">
+              <option :value="0.5">0.5×</option><option :value="1">1×</option>
+              <option :value="1.5">1.5×</option><option :value="2">2×</option>
+            </select>
+          </label>
+          <label>
+            <input type="checkbox" :checked="reducedMotion" :disabled="systemReducedMotion"
+              @change="emit('reduce', $event.target.checked)" />
+            {{ systemReducedMotion ? '减少动画（系统设置）' : '减少动画' }}
+          </label>
+          <button type="button" class="pl__btn" :disabled="player.atStart" @click="player.seek(0)">回到起点</button>
+        </div>
+      </details>
+      <button v-else type="button" class="pl__btn pl__speed" title="切换速度" @click="player.setSpeed(player.speed >= 2 ? 0.5 : player.speed * 2)">
         {{ speedLabel }}
       </button>
     </div>
@@ -173,5 +215,107 @@ function onSeek(e) {
   .pl__count {
     display: none;
   }
+}
+
+.pl--docked {
+  position: relative;
+  inset: auto;
+  height: auto;
+  min-width: 0;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 7px 12px;
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  background: var(--bg2);
+  backdrop-filter: none;
+}
+
+.pl__timeline {
+  display: flex;
+  flex: 1;
+  min-width: min(100%, 140px);
+  align-items: center;
+  gap: 9px;
+}
+
+.pl__timeline input {
+  width: 100%;
+  min-width: 0;
+  min-height: 30px;
+  margin: 0;
+  accent-color: var(--primary);
+}
+
+.pl__timeline output {
+  color: var(--text2);
+  font: 13px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pl--docked .pl__btn,
+.pl__settings summary {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 3px;
+  width: auto;
+  min-height: 42px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: var(--bg2);
+  color: var(--text1);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.pl--docked :is(button, summary, input, select):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.pl--docked .pl__btn:hover:not(:disabled), .pl__settings summary:hover { background: var(--hover); }
+
+.pl--docked .pl__btn--play,
+.pl--docked .pl__btn--play:hover:not(:disabled) {
+  background: var(--tab-on-bg);
+  border-color: var(--tab-on-line);
+  color: var(--tab-on-fg);
+}
+
+.pl__settings { position: relative; }
+.pl__settings summary { cursor: pointer; }
+
+.pl__settings-panel {
+  position: absolute;
+  inset-inline-end: 0;
+  bottom: calc(100% + 7px);
+  display: grid;
+  gap: 6px;
+  width: max-content;
+  max-height: 46dvh;
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg2);
+  box-shadow: var(--shadow-lg);
+}
+
+.pl__settings-panel label { display: flex; align-items: center; gap: 7px; min-height: 36px; font-size: .86rem; }
+.pl__settings-panel select { min-height: 32px; padding-inline: 5px; }
+.pl__settings-panel input { accent-color: var(--primary); }
+
+@media (max-width: 560px) {
+  .pl--docked { padding: 2px 8px 6px; gap: 2px; }
+  .pl--docked .pl__timeline { flex-basis: 100%; }
+  .pl--docked .pl__btns { width: 100%; }
+  .pl--docked .pl__btns > button { flex: 1; padding-inline: 4px; min-height: 44px; }
+  .pl--docked .pl__btns > button svg { display: none; }
+  .pl__settings summary { min-height: 44px; }
 }
 </style>

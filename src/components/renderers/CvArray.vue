@@ -13,11 +13,14 @@
  *   ghost      : [i]         幽灵值（枢轴暂存，不占位）
  *   note       : 画布顶部一句提示
  */
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { arrayMagnitude } from '@/data/algo/_util.js'
 
 const props = defineProps({
   state: { type: Object, default: null },
   empty: { type: Boolean, default: false },
+  change: { type: Object, default: null },
+  motion: { type: Object, default: null },
 })
 
 const VB_W = 1000
@@ -32,6 +35,8 @@ const hl = computed(() => hashSet('highlight'))
 const cmp = computed(() => hashSet('compare'))
 const srt = computed(() => hashSet('sorted'))
 const emp = computed(() => hashSet('empty'))
+const moved = computed(() => new Set(props.change?.moves?.map(({ id }) => id)))
+const barsLayer = ref(null)
 
 /* 槽位布局：小数据量放大格子（6 个元素铺到 84% 宽），20 格以上自动收窄 */
 const layout = computed(() => {
@@ -51,6 +56,7 @@ const cells = computed(() =>
     const { slot, boxW, boxH, startX, baseY } = layout.value
     return {
       i,
+      id: props.state?.elementIds?.[i],
       v,
       x: startX + i * slot + (slot - boxW) / 2,
       cx: startX + i * slot + slot / 2,
@@ -61,6 +67,7 @@ const cells = computed(() =>
       hot: cmp.value.has(i),
       done: srt.value.has(i),
       blank: emp.value.has(i),
+      moving: moved.value.has(props.state?.elementIds?.[i]),
     }
   })
 )
@@ -86,7 +93,33 @@ const markers = computed(() => {
     .filter(Boolean)
 })
 
-const maxVal = computed(() => Math.max(1, ...arr.value.map((v) => Math.abs(Number(v) || 0))))
+const maxVal = computed(() => props.state?.barMax ?? arrayMagnitude(arr.value))
+
+function barHeight(cell) {
+  return Math.max(2, (Math.abs(Number(cell.v) || 0) / maxVal.value) * 260)
+}
+
+watch(() => props.motion, (motion, _previous, onCleanup) => {
+  if (!motion || !barsLayer.value) return
+  const moves = props.change?.moves ?? []
+  const elements = new Map([...barsLayer.value.querySelectorAll('[data-sort-item]')]
+    .map((element) => [element.dataset.sortItem, element]))
+  const animations = []
+
+  for (const move of moves) {
+    const node = elements.get(String(move.id))
+    if (!node?.animate) continue
+    const offset = (move.from - move.to) * layout.value.slot
+    const lift = offset < 0 ? -38 : 24
+    animations.push(node.animate([
+      { transform: `translateX(${offset}px)` },
+      { transform: `translate(${offset / 2}px, ${lift}px)`, offset: .5 },
+      { transform: 'translate(0)' },
+    ], { duration: motion.duration, easing: 'cubic-bezier(.22,.61,.36,1)' }))
+  }
+
+  onCleanup(() => animations.forEach((animation) => animation.cancel()))
+}, { flush: 'post' })
 
 /* 栈 / 队列的边界框 */
 const frame = computed(() => {
@@ -106,28 +139,14 @@ const frame = computed(() => {
     <text v-if="state?.note" :x="VB_W / 2" y="46" class="cv__note">{{ state.note }}</text>
 
     <!-- 柱状图模式 -->
-    <g v-if="bars">
-      <rect
-        v-for="c in cells"
-        :key="'b' + c.i"
-        :x="c.x"
-        :y="c.baseY - (Math.abs(Number(c.v) || 0) / maxVal) * 260"
-        :width="c.boxW"
-        :height="(Math.abs(Number(c.v) || 0) / maxVal) * 260"
-        rx="3"
-        class="cv__bar"
-        :class="{ 'is-on': c.on, 'is-hot': c.hot, 'is-done': c.done }"
-      />
-      <text
-        v-for="c in cells"
-        :key="'bt' + c.i"
-        :x="c.cx"
-        :y="c.baseY - (Math.abs(Number(c.v) || 0) / maxVal) * 260 - 10"
-        class="cv__barnum"
-        :class="{ 'is-on': c.on || c.hot }"
-      >
-        {{ c.v }}
-      </text>
+    <g v-if="bars" ref="barsLayer">
+      <g v-for="c in cells" :key="c.id ?? `slot-${c.i}`" :data-sort-item="c.id">
+        <rect v-if="!c.blank" :x="c.x" :y="c.baseY - barHeight(c)" :width="c.boxW" :height="barHeight(c)"
+          rx="3" class="cv__bar" :class="{ 'is-on': c.on, 'is-hot': c.hot, 'is-done': c.done, 'is-moved': c.moving }" />
+        <text v-if="!c.blank" :x="c.cx" :y="c.baseY - barHeight(c) - 10" class="cv__barnum"
+          :class="{ 'is-on': c.on || c.hot || c.moving }">{{ c.v }}</text>
+        <rect v-else :x="c.x" :y="c.baseY - 20" :width="c.boxW" height="20" rx="3" class="cv__bar-slot" />
+      </g>
       <text v-for="c in cells" :key="'bx' + c.i" :x="c.cx" :y="c.baseY + 20" class="cv__idx">
         {{ c.i }}
       </text>
@@ -269,6 +288,17 @@ const frame = computed(() => {
 
 .cv__bar.is-done {
   fill: var(--cv-green);
+}
+
+.cv__bar.is-moved {
+  stroke: var(--cv-emph-stroke);
+  stroke-width: 2;
+}
+
+.cv__bar-slot {
+  fill: none;
+  stroke: var(--cv-ink-55);
+  stroke-dasharray: 4 3;
 }
 
 .cv__barnum {

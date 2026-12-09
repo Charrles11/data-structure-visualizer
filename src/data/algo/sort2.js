@@ -1,7 +1,7 @@
 /**
  * 排序 · 后 4 个：快速排序 / 堆排序 / 归并排序 / 基数排序
  */
-import { recorder, arrState } from './_util'
+import { recorder, arrState, arrayMagnitude, swapArrayEntries } from './_util.js'
 
 const bars = (arr, note, extra = {}) =>
   arrState(arr, { bars: true, note, ...extra })
@@ -24,12 +24,17 @@ const quickCode = [
 
 function buildQuickSort(vals) {
   const arr = vals.slice(0, 8)
+  const elementIds = arr.map((_, index) => index)
+  const barMax = arrayMagnitude(arr)
   const n = arr.length
   const r = recorder()
   const sorted = new Set()
 
   const push = (line, desc, extra) => {
     r.add(line, desc, bars(arr, extra.note || '', {
+      elementIds,
+      barMax,
+      empty: elementIds.flatMap((id, i) => id === null ? [i] : []),
       sorted: Array.from(sorted),
       low: extra.low ?? 0,
       high: extra.high ?? n - 1,
@@ -43,43 +48,51 @@ function buildQuickSort(vals) {
   }
 
   push(1, `序列 ${arr.join(', ')}。快排的核心是划分：选一个枢轴，让左边都比它小、右边都比它大，然后对两半递归。`, {
-    low: 0, high: n - 1, note: '待处理区间 [0, 7]',
+    low: 0, high: n - 1, note: `待处理区间 [0, ${n - 1}]`,
   }, [{ k: 'low', v: '0' }, { k: 'high', v: String(n - 1) }])
 
   function partition(low, high) {
     const p = arr[low]
+    const pivotId = elementIds[low]
+    elementIds[low] = null
+    const pivot = { ghostText: `枢轴 p = ${p}` }
     push(2, `取 A[${low}] = ${p} 作枢轴暂存到 p。此时 ${low} 这个位置是空的，等着被填。`, {
-      low, high, note: `枢轴 p = ${p}，${low} 位空出`, highlight: [low],
+      low, high, note: `${low} 位空出`, highlight: [low], state: pivot,
     }, [{ k: 'p', v: String(p) }])
 
     while (low < high) {
       while (low < high && arr[high] >= p) {
         push(4, `A[${high}] = ${arr[high]} ≥ 枢轴 ${p}，它本就该在右边，high 左移。`, {
-          low, high, note: `A[${high}] = ${arr[high]} ≥ ${p}，high--`, highlight: [high],
+          low, high, note: `A[${high}] = ${arr[high]} ≥ ${p}，high--`, highlight: [high], state: pivot,
         }, [{ k: 'high', v: String(high) }])
         high -= 1
       }
       if (low < high) {
         arr[low] = arr[high]
+        elementIds[low] = elementIds[high]
+        elementIds[high] = null
         push(5, `A[${high}] = ${arr[high]} < 枢轴 ${p}，填到左边的空位 A[${low}]。现在轮到 ${high} 空了。`, {
-          low, high, note: `${arr[low]} 挪到左边`, highlight: [low],
+          low, high, note: `${arr[low]} 挪到左边`, highlight: [low], state: pivot,
         }, [{ k: '移动', v: `${arr[low]} → [${low}]` }])
       }
       while (low < high && arr[low] <= p) {
         push(6, `A[${low}] = ${arr[low]} ≤ 枢轴 ${p}，它本就该在左边，low 右移。`, {
-          low, high, note: `A[${low}] = ${arr[low]} ≤ ${p}，low++`, highlight: [low],
+          low, high, note: `A[${low}] = ${arr[low]} ≤ ${p}，low++`, highlight: [low], state: pivot,
         }, [{ k: 'low', v: String(low) }])
         low += 1
       }
       if (low < high) {
         arr[high] = arr[low]
+        elementIds[high] = elementIds[low]
+        elementIds[low] = null
         push(7, `A[${low}] = ${arr[low]} > 枢轴 ${p}，填到右边的空位 A[${high}]。`, {
-          low, high, note: `${arr[high]} 挪到右边`, highlight: [high],
+          low, high, note: `${arr[high]} 挪到右边`, highlight: [high], state: pivot,
         }, [{ k: '移动', v: `${arr[high]} → [${high}]` }])
       }
     }
 
     arr[low] = p
+    elementIds[low] = pivotId
     sorted.add(low)
     push(9, `low 与 high 在 ${low} 相遇，枢轴 ${p} 归位。它左边都不大于 ${p}，右边都不小于 ${p}——这个位置定死了，以后不用再动。`, {
       low, high: low, note: `枢轴 ${p} 归位到 ${low}`, highlight: [low],
@@ -132,11 +145,16 @@ const heapCode = [
 
 function buildHeapSort(vals) {
   const arr = vals.slice(0, 8)
+  const elementIds = arr.map((_, index) => index)
+  const barMax = arrayMagnitude(arr)
   const n = arr.length
   const r = recorder()
 
   const st = (note, extra = {}) =>
     bars(arr, note, {
+      elementIds,
+      barMax,
+      empty: elementIds.flatMap((id, i) => id === null ? [i] : []),
       markers: [
         { i: 0, label: '堆顶', tone: 'gold' },
         ...(extra.markers || []),
@@ -150,19 +168,23 @@ function buildHeapSort(vals) {
 
   function adjust(k, size, tag) {
     const temp = arr[k]
+    const tempId = elementIds[k]
     let i = 2 * k + 1
     while (i < size) {
       if (i + 1 < size && arr[i] < arr[i + 1]) i += 1
       if (temp >= arr[i]) break
       arr[k] = arr[i]
+      elementIds[k] = elementIds[i]
+      elementIds[i] = null
       r.add(7, `${tag}：A[${k}] 的孩子 A[${i}] = ${arr[i]} 更大，孩子上移到 ${k} 位。继续往下看。`, st(
         `调整：${arr[i]} 上移到 ${k}`,
-        { highlight: [k, i] }
+        { highlight: [k, i], ghostText: `暂存值 ${temp}` }
       ), [{ k: 'k', v: String(k) }, { k: '孩子', v: String(i) }])
       k = i
       i = 2 * k + 1
     }
     arr[k] = temp
+    elementIds[k] = tempId
     r.add(9, `${tag}：${temp} 落到位置 ${k}。这条路径上父节点都不小于孩子了。`, st(
       `${temp} 落到 ${k}`,
       { highlight: [k] }
@@ -178,7 +200,7 @@ function buildHeapSort(vals) {
   ), [{ k: '堆顶', v: String(arr[0]) }])
 
   for (let i = n - 1; i > 0; i -= 1) {
-    ;[arr[0], arr[i]] = [arr[i], arr[0]]
+    swapArrayEntries(arr, elementIds, 0, i)
     r.add(15, `堆顶 ${arr[i]} 换到末尾下标 ${i}。它已经就位，以后不参与调堆。`, st(
       `交换堆顶与末尾：${arr[i]} 归位`,
       { highlight: [0, i], sorted: Array.from({ length: n - i }, (_, k) => n - 1 - k) }

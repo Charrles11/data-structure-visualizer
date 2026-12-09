@@ -3,8 +3,8 @@
  * 算法演示工作台 —— 三栏布局对齐图码
  * 左：算法目录 250px｜中：画布 + 播放条 + 数据输入｜右：代码面板 430px
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { RouterLink, useRoute } from 'vue-router'
 import { Maximize2, Minimize2, ChevronDown } from 'lucide-vue-next'
 import AlgoSidebar from '@/components/AlgoSidebar.vue'
 import VisualCanvas from '@/components/VisualCanvas.vue'
@@ -13,12 +13,12 @@ import PlayerControls from '@/components/PlayerControls.vue'
 import DataInputBar from '@/components/DataInputBar.vue'
 import BfsLab from '@/components/BfsLab.vue'
 import { findAlgorithm } from '@/data/algorithms'
-import { hasDemo, demoMeta } from '@/data/algo'
+import { hasDemo } from '@/data/algo'
+import { describeFrameChange } from '@/algorithms/frame-change'
 import { usePlayerStore } from '@/stores/player'
 import { useUiStore } from '@/stores/ui'
 
 const route = useRoute()
-const router = useRouter()
 const player = usePlayerStore()
 const ui = useUiStore()
 
@@ -26,7 +26,7 @@ const isBfs = computed(() => route.params.category === 'graph' && route.params.s
 
 const algo = computed(() => findAlgorithm(route.params.category, route.params.slug))
 const supported = computed(() => hasDemo(route.params.slug))
-const meta = computed(() => demoMeta(route.params.slug))
+const returnTo = computed(() => ui.catalogReturn?.location ?? { name: 'home' })
 
 const kind = computed(() => player.canvasState?.kind || 'array')
 
@@ -36,20 +36,10 @@ const vars = computed(() => {
   return player.vars || []
 })
 
-const stageEl = ref(null)
 const zoomed = ref(false)
-const scale = ref(1)
 
 function toggleZoom() {
   zoomed.value = !zoomed.value
-}
-
-function zoom(dir) {
-  scale.value = Math.min(1.6, Math.max(0.7, scale.value + dir * 0.1))
-}
-
-function resetZoom() {
-  scale.value = 1
 }
 
 /* 配色跟编辑器页统一：深紫为默认，另给石墨与浅色。
@@ -70,6 +60,7 @@ watch(palette, (v) => {
 })
 
 function boot() {
+  zoomed.value = false
   if (isBfs.value) {
     player.pause()
     return
@@ -94,15 +85,17 @@ watch(
  * 2) 输入框里的方向键和光标移动不能被抢，所以 input/textarea/select 直接放行。
  * BFS 页由 BfsPlayer 自己处理（它整块可聚焦，还写了 aria-label 说明）。 */
 function onKey(e) {
-  if (isBfs.value) return
-  const tag = (e.target?.tagName || '').toLowerCase()
-  if (tag === 'input' || tag === 'textarea' || tag === 'select') return
-  const spaceOwned = tag === 'button' || tag === 'a'
+  if (isBfs.value || !supported.value || e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented) return
+  const target = e.target instanceof Element ? e.target : null
+  if (target?.closest('input, textarea, select, summary, [contenteditable], .side, .pl__settings-panel')) return
+  const spaceOwned = target?.closest('button, a')
 
   if (e.key === 'ArrowRight') {
+    if (player.playing) player.pause()
     player.stepForward()
     e.preventDefault()
   } else if (e.key === 'ArrowLeft') {
+    if (player.playing) player.pause()
     player.stepBack()
     e.preventDefault()
   } else if (e.key === 'Home') {
@@ -126,17 +119,54 @@ const pane = ref('canvas')
 const mq = typeof window !== 'undefined' ? window.matchMedia('(max-width: 900px)') : null
 const syncNarrow = () => {
   narrow.value = !!mq?.matches
-  if (!narrow.value) pane.value = 'canvas'
+  if (narrow.value) zoomed.value = false
+  else pane.value = 'canvas'
 }
 syncNarrow()
 
+const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)')
+const systemReducedMotion = ref(motionPreference.matches)
+const reducedMotion = computed(() => systemReducedMotion.value || ui.reduceMotion)
+const visibleCanvas = computed(() => !isBfs.value && (!narrow.value || pane.value === 'canvas'))
+const visibleCode = computed(() => !zoomed.value && (!narrow.value || pane.value === 'code'))
+const change = computed(() => describeFrameChange(player.frames[player.cursor - 1]?.state, player.canvasState))
+const showReplay = computed(() => kind.value === 'linked' || !!player.canvasState?.elementIds)
+const motion = shallowRef(null)
+let lastRequestAt = -Infinity
+let motionEndsAt = 0
+
+watch([() => player.motionRequest, visibleCanvas, reducedMotion], ([request, visible, reduced], [previous]) => {
+  const now = performance.now()
+  const skipMotion = now < motionEndsAt || now - lastRequestAt < 180
+  motion.value = null
+  motionEndsAt = 0
+  if (!request || request === previous) return
+  lastRequestAt = now
+  if (!visible || reduced || !change.value || (skipMotion && !request.replay)) return
+  const duration = 340 / player.speed
+  motionEndsAt = now + duration
+  motion.value = { duration }
+})
+
+function syncMotionPreference(event) {
+  systemReducedMotion.value = event.matches
+}
+
+function pauseWhenHidden() {
+  if (document.hidden && !isBfs.value) player.pause()
+}
+
 onMounted(() => {
   window.addEventListener('keydown', onKey)
+  document.addEventListener('visibilitychange', pauseWhenHidden)
   mq?.addEventListener?.('change', syncNarrow)
+  motionPreference.addEventListener('change', syncMotionPreference)
 })
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKey)
+  document.removeEventListener('visibilitychange', pauseWhenHidden)
   mq?.removeEventListener?.('change', syncNarrow)
+  motionPreference.removeEventListener('change', syncMotionPreference)
   player.pause()
 })
 </script>
@@ -145,27 +175,26 @@ onBeforeUnmount(() => {
   <div class="wb" :class="{ 'wb--bfs': isBfs }">
     <AlgoSidebar class="wb__side" />
 
-    <BfsLab v-if="isBfs" />
+    <BfsLab v-if="isBfs" :return-to="returnTo" :reduced-motion="reducedMotion"
+      :system-reduced-motion="systemReducedMotion" @reduce="ui.setReducedMotion" />
     <section v-else class="wb__stage">
       <header class="wb__bar">
         <div class="wb__title-wrap">
-          <h1 class="wb__title">{{ algo?.name || '未找到该算法' }}</h1>
-          <span v-if="!supported" class="wb__todo">待接入</span>
+          <RouterLink class="wb__back" :to="returnTo">返回目录</RouterLink>
+          <div class="wb__title-line">
+            <h1 class="wb__title">{{ algo?.name || '未找到该算法' }}</h1>
+            <span v-if="!supported" class="wb__todo">待接入</span>
+          </div>
         </div>
 
         <div class="wb__tools">
           <div v-if="narrow" class="wb__seg" role="group" aria-label="切换画布与代码">
-            <button :class="{ 'is-on': pane === 'canvas' }" @click="pane = 'canvas'">画布</button>
-            <button :class="{ 'is-on': pane === 'code' }" @click="pane = 'code'">代码</button>
+            <button type="button" :class="{ 'is-on': pane === 'canvas' }" :aria-pressed="pane === 'canvas'" @click="pane = 'canvas'">画布</button>
+            <button type="button" :class="{ 'is-on': pane === 'code' }" :aria-pressed="pane === 'code'" @click="pane = 'code'">代码</button>
           </div>
 
-          <button class="wb__pill">
-            中（简体）
-            <ChevronDown :size="13" />
-          </button>
-
           <div class="wb__palette">
-            <button class="wb__pill" @click="paletteOpen = !paletteOpen">
+            <button type="button" class="wb__pill" :aria-expanded="paletteOpen" @click="paletteOpen = !paletteOpen">
               配色
               <ChevronDown :size="13" />
             </button>
@@ -181,52 +210,49 @@ onBeforeUnmount(() => {
         </div>
       </header>
 
-      <div v-show="!narrow || pane === 'canvas'" class="wb__pane">
-      <div class="wb__canvas" :class="`is-${palette}`">
-        <div class="wb__canvas-inner" :style="{ transform: `scale(${scale})` }">
-          <VisualCanvas :kind="kind" :state="player.canvasState" :empty="!supported" />
+      <div class="wb__workspace" :class="{ 'wb__workspace--expanded': zoomed }">
+        <div v-show="visibleCanvas" class="wb__pane">
+          <div class="wb__canvas" :class="[`is-${palette}`, { 'is-reduced': reducedMotion }]">
+            <div class="wb__canvas-inner">
+              <VisualCanvas :kind="kind" :state="player.canvasState" :empty="!supported" :change="change" :motion="motion" />
+            </div>
+
+            <aside v-if="vars.length" class="wb__vars">
+              <span class="wb__vars-title">主要变量</span>
+              <dl class="wb__vars-list">
+                <template v-for="v in vars" :key="v.k">
+                  <dt>{{ v.k }}</dt>
+                  <dd>{{ v.v }}</dd>
+                </template>
+              </dl>
+            </aside>
+
+            <button type="button" class="wb__full" :title="zoomed ? '还原布局' : '扩大画布'"
+              :aria-pressed="zoomed" @click="toggleZoom">
+              <Minimize2 v-if="zoomed" :size="15" aria-hidden="true" />
+              <Maximize2 v-else :size="15" aria-hidden="true" />
+            </button>
+          </div>
+
+          <div v-if="supported && player.description" class="wb__step" :aria-live="player.playing ? 'off' : 'polite'">
+            <p class="wb__desc">
+              <span class="wb__desc-idx">{{ player.cursor + 1 }}</span>
+              {{ player.description }}
+            </p>
+            <p v-if="change" class="wb__diff">
+              <span v-if="player.motionRequest?.replay">重看本步 · </span>{{ change.text }}
+            </p>
+          </div>
+          <p v-if="!supported" class="wb__hint">该算法还没有接入演示数据</p>
+          <DataInputBar v-if="supported" />
         </div>
 
-        <!-- 右上：主要变量 -->
-        <aside v-if="vars.length" class="wb__vars">
-          <span class="wb__vars-title">主要变量</span>
-          <dl class="wb__vars-list">
-            <template v-for="v in vars" :key="v.k">
-              <dt>{{ v.k }}</dt>
-              <dd>{{ v.v }}</dd>
-            </template>
-          </dl>
-        </aside>
-
-        <!-- 当前步骤说明：图码没有，这是加分项 -->
-        <p v-if="supported && player.description" class="wb__desc">
-          <span class="wb__desc-idx">{{ player.cursor + 1 }}</span>
-          {{ player.description }}
-        </p>
-
-        <PlayerControls v-if="supported" />
-
-        <!-- 画布右上角：只留全屏，缩放对自适应 SVG 没意义 -->
-        <button class="wb__full" :title="zoomed ? '退出全屏' : '全屏'" @click="toggleZoom">
-          <Minimize2 v-if="zoomed" :size="15" />
-          <Maximize2 v-else :size="15" />
-        </button>
+        <CodePanel v-show="visibleCode" class="wb__code" :visible="visibleCode"
+          :lesson="String(route.params.slug)" :lines="player.codeLines" :current-line="supported ? player.currentLine : -1" />
       </div>
-
-      <p v-if="!supported" class="wb__hint">该算法还没有接入演示数据</p>
-
-      <DataInputBar v-if="supported" />
-      </div>
+      <PlayerControls v-if="supported && player.total" docked :show-replay="showReplay" :can-replay="!!change"
+        :reduced-motion="reducedMotion" :system-reduced-motion="systemReducedMotion" @reduce="ui.setReducedMotion" />
     </section>
-
-    <CodePanel v-if="!isBfs" v-show="!narrow || pane === 'code'" class="wb__code"
-      :lesson="String(route.params.slug)" :lines="player.codeLines" :current-line="supported ? player.currentLine : -1" />
-
-    <!-- 手机上切到代码后画布（含内嵌播放条）整块隐藏，这里补一条独立播放控制，
-         否则读代码时无法单步/回退/暂停，违反「手机也能完成核心播放」 -->
-    <div v-if="narrow && supported && !isBfs" v-show="pane === 'code'" class="wb__codectl">
-      <PlayerControls />
-    </div>
   </div>
 </template>
 
@@ -248,7 +274,11 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   flex: 1;
+  min-width: 0;
   min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 8px;
 }
 
 .wb__stage {
@@ -258,6 +288,15 @@ onBeforeUnmount(() => {
   flex-direction: column;
   min-height: 0;
 }
+
+.wb__workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(270px, min(38%, var(--code-w)));
+  flex: 1;
+  min-height: 0;
+}
+
+.wb__workspace--expanded { grid-template-columns: minmax(0, 1fr); }
 
 /* ---------- 标题行 ---------- */
 .wb__bar {
@@ -270,6 +309,20 @@ onBeforeUnmount(() => {
 }
 
 .wb__title-wrap {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.wb__back {
+  color: var(--primary-deep);
+  font-size: .82rem;
+  width: fit-content;
+}
+
+.wb__back:hover { text-decoration: underline; }
+
+.wb__title-line {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -385,7 +438,7 @@ onBeforeUnmount(() => {
 .wb__canvas {
   position: relative;
   flex: 1;
-  min-height: 0;
+  min-height: 170px;
   margin: 0 10px 8px;
   border-radius: 14px;
   overflow: hidden;
@@ -417,10 +470,12 @@ onBeforeUnmount(() => {
   transition: transform 0.2s ease;
 }
 
+.wb__canvas.is-reduced :deep(*) { transition: none !important; }
+
 /* 主要变量 */
 .wb__vars {
   position: absolute;
-  right: 10px;
+  right: 48px;
   top: 10px;
   z-index: 3;
   min-width: 128px;
@@ -460,20 +515,18 @@ onBeforeUnmount(() => {
 }
 
 /* 步骤说明 */
+.wb__step {
+  flex: none;
+  min-width: 0;
+  padding: 4px 14px 9px;
+  overflow-wrap: anywhere;
+}
+
 .wb__desc {
-  position: absolute;
-  left: 10px;
-  top: 10px;
-  z-index: 3;
-  max-width: calc(100% - 200px);
   margin: 0;
-  padding: 6px 10px;
-  border-radius: 4px;
   font-size: 12.5px;
   line-height: 1.55;
-  color: var(--cv-ink);
-  background: var(--cv-pl-bg);
-  backdrop-filter: blur(6px);
+  color: var(--text2);
 }
 
 .wb__desc-idx {
@@ -482,11 +535,21 @@ onBeforeUnmount(() => {
   margin-right: 6px;
   padding: 0 4px;
   border-radius: 3px;
-  background: var(--cv-fill-10);
-  color: var(--cv-ink);
+  background: var(--primary-soft);
+  color: var(--primary-deep);
   font-family: var(--font-mono);
   font-size: 11px;
   text-align: center;
+}
+
+.wb__diff {
+  margin: 4px 0 0;
+  padding: 5px 7px;
+  border-inline-start: 2px solid var(--primary);
+  border-radius: 3px;
+  background: var(--primary-soft);
+  color: var(--text1);
+  font: .78rem/1.4 var(--font-mono);
 }
 
 /* 右下工具栏 */
@@ -521,21 +584,8 @@ onBeforeUnmount(() => {
 
 /* ---------- 代码面板 ---------- */
 .wb__code {
-  width: var(--code-w);
-  flex: none;
-  height: 100%;
-}
-
-@media (max-width: 1280px) {
-  :root {
-    --code-w: 380px;
-  }
-}
-
-@media (max-width: 1080px) {
-  .wb__code {
-    width: 340px;
-  }
+  min-width: 0;
+  min-height: 0;
 }
 
 .wb__seg {
@@ -543,12 +593,6 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 900px) {
-  .wb {
-    flex-direction: column;
-    height: auto;
-    overflow: visible;
-  }
-
   /* 标题独占一行，下面一行才是开关 + 语种 + 配色：
    * 原来挤在一行，标题被压成「快速排…」，开关也只能塞进角落 */
   .wb__bar {
@@ -576,18 +620,12 @@ onBeforeUnmount(() => {
     padding: 5px 10px;
   }
 
-  .wb__stage {
-    min-height: 0;
-    height: auto;
-    padding-bottom: 10px;
-  }
+  .wb__workspace { display: flex; }
 
   /* 代码块藏起来后整屏只剩画布，把高度还给画布 */
   .wb__canvas {
     flex: none;
-    height: calc(100dvh - 300px);
-    min-height: 300px;
-    max-height: none;
+    height: clamp(175px, 37dvh, 320px);
   }
 
   /* 分段开关：手机上只有它，没有别的入口能切到代码 */
@@ -620,33 +658,8 @@ onBeforeUnmount(() => {
 
   .wb__code {
     width: 100%;
-    flex: none;
-    height: calc(100dvh - 296px);
-    min-height: 300px;
     border-left: none;
     border-top: 1px solid var(--border);
-  }
-
-  /* 代码态播放条：复用同一个播放组件，只把绝对定位改回静态 */
-  .wb__codectl {
-    flex: none;
-    position: relative;
-    padding: 6px 10px 10px;
-    border-top: 1px solid var(--border);
-    background: var(--bg2);
-  }
-
-  .wb__codectl :deep(.pl) {
-    position: static;
-    left: auto;
-    right: auto;
-    bottom: auto;
-    height: 44px;
-    z-index: 1;
-  }
-
-  .wb__codectl :deep(.pl__count) {
-    display: none;
   }
 
   .wb__vars {
@@ -659,10 +672,7 @@ onBeforeUnmount(() => {
   }
 
   .wb__desc {
-    max-width: calc(100% - 24px);
     font-size: 11.5px;
-    line-height: 1.55;
-    padding: 7px 10px;
   }
 }
 </style>

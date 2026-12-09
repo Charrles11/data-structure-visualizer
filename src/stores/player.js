@@ -15,6 +15,7 @@ export const usePlayerStore = defineStore('player', {
     playing: false,
     speed: 1,
     timer: null,
+    motionRequest: null,
   }),
 
   getters: {
@@ -58,14 +59,27 @@ export const usePlayerStore = defineStore('player', {
      * 否则连点「下一帧」会先跳一格、定时器到点再跳一格，视觉上像吞帧/多走一步。
      * 重排用 tick() 自己 clearTimeout 的语义，最终画面永远等于最新 cursor。 */
     stepForward() {
-      if (this.cursor < this.frames.length - 1) this.cursor++
-      if (this.atEnd) this.pause()
-      else if (this.playing) this.tick()
+      if (this.atEnd) return
+      this.cursor++
+      this.motionRequest = { replay: false }
+      if (this.atEnd) {
+        clearTimeout(this.timer)
+        this.timer = null
+        this.playing = false
+      } else if (this.playing) {
+        this.tick()
+      }
     },
 
     stepBack() {
+      this.motionRequest = null
       if (this.cursor > 0) this.cursor--
       if (this.playing) this.tick()
+    },
+
+    replayFrame() {
+      this.pause()
+      if (!this.atStart) this.motionRequest = { replay: true }
     },
 
     /** 拖动或点击进度条：先暂停，落定后保持暂停（与 useStepPlayback 一致）。 */
@@ -80,7 +94,8 @@ export const usePlayerStore = defineStore('player', {
     },
 
     play() {
-      if (!this.frames.length) return
+      if (this.frames.length < 2) return
+      this.motionRequest = null
       if (this.atEnd) this.cursor = 0
       this.playing = true
       this.tick()
@@ -89,18 +104,12 @@ export const usePlayerStore = defineStore('player', {
     tick() {
       clearTimeout(this.timer)
       if (!this.playing) return
-      this.timer = setTimeout(() => {
-        if (this.atEnd) {
-          this.pause()
-          return
-        }
-        this.cursor++
-        this.tick()
-      }, 1100 / this.speed)
+      this.timer = setTimeout(() => this.stepForward(), 1100 / this.speed)
     },
 
     pause() {
       this.playing = false
+      this.motionRequest = null
       clearTimeout(this.timer)
       this.timer = null
     },
