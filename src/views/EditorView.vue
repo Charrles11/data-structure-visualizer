@@ -7,13 +7,11 @@
  *
  * 只用浏览器本地执行，代码不外传；步数封顶 900 步，死循环会自己停。
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import {
   Play,
-  RotateCcw,
   ChevronDown,
   Terminal,
-  Braces,
   CircleAlert,
   CheckCircle2,
   Keyboard,
@@ -26,36 +24,59 @@ import { mountBit } from '@/composables/useBits'
 import { bit } from '@/lib/bits'
 import { samples, defaultSample } from '@/data/editorSamples'
 import { usePlayerStore } from '@/stores/player'
+import { DRAFT_KEY, LAST_SUCCESS_KEY, MAX_SOURCE_LENGTH, isSampleSource, loadEditorSource, saveEditorSource } from '@/editor/editorDraft'
 
 const player = usePlayerStore()
 
-const code = ref(defaultSample.code)
-const sampleId = ref(defaultSample.id)
-const errorText = ref('')
-const errorHint = ref('')
-const truncated = ref(false)
-const dirty = ref(false)
-const frameCount = ref(0)
+const loadedDraft = loadEditorSource(DRAFT_KEY)
+const loadedSuccess = loadEditorSource(LAST_SUCCESS_KEY)
+const code = ref(loadedDraft.record?.code ?? defaultSample.code)
+const sampleId = ref(loadedDraft.record?.sampleId ?? defaultSample.id)
+const lastSuccess = ref(loadedSuccess.record ?? null)
+const draftStatus = ref(loadedDraft.status)
+const successStatus = ref(loadedSuccess.status === 'ok' ? 'saved' : loadedSuccess.status)
+const lastRunCode = ref(null)
+const result = shallowRef(null)
+const dirty = computed(() => code.value !== (lastRunCode.value ?? ''))
+const issue = computed(() => dirty.value ? null : result.value?.diagnostic)
+const truncated = computed(() => !dirty.value && Boolean(result.value?.truncated))
+const canRestore = computed(() => lastSuccess.value && code.value !== lastSuccess.value.code)
+const frameCount = computed(() => player.total)
 const elapsed = ref(0)
+const pickerValue = computed(() =>
+  samples.some((sample) => sample.id === sampleId.value && sample.code === code.value) ? sampleId.value : ''
+)
 
 const taEl = ref(null)
 const preEl = ref(null)
 const gutterEl = ref(null)
+const confirmEl = ref(null)
+const replacement = ref(null)
+let resizeObserver = null
+let draftTimer = null
 
-/* 窄屏关掉「高亮层 + 行号槽」这套：它是按「一行代码 = 一个 22px 行块」对齐的，
- * 手机必须软换行，一换行行号就跟内容错位。窄屏退回普通文本域，能读能改。 */
 const narrow = ref(false)
+const pane = ref('code')
 let mq = null
 const onMq = () => { narrow.value = Boolean(mq?.matches) }
 
 const lines = computed(() => code.value.split('\n'))
 const lineCount = computed(() => lines.value.length)
-const curLine = computed(() => (player.frames.length ? player.currentLine : -1))
+const curLine = computed(() => (!dirty.value && frameCount.value ? player.currentLine : -1))
 const logs = computed(() => player.frame?.output || [])
 const hasArray = computed(() => Boolean(player.frame?.hasArray))
-const stats = computed(() => {
-  const v = player.frame?.vars || []
-  return v
+const stats = computed(() => player.frame?.vars || [])
+const storageMessage = computed(() => {
+  if (code.value.length > MAX_SOURCE_LENGTH) {
+    return '草稿超过 32,768 字符，当前内容未保存。请复制备份后再离开。'
+  }
+  if (draftStatus.value === 'unavailable' || successStatus.value === 'unavailable') {
+    return '浏览器存储不可用或已满。请复制需要保留的代码。'
+  }
+  if (successStatus.value === 'too-large') {
+    return '上次成功运行的代码超过保存上限，关闭页面后可能无法恢复。'
+  }
+  return draftStatus.value === 'invalid' ? '本地草稿无法读取，已打开默认示例。' : ''
 })
 
 /* ---------------- 语法高亮（够用的极简分词，不引第三方） ---------------- */
@@ -128,56 +149,109 @@ function tokenize(line) {
   return out
 }
 
-const rows = computed(() =>
-  lines.value.map((text, i) => ({ i, text, tokens: tokenize(text), on: i === curLine.value }))
-)
+const tokenLines = computed(() => narrow.value ? [] : lines.value.map(tokenize))
 
-/* ---------------- 运行 ---------------- */
-function run() {
-  const t0 = performance.now()
-  const res = runCode(code.value, { maxSteps: MAX_STEPS })
-  elapsed.value = Math.round(performance.now() - t0)
-
-  if (res.error) {
-    errorText.value = res.friendly?.friendly || res.error
-    errorHint.value = res.friendly?.hint || ''
-    truncated.value = false
-    player.loadFrames([], res.codeLines)
-    frameCount.value = 0
-    return
-  }
-
-  errorText.value = ''
-  errorHint.value = ''
-  truncated.value = Boolean(res.truncated)
-  frameCount.value = res.frames.length
-  dirty.value = false
-  player.loadFrames(res.frames, res.codeLines)
-  // 帧太多就别自动放：900 帧按 1× 要走十几分钟
-  if (!res.truncated && res.frames.length <= 160) player.play()
+function flushDraft() {
+  if (draftTimer === null) return
+  clearTimeout(draftTimer)
+  draftTimer = null
+  draftStatus.value = saveEditorSource(DRAFT_KEY, { code: code.value, sampleId: sampleId.value })
 }
 
-function reset() {
-  const s = samples.find((x) => x.id === sampleId.value) || defaultSample
-  code.value = s.code
-  nextTick(run)
+function setPane(next) {
+  if (pane.value === 'viz' && next === 'code') player.pause()
+  pane.value = next
+}
+
+function rememberSuccess(source) {
+  if (lastSuccess.value?.code !== source.code ||
+      lastSuccess.value?.sampleId !== source.sampleId || successStatus.value !== 'saved') {
+    lastSuccess.value = source
+    successStatus.value = saveEditorSource(LAST_SUCCESS_KEY, source)
+  }
+}
+
+/* ---------------- 运行 ---------------- */
+function run({ openPreview = true, autoPlay = true, remember = true } = {}) {
+  // 解析、生成轨迹之前就取消上一轮播放，成功、失败、超限都从同一入口走。
+  player.pause()
+  const source = { code: code.value, sampleId: sampleId.value }
+  const start = performance.now()
+  const next = runCode(source.code)
+  elapsed.value = Math.round(performance.now() - start)
+  lastRunCode.value = source.code
+  result.value = next
+  player.loadFrames(next.frames, next.codeLines)
+
+  if (next.error || next.truncated) {
+    if (next.diagnostic?.kind === 'runtime' && next.frames.length) player.seek(next.frames.length - 1)
+    if (narrow.value) setPane('code')
+    nextTick(revealErrorLine)
+    return
+  }
+  if (remember) rememberSuccess(source)
+  if (narrow.value && openPreview) setPane('viz')
+  if (autoPlay && next.frames.length > 1 && next.frames.length <= 160) player.play()
+}
+
+function replaceCode(action) {
+  if (action.sample) {
+    sampleId.value = action.sample.id
+    code.value = action.sample.code
+    run({ openPreview: false, autoPlay: !narrow.value })
+  } else {
+    code.value = ''
+    result.value = null
+    lastRunCode.value = null
+    elapsed.value = 0
+    player.loadFrames([], [''])
+  }
+  if (narrow.value) setPane('code')
+}
+
+function requestReplacement(action) {
+  if (!isSampleSource(code.value)) {
+    replacement.value = action
+    confirmEl.value.showModal()
+  } else {
+    replaceCode(action)
+  }
+}
+
+function confirmReplacement() {
+  const action = replacement.value
+  confirmEl.value.close()
+  if (action) replaceCode(action)
 }
 
 function pickSample(e) {
-  sampleId.value = e.target.value
-  reset()
+  const sample = samples.find((item) => item.id === e.target.value)
+  // 在用户确认前，下拉框和草稿仍显示原来的内容。
+  e.target.value = pickerValue.value
+  if (sample) requestReplacement({ sample })
 }
 
 function clearCode() {
-  code.value = ''
-  errorText.value = ''
-  player.loadFrames([], [''])
-  frameCount.value = 0
+  if (code.value !== '') requestReplacement({ sample: null })
+}
+
+function restoreSuccess() {
+  if (!lastSuccess.value) return
+  sampleId.value = lastSuccess.value.sampleId
+  code.value = lastSuccess.value.code
+  if (narrow.value) setPane('code')
 }
 
 /* Tab 补两个空格；⌘/Ctrl + Enter 直接跑 */
+let tabEscapes = false
 function onKey(e) {
-  if (e.key === 'Tab') {
+  if (e.key === 'Escape') {
+    tabEscapes = true
+    return
+  }
+  const indent = e.key === 'Tab' && !e.shiftKey && !tabEscapes
+  tabEscapes = false
+  if (indent) {
     e.preventDefault()
     const el = e.target
     const { selectionStart: s, selectionEnd: en } = el
@@ -195,8 +269,8 @@ function onKey(e) {
 
 /* 全局快捷键：不在输入框里时接管方向键与空格 */
 function onGlobalKey(e) {
-  const tag = (e.target?.tagName || '').toLowerCase()
-  if (tag === 'input' || tag === 'textarea' || tag === 'select') return
+  if (confirmEl.value?.open || e.target?.closest?.('input, textarea, select, button, a, summary')) return
+  if (narrow.value && pane.value === 'code') return
   if (e.key === 'ArrowRight') {
     player.stepForward()
     e.preventDefault()
@@ -211,27 +285,54 @@ function onGlobalKey(e) {
 
 function syncScroll() {
   if (!taEl.value) return
-  const { scrollTop, scrollLeft } = taEl.value
+  const { scrollTop, scrollLeft, clientWidth } = taEl.value
   if (preEl.value) {
+    preEl.value.style.width = `${clientWidth}px`
     preEl.value.scrollTop = scrollTop
     preEl.value.scrollLeft = scrollLeft
   }
   if (gutterEl.value) gutterEl.value.style.transform = `translateY(${-scrollTop}px)`
 }
 
-watch(code, () => {
-  if (player.frames.length) dirty.value = true
-  nextTick(syncScroll)
-})
+function revealErrorLine(focus = false) {
+  const line = issue.value?.line
+  const editor = taEl.value
+  if (!line || !editor) return
+  if (focus) {
+    editor.focus({ preventScroll: true })
+    const preceding = lines.value.slice(0, line - 1).reduce((len, text) => len + text.length + 1, 0)
+    const position = preceding + (issue.value.column ?? 1) - 1
+    editor.setSelectionRange(position, position)
+  }
+  syncScroll()
+  const row = preEl.value?.querySelector('.ed__row.is-error')
+  if (!row) return
+  const y = row.getBoundingClientRect().top - editor.getBoundingClientRect().top
+  if (y < 0 || y + row.offsetHeight > editor.clientHeight) {
+    editor.scrollTop += y - Math.max(0, (editor.clientHeight - row.offsetHeight) / 2)
+    syncScroll()
+  }
+}
+
+watch([code, sampleId], () => {
+  clearTimeout(draftTimer)
+  draftTimer = setTimeout(flushDraft, 350)
+}, { flush: 'sync' })
+watch(code, () => player.pause(), { flush: 'sync' })
+watch([code, narrow, pane], syncScroll, { flush: 'post' })
 
 let sparkInst = null
 
 onMounted(async () => {
   window.addEventListener('keydown', onGlobalKey)
+  window.addEventListener('pagehide', flushDraft)
   mq = window.matchMedia('(max-width: 900px)')
   onMq()
   mq.addEventListener?.('change', onMq)
-  nextTick(run)
+  resizeObserver = new ResizeObserver(syncScroll)
+  if (taEl.value) resizeObserver.observe(taEl.value)
+  if (loadedDraft.status === 'ok') player.loadFrames([], lines.value)
+  else run({ openPreview: false, autoPlay: !narrow.value, remember: !lastSuccess.value })
   // 点击火花：跟首页同一套反馈，落点有回应
   sparkInst = await mountBit(document.body, bit('click-spark'), {
     sparkColor: '#5b4df0', sparkSize: 8, sparkRadius: 20, sparkCount: 6,
@@ -241,6 +342,9 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onGlobalKey)
+  window.removeEventListener('pagehide', flushDraft)
+  flushDraft()
+  resizeObserver?.disconnect()
   mq?.removeEventListener?.('change', onMq)
   mq = null
   try {
@@ -266,7 +370,8 @@ onBeforeUnmount(() => {
 
       <div class="ed__actions">
         <div class="ed__picker">
-          <select :value="sampleId" aria-label="选择示例" @change="pickSample">
+          <select :value="pickerValue" aria-label="选择示例" @change="pickSample">
+            <option value="" disabled>自定义代码</option>
             <option v-for="s in samples" :key="s.id" :value="s.id">{{ s.name }}</option>
           </select>
           <ChevronDown :size="14" class="ed__picker-ico" />
@@ -277,7 +382,7 @@ onBeforeUnmount(() => {
           <span>清空</span>
         </button>
 
-        <button class="ed__btn ed__btn--run" @click="run">
+        <button class="ed__btn ed__btn--run" @click="run()">
           <Play :size="15" fill="currentColor" />
           <span>运行</span>
           <em>{{ frameCount }} 帧</em>
@@ -285,79 +390,101 @@ onBeforeUnmount(() => {
       </div>
     </header>
 
+    <p v-if="storageMessage" class="ed__storage" role="status">{{ storageMessage }}</p>
+
+    <div v-if="narrow" class="ed__tabs" role="group" aria-label="编辑器视图">
+      <button type="button" aria-controls="editor-code" :aria-pressed="pane === 'code'" @click="setPane('code')">编辑</button>
+      <button type="button" aria-controls="editor-viz" :aria-pressed="pane === 'viz'" @click="setPane('viz')">演示</button>
+    </div>
+
     <div class="ed__main">
       <!-- 左：编辑器 -->
-      <section class="ed__pane ed__pane--code">
+      <section v-show="!narrow || pane === 'code'" id="editor-code" class="ed__pane ed__pane--code" :class="{ 'has-feedback': issue || truncated }">
         <div class="ed__file">
           <span class="ed__dot" />
           <strong>main.js</strong>
           <span class="ed__file-meta">{{ lineCount }} 行 · {{ elapsed }} ms</span>
-          <span v-if="dirty" class="ed__dirty">代码已改，重新运行</span>
+          <span v-if="dirty" class="ed__dirty">待运行</span>
         </div>
 
         <div class="ed__editor">
-          <div v-if="!narrow" class="ed__gutter">
+          <div v-if="!narrow" class="ed__gutter" aria-hidden="true">
             <div ref="gutterEl" class="ed__gutter-inner">
-              <span v-for="r in rows" :key="r.i" :class="{ 'is-on': r.on }">{{ r.i + 1 }}</span>
+              <span v-for="(_, i) in lines" :key="i" :class="{ 'is-on': i === curLine, 'is-error': i + 1 === issue?.line }">{{ i + 1 }}</span>
             </div>
           </div>
 
           <div class="ed__code">
-            <pre v-if="!narrow" ref="preEl" class="ed__pre" aria-hidden="true"><code><span
-              v-for="r in rows"
-              :key="r.i"
+            <pre ref="preEl" class="ed__pre" :class="{ 'is-wrapped': narrow }" aria-hidden="true"><code><span
+              v-for="(line, i) in lines"
+              :key="i"
               class="ed__row"
-              :class="{ 'is-on': r.on }"
-            ><span v-for="(tk, j) in r.tokens" :key="j" :class="tk.c ? `t-${tk.c}` : ''">{{ tk.t }}</span></span></code></pre>
+              :class="{ 'is-on': i === curLine, 'is-error': i + 1 === issue?.line }"
+            ><template v-if="narrow">{{ line }}</template><span v-for="(tk, j) in tokenLines[i]" :key="j" :class="tk.c ? `t-${tk.c}` : ''">{{ tk.t }}</span></span></code></pre>
 
             <textarea
               ref="taEl"
               v-model="code"
               class="ed__ta"
-              :class="{ 'is-plain': narrow }"
+              :class="{ 'is-wrapped': narrow }"
               spellcheck="false"
               :wrap="narrow ? 'soft' : 'off'"
               aria-label="代码编辑器"
+              :aria-invalid="issue?.line ? 'true' : undefined"
+              :aria-describedby="issue || truncated ? 'editor-feedback' : undefined"
+              title="按 Escape 再按 Tab 可离开编辑区"
               @scroll="syncScroll"
               @keydown="onKey"
             />
           </div>
         </div>
 
-        <div class="ed__foot" :class="{ 'is-error': errorText }">
-          <template v-if="errorText">
-            <CircleAlert :size="14" />
-            <span class="ed__foot-msg">{{ errorText }}</span>
-          </template>
-          <template v-else-if="truncated">
-            <CircleAlert :size="14" />
-            <span class="ed__foot-msg">代码跑到 {{ MAX_STEPS }} 步上限，后面的就没画了</span>
-          </template>
-          <template v-else>
-            <CheckCircle2 :size="14" />
-            <span class="ed__foot-msg">
-              支持 let/const、if/else、for/while、函数与递归 · 数组进画布，标量进变量条
-            </span>
-          </template>
-          <span class="ed__foot-keys"><Keyboard :size="13" /> Ctrl / ⌘ + Enter</span>
+        <div v-if="issue || truncated" id="editor-feedback" class="ed__feedback" :class="{ 'is-error': issue }">
+          <div class="ed__feedback-main" role="status">
+            <CircleAlert :size="16" aria-hidden="true" />
+            <div>
+              <strong v-if="issue" class="ed__feedback-title">
+                {{ issue.message }}<template v-if="issue.line"> · 第 {{ issue.line }} 行<template v-if="issue.column">第 {{ issue.column }} 列</template></template>
+              </strong>
+              <strong v-else class="ed__feedback-title">已在第 {{ MAX_STEPS }} 步停止</strong>
+              <p>{{ issue?.hint || '检查循环条件和变量更新是否能让循环结束，或减少输入规模。已生成的帧仍可单步查看。' }}</p>
+              <p v-if="issue?.kind === 'runtime' && frameCount" class="ed__feedback-secondary">已保留出错前的 {{ frameCount }} 帧，可在演示中回看。</p>
+            </div>
+          </div>
+          <div v-if="issue?.line || (issue && issue.kind !== 'empty')" class="ed__feedback-actions">
+            <button v-if="issue?.line" type="button" class="ed__link" @click="revealErrorLine(true)">定位到第 {{ issue.line }} 行</button>
+            <details v-if="issue && issue.kind !== 'empty'" class="ed__details">
+              <summary>报错详情</summary>
+              <code>{{ result.error }}</code>
+            </details>
+          </div>
+        </div>
+        <div v-else class="ed__foot">
+          <CheckCircle2 :size="14" aria-hidden="true" />
+          <span class="ed__foot-msg">支持 let/const、if/else、for/while、函数与递归</span>
+          <span class="ed__foot-keys"><Keyboard :size="13" aria-hidden="true" /> Ctrl / ⌘ + Enter</span>
+        </div>
+        <div v-if="canRestore" class="ed__recovery">
+          <button type="button" class="ed__link" @click="restoreSuccess">回到上次能运行的代码</button>
         </div>
       </section>
 
       <!-- 右：动画（视图卡 + 信息卡，两块，不是四个薄片） -->
-      <section class="ed__pane ed__pane--viz">
+      <section v-show="!narrow || pane === 'viz'" id="editor-viz" class="ed__pane ed__pane--viz">
+        <p v-if="narrow && dirty && frameCount" class="ed__viz-notice">当前演示对应上次运行。编辑区内容已改，请重新运行。</p>
         <div class="ed__view">
         <div class="ed__canvas">
-          <VisualCanvas :kind="'array'" :state="player.canvasState" :empty="!player.frames.length" />
+          <VisualCanvas v-if="hasArray" kind="array" :state="player.canvasState" />
 
           <p v-if="player.description" class="ed__desc">
             <span class="ed__desc-idx">{{ player.cursor + 1 }}</span>{{ player.description }}
           </p>
 
           <div v-if="!player.frames.length" class="ed__blank">
-            <p>{{ errorText ? '代码没跑通，左边看报错' : '点「运行」生成动画' }}</p>
+            <p>{{ issue ? '代码未能运行，请查看编辑区提示' : '点「运行」生成动画' }}</p>
           </div>
           <div v-else-if="!hasArray" class="ed__noarr">
-            这一帧里没有数组变量，下方「变量」条看标量变化
+            {{ stats.length ? '当前帧没有数组，可查看下方变量。' : '当前帧没有可显示的数组。' }}
           </div>
 
           <!-- 播放条：组件是深色画布专用配色（白字/暗底），必须留在画布内 -->
@@ -397,6 +524,15 @@ onBeforeUnmount(() => {
         </div>
       </section>
     </div>
+
+    <dialog ref="confirmEl" class="ed__confirm" aria-labelledby="editor-confirm-title" aria-describedby="editor-confirm-description" @close="!confirmEl.open && (replacement = null)">
+      <h2 id="editor-confirm-title">{{ replacement?.sample ? `切换到「${replacement.sample.name}」？` : '清空当前代码？' }}</h2>
+      <p id="editor-confirm-description">{{ code ? '继续操作会替换当前写好的自定义代码。' : '继续操作会用示例替换当前空白草稿。' }}</p>
+      <div class="ed__confirm-actions">
+        <button type="button" autofocus class="ed__btn ed__btn--ghost" @click="confirmEl.close()">保留草稿</button>
+        <button type="button" class="ed__btn ed__btn--run" @click="confirmReplacement">{{ replacement?.sample ? '切换示例' : '清空代码' }}</button>
+      </div>
+    </dialog>
   </div>
 </template>
 
@@ -647,6 +783,13 @@ onBeforeUnmount(() => {
   font-weight: 600;
 }
 
+.ed__gutter-inner span.is-error {
+  color: var(--error);
+  font-weight: 700;
+  opacity: 1;
+  background: rgba(var(--error-rgb), 0.16);
+}
+
 .ed__code {
   position: relative;
   flex: 1;
@@ -668,6 +811,8 @@ onBeforeUnmount(() => {
 }
 
 .ed__pre {
+  right: auto;
+  width: 100%;
   overflow: hidden;
   pointer-events: none;
   color: var(--code-text);
@@ -684,7 +829,14 @@ onBeforeUnmount(() => {
   box-shadow: inset 2px 0 0 var(--primary);
 }
 
+.ed__row.is-error {
+  background: rgba(var(--error-rgb), 0.17);
+  box-shadow: inset 3px 0 0 var(--error);
+}
+
 .ed__ta {
+  width: 100%;
+  height: 100%;
   overflow: auto;
   background: transparent;
   color: transparent;
@@ -692,6 +844,10 @@ onBeforeUnmount(() => {
   resize: none;
   outline: none;
   -webkit-text-fill-color: transparent;
+}
+
+.ed__ta:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--primary-line);
 }
 
 .ed__ta::selection {
@@ -735,11 +891,6 @@ onBeforeUnmount(() => {
   color: var(--text3);
 }
 
-.ed__foot.is-error {
-  color: var(--error);
-  background: rgba(var(--error-rgb), 0.06);
-}
-
 .ed__foot-msg {
   flex: 1;
   min-width: 0;
@@ -754,6 +905,137 @@ onBeforeUnmount(() => {
   gap: 4px;
   flex: none;
   opacity: 0.8;
+}
+
+.ed__feedback {
+  flex: none;
+  max-height: 44%;
+  overflow: auto;
+  padding: 9px 14px;
+  border-top: 1px solid var(--border-soft);
+  background: var(--card-2);
+  color: var(--warning);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.ed__feedback.is-error {
+  color: var(--error);
+  background: rgba(var(--error-rgb), 0.06);
+}
+
+.ed__feedback-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.ed__feedback-main > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.ed__feedback-title {
+  color: var(--text1);
+  font-size: 13px;
+}
+
+.ed__feedback p {
+  margin: 2px 0 0;
+  color: var(--text2);
+}
+
+.ed__feedback p.ed__feedback-secondary {
+  color: var(--text3);
+}
+
+.ed__feedback-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0 14px;
+  margin-left: 24px;
+}
+
+.ed__link,
+.ed__details summary {
+  min-height: 28px;
+  padding: 4px 0;
+  color: var(--primary);
+  font-size: 12px;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.ed__details {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.ed__details[open] {
+  flex-basis: 100%;
+}
+
+.ed__details code {
+  display: block;
+  color: var(--text2);
+  overflow-wrap: anywhere;
+}
+
+.ed__recovery {
+  flex: none;
+  padding: 0 14px 4px;
+  border-top: 1px solid var(--border-soft);
+  background: var(--bg2);
+}
+
+.ed__storage,
+.ed__viz-notice {
+  margin: 0;
+  padding: 7px 14px;
+  background: var(--card-2);
+  color: var(--text2);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.ed__storage {
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.ed__confirm {
+  width: min(360px, calc(100% - 32px));
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--bg2);
+  color: var(--text1);
+  box-shadow: var(--shadow-lg);
+}
+
+.ed__confirm::backdrop {
+  background: rgba(0, 0, 0, 0.54);
+}
+
+.ed__confirm h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.ed__confirm p {
+  margin: 6px 0 14px;
+  color: var(--text2);
+  font-size: 13px;
+}
+
+.ed__confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 /* ---------------- 动画区 ---------------- */
@@ -914,6 +1196,8 @@ onBeforeUnmount(() => {
   top: 50%;
   transform: translate(-50%, -50%);
   z-index: 2;
+  width: max-content;
+  max-width: calc(100% - 32px);
   padding: 9px 16px;
   border-radius: 10px;
   font-size: 12.5px;
@@ -922,13 +1206,8 @@ onBeforeUnmount(() => {
   text-align: center;
 }
 
-.ed__noarr {
-  top: auto;
-  bottom: 72px;
-  transform: translateX(-50%);
-  font-size: 11.5px;
-  color: var(--cv-ink-55);
-  background: transparent;
+.ed__blank p {
+  margin: 0;
 }
 
 /* 控制台 */
@@ -1079,6 +1358,30 @@ onBeforeUnmount(() => {
     flex: none;
   }
 
+  .ed__tabs {
+    display: flex;
+    gap: 4px;
+    margin: 10px 12px 0;
+    padding: 3px;
+    border: 1px solid var(--border-soft);
+    border-radius: 12px;
+    background: var(--bg2);
+  }
+
+  .ed__tabs button {
+    flex: 1;
+    min-height: 36px;
+    border-radius: 8px;
+    color: var(--text2);
+    font-size: 13px;
+  }
+
+  .ed__tabs button[aria-pressed='true'] {
+    background: var(--primary-soft);
+    color: var(--primary);
+    font-weight: 650;
+  }
+
   .ed__main {
     grid-template-columns: 1fr;
     gap: 10px;
@@ -1086,45 +1389,39 @@ onBeforeUnmount(() => {
   }
 
   .ed__pane--code {
-    height: 330px;
     border-radius: 16px;
   }
 
   .ed__pane--viz {
-    height: 470px;
+    min-height: 350px;
     border-radius: 16px;
   }
 
-  /* 390 宽下 13px 等宽字体一行只放 26 个字，冒泡示例会横着被切一半 */
+  .ed__editor {
+    flex: none;
+    height: clamp(180px, 31svh, 330px);
+  }
+
+  .ed__pane--code.has-feedback .ed__editor {
+    height: clamp(145px, 23svh, 240px);
+  }
+
   .ed__pre,
   .ed__ta {
     padding: 10px 12px;
-    font-size: 12px;
+    font-size: 13px;
     line-height: 21px;
   }
 
-  .ed__ta.is-plain {
-    color: var(--code-text);
-    -webkit-text-fill-color: currentColor;
+  .ed__pre.is-wrapped,
+  .ed__ta.is-wrapped {
     white-space: pre-wrap;
-    word-break: break-word;
-    padding: 12px 14px;
-  }
-
-  .ed__gutter {
-    width: 34px;
-    padding: 10px 0;
-  }
-
-  .ed__gutter-inner span {
-    height: 21px;
-    line-height: 21px;
-    padding-right: 7px;
-    font-size: 10.5px;
+    overflow-wrap: break-word;
   }
 
   .ed__row {
-    height: 21px;
+    height: auto;
+    min-height: 21px;
   }
 
   .ed__file {
@@ -1132,8 +1429,18 @@ onBeforeUnmount(() => {
     padding: 0 12px;
   }
 
-  .ed__vars {
+  .ed__foot-keys {
     display: none;
+  }
+
+  .ed__feedback {
+    max-height: none;
+  }
+
+  .ed__feedback-actions button,
+  .ed__details summary,
+  .ed__recovery button {
+    min-height: 36px;
   }
 
   .ed__pane--viz .ed__player {
