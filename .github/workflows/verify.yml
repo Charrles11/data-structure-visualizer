@@ -1,0 +1,38 @@
+name: Project verification
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Build and algorithm checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Type-check and build
+        run: npm run build
+      - name: Verify BFS and C++17 trace
+        run: npm run verify:bfs
+      - name: Verify playback and resume
+        run: npm run verify:playback
+      - name: Verify practice and attempt storage
+        run: npm run verify:practice
+      - name: Verify Lomuto quicksort trace
+        run: npm run verify:quicksort
