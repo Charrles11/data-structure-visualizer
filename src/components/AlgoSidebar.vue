@@ -6,14 +6,14 @@
  * 选中：背景 rgba(primary,.1) + 左侧 5px 蓝条（右圆角 5px）
  */
 import { computed, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 import { ChevronDown, Search, X } from 'lucide-vue-next'
 import { catIcon } from '@/lib/catIcons'
 import { categories } from '@/data/algorithms'
+import { workbenchLocation } from '@/router/locations'
 import { useUiStore } from '@/stores/ui'
 
 const route = useRoute()
-const router = useRouter()
 const ui = useUiStore()
 
 const keyword = ref('')
@@ -41,8 +41,7 @@ function toggle(catId) {
   collapsed.value = next
 }
 
-function pick(catId, slug) {
-  router.push({ name: 'workbench', params: { category: catId, slug } })
+function closeOnMobile() {
   if (window.innerWidth <= 900) ui.sidebarOpen = false
 }
 </script>
@@ -68,7 +67,7 @@ function pick(catId, slug) {
       </button>
     </div>
 
-    <nav class="side__body">
+    <nav class="side__body" aria-label="算法目录">
       <div v-for="cat in filtered" :key="cat.id" class="nav1">
         <h2 class="nav1__head" @click="toggle(cat.id)">
           <component :is="catIcon(cat.id)" :size="14" :stroke-width="1.9" class="nav1__icon" />
@@ -79,9 +78,9 @@ function pick(catId, slug) {
         <ul v-show="!collapsed.has(cat.id)" class="nav1__list">
           <li v-for="item in cat.items" :key="item.slug" class="nav2" :class="{ on: isOn(cat.id, item.slug) }">
             <h3 class="nav2__title">
-              <button class="nav2__link" :title="item.desc" @click="pick(cat.id, item.slug)">
+              <RouterLink class="nav2__link" :title="item.desc" :to="workbenchLocation(cat.id, item.slug)" @click="closeOnMobile">
                 {{ item.name }}
-              </button>
+              </RouterLink>
             </h3>
           </li>
         </ul>
@@ -91,7 +90,7 @@ function pick(catId, slug) {
 
       <p class="side__help">
         没有找到想要的算法？
-        <router-link to="/editor" class="side__help-link">使用自定义代码转动画</router-link>
+        <RouterLink :to="{ name: 'editor' }" class="side__help-link">使用自定义代码转动画</RouterLink>
       </p>
     </nav>
   </aside>

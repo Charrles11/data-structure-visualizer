@@ -1,11 +1,23 @@
 <script setup>
 import { onMounted } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import { clearNavigationFailure, failedNavigation } from './router'
+import NotFoundView from '@/views/NotFoundView.vue'
 import AppHeader from '@/components/AppHeader.vue'
 import { useUiStore } from '@/stores/ui'
 
 const route = useRoute()
+const router = useRouter()
 const ui = useUiStore()
+
+function retryNavigation() {
+  if (!failedNavigation.value) return
+  const href = router.resolve(failedNavigation.value).href
+  const target = new URL(href, window.location.origin)
+  if (target.origin !== window.location.origin) return
+  if (target.href === window.location.href) window.location.reload()
+  else window.location.assign(target.href)
+}
 
 onMounted(() => ui.init())
 </script>
@@ -14,19 +26,21 @@ onMounted(() => ui.init())
   <div
     class="app"
     :class="{
-      'app--full': route.meta.chrome === 'full',
-      'app--fixed': route.meta.chrome === 'editor',
+      'app--full': !failedNavigation && route.meta.chrome === 'full',
+      'app--fixed': !failedNavigation && route.meta.chrome === 'editor',
     }"
   >
     <AppHeader />
     <main class="app__main">
+      <NotFoundView v-if="failedNavigation" reason="load-error" :can-return="route.matched.length > 0"
+        @retry="retryNavigation" @return="clearNavigationFailure(route)" />
       <router-view v-slot="{ Component }">
         <transition name="fade" mode="out-in">
-          <component :is="Component" />
+          <component v-if="Component" :is="Component" v-show="!failedNavigation" />
         </transition>
       </router-view>
     </main>
-    <footer v-if="!route.meta.chrome" class="app__footer">
+    <footer v-if="failedNavigation || !route.meta.chrome" class="app__footer">
       <div class="container app__footer-inner">
         <span>图栈 · 数据结构与算法可视化平台</span>
         <span class="muted">前端开发实训 · 期末大作业 · 目录与可视化工作台</span>

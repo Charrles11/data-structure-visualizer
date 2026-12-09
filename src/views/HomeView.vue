@@ -11,6 +11,7 @@
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
+import { workbenchLocation } from '@/router/locations'
 import {
   ArrowRight, Code2, MousePointerClick, Route, Play,
   Sparkles, Terminal, ChevronRight,
@@ -397,9 +398,9 @@ const traits = [
 ]
 
 const paths = [
-  { n: '01', t: '线性表与栈队列', d: '指针怎么动、栈顶怎么移，先把最基础的存结构看明白。', to: '/algorithms/list/link-head-node' },
-  { n: '02', t: '树与图', d: '递归、回溯、最短路，抽象过程全部转成动画。', to: '/algorithms/tree/tree-bst' },
-  { n: '03', t: '查找与排序', d: '八大排序逐个对比，复杂度差异肉眼可见。', to: '/algorithms/sort/quick-sort' },
+  { n: '01', t: '线性表与栈队列', d: '指针怎么动、栈顶怎么移，先把最基础的存结构看明白。', to: workbenchLocation('list', 'link-head-node') },
+  { n: '02', t: '树与图', d: '递归、回溯、最短路，抽象过程全部转成动画。', to: workbenchLocation('tree', 'tree-bst') },
+  { n: '03', t: '查找与排序', d: '八大排序逐个对比，复杂度差异肉眼可见。', to: workbenchLocation('sort', 'quick-sort') },
 ]
 
 const frames = [
@@ -457,7 +458,7 @@ const frames = [
             {{ learningLabel }}
             <ArrowRight :size="15" :stroke-width="2.2" aria-hidden="true" />
           </RouterLink>
-          <RouterLink class="hv-btn hv-btn--ghost" :to="{ name: 'workbench', params: { category: 'sort', slug: 'quick-sort' } }">
+          <RouterLink class="hv-btn hv-btn--ghost" :to="workbenchLocation('sort', 'quick-sort')">
             <Play :size="14" :stroke-width="2" aria-hidden="true" />
             查看快速排序
           </RouterLink>
@@ -508,7 +509,7 @@ const frames = [
             :key="a.category + a.slug"
             :data-card="a.category + a.slug"
             class="hv-card"
-            :to="{ name: 'workbench', params: { category: a.category, slug: a.slug } }"
+            :to="workbenchLocation(a.category, a.slug)"
           >
             <div class="hv-card__top">
               <span class="hv-card__ico" aria-hidden="true">
@@ -556,7 +557,7 @@ const frames = [
             <li>播放条支持单步、回退、调速，关键帧可以反复看</li>
             <li>每一帧都有一句中文说明，答辩时照着讲就是完整的推导</li>
           </ul>
-          <button class="hv-btn hv-btn--primary hv-btn--sm" @click="router.push('/algorithms/list/link-head-node')">
+          <button class="hv-btn hv-btn--primary hv-btn--sm" @click="router.push(workbenchLocation('list', 'link-head-node'))">
             立即使用 <ArrowRight :size="14" :stroke-width="2.2" />
           </button>
         </div>
@@ -601,7 +602,7 @@ pTail-&gt;next = pNew;   <span class="c">// ①</span>
             <span>58 个算法</span><span>任意长度输入</span><span>随机生成</span><span>深链到某一帧</span>
           </div>
 
-          <button class="hv-entry" @click="router.push('/editor')">
+          <button class="hv-entry" @click="router.push({ name: 'editor' })">
             <Code2 :size="16" :stroke-width="2" />
             <span>换成你自己的代码，一样逐帧看</span>
             <ArrowRight :size="15" :stroke-width="2.2" />
@@ -681,7 +682,7 @@ pTail-&gt;next = pNew;   <span class="c">// ①</span>
             </span>
             <h2 class="hv-cta__h">{{ totalCount }} 个算法，现在都能看了</h2>
             <p class="hv-cta__p">所有代码完整、可直接运行，动画按真实执行过程逐帧生成。选一个开始。</p>
-            <button class="hv-btn hv-btn--white" @click="router.push('/algorithms/list/array')">
+            <button class="hv-btn hv-btn--white" @click="router.push(workbenchLocation('list', 'array'))">
               进入算法工作台 <ArrowRight :size="15" :stroke-width="2.2" />
             </button>
           </div>
