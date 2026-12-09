@@ -487,13 +487,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.hv-stat strong i {
-  font-size: 0.5em;
-  font-style: normal;
-  margin-left: 2px;
-  color: var(--primary);
-}
-
 .hv-stat__label {
   font-size: 13px;
   color: var(--text3);
@@ -520,6 +513,83 @@
   z-index: 1;
 }
 
+.hv-catalog-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  max-width: 440px;
+  margin-bottom: 14px;
+}
+
+.hv-catalog-search > svg {
+  position: absolute;
+  left: 14px;
+  color: var(--text2);
+  pointer-events: none;
+}
+
+.hv-catalog-search input {
+  width: 100%;
+  min-height: 46px;
+  padding: 0 44px 0 42px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--text1);
+  font: inherit;
+  font-size: 16px;
+}
+
+.hv-catalog-search input::placeholder {
+  color: var(--text2);
+}
+
+.hv-catalog-search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.hv-catalog-search button {
+  position: absolute;
+  right: 1px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-sm);
+  color: var(--text2);
+}
+
+.hv-catalog-search button:hover {
+  color: var(--text1);
+}
+
+.hv-catalog-search :focus-visible,
+.hv-catalog-empty button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.hv-catalog-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  color: var(--text2);
+}
+
+.hv-catalog-empty p {
+  margin: 0;
+  font-size: 15px;
+}
+
+.hv-catalog-empty .hv-btn {
+  min-height: 44px;
+}
+
 .hv-chips {
   display: flex;
   flex-wrap: wrap;
@@ -534,6 +604,7 @@
   background: var(--card);
   border: 1px solid var(--border);
   font-size: 13.5px;
+  white-space: nowrap;
   color: var(--text2);
   transition: all 0.22s ease;
 }
@@ -1083,7 +1154,8 @@
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
-.hv-chip.is-on {
+.hv-chip.is-on,
+:root[data-theme='dark'] .hv-chip.is-on {
   background: linear-gradient(180deg, #6f61f6 0%, #5b4df0 100%);
   border-color: transparent;
   box-shadow:
@@ -1110,6 +1182,10 @@
     flex-direction: column;
     padding: 12px;
     border-radius: 16px;
+  }
+
+  .hv-card:only-child {
+    grid-column: 1 / -1;
   }
 
   .hv-card__top {

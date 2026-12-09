@@ -10,19 +10,20 @@
  *   border-glow(路径卡) click-spark(全局点击) ripple-grid(卡墙底) ascii-text(收口)
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
+import { RouterLink, onBeforeRouteLeave, useRouter } from 'vue-router'
 import { workbenchLocation } from '@/router/locations'
 import {
   ArrowRight, Code2, MousePointerClick, Route, Play,
-  Sparkles, Terminal, ChevronRight,
+  Terminal, ChevronRight, X,
   ListOrdered, Boxes, Grid3x3, Type, GitBranch, Share2, Search, ArrowUpDown, LayoutGrid,
 } from 'lucide-vue-next'
-import { allAlgorithms, categories, totalCount } from '@/data/algorithms'
-import { PhBooks, PhStack, PhLightning, PhPlayCircle, PhCode } from '@phosphor-icons/vue'
+import { algorithmModeLabel, allAlgorithms, categories, matchesAlgorithm, totalCount } from '@/data/algorithms'
+import { PhBooks, PhStack, PhPlayCircle, PhCode } from '@phosphor-icons/vue'
 import { createPenArc } from '@/lib/penArc'
 import { mountBit } from '@/composables/useBits'
 import { bit } from '@/lib/bits'
 import { BFS_COURSE_ID, progressCourses, readContinueLearning } from '@/progress/learningProgress'
+import { useUiStore } from '@/stores/ui'
 
 const router = useRouter()
 const lastLearning = readContinueLearning()
@@ -113,13 +114,34 @@ function redrawArc() {
   arcTimer = window.setTimeout(() => arcInst?.settle?.(), 220)
 }
 
-/* ───────────── 分类筛选 ───────────── */
-const activeCat = ref('all')
+/* ───────────── 目录搜索与返回位置 ───────────── */
+const { directory } = useUiStore()
+const searchInput = ref(null)
+const categoryBar = ref(null)
+let restoreFrame = 0
 const chips = [{ id: 'all', name: '全部' }, ...categories.map((c) => ({ id: c.id, name: c.name }))]
 
 const list = computed(() =>
-  activeCat.value === 'all' ? allAlgorithms : allAlgorithms.filter((a) => a.category === activeCat.value)
+  allAlgorithms.filter((course) =>
+    (directory.category === 'all' || course.category === directory.category) && matchesAlgorithm(course, directory.keyword)
+  )
 )
+
+function clearSearch() {
+  directory.keyword = ''
+  searchInput.value?.focus()
+}
+
+function resetDirectory() {
+  directory.category = 'all'
+  clearSearch()
+}
+
+onBeforeRouteLeave((to) => {
+  directory.position = to.name === 'workbench'
+    ? { top: window.scrollY, categoryLeft: categoryBar.value?.scrollLeft ?? 0 }
+    : null
+})
 
 /* ───────────── 容器查询（模板里不用任何 ref）─────────────
  * 静态 ref 挂在完全静态的元素上时，Vue 生产构建会静态提升 vnode，
@@ -176,13 +198,17 @@ async function mountCards() {
   const els = new Map()
   homeEl.value.querySelectorAll('[data-card]').forEach((el) => els.set(el.dataset.card, el))
 
-  for (const [key, el] of els) {
-    const prev = cardInsts.get(key)
-    if (prev && prev.el === el) continue
-    if (prev) {
-      try { prev.inst?.destroy?.() } catch (e) { /* 元素已替换 */ }
+  for (const [key, entry] of cardInsts) {
+    if (els.get(key) !== entry.el) {
+      try { entry.inst?.destroy?.() } catch (e) { /* 卡片已移除或替换 */ }
       cardInsts.delete(key)
     }
+  }
+
+  for (const [key, el] of els) {
+    if (cardInsts.has(key) || !homeEl.value?.contains(el)) continue
+    const entry = { el, inst: null }
+    cardInsts.set(key, entry)
     const inst = await mountBit(el, bit('spotlight-card'), {
       theme: document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light',
       intensity: 0.12,
@@ -192,13 +218,10 @@ async function mountCards() {
       proximity: 90,
       shape: 'circle',
     })
-    if (inst) cardInsts.set(key, { el, inst })
-  }
-
-  for (const [key, v] of cardInsts) {
-    if (!els.has(key)) {
-      try { v.inst?.destroy?.() } catch (e) { /* 已移除 */ }
-      cardInsts.delete(key)
+    if (cardInsts.get(key) === entry && homeEl.value?.contains(el)) {
+      entry.inst = inst
+    } else {
+      try { inst?.destroy?.() } catch (e) { /* 加载期间卡片已移除 */ }
     }
   }
 }
@@ -281,6 +304,15 @@ function mountBallpit(stage) {
 
 onMounted(async () => {
   homeEl.value = document.querySelector('.hv')
+  // 路由过渡结束后，目录卡片已挂载，才能恢复页面滚动。
+  if (directory.position) {
+    const position = directory.position
+    restoreFrame = window.requestAnimationFrame(() => {
+      window.scrollTo({ top: position.top, behavior: 'instant' })
+      if (categoryBar.value) categoryBar.value.scrollLeft = position.categoryLeft
+      directory.position = null
+    })
+  }
   const q = (sel) => homeEl.value?.querySelector(sel)
 
   /* 减少动态效果：以下这几个都是纯装饰的运动，一律不挂。
@@ -366,6 +398,8 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  window.cancelAnimationFrame(restoreFrame)
+  homeEl.value = null
   window.clearTimeout(arcTimer)
   window.removeEventListener('resize', redrawArc)
   try { arcInst?.destroy?.() } catch (e) { /* noop */ }
@@ -386,15 +420,15 @@ onBeforeUnmount(() => {
 
 /* ───────────── 板块数据 ───────────── */
 const stats = [
-  { icon: PhBooks, to: 58, suffix: '', label: '个算法全部可演示' },
-  { icon: PhStack, to: 8, suffix: '', label: '类数据结构渲染器' },
-  { icon: PhLightning, to: 100, suffix: '%', label: '代码与动画逐帧同步' },
+  { icon: PhBooks, to: totalCount, label: '门算法课程' },
+  { icon: PhStack, to: categories.length, label: '类课程主题' },
+  { icon: PhPlayCircle, to: allAlgorithms.filter((course) => course.learningMode === 'guided').length, label: '门引导学习' },
 ]
 
 const traits = [
-  { icon: PhBooks, t: `${totalCount} 个`, d: '完整代码', s: `覆盖线性表到排序共 ${totalCount} 个算法，全部可直接运行，拒绝伪代码。` },
+  { icon: PhBooks, t: '算法演示', d: '代码对照', s: '打开课程后，对照代码和步骤说明观察数据结构的变化。' },
   { icon: PhPlayCircle, t: '交互式动画', d: '帧级可控', s: '每帧都能暂停、单步、回退，数据结构怎么变看得一清二楚。' },
-  { icon: PhCode, t: '代码同步', d: '逐行高亮', s: '动画走到哪一帧，对应代码行就亮到哪一行，不用自己找。' },
+  { icon: PhCode, t: '代码同步', d: '步骤高亮', s: '用代码高亮定位当前步骤，结合文字说明理解这一帧的操作。' },
 ]
 
 const paths = [
@@ -475,7 +509,7 @@ const frames = [
             <span class="hv-stat__ico" aria-hidden="true">
               <component :is="s.icon" :size="28" weight="fill" />
             </span>
-            <strong><span :data-stat="i" :data-to="s.to">0</span><i v-if="s.suffix">{{ s.suffix }}</i></strong>
+            <strong><span :data-stat="i" :data-to="s.to">0</span></strong>
             <span class="hv-stat__label">{{ s.label }}</span>
           </li>
         </ul>
@@ -490,20 +524,35 @@ const frames = [
           <b>01</b><i aria-hidden="true" /><span>算法可视化</span>
         </div>
 
-        <div class="hv-chips" role="group" aria-label="算法分类">
+        <div class="hv-catalog-search">
+          <Search :size="18" aria-hidden="true" />
+          <input
+            ref="searchInput"
+            v-model="directory.keyword"
+            type="search"
+            aria-label="搜索课程"
+            placeholder="搜索课程，例如 BFS 或广度优先"
+          />
+          <button v-if="directory.keyword" type="button" aria-label="清除搜索" @click="clearSearch">
+            <X :size="17" aria-hidden="true" />
+          </button>
+        </div>
+
+        <div ref="categoryBar" class="hv-chips" role="group" aria-label="算法分类">
           <button
             v-for="c in chips"
             :key="c.id"
             class="hv-chip"
-            :class="{ 'is-on': activeCat === c.id }"
-            :aria-pressed="activeCat === c.id"
-            @click="activeCat = c.id"
+            type="button"
+            :class="{ 'is-on': directory.category === c.id }"
+            :aria-pressed="directory.category === c.id"
+            @click="directory.category = c.id"
           >
             {{ c.name }}
           </button>
         </div>
 
-        <div class="hv-cards">
+        <div v-if="list.length" class="hv-cards">
           <RouterLink
             v-for="a in list"
             :key="a.category + a.slug"
@@ -521,9 +570,13 @@ const frames = [
             <h3 class="hv-card__name">{{ a.name }}</h3>
             <p class="hv-card__desc">{{ a.desc }}</p>
             <span class="hv-card__mode" :class="{ 'hv-card__mode--guided': a.learningMode === 'guided' }">
-              {{ a.learningMode === 'guided' ? '引导学习' : '基础演示' }}
+              {{ algorithmModeLabel(a) }}
             </span>
           </RouterLink>
+        </div>
+        <div v-else class="hv-catalog-empty">
+          <p role="status">没有匹配的课程。试试其他关键词或分类。</p>
+          <button type="button" class="hv-btn hv-btn--ghost" @click="resetDirectory">清除筛选</button>
         </div>
       </div>
     </section>
@@ -677,11 +730,8 @@ pTail-&gt;next = pNew;   <span class="c">// ①</span>
         <div class="hv-cta__box">
           <div data-ascii class="hv-cta__ascii" aria-hidden="true" />
           <div class="hv-cta__content">
-            <span class="hv-cta__badge">
-              <Sparkles :size="13" :stroke-width="2" /> 全部可运行
-            </span>
-            <h2 class="hv-cta__h">{{ totalCount }} 个算法，现在都能看了</h2>
-            <p class="hv-cta__p">所有代码完整、可直接运行，动画按真实执行过程逐帧生成。选一个开始。</p>
+            <h2 class="hv-cta__h">从一门课程开始</h2>
+            <p class="hv-cta__p">在工作台单步播放算法，查看每一步的状态和对应代码。</p>
             <button class="hv-btn hv-btn--white" @click="router.push(workbenchLocation('list', 'array'))">
               进入算法工作台 <ArrowRight :size="15" :stroke-width="2.2" />
             </button>

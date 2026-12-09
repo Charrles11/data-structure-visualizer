@@ -9,7 +9,7 @@ import { computed, ref } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { ChevronDown, Search, X } from 'lucide-vue-next'
 import { catIcon } from '@/lib/catIcons'
-import { categories } from '@/data/algorithms'
+import { algorithmModeLabel, categories, matchesAlgorithm } from '@/data/algorithms'
 import { workbenchLocation } from '@/router/locations'
 import { useUiStore } from '@/stores/ui'
 
@@ -17,18 +17,24 @@ const route = useRoute()
 const ui = useUiStore()
 
 const keyword = ref('')
+const searchInput = ref(null)
 const collapsed = ref(new Set())
+const searching = computed(() => Boolean(keyword.value.trim()))
 
 const filtered = computed(() => {
-  const k = keyword.value.trim().toLowerCase()
-  if (!k) return categories
+  if (!searching.value) return categories
   return categories
     .map((c) => ({
       ...c,
-      items: c.items.filter((i) => i.name.toLowerCase().includes(k) || i.slug.includes(k)),
+      items: c.items.filter((item) => matchesAlgorithm(item, keyword.value)),
     }))
     .filter((c) => c.items.length)
 })
+
+function clearSearch() {
+  keyword.value = ''
+  searchInput.value?.focus()
+}
 
 function isOn(catId, slug) {
   return route.params.category === catId && route.params.slug === slug
@@ -47,21 +53,22 @@ function closeOnMobile() {
 </script>
 
 <template>
-  <aside class="side" :class="{ 'side--open': ui.sidebarOpen }">
+  <aside id="workbench-course-sidebar" class="side" :class="{ 'side--open': ui.sidebarOpen }">
     <div class="side__top">
-      <label class="side__search">
-        <Search :size="13" class="side__search-icon" />
+      <div class="side__search">
+        <Search :size="13" class="side__search-icon" aria-hidden="true" />
         <input
+          ref="searchInput"
           v-model="keyword"
           class="side__search-input"
-          type="text"
-          placeholder="搜索算法"
-          aria-label="搜索算法"
+          type="search"
+          placeholder="搜索课程"
+          aria-label="搜索课程"
         />
-        <button v-if="keyword" class="side__clear" @click="keyword = ''" aria-label="清空">
-          <X :size="12" />
+        <button v-if="keyword" type="button" class="side__clear" @click="clearSearch" aria-label="清除搜索">
+          <X :size="14" aria-hidden="true" />
         </button>
-      </label>
+      </div>
       <button class="side__close" @click="ui.sidebarOpen = false" aria-label="关闭目录">
         <X :size="16" />
       </button>
@@ -69,24 +76,39 @@ function closeOnMobile() {
 
     <nav class="side__body" aria-label="算法目录">
       <div v-for="cat in filtered" :key="cat.id" class="nav1">
-        <h2 class="nav1__head" @click="toggle(cat.id)">
-          <component :is="catIcon(cat.id)" :size="14" :stroke-width="1.9" class="nav1__icon" />
-          <span>{{ cat.name }}</span>
-          <ChevronDown :size="13" class="nav1__chev" :class="{ 'is-closed': collapsed.has(cat.id) }" />
+        <h2 class="nav1__head">
+          <button
+            type="button"
+            class="nav1__toggle"
+            :aria-expanded="searching || !collapsed.has(cat.id)"
+            :aria-controls="`sidebar-courses-${cat.id}`"
+            :disabled="searching"
+            @click="toggle(cat.id)"
+          >
+            <component :is="catIcon(cat.id)" :size="14" :stroke-width="1.9" class="nav1__icon" aria-hidden="true" />
+            <span>{{ cat.name }}</span>
+            <ChevronDown v-if="!searching" :size="13" class="nav1__chev" :class="{ 'is-closed': collapsed.has(cat.id) }" aria-hidden="true" />
+          </button>
         </h2>
 
-        <ul v-show="!collapsed.has(cat.id)" class="nav1__list">
+        <ul v-show="searching || !collapsed.has(cat.id)" :id="`sidebar-courses-${cat.id}`" class="nav1__list">
           <li v-for="item in cat.items" :key="item.slug" class="nav2" :class="{ on: isOn(cat.id, item.slug) }">
             <h3 class="nav2__title">
               <RouterLink class="nav2__link" :title="item.desc" :to="workbenchLocation(cat.id, item.slug)" @click="closeOnMobile">
-                {{ item.name }}
+                <span>{{ item.name }}</span>
+                <span class="nav2__mode" :class="{ 'nav2__mode--guided': item.learningMode === 'guided' }">
+                  {{ algorithmModeLabel(item) }}
+                </span>
               </RouterLink>
             </h3>
           </li>
         </ul>
       </div>
 
-      <p v-if="!filtered.length" class="side__empty">没有匹配的算法</p>
+      <div v-if="!filtered.length" class="side__empty">
+        <p role="status">没有匹配的课程。</p>
+        <button type="button" class="side__reset" @click="clearSearch">清除搜索</button>
+      </div>
 
       <p class="side__help">
         没有找到想要的算法？
@@ -133,14 +155,17 @@ function closeOnMobile() {
 
 .side__search-input {
   width: 100%;
-  height: 30px;
-  padding: 0 24px 0 28px;
+  height: 36px;
+  padding: 0 38px 0 28px;
   border: 1px solid var(--border);
   border-radius: 5px;
   background: var(--bg2);
   font-size: 13px;
-  outline: none;
   transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.side__search-input::-webkit-search-cancel-button {
+  display: none;
 }
 
 .side__search-input::placeholder {
@@ -154,14 +179,17 @@ function closeOnMobile() {
 
 .side__clear {
   position: absolute;
-  right: 6px;
+  right: 0;
   display: grid;
   place-items: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  color: var(--text3);
-  background: var(--border);
+  width: 36px;
+  height: 100%;
+  border-radius: 5px;
+  color: var(--text2);
+}
+
+.side__clear:hover {
+  color: var(--text1);
 }
 
 .side__close {
@@ -186,17 +214,25 @@ function closeOnMobile() {
 }
 
 .nav1__head {
+  margin: 0;
+}
+
+.nav1__toggle {
   display: flex;
   align-items: center;
-  justify-content: flex-start;
   gap: 5px;
-  margin: 0;
+  width: 100%;
   padding: 20px 0 6px;
   font-size: 16px;
   font-weight: 700;
   color: var(--text1);
   cursor: pointer;
   user-select: none;
+}
+
+.nav1__toggle:disabled {
+  opacity: 1;
+  cursor: default;
 }
 
 .nav1__chev {
@@ -248,7 +284,9 @@ function closeOnMobile() {
 
 .nav2__link {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
   width: 100%;
   padding: 8px 0;
   font-size: 14px;
@@ -271,10 +309,32 @@ function closeOnMobile() {
   text-decoration: underline;
 }
 
+.nav2__mode {
+  color: var(--text2);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.nav2__mode--guided {
+  color: var(--text1);
+  font-weight: 600;
+}
+
 .side__empty {
-  padding: 20px 0;
-  font-size: 13px;
-  color: var(--text3);
+  margin-top: 16px;
+  font-size: 14px;
+  color: var(--text2);
+}
+
+.side__empty p {
+  margin: 0;
+}
+
+.side__reset {
+  min-height: 44px;
+  color: var(--text1);
+  text-decoration: underline;
 }
 
 .side__help {
@@ -296,14 +356,28 @@ function closeOnMobile() {
     top: var(--header-h);
     left: 0;
     bottom: 0;
+    height: auto;
     z-index: 25;
     transform: translateX(-100%);
-    transition: transform 0.28s ease;
+    visibility: hidden;
+    transition: transform 0.28s ease, visibility 0s linear 0.28s;
     box-shadow: 4px 0 24px rgba(0, 0, 0, 0.12);
   }
 
   .side--open {
     transform: translateX(0);
+    visibility: visible;
+    transition-delay: 0s;
+  }
+
+  .side__search-input {
+    height: 44px;
+    padding-right: 46px;
+    font-size: 16px;
+  }
+
+  .side__clear {
+    width: 44px;
   }
 
   .side__close {
@@ -312,6 +386,12 @@ function closeOnMobile() {
 
   .nav2.on::after {
     left: -20px;
+  }
+}
+
+@media (max-width: 720px) {
+  .side {
+    bottom: calc(64px + env(safe-area-inset-bottom));
   }
 }
 </style>

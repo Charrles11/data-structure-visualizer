@@ -118,6 +118,7 @@ onBeforeUnmount(() => {
           class="hd__icon-btn"
           title="收起 / 展开算法目录"
           aria-label="收起或展开算法目录"
+          aria-controls="workbench-course-sidebar"
           @click="ui.sidebarOpen = !ui.sidebarOpen"
         >
           <PanelLeft :size="18" :stroke-width="1.8" />
@@ -414,7 +415,8 @@ onBeforeUnmount(() => {
   }
 
   .hd__icon-btn {
-    display: none;
+    width: 44px;
+    height: 44px;
   }
 
 }

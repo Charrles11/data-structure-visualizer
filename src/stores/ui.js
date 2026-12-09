@@ -8,6 +8,11 @@ export const useUiStore = defineStore('ui', {
   state: () => ({
     theme: 'dark',
     sidebarOpen: false,
+    directory: {
+      keyword: '',
+      category: 'all',
+      position: null,
+    },
   }),
 
   actions: {

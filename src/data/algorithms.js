@@ -71,8 +71,8 @@ export const categories = [
     items: [
       { slug: 'graph-matrix', name: '存储结构-邻接矩阵', ready: true, desc: '二维数组表示边，稠密图省事，判断两点相邻是 O(1)。' },
       { slug: 'graph-link', name: '存储结构-邻接链表', ready: true, desc: '每个顶点挂一条边表，稀疏图省空间，遍历邻居快。' },
-      { slug: 'bfs', name: '广度优先搜索-BFS', ready: true, learningMode: 'guided', desc: '用队列一层层扩展，第一次到达就是最短路径（无权图）。' },
-      { slug: 'dfs', name: '深度优先搜索-DFS', ready: true, desc: '递归或显式栈，一条路走到黑，回溯时换分支。' },
+      { slug: 'bfs', name: '广度优先搜索-BFS', keywords: ['广搜'], ready: true, learningMode: 'guided', desc: '用队列一层层扩展，第一次到达就是最短路径（无权图）。' },
+      { slug: 'dfs', name: '深度优先搜索-DFS', keywords: ['深搜'], ready: true, desc: '递归或显式栈，一条路走到黑，回溯时换分支。' },
       { slug: 'prim', name: 'Prim(普里姆)算法', ready: true, desc: '从一点出发不断并入最近顶点，适合稠密图的最小生成树。' },
       { slug: 'kruskal', name: 'Kruskal(克鲁斯卡尔)算法', ready: true, desc: '按边权排序加边，用并查集判环，适合稀疏图。' },
       { slug: 'dijkstra', name: 'Dijkstra(迪杰斯特拉)算法', ready: true, desc: '每次选未确定顶点中距离最小的一个，松弛邻居，不能有负权边。' },
@@ -103,7 +103,7 @@ export const categories = [
       { slug: 'binary-insert-sort', name: '折半插入排序', ready: true, desc: '用折半查找定位插入点，比较次数减少但移动次数不变。' },
       { slug: 'shell-sort', name: '希尔排序', ready: true, desc: '按增量分组做插入排序，增量缩到 1 时基本有序。' },
       { slug: 'bubble-sort', name: '冒泡排序', ready: true, desc: '相邻两两比较交换，一轮冒出一个最大值，可提前退出。' },
-      { slug: 'quick-sort', name: '快速排序', ready: true, desc: '选枢轴分区，左边都比它小右边都比它大，再对两半递归。' },
+      { slug: 'quick-sort', name: '快速排序', keywords: ['快排', 'quicksort'], ready: true, desc: '选枢轴分区，左边都比它小右边都比它大，再对两半递归。' },
       { slug: 'select-sort', name: '简单选择排序', ready: true, desc: '每轮选最小值和当前位置交换，交换次数最少。' },
       { slug: 'heap-sort', name: '堆排序', ready: true, desc: '建大根堆后反复取堆顶，取完再向下调整，O(n log n) 原地。' },
       { slug: 'merge-sort', name: '归并排序', ready: true, desc: '不断二分再合并两个有序段，稳定且最坏也是 O(n log n)。' },
@@ -118,6 +118,20 @@ export const allAlgorithms = categories.flatMap((c) =>
 
 export const totalCount = allAlgorithms.length
 export const readyCount = allAlgorithms.filter((a) => a.ready).length
+
+function normalizeSearch(text) {
+  return text.normalize('NFKC').trim().toLowerCase()
+}
+
+export function matchesAlgorithm(algorithm, keyword) {
+  const query = normalizeSearch(keyword)
+  return !query || [algorithm.name, algorithm.slug, ...(algorithm.keywords ?? [])]
+    .some((term) => normalizeSearch(term).includes(query))
+}
+
+export function algorithmModeLabel(algorithm) {
+  return algorithm.learningMode === 'guided' ? '引导学习' : '基础演示'
+}
 
 export function findAlgorithm(categoryId, slug) {
   const cat = categories.find((c) => c.id === categoryId)
