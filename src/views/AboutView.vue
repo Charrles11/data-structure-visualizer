@@ -4,29 +4,28 @@
  *   版式：Hero（定位 + 四个数字）→ 四层结构（纵向架构图）→ 技术栈（卡片网格）
  *        → 动效组件 → 怎么验证（编号步骤）
  */
-import { useRouter } from 'vue-router'
+import { RouterLink } from 'vue-router'
+import { bfsWorkbench } from '@/router/locations'
 import {
   ArrowLeft, Boxes, GitBranch, Layers, Radar, Atom, Route, Database,
-  Zap, Shapes, PenTool, Check,
+  Zap, Shapes, PenTool, ArrowRight,
 } from 'lucide-vue-next'
-import { totalCount, readyCount, categories } from '@/data/algorithms'
-
-const router = useRouter()
+import { totalCount, categories } from '@/data/algorithms'
 
 const stack = [
   { k: 'Vue 3', icon: Atom, v: '组合式 API + <script setup>，全站 SFC' },
-  { k: 'Vue Router 4', icon: Route, v: 'history 模式，可深链到某一帧（?step=N）' },
-  { k: 'Pinia', icon: Database, v: '单例 store 管播放状态，画布 / 代码 / 说明三处同源' },
+  { k: 'Vue Router 4', icon: Route, v: '历史模式支持直接访问课程与指定步骤。' },
+  { k: 'Pinia', icon: Database, v: '管理通用工作台与练习的状态。BFS 播放器为各次演示维护独立游标。' },
   { k: 'Vite 5', icon: Zap, v: '构建与开发，产物按需分包' },
   { k: 'lucide-vue-next', icon: Shapes, v: '图标库，全部离线内联，无外部请求' },
-  { k: '原生 SVG', icon: PenTool, v: '8 类渲染器手写，不依赖图表库' },
+  { k: '原生 SVG', icon: PenTool, v: '共享渲染器用于数组、链表、树、图、字符串、矩阵与哈希表。' },
 ]
 
 const layers = [
   {
     n: '01',
     t: '数据层',
-    d: 'data/algo/ 下 12 个文件，每个算法给一段 C 代码和帧生成器，统一输出 { line, desc, state, vars }',
+    d: '基础演示使用代码片段和帧生成器。BFS 使用同步图、队列、代码高亮与预测答案的统一轨迹。',
     tags: ['58 个算法', '纯函数', '无副作用'],
   },
   {
@@ -38,14 +37,14 @@ const layers = [
   {
     n: '03',
     t: '状态层',
-    d: 'stores/player.js 只存一个游标，帧是纯数据，回放和跳帧不需要任何副作用',
+    d: '播放器使用当前步同步画布和代码。学习进度与作答记录保存在本机浏览器。',
     tags: ['单游标', '可深链'],
   },
   {
     n: '04',
     t: '视图层',
-    d: '首页 / 工作台 / 练习记录 / 关于，四个路由共享同一套设计令牌与深浅主题',
-    tags: ['四路由', '深浅主题'],
+    d: '首页、工作台、自定义代码、练习与记录、关于共用导航和主题。',
+    tags: ['统一导航', '深浅主题'],
   },
 ]
 
@@ -57,15 +56,14 @@ const arsenal = [
 ]
 
 const checks = [
-  '首页三个数字是滚动出来的，刷新看得到过程',
-  '随便点一个算法，按播放，画布和右侧代码同时往前走',
-  '在输入框改成 5,3,8,1，点创建，动画按新数据重算',
-  '地址栏加 ?step=7，直接打开第 7 帧',
-  '手机上打开，侧栏收成抽屉，画布和代码上下排',
+  { text: 'BFS 逐步观察队列，预测下一次出队，提交后查看对应代码和解释。', to: bfsWorkbench, label: '打开 BFS' },
+  { text: '访问 BFS 的第 7 步深链接，刷新后核对课程和步号。', to: { ...bfsWorkbench, query: { step: '7' } }, label: '打开第 7 步' },
+  { text: '运行编辑器的 JavaScript 示例，暂停后点击下一帧。', to: { name: 'editor' }, label: '打开编辑器' },
+  { text: '进入练习记录，刷新后查找本机已保存的作答。', to: { name: 'practice' }, label: '查看练习记录' },
 ]
 
 const numbers = [
-  { v: totalCount, l: '个算法' },
+  { v: totalCount, l: '个目录条目' },
   { v: categories.length, l: '类数据结构' },
   { v: 7, l: '个渲染器' },
   { v: 4, l: '层结构' },
@@ -75,20 +73,19 @@ const numbers = [
 <template>
   <div class="about">
     <div class="wrap">
-      <button class="back" @click="router.push('/')">
+      <RouterLink class="back" :to="{ name: 'home' }">
         <ArrowLeft :size="14" />
         返回首页
-      </button>
+      </RouterLink>
 
       <header class="head">
         <span class="head__eyebrow">前端开发实训 · 期末大作业</span>
         <h1>图栈 · 数据结构与算法可视化平台</h1>
         <p class="head__lead">
-          把每行代码执行时的数据结构画出来。{{ totalCount }} 个算法、{{ readyCount }} 个可演示，
-          代码与动画逐帧同步，输入数据可自定义。
+          在画布上观察数据结构随算法执行而变化。目录包含 {{ totalCount }} 个条目，BFS 引导课支持自定义图、预测、回放和续学。
         </p>
         <div class="head__meta">
-          <span>C 部分：页面与组件</span>
+          <span>五人小组前端项目</span>
           <span>{{ categories.length }} 个分类</span>
           <span>深浅双主题</span>
         </div>
@@ -131,7 +128,7 @@ const numbers = [
         <div class="blk__head">
           <Layers :size="16" />
           <h2>技术栈</h2>
-          <span class="blk__hint">全部离线可用，不依赖任何在线服务</span>
+          <span class="blk__hint">算法运算和记录存储在浏览器中完成</span>
         </div>
 
         <div class="tech">
@@ -148,7 +145,7 @@ const numbers = [
         <div class="blk__head">
           <Boxes :size="16" />
           <h2>用到的动效组件</h2>
-          <span class="blk__hint">按「不破坏 Vue 渲染」的标准筛过，淘汰记录见 ARSENAL-MAP.md</span>
+          <span class="blk__hint">用于首页动效和主题切换</span>
         </div>
 
         <div class="ars">
@@ -164,15 +161,15 @@ const numbers = [
       <section class="blk">
         <div class="blk__head">
           <Radar :size="16" />
-          <h2>怎么验证它真能跑</h2>
-          <span class="blk__hint">照着做一遍，五步都能复现</span>
+          <h2>可复现的演示</h2>
+          <span class="blk__hint">从入口逐项验证</span>
         </div>
 
         <ol class="checks">
-          <li v-for="(c, i) in checks" :key="c">
+          <li v-for="(c, i) in checks" :key="c.label">
             <span class="checks__n">{{ String(i + 1).padStart(2, '0') }}</span>
-            <span class="checks__t">{{ c }}</span>
-            <Check :size="13" class="checks__ok" />
+            <span class="checks__t">{{ c.text }}</span>
+            <RouterLink :to="c.to" class="checks__ok">{{ c.label }} <ArrowRight :size="13" aria-hidden="true" /></RouterLink>
           </li>
         </ol>
       </section>
@@ -510,8 +507,18 @@ const numbers = [
 }
 
 .checks__ok {
-  color: var(--text3);
-  opacity: 0.5;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: .18em;
+}
+
+.checks__ok:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 4px;
 }
 
 @media (max-width: 720px) {

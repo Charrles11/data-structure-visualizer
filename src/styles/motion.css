@@ -1,0 +1,33 @@
+/* ────────────────────────────────────────────────
+ * 减少动态效果
+ *
+ * 系统里打开「减少动态效果」时，整个站点的位移、缩放、描边、渐变全部停掉，
+ * 但不清除状态：柱子还是那些高度、节点还是那个高亮色、步骤说明照样显示，
+ * 只是不再有过渡过程。
+ *
+ * 为什么用通配而不是逐个组件写：站点里的动效分散在首页 CSS、渲染器 scoped
+ * 样式、BFS 组件的 keyframes 三处（还有一部分在 JS 里）。漏掉任何一处，
+ * 打开开关的人还是会看到闪烁。这里用 0.01ms 而不是 none，是为了让依赖
+ * transitionend 的逻辑仍能收到事件。
+ * ──────────────────────────────────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  /* 画布里的颜色切换是状态，不是装饰：过渡停掉后仍然保留终值 */
+  .cv__bar,
+  .cv__node,
+  .cv__cell,
+  .cv__val {
+    transition: none !important;
+  }
+}

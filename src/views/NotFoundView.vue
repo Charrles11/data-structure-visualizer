@@ -1,21 +1,47 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref, useId, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import { bfsWorkbench } from '@/router/locations'
 
+const props = defineProps({
+  reason: { type: String, default: 'missing-page' },
+  canReturn: Boolean,
+})
+const emit = defineEmits(['retry', 'return'])
+const route = useRoute()
 const heading = ref(null)
+const headingId = useId()
 
-onMounted(() => heading.value?.focus({ preventScroll: true }))
+const copy = {
+  'missing-page': ['页面未找到', '这个地址没有对应的页面。可以回到首页选择课程。'],
+  'missing-course': ['课程未找到', '这个地址没有对应的算法课程。请回到首页核对课程名称。'],
+  'load-error': ['页面加载失败', '请重试，或回到首页选择其他内容。'],
+}
+const content = computed(() => copy[props.reason])
+
+function focusHeading() {
+  heading.value?.focus({ preventScroll: true })
+}
+
+onMounted(focusHeading)
+watch(() => [route.fullPath, props.reason], focusHeading, { flush: 'post' })
 </script>
 
 <template>
-  <section class="missing container" aria-labelledby="missing-title">
-    <h1 id="missing-title" ref="heading" tabindex="-1">页面未找到</h1>
-    <p>请从首页选择课程，或直接打开广度优先搜索演示。</p>
+  <section class="missing container" :aria-labelledby="headingId">
+    <h1 :id="headingId" ref="heading" tabindex="-1">{{ content[0] }}</h1>
+    <p>{{ content[1] }}</p>
     <div class="missing__actions">
-      <RouterLink :to="{ name: 'home' }" class="btn btn--primary">返回首页</RouterLink>
-      <RouterLink
-        :to="{ name: 'workbench', params: { category: 'graph', slug: 'bfs' } }"
-        class="btn btn--ghost"
-      >打开 BFS 演示</RouterLink>
+      <button v-if="reason === 'load-error'" type="button" class="btn btn--primary" @click="emit('retry')">
+        重新加载页面
+      </button>
+      <RouterLink :to="{ name: 'home' }" class="btn" :class="reason === 'load-error' ? 'btn--ghost' : 'btn--primary'">
+        返回首页
+      </RouterLink>
+      <button v-if="canReturn" type="button" class="btn btn--ghost" @click="emit('return')">
+        返回之前页面
+      </button>
+      <RouterLink v-if="reason !== 'load-error'" :to="bfsWorkbench" class="btn btn--ghost">打开 BFS 演示</RouterLink>
     </div>
   </section>
 </template>

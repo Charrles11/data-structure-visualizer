@@ -12,9 +12,11 @@ npm run dev
 npm run build
 ```
 
-首页是 `/`，BFS 工作台是 `/algorithms/graph/bfs`，练习记录和自定义 JS 编辑器分别位于 `/practice` 和 `/editor`。BFS 复用图栈目录与图画布，步骤、邻居顺序对比、回放和 C++17 由同一份 BFS 算法轨迹驱动。
+首页是 `/`，BFS 工作台是 `/algorithms/graph/bfs`，练习记录、自定义 JS 编辑器和关于页分别位于 `/practice`、`/editor` 和 `/about`。BFS 复用图栈目录与图画布，步骤、邻居顺序对比、回放和 C++17 由同一份 BFS 算法轨迹驱动。
 
 可编译的 C++ 演示在 `examples/`。在 `#include` 区块后统一使用 `using namespace std;`。装好 C++17 编译器后，运行 `npm run verify:bfs` 核对 TypeScript 和 C++17 轨迹。
+
+生产预览、四项算法验证、深链接及错误恢复走查见 [发布与回归验收](docs/发布与回归验收.md)。
 
 ## 项目流程
 

@@ -67,7 +67,21 @@
 :where(.bfs-lab) .code-options { display: flex; gap: .4rem; margin: .35rem 0 .5rem; }
 :where(.bfs-lab) .code-options [aria-pressed="true"], :where(.bfs-lab) .milestones [aria-current] { background: var(--primary-soft); border-color: var(--primary-line); color: var(--text1); }
 :where(.bfs-lab) summary { min-height: 36px; padding: .45rem 0; cursor: pointer; font-weight: 650; font-size: .9rem; }
-:where(.bfs-lab) .code-list { font-size: .84rem; max-height: 14rem; overflow: auto; margin: 0; padding: .3rem .4rem .3rem 2rem; background: var(--code-bg); border: 1px solid var(--bfs-line); border-radius: 8px; }
+/* 行高约 20px，容器高度不是行高的整数倍时，底部总会露出半行像被切断。
+ * 高度放宽到 15rem 让 12 行伪代码在 1366 下完整显示；超出时用底部渐隐
+ * 提示「下面还有」，而不是硬切。 */
+:where(.bfs-lab) .code-list {
+  font-size: .84rem;
+  max-height: 15rem;
+  overflow: auto;
+  margin: 0;
+  padding: .3rem .4rem calc(.3rem + 6px) 2rem;
+  background: var(--code-bg);
+  border: 1px solid var(--bfs-line);
+  border-radius: 8px;
+  -webkit-mask-image: linear-gradient(180deg, #000 0, #000 92%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0, #000 92%, transparent 100%);
+}
 :where(.bfs-lab) .code-list li { padding: .16rem .35rem; border-inline-start: 3px solid transparent; }
 :where(.bfs-lab) .code-list .is-current { background: var(--code-selected-bg); border-inline-start-color: var(--code-selected-border); }
 :where(.bfs-lab) .code-list code { color: var(--code-text); white-space: pre-wrap; }
@@ -105,9 +119,49 @@
   :where(.bfs-lab) .lab-heading { align-items: flex-start; flex-direction: column; }
 }
 
+/* 窄屏「图 / 代码」分段开关：手机上图与代码上下堆叠，
+ * 滚到代码就看不见图，滚回图又看不见代码行。一次只显示一块，
+ * 播放控制（.player，sticky）两种状态都常驻。 */
+:where(.bfs-lab) .bfs-seg {
+  display: none;
+}
+
 @media (max-width: 900px) {
   .bfs-lab { overflow: visible; padding: .6rem .75rem 1rem; }
   :where(.bfs-lab) .lab-grid, :where(.bfs-lab) .input-grid { grid-template-columns: minmax(0, 1fr); gap: .45rem; }
+
+  :where(.bfs-lab) .bfs-seg {
+    display: flex;
+    gap: 2px;
+    margin: 0 0 .45rem;
+    padding: 2px;
+    width: fit-content;
+    border-radius: 999px;
+    background: rgba(var(--primary-rgb), 0.1);
+    box-shadow: inset 0 0 0 1px var(--border);
+  }
+
+  :where(.bfs-lab) .bfs-seg button {
+    padding: .28rem .7rem;
+    border: none;
+    border-radius: 999px;
+    background: none;
+    color: var(--text2);
+    font: inherit;
+    font-size: .82rem;
+    cursor: pointer;
+  }
+
+  :where(.bfs-lab) .bfs-seg button.is-on {
+    background: var(--bg2);
+    color: var(--primary);
+    font-weight: 600;
+    box-shadow: var(--shadow-sm);
+  }
+
+  /* 一次只显示一块：图与队列 / 说明与代码 */
+  :where(.bfs-lab) .lab-grid.is-pane-code > .graph-panel { display: none; }
+  :where(.bfs-lab) .lab-grid.is-pane-graph > .explanation { display: none; }
   :where(.bfs-lab) .graph-surface { height: clamp(134px, 26vh, 200px); }
   :where(.bfs-lab) .player { position: sticky; bottom: 0; z-index: 4; box-shadow: var(--shadow); }
   :where(.bfs-lab) .timeline-marks { display: none; }
@@ -130,4 +184,18 @@
   :where(.bfs-lab) .explanation p { margin-bottom: .28rem; font-size: .84rem; }
   :where(.bfs-lab) .player { padding: .25rem .42rem; }
   :where(.bfs-lab) .timeline input { min-height: 30px; }
+}
+
+:where(.bfs-lab) .lab-actions { display: flex; flex-wrap: wrap; gap: .35rem .5rem; align-items: center; margin-bottom: .58rem; }
+:where(.bfs-lab) .lab-action-feedback { font-size: .84rem; color: var(--bfs-muted); }
+:where(.bfs-lab) .lab-share-url { flex-basis: 100%; }
+:where(.bfs-lab) .lab-actions button:first-child { border-color: var(--primary-line); color: var(--text1); background: var(--primary-soft); }
+:where(.bfs-lab) .guided-quiz :is(button, input, h2, h3, a) { scroll-margin-block: .55rem; }
+
+@media (max-width: 900px) {
+  html:has(.bfs-lab) { scroll-padding-bottom: calc(9rem + env(safe-area-inset-bottom)); }
+}
+
+@media (max-width: 720px) {
+  html:has(.bfs-lab) { scroll-padding-bottom: calc(12.5rem + env(safe-area-inset-bottom)); }
 }

@@ -1,7 +1,9 @@
-import { createRouter, createWebHistory } from 'vue-router'
+import { shallowRef } from 'vue'
+import { createRouter, createWebHistory, isNavigationFailure, NavigationFailureType } from 'vue-router'
 import { findAlgorithm } from '@/data/algorithms'
 
-const bfsWorkbench = { name: 'workbench', params: { category: 'graph', slug: 'bfs' } }
+import { bfsWorkbench } from './locations'
+import NotFoundView from '@/views/NotFoundView.vue'
 
 const routes = [
   {
@@ -39,7 +41,8 @@ const routes = [
   {
     path: '/:pathMatch(.*)*',
     name: 'not-found',
-    component: () => import('@/views/NotFoundView.vue'),
+    component: NotFoundView,
+    props: (to) => ({ reason: to.path.startsWith('/algorithms/') ? 'missing-course' : 'missing-page' }),
     meta: { title: '页面未找到' },
   },
 ]
@@ -47,7 +50,7 @@ const routes = [
 const router = createRouter({
   history: createWebHistory(),
   routes,
-  scrollBehavior: () => ({ top: 0 }),
+  scrollBehavior: (to, from, saved) => saved ?? (to.path === from.path ? false : { top: 0 }),
 })
 
 router.beforeEach((to) => {
@@ -70,8 +73,33 @@ router.beforeEach((to) => {
   }
 })
 
-router.afterEach((to) => {
-  document.title = to.meta.title ? `${to.meta.title} · 图栈` : '图栈'
+export const failedNavigation = shallowRef(null)
+
+function pageTitle(route) {
+  if (route.name === 'workbench') {
+    const course = findAlgorithm(route.params.category, route.params.slug)
+    if (course) return course.name
+  }
+  if (route.name === 'not-found' && route.path.startsWith('/algorithms/')) return '课程未找到'
+  return route.meta.title
+}
+
+export function clearNavigationFailure(route) {
+  failedNavigation.value = null
+  const title = pageTitle(route)
+  document.title = title ? `${title} · 图栈` : '图栈'
+}
+
+router.onError((error, to) => {
+  failedNavigation.value = to.fullPath
+  document.title = '页面加载失败 · 图栈'
+  console.error('Route navigation failed', error)
+})
+
+router.afterEach((to, _from, failure) => {
+  if (!failure || isNavigationFailure(failure, NavigationFailureType.duplicated)) {
+    clearNavigationFailure(to)
+  }
 })
 
 export default router

@@ -54,3 +54,16 @@ npm run verify:bfs
 - **C、D · 画布与播放器**使用步骤中的 `action.kind` 区分检查、首次发现、跳过和出队，使用 `action.node` 与 `action.from` 定位节点和边。快照是动作完成后的状态，历史步骤中的队列和映射各自独立。邻接表的排序与教学快照复制单列，基础 BFS 的遍历成本为 O(V + E)。
 - **E · 练习**从 `src/algorithms/bfs-teaching.ts` 调用 `createBfsPracticeScenarios()`。使用 `BFS_NEXT_DEQUEUE_CHECKPOINT` 定位引导题检查点。引导题用 `guided.options` 构造选择题，独立题只展示 `transfer.initial` 与题目文字。两个题在作答前都用 `checkpoint` 限制可见步，提交后用 `revealAt` 定位第一个解释动作。独立题在「查看过程」后才开放完整播放。答案、后续快照和步骤说明由练习组件在揭晓后显示。理由由试用观察者按方案记分。
 - **代码维护**时在 `examples/bfs.cpp` 使用 `// @bfs.*` 标出真实代码行。同一动作可对应多行。网页去除标记后展示和复制原例程，切换视图时继续使用当前步骤的语义锚点。
+
+## BFS 换图题参考（交给练习模块）
+
+读取 `src/algorithms/bfs-teaching.ts` 的 `createBfsPracticeScenarios().transfer`。固定为「队列推演图」、起点 S、邻居标签升序。
+
+| 状态 | 步号 | 参考状态 |
+| --- | ---: | --- |
+| 作答检查点 | 18 | 队列 `[P, X]`，等待检查 R–X。 |
+| 解释起点 | 19 | 执行 R–X 检查。 |
+| 检查 R–X 后 | 20 | X 已被 L 发现，队列仍为 `[P, X]`。 |
+| P 刚出队后 | 22 | 从队首移除 P，队列为 `[X]`。 |
+
+提交前停在第 18 步。提交后从第 19 步解释 X 为什么没有重复入队，再逐步显示 P 出队。用轨迹中的步号和快照判分，步号变动时由验证脚本追踪。

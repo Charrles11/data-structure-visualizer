@@ -23,10 +23,6 @@ const player = usePlayerStore()
 const ui = useUiStore()
 
 const isBfs = computed(() => route.params.category === 'graph' && route.params.slug === 'bfs')
-const bfsInitialStep = computed(() => {
-  const value = Number(route.query.step)
-  return Number.isSafeInteger(value) && value >= 0 ? value : 0
-})
 
 const algo = computed(() => findAlgorithm(route.params.category, route.params.slug))
 const supported = computed(() => hasDemo(route.params.slug))
@@ -91,27 +87,56 @@ watch(
   () => boot()
 )
 
+/* 键盘快捷键：验收要求「键盘可以完成核心播放」。
+ * ← / → 切步，空格播放暂停，Home 回到第一帧（重看），End 跳到末帧。
+ * 两条细节：
+ * 1) 焦点在按钮或链接上时空格交给元素自己点，否则一次按键会触发两次；
+ * 2) 输入框里的方向键和光标移动不能被抢，所以 input/textarea/select 直接放行。
+ * BFS 页由 BfsPlayer 自己处理（它整块可聚焦，还写了 aria-label 说明）。 */
 function onKey(e) {
   if (isBfs.value) return
   const tag = (e.target?.tagName || '').toLowerCase()
-  if (tag === 'input' || tag === 'textarea') return
+  if (tag === 'input' || tag === 'textarea' || tag === 'select') return
+  const spaceOwned = tag === 'button' || tag === 'a'
+
   if (e.key === 'ArrowRight') {
     player.stepForward()
     e.preventDefault()
   } else if (e.key === 'ArrowLeft') {
     player.stepBack()
     e.preventDefault()
-  } else if (e.code === 'Space') {
+  } else if (e.key === 'Home') {
+    player.seek(0)
+    e.preventDefault()
+  } else if (e.key === 'End') {
+    player.seek(player.frames.length - 1)
+    e.preventDefault()
+  } else if (e.code === 'Space' && !spaceOwned) {
     player.toggle()
     e.preventDefault()
   }
 }
 
+/* ───────────── 窄屏：画布 / 代码 二选一 ─────────────
+ * 手机上画布和代码上下堆着，两个都要滚，演示时滑来滑去找不到代码行。
+ * 加一个分段开关，一次只显示一块，位置固定。
+ */
+const narrow = ref(false)
+const pane = ref('canvas')
+const mq = typeof window !== 'undefined' ? window.matchMedia('(max-width: 900px)') : null
+const syncNarrow = () => {
+  narrow.value = !!mq?.matches
+  if (!narrow.value) pane.value = 'canvas'
+}
+syncNarrow()
+
 onMounted(() => {
   window.addEventListener('keydown', onKey)
+  mq?.addEventListener?.('change', syncNarrow)
 })
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKey)
+  mq?.removeEventListener?.('change', syncNarrow)
   player.pause()
 })
 </script>
@@ -120,7 +145,7 @@ onBeforeUnmount(() => {
   <div class="wb" :class="{ 'wb--bfs': isBfs }">
     <AlgoSidebar class="wb__side" />
 
-    <BfsLab v-if="isBfs" :initial-step="bfsInitialStep" />
+    <BfsLab v-if="isBfs" />
     <section v-else class="wb__stage">
       <header class="wb__bar">
         <div class="wb__title-wrap">
@@ -129,6 +154,11 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="wb__tools">
+          <div v-if="narrow" class="wb__seg" role="group" aria-label="切换画布与代码">
+            <button :class="{ 'is-on': pane === 'canvas' }" @click="pane = 'canvas'">画布</button>
+            <button :class="{ 'is-on': pane === 'code' }" @click="pane = 'code'">代码</button>
+          </div>
+
           <button class="wb__pill">
             中（简体）
             <ChevronDown :size="13" />
@@ -151,6 +181,7 @@ onBeforeUnmount(() => {
         </div>
       </header>
 
+      <div v-show="!narrow || pane === 'canvas'" class="wb__pane">
       <div class="wb__canvas" :class="`is-${palette}`">
         <div class="wb__canvas-inner" :style="{ transform: `scale(${scale})` }">
           <VisualCanvas :kind="kind" :state="player.canvasState" :empty="!supported" />
@@ -185,9 +216,17 @@ onBeforeUnmount(() => {
       <p v-if="!supported" class="wb__hint">该算法还没有接入演示数据</p>
 
       <DataInputBar v-if="supported" />
+      </div>
     </section>
 
-    <CodePanel v-if="!isBfs" class="wb__code" :lines="player.codeLines" :current-line="supported ? player.currentLine : -1" />
+    <CodePanel v-if="!isBfs" v-show="!narrow || pane === 'code'" class="wb__code"
+      :lesson="String(route.params.slug)" :lines="player.codeLines" :current-line="supported ? player.currentLine : -1" />
+
+    <!-- 手机上切到代码后画布（含内嵌播放条）整块隐藏，这里补一条独立播放控制，
+         否则读代码时无法单步/回退/暂停，违反「手机也能完成核心播放」 -->
+    <div v-if="narrow && supported && !isBfs" v-show="pane === 'code'" class="wb__codectl">
+      <PlayerControls />
+    </div>
   </div>
 </template>
 
@@ -202,6 +241,14 @@ onBeforeUnmount(() => {
 
 .wb__side {
   height: 100%;
+}
+
+/* 画布 + 提示 + 数据条这一层：手机上可以整块收起，标题栏留在外面 */
+.wb__pane {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
 }
 
 .wb__stage {
@@ -491,11 +538,42 @@ onBeforeUnmount(() => {
   }
 }
 
+.wb__seg {
+  display: none;
+}
+
 @media (max-width: 900px) {
   .wb {
     flex-direction: column;
     height: auto;
     overflow: visible;
+  }
+
+  /* 标题独占一行，下面一行才是开关 + 语种 + 配色：
+   * 原来挤在一行，标题被压成「快速排…」，开关也只能塞进角落 */
+  .wb__bar {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 12px 8px;
+  }
+
+  .wb__title-wrap {
+    flex: 1 1 100%;
+  }
+
+  .wb__title {
+    font-size: 16px;
+  }
+
+  .wb__tools {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .wb__pill {
+    margin-left: auto;
+    font-size: 12px;
+    padding: 5px 10px;
   }
 
   .wb__stage {
@@ -504,24 +582,71 @@ onBeforeUnmount(() => {
     padding-bottom: 10px;
   }
 
+  /* 代码块藏起来后整屏只剩画布，把高度还给画布 */
   .wb__canvas {
     flex: none;
-    height: 62vw;
-    min-height: 250px;
-    max-height: 380px;
+    height: calc(100dvh - 300px);
+    min-height: 300px;
+    max-height: none;
+  }
+
+  /* 分段开关：手机上只有它，没有别的入口能切到代码 */
+  .wb__seg {
+    display: flex;
+    flex: none;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 999px;
+    background: var(--primary-soft);
+    box-shadow: inset 0 0 0 1px var(--primary-line);
+  }
+
+  .wb__seg button {
+    padding: 4px 11px;
+    border: none;
+    border-radius: 999px;
+    background: none;
+    font-size: 12px;
+    color: var(--text2);
+    cursor: pointer;
+  }
+
+  .wb__seg button.is-on {
+    background: var(--bg2);
+    color: var(--primary);
+    font-weight: 600;
+    box-shadow: var(--shadow-sm);
   }
 
   .wb__code {
     width: 100%;
-    height: 340px;
     flex: none;
+    height: calc(100dvh - 296px);
+    min-height: 300px;
     border-left: none;
     border-top: 1px solid var(--border);
   }
 
-  .wb__desc {
-    max-width: calc(100% - 20px);
-    font-size: 12px;
+  /* 代码态播放条：复用同一个播放组件，只把绝对定位改回静态 */
+  .wb__codectl {
+    flex: none;
+    position: relative;
+    padding: 6px 10px 10px;
+    border-top: 1px solid var(--border);
+    background: var(--bg2);
+  }
+
+  .wb__codectl :deep(.pl) {
+    position: static;
+    left: auto;
+    right: auto;
+    bottom: auto;
+    height: 44px;
+    z-index: 1;
+  }
+
+  .wb__codectl :deep(.pl__count) {
+    display: none;
   }
 
   .wb__vars {

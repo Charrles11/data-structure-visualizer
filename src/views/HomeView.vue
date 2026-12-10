@@ -10,7 +10,8 @@
  *   border-glow(路径卡) click-spark(全局点击) ripple-grid(卡墙底) ascii-text(收口)
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
+import { workbenchLocation } from '@/router/locations'
 import {
   ArrowRight, Code2, MousePointerClick, Route, Play,
   Sparkles, Terminal, ChevronRight,
@@ -21,8 +22,14 @@ import { PhBooks, PhStack, PhLightning, PhPlayCircle, PhCode } from '@phosphor-i
 import { createPenArc } from '@/lib/penArc'
 import { mountBit } from '@/composables/useBits'
 import { bit } from '@/lib/bits'
+import { BFS_COURSE_ID, progressCourses, readContinueLearning } from '@/progress/learningProgress'
 
 const router = useRouter()
+const lastLearning = readContinueLearning()
+const learningTarget = lastLearning?.to ?? progressCourses[BFS_COURSE_ID].to
+const learningLabel = lastLearning
+  ? (lastLearning.finished ? '查看上次演示' : '继续学习')
+  : '进入 BFS 演示'
 
 /* 分类 → 线性图标（阿福风：图标全部线性，统一 stroke） */
 const CAT_ICON = {
@@ -114,10 +121,6 @@ const list = computed(() =>
   activeCat.value === 'all' ? allAlgorithms : allAlgorithms.filter((a) => a.category === activeCat.value)
 )
 
-function open(a) {
-  router.push({ name: 'workbench', params: { category: a.category, slug: a.slug } })
-}
-
 /* ───────────── 容器查询（模板里不用任何 ref）─────────────
  * 静态 ref 挂在完全静态的元素上时，Vue 生产构建会静态提升 vnode，
  * 导致 setRef 里 owner 为 undefined 直接崩，整页白屏。改用 data 属性查。
@@ -132,10 +135,24 @@ function keep(inst) {
   return inst
 }
 
+/* 系统开关「减少动态效果」：动画全停，数值直接落终值。
+ * 只停动画不停状态——统计数字、卡片、点阵都还在，只是没有过渡。 */
+const reduceMotion = (() => {
+  try {
+    return window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ?? false
+  } catch (e) {
+    return false
+  }
+})()
+
 /* 数字滚动：自己写，不用 count-up。
  * 组件走 spring/lerp，WebGL 背景拖慢 RAF 时停不住，实测 63/100；
  * 这里的硬上限保证 1.5s 后一定是终值。 */
 function countTo(el, target, delay = 0) {
+  if (reduceMotion) {
+    el.textContent = String(target)
+    return
+  }
   const dur = 700
   let done = false
   const t0 = performance.now() + delay
@@ -222,6 +239,7 @@ function remountBallpit() {
 }
 
 function mountBallpit(stage) {
+  if (reduceMotion) return // 开关打开时不加载 three.js
   const el = stage || document.querySelector('[data-ball]')
   if (!el || ballIO) return
   const isDark = () => document.documentElement.getAttribute('data-theme') === 'dark'
@@ -265,17 +283,23 @@ onMounted(async () => {
   homeEl.value = document.querySelector('.hv')
   const q = (sel) => homeEl.value?.querySelector(sel)
 
+  /* 减少动态效果：以下这几个都是纯装饰的运动，一律不挂。
+   * 文字类保留了原文（没挂就还是静态文本），球池保留底色渐变，不会留白。 */
+  const still = reduceMotion
+
   /* 全局点击回声，压小压短，只做点按反馈 */
-  sparkInst = await mountBit(document.body, bit('click-spark'), {
-    sparkColor: '#5b4df0', sparkSize: 9, sparkRadius: 22, sparkCount: 6,
-    sparkWidth: 1.6, duration: 420, extraScale: 1, shape: 'line', layer: 'front',
-  })
+  if (!still) {
+    sparkInst = await mountBit(document.body, bit('click-spark'), {
+      sparkColor: '#5b4df0', sparkSize: 9, sparkRadius: 22, sparkCount: 6,
+      sparkWidth: 1.6, duration: 420, extraScale: 1, shape: 'line', layer: 'front',
+    })
+  }
 
   /* 标题逐字入场：split-text 会替换宿主节点（createElement 重建），
    * 挂上去整行文字直接消失，改用 CSS 逐字。 */
 
   /* eyebrow 解码：text 必须显式传，组件不读 DOM 文字，不传就 text.split 崩 */
-  if (q('[data-decrypt]')) {
+  if (q('[data-decrypt]') && !still) {
     await mountBit(q('[data-decrypt]'), bit('decrypted-text'), {
       text: 'DATA STRUCTURE · 逐帧可视',
       characters: '01<>{}[]/\\|=+-*ABCDEF',
@@ -284,7 +308,7 @@ onMounted(async () => {
   }
 
   /* 卡墙底纹：只追加不清空，安全铺在卡片后面 */
-  if (q('[data-ripple]')) {
+  if (q('[data-ripple]') && !still) {
     keep(await mountBit(q('[data-ripple]'), bit('ripple-grid'), {
       color: '#5b4df0', variant: 'lines', cellSize: 56, lineWidth: 1, glow: 0.35,
       rippleStrength: 0.7, rippleSpeed: 0.8, rippleSize: 0.9,
@@ -318,7 +342,7 @@ onMounted(async () => {
 
   /* 彩球池：three.js 700KB，不在首屏就绝不加载。
    * 用 IntersectionObserver 等球池快进视口才挂，滚过去了也不销毁（球会卡住不好看） */
-  mountBallpit()
+  if (!still) mountBallpit()
 
   /* 数字滚动：终值选项名是 to，传 end 会静默回落到 100 */
   themeWatch.observe(document.documentElement, {
@@ -374,9 +398,9 @@ const traits = [
 ]
 
 const paths = [
-  { n: '01', t: '线性表与栈队列', d: '指针怎么动、栈顶怎么移，先把最基础的存结构看明白。', to: '/algorithms/list/link-head-node' },
-  { n: '02', t: '树与图', d: '递归、回溯、最短路，抽象过程全部转成动画。', to: '/algorithms/tree/tree-bst' },
-  { n: '03', t: '查找与排序', d: '八大排序逐个对比，复杂度差异肉眼可见。', to: '/algorithms/sort/quick-sort' },
+  { n: '01', t: '线性表与栈队列', d: '指针怎么动、栈顶怎么移，先把最基础的存结构看明白。', to: workbenchLocation('list', 'link-head-node') },
+  { n: '02', t: '树与图', d: '递归、回溯、最短路，抽象过程全部转成动画。', to: workbenchLocation('tree', 'tree-bst') },
+  { n: '03', t: '查找与排序', d: '八大排序逐个对比，复杂度差异肉眼可见。', to: workbenchLocation('sort', 'quick-sort') },
 ]
 
 const frames = [
@@ -429,15 +453,22 @@ const frames = [
         <p class="hv-hero__sub">代码执行到哪一行，数据结构就变到哪一帧。</p>
 
         <div class="hv-hero__btns">
-          <button class="hv-btn hv-btn--primary" @click="router.push('/algorithms/list/link-head-node')">
-            {{ totalCount }} 个算法动画
-            <ArrowRight :size="15" :stroke-width="2.2" />
-          </button>
-          <button class="hv-btn hv-btn--ghost" @click="router.push('/algorithms/sort/quick-sort')">
-            <Play :size="14" :stroke-width="2" />
-            直接看一个演示
-          </button>
+          <RouterLink class="hv-btn hv-btn--primary" :to="learningTarget"
+            :aria-describedby="lastLearning ? 'home-learning-progress' : undefined">
+            {{ learningLabel }}
+            <ArrowRight :size="15" :stroke-width="2.2" aria-hidden="true" />
+          </RouterLink>
+          <RouterLink class="hv-btn hv-btn--ghost" :to="workbenchLocation('sort', 'quick-sort')">
+            <Play :size="14" :stroke-width="2" aria-hidden="true" />
+            查看快速排序
+          </RouterLink>
         </div>
+
+        <p v-if="lastLearning" id="home-learning-progress" class="hv-hero__progress">
+          <strong>{{ lastLearning.title }}</strong>
+          <span>{{ lastLearning.inputLabel }} · {{ lastLearning.order === 'desc' ? '邻居降序' : '邻居升序' }}</span>
+          <span>{{ lastLearning.stepLabel }}</span>
+        </p>
 
         <ul class="hv-stats">
           <li v-for="(s, i) in stats" :key="s.label" class="hv-stat">
@@ -459,14 +490,13 @@ const frames = [
           <b>01</b><i aria-hidden="true" /><span>算法可视化</span>
         </div>
 
-        <div class="hv-chips" role="tablist">
+        <div class="hv-chips" role="group" aria-label="算法分类">
           <button
             v-for="c in chips"
             :key="c.id"
             class="hv-chip"
             :class="{ 'is-on': activeCat === c.id }"
-            role="tab"
-            :aria-selected="activeCat === c.id"
+            :aria-pressed="activeCat === c.id"
             @click="activeCat = c.id"
           >
             {{ c.name }}
@@ -474,26 +504,26 @@ const frames = [
         </div>
 
         <div class="hv-cards">
-          <article
+          <RouterLink
             v-for="a in list"
             :key="a.category + a.slug"
             :data-card="a.category + a.slug"
             class="hv-card"
-            tabindex="0"
-            role="button"
-            @click="open(a)"
-            @keyup.enter="open(a)"
+            :to="workbenchLocation(a.category, a.slug)"
           >
             <div class="hv-card__top">
               <span class="hv-card__ico" aria-hidden="true">
                 <component :is="catIcon(a.category)" :size="16" :stroke-width="1.9" />
               </span>
               <span class="hv-card__cat">{{ a.categoryName }}</span>
-              <ChevronRight :size="14" :stroke-width="2" class="hv-card__arrow" />
+              <ChevronRight :size="14" :stroke-width="2" class="hv-card__arrow" aria-hidden="true" />
             </div>
             <h3 class="hv-card__name">{{ a.name }}</h3>
             <p class="hv-card__desc">{{ a.desc }}</p>
-          </article>
+            <span class="hv-card__mode" :class="{ 'hv-card__mode--guided': a.learningMode === 'guided' }">
+              {{ a.learningMode === 'guided' ? '引导学习' : '基础演示' }}
+            </span>
+          </RouterLink>
         </div>
       </div>
     </section>
@@ -527,7 +557,7 @@ const frames = [
             <li>播放条支持单步、回退、调速，关键帧可以反复看</li>
             <li>每一帧都有一句中文说明，答辩时照着讲就是完整的推导</li>
           </ul>
-          <button class="hv-btn hv-btn--primary hv-btn--sm" @click="router.push('/algorithms/list/link-head-node')">
+          <button class="hv-btn hv-btn--primary hv-btn--sm" @click="router.push(workbenchLocation('list', 'link-head-node'))">
             立即使用 <ArrowRight :size="14" :stroke-width="2.2" />
           </button>
         </div>
@@ -572,7 +602,7 @@ pTail-&gt;next = pNew;   <span class="c">// ①</span>
             <span>58 个算法</span><span>任意长度输入</span><span>随机生成</span><span>深链到某一帧</span>
           </div>
 
-          <button class="hv-entry" @click="router.push('/editor')">
+          <button class="hv-entry" @click="router.push({ name: 'editor' })">
             <Code2 :size="16" :stroke-width="2" />
             <span>换成你自己的代码，一样逐帧看</span>
             <ArrowRight :size="15" :stroke-width="2.2" />
@@ -652,7 +682,7 @@ pTail-&gt;next = pNew;   <span class="c">// ①</span>
             </span>
             <h2 class="hv-cta__h">{{ totalCount }} 个算法，现在都能看了</h2>
             <p class="hv-cta__p">所有代码完整、可直接运行，动画按真实执行过程逐帧生成。选一个开始。</p>
-            <button class="hv-btn hv-btn--white" @click="router.push('/algorithms/list/array')">
+            <button class="hv-btn hv-btn--white" @click="router.push(workbenchLocation('list', 'array'))">
               进入算法工作台 <ArrowRight :size="15" :stroke-width="2.2" />
             </button>
           </div>

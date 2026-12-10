@@ -5,30 +5,25 @@
  * 左侧 logo 块 + 品牌；右侧只留主题开关（删掉登录、翻译等与学习无关的入口）。
  */
 import { computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 import { Moon, Sun, PanelLeft, LayoutGrid, NotebookPen, Info, Code2 } from 'lucide-vue-next'
 import { useUiStore } from '@/stores/ui'
 import { mountBit } from '@/composables/useBits'
 import { bit } from '@/lib/bits'
 
 const route = useRoute()
-const router = useRouter()
 const ui = useUiStore()
 
 const isWorkbench = computed(() => route.meta.chrome === 'full')
 
 const navs = [
-  { label: '算法可视化', short: '算法', to: '/', icon: LayoutGrid },
-  { label: '自定义代码', short: '自定', to: '/editor', icon: Code2 },
-  { label: '练习与记录', short: '练习', to: '/practice', icon: NotebookPen },
-  { label: '关于', short: '关于', to: '/about', icon: Info },
+  { label: '算法可视化', short: '算法', routeName: 'home', icon: LayoutGrid },
+  { label: '自定义代码', short: '自定', routeName: 'editor', icon: Code2 },
+  { label: '练习与记录', short: '练习', routeName: 'practice', icon: NotebookPen },
+  { label: '关于', short: '关于', routeName: 'about', icon: Info },
 ]
 
-const isOn = (n) => (n.to === '/' ? route.path === '/' : route.path.startsWith(n.to))
-
-function go(n) {
-  if (n.to && route.path !== n.to) router.push(n.to)
-}
+const isOn = ({ routeName }) => route.name === routeName || (routeName === 'home' && isWorkbench.value)
 
 /* 主题开关：squish-switch。
  * 轨道色必须跟着主题换——深色下喂浅色值，会在深顶栏里摊出一块亮白，
@@ -128,7 +123,7 @@ onBeforeUnmount(() => {
           <PanelLeft :size="18" :stroke-width="1.8" />
         </button>
 
-        <router-link to="/" class="logo">
+        <RouterLink :to="{ name: 'home' }" class="logo">
           <span class="logo__mark">
             <svg viewBox="0 0 24 24" width="19" height="19" fill="none" aria-hidden="true">
               <rect x="3" y="5" width="8" height="4" rx="1.6" fill="#fff" opacity=".55" />
@@ -141,20 +136,20 @@ onBeforeUnmount(() => {
             <strong>图栈</strong>
             <em v-if="!isWorkbench">数据结构与算法可视化</em>
           </span>
-        </router-link>
+        </RouterLink>
       </div>
 
       <nav class="hd__nav" aria-label="主导航">
-        <button
+        <RouterLink
           v-for="n in navs"
           :key="n.label"
           class="hd__tab"
           :class="{ 'is-on': isOn(n) }"
-          @click="go(n)"
+          :to="{ name: n.routeName }"
         >
           <component :is="n.icon" :size="15" :stroke-width="1.9" />
           <span>{{ n.label }}</span>
-        </button>
+        </RouterLink>
       </nav>
 
       <div class="hd__right">
@@ -173,16 +168,16 @@ onBeforeUnmount(() => {
        留在里面 position:fixed 会相对 header 定位，跑到屏幕顶上去 -->
   <Teleport to="body">
     <nav class="hd__mobile" aria-label="移动端导航">
-      <button
+      <RouterLink
         v-for="n in navs"
         :key="'m-' + n.label"
         class="hd__mtab"
         :class="{ 'is-on': isOn(n) }"
-        @click="go(n)"
+        :to="{ name: n.routeName }"
       >
         <component :is="n.icon" :size="19" :stroke-width="1.9" />
         <span>{{ n.short }}</span>
-      </button>
+      </RouterLink>
     </nav>
   </Teleport>
 </template>
