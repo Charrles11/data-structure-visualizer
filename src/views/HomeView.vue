@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { ArrowRight, ChevronRight, Search, X } from 'lucide-vue-next'
-import { allAlgorithms, categories } from '@/data/algorithms'
+import { allAlgorithms, categories, matchesAlgorithm } from '@/data/algorithms'
 import { catIcon } from '@/lib/catIcons'
 import { workbenchLocation } from '@/router/locations'
 import { BFS_COURSE_ID, progressCourses, readContinueLearning } from '@/progress/learningProgress'
@@ -36,7 +36,7 @@ function readCategory() {
 const keyword = ref(readSearch())
 const category = ref(readCategory())
 const searchField = ref(null)
-const results = ref(null)
+const catalogRoot = ref(null)
 let activatedLesson = ''
 let restoreFrame
 
@@ -57,14 +57,9 @@ watch(() => route.fullPath, () => {
   category.value = readCategory()
 })
 
-const matches = computed(() => {
-  const terms = keyword.value.normalize('NFKC').toLowerCase().trim().split(/\s+/).filter(Boolean)
-  return catalog.filter((item) => {
-    if (category.value && item.category !== category.value) return false
-    const searchable = [item.name, item.slug, item.categoryName, item.desc].join(' ').toLowerCase()
-    return terms.every((term) => searchable.includes(term))
-  })
-})
+const matches = computed(() => catalog.filter((item) =>
+  (!category.value || item.category === category.value) && matchesAlgorithm(item, keyword.value)
+))
 
 function clearSearch(resetCategory = false) {
   keyword.value = ''
@@ -79,38 +74,42 @@ function rememberLesson(event, slug) {
 }
 
 onBeforeRouteLeave((to) => {
-  if (to.name === 'workbench') {
-    ui.catalogReturn = {
-      location: homeLocation.value,
-      scrollY: window.scrollY,
-      lesson: activatedLesson || document.activeElement?.dataset.lesson,
-    }
-  }
+  ui.catalogReturn = to.name === 'workbench'
+    ? {
+        location: homeLocation.value,
+        scrollY: window.scrollY,
+        lesson: activatedLesson || document.activeElement?.dataset.lesson,
+      }
+    : null
 })
 
 onMounted(() => {
   const position = ui.catalogReturn
-  if (!position || router.resolve(position.location).fullPath !== route.fullPath) return
+  if (!position) return
+  const { q = '', cat = '' } = position.location.query
+  if (q !== keyword.value || cat !== category.value) return
   // Wait for the previous route's out-in transition before restoring the directory.
   restoreFrame = requestAnimationFrame(() => {
-    if (route.name !== 'home') return
-    const previousLink = [...(results.value?.querySelectorAll('[data-lesson]') ?? [])]
+    if (route.name !== 'home' || ui.catalogReturn !== position) return
+    const previousLink = [...(catalogRoot.value?.querySelectorAll('[data-lesson]') ?? [])]
       .find((link) => link.dataset.lesson === position.lesson)
     previousLink?.focus({ preventScroll: true })
     window.scrollTo({ top: position.scrollY, behavior: 'instant' })
+    ui.catalogReturn = null
   })
 })
 onBeforeUnmount(() => cancelAnimationFrame(restoreFrame))
 </script>
 
 <template>
-  <div class="catalog container">
+  <div ref="catalogRoot" class="catalog container">
     <header class="catalog__intro">
       <div>
         <h1>算法目录</h1>
         <p>选择一个算法，逐步观察代码如何改变数据。</p>
       </div>
-      <RouterLink class="catalog__continue" :to="learningTarget" @click="rememberLesson($event, 'bfs')">
+      <RouterLink class="catalog__continue" data-lesson="continue-bfs" :to="learningTarget"
+        @click="rememberLesson($event, 'continue-bfs')">
         <span>
           <strong>{{ lastLearning ? '继续学习 BFS' : '开始 BFS 引导课' }}</strong>
           <small v-if="lastLearning">{{ lastLearning.inputLabel }} · {{ lastLearning.stepLabel }}</small>
@@ -137,7 +136,7 @@ onBeforeUnmount(() => cancelAnimationFrame(restoreFrame))
     </div>
 
     <p class="catalog__count" role="status">共 {{ matches.length }} 项</p>
-    <ul v-if="matches.length" ref="results" class="catalog__results" aria-label="算法列表">
+    <ul v-if="matches.length" class="catalog__results" aria-label="算法列表">
       <li v-for="item in matches" :key="item.slug">
         <RouterLink class="catalog__course" :data-lesson="item.slug" :to="workbenchLocation(item.category, item.slug)"
           @click="rememberLesson($event, item.slug)">
@@ -163,7 +162,9 @@ onBeforeUnmount(() => cancelAnimationFrame(restoreFrame))
     </section>
     <nav v-if="!keyword && !category" class="catalog__paths" aria-labelledby="catalog-paths-title">
       <h2 id="catalog-paths-title">学习路径</h2>
-      <RouterLink v-for="path in learningPaths" :key="path.name" :to="path.to">{{ path.name }}</RouterLink>
+      <RouterLink v-for="path in learningPaths" :key="path.name" :to="path.to"
+        :data-lesson="`path-${path.to.params.slug}`"
+        @click="rememberLesson($event, `path-${path.to.params.slug}`)">{{ path.name }}</RouterLink>
     </nav>
   </div>
 </template>

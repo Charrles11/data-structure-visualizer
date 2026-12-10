@@ -13,6 +13,9 @@ export const useUiStore = defineStore('ui', {
     reduceMotion: false,
   }),
 
+  getters: {
+    catalogLocation: (state) => state.catalogReturn?.location ?? { name: 'home' },
+  },
   actions: {
     init() {
       const saved = localStorage.getItem(KEY)

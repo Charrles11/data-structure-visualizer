@@ -9,7 +9,7 @@ import { computed, ref } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { ChevronDown, Search, X } from 'lucide-vue-next'
 import { catIcon } from '@/lib/catIcons'
-import { categories } from '@/data/algorithms'
+import { categories, matchesAlgorithm } from '@/data/algorithms'
 import { workbenchLocation } from '@/router/locations'
 import { useUiStore } from '@/stores/ui'
 
@@ -18,14 +18,14 @@ const ui = useUiStore()
 
 const keyword = ref('')
 const collapsed = ref(new Set())
+const searching = computed(() => Boolean(keyword.value.trim()))
 
 const filtered = computed(() => {
-  const k = keyword.value.trim().toLowerCase()
-  if (!k) return categories
+  if (!searching.value) return categories
   return categories
     .map((c) => ({
       ...c,
-      items: c.items.filter((i) => i.name.toLowerCase().includes(k) || i.slug.includes(k)),
+      items: c.items.filter((item) => matchesAlgorithm(item, keyword.value, c.name)),
     }))
     .filter((c) => c.items.length)
 })
@@ -47,7 +47,7 @@ function closeOnMobile() {
 </script>
 
 <template>
-  <aside class="side" :class="{ 'side--open': ui.sidebarOpen }">
+  <aside id="workbench-course-sidebar" class="side" :class="{ 'side--open': ui.sidebarOpen }">
     <div class="side__top">
       <label class="side__search">
         <Search :size="13" class="side__search-icon" />
@@ -72,10 +72,10 @@ function closeOnMobile() {
         <h2 class="nav1__head" @click="toggle(cat.id)">
           <component :is="catIcon(cat.id)" :size="14" :stroke-width="1.9" class="nav1__icon" />
           <span>{{ cat.name }}</span>
-          <ChevronDown :size="13" class="nav1__chev" :class="{ 'is-closed': collapsed.has(cat.id) }" />
+          <ChevronDown :size="13" class="nav1__chev" :class="{ 'is-closed': !searching && collapsed.has(cat.id) }" />
         </h2>
 
-        <ul v-show="!collapsed.has(cat.id)" class="nav1__list">
+        <ul v-show="searching || !collapsed.has(cat.id)" class="nav1__list">
           <li v-for="item in cat.items" :key="item.slug" class="nav2" :class="{ on: isOn(cat.id, item.slug) }">
             <h3 class="nav2__title">
               <RouterLink class="nav2__link" :title="item.desc" :to="workbenchLocation(cat.id, item.slug)" @click="closeOnMobile">
@@ -296,14 +296,18 @@ function closeOnMobile() {
     top: var(--header-h);
     left: 0;
     bottom: 0;
+    height: auto;
     z-index: 25;
     transform: translateX(-100%);
-    transition: transform 0.28s ease;
+    visibility: hidden;
+    transition: transform 0.28s ease, visibility 0s linear 0.28s;
     box-shadow: 4px 0 24px rgba(0, 0, 0, 0.12);
   }
 
   .side--open {
     transform: translateX(0);
+    visibility: visible;
+    transition-delay: 0s;
   }
 
   .side__close {
@@ -312,6 +316,12 @@ function closeOnMobile() {
 
   .nav2.on::after {
     left: -20px;
+  }
+}
+
+@media (max-width: 720px) {
+  .side {
+    bottom: calc(64px + env(safe-area-inset-bottom));
   }
 }
 </style>

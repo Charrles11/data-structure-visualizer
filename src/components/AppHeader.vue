@@ -15,6 +15,7 @@ const route = useRoute()
 const ui = useUiStore()
 
 const isWorkbench = computed(() => route.meta.chrome === 'full')
+const homeTarget = computed(() => isWorkbench.value ? ui.catalogLocation : { name: 'home' })
 
 const navs = [
   { label: '算法可视化', short: '算法', routeName: 'home', icon: LayoutGrid },
@@ -118,12 +119,13 @@ onBeforeUnmount(() => {
           class="hd__icon-btn"
           title="收起 / 展开算法目录"
           aria-label="收起或展开算法目录"
+          aria-controls="workbench-course-sidebar"
           @click="ui.sidebarOpen = !ui.sidebarOpen"
         >
           <PanelLeft :size="18" :stroke-width="1.8" />
         </button>
 
-        <RouterLink :to="{ name: 'home' }" class="logo">
+        <RouterLink :to="homeTarget" class="logo">
           <span class="logo__mark">
             <svg viewBox="0 0 24 24" width="19" height="19" fill="none" aria-hidden="true">
               <rect x="3" y="5" width="8" height="4" rx="1.6" fill="#fff" opacity=".55" />
@@ -145,7 +147,7 @@ onBeforeUnmount(() => {
           :key="n.label"
           class="hd__tab"
           :class="{ 'is-on': isOn(n) }"
-          :to="{ name: n.routeName }"
+          :to="n.routeName === 'home' ? homeTarget : { name: n.routeName }"
         >
           <component :is="n.icon" :size="15" :stroke-width="1.9" />
           <span>{{ n.label }}</span>
@@ -173,7 +175,7 @@ onBeforeUnmount(() => {
         :key="'m-' + n.label"
         class="hd__mtab"
         :class="{ 'is-on': isOn(n) }"
-        :to="{ name: n.routeName }"
+        :to="n.routeName === 'home' ? homeTarget : { name: n.routeName }"
       >
         <component :is="n.icon" :size="19" :stroke-width="1.9" />
         <span>{{ n.short }}</span>
@@ -414,7 +416,8 @@ onBeforeUnmount(() => {
   }
 
   .hd__icon-btn {
-    display: none;
+    width: 44px;
+    height: 44px;
   }
 
 }

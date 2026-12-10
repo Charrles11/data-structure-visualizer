@@ -26,7 +26,7 @@ const isBfs = computed(() => route.params.category === 'graph' && route.params.s
 
 const algo = computed(() => findAlgorithm(route.params.category, route.params.slug))
 const supported = computed(() => hasDemo(route.params.slug))
-const returnTo = computed(() => ui.catalogReturn?.location ?? { name: 'home' })
+const returnTo = computed(() => ui.catalogLocation)
 
 const kind = computed(() => player.canvasState?.kind || 'array')
 
@@ -173,7 +173,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="wb" :class="{ 'wb--bfs': isBfs }">
-    <AlgoSidebar class="wb__side" />
+    <AlgoSidebar />
 
     <BfsLab v-if="isBfs" :return-to="returnTo" :reduced-motion="reducedMotion"
       :system-reduced-motion="systemReducedMotion" @reduce="ui.setReducedMotion" />
@@ -263,10 +263,6 @@ onBeforeUnmount(() => {
   min-height: 0;
   background: var(--bg1);
   overflow: hidden;
-}
-
-.wb__side {
-  height: 100%;
 }
 
 /* 画布 + 提示 + 数据条这一层：手机上可以整块收起，标题栏留在外面 */
