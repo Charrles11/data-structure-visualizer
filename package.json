@@ -8,7 +8,7 @@
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview --port 4173",
-    "verify": "npm run verify:bfs && npm run verify:playback && npm run verify:practice && npm run verify:quicksort",
+    "verify": "npm run verify:bfs && npm run verify:playback && npm run verify:practice && npm run verify:quicksort && npm run verify:linked-list",
     "verify:bfs": "node --experimental-strip-types scripts/verify-bfs.mjs",
     "verify:practice": "node --experimental-strip-types scripts/verify-practice.mjs",
     "verify:playback": "node --experimental-strip-types scripts/verify-playback.mjs",

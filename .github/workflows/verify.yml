@@ -36,3 +36,5 @@ jobs:
         run: npm run verify:practice
       - name: Verify Lomuto quicksort trace
         run: npm run verify:quicksort
+      - name: Verify singly linked list insertion trace
+        run: npm run verify:linked-list
