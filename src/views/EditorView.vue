@@ -21,27 +21,35 @@ import { runCode, MAX_STEPS } from '@/lib/jstrace/adapt'
 import { samples, defaultSample } from '@/data/editorSamples'
 import { usePlayerStore } from '@/stores/player'
 import { useUiStore } from '@/stores/ui'
+import {
+  DRAFT_KEY, LAST_SUCCESS_KEY, MAX_SOURCE_LENGTH, isSampleSource, loadEditorSource, saveEditorSource,
+} from '@/editor/editorDraft'
 
 const player = usePlayerStore()
 const ui = useUiStore()
-const DRAFT_KEY = 'tuzhan.editor.draft.v1'
-function readDraft() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(DRAFT_KEY))
-    if (typeof saved?.code === 'string') return saved
-  } catch {
-    // A blocked or malformed local draft does not prevent opening the editor.
+const loadedDraft = loadEditorSource(DRAFT_KEY)
+const loadedSuccess = loadEditorSource(LAST_SUCCESS_KEY)
+const code = ref(loadedDraft.record?.code ?? defaultSample.code)
+const sampleId = ref(loadedDraft.record?.sampleId ?? defaultSample.id)
+const lastSuccess = ref(loadedSuccess.record ?? null)
+const draftStatus = ref(loadedDraft.status)
+const successStatus = ref(loadedSuccess.status === 'ok' ? 'saved' : loadedSuccess.status)
+const canRestoreSuccess = computed(() => lastSuccess.value && code.value !== lastSuccess.value.code)
+const storageMessage = computed(() => {
+  if (code.value.length > MAX_SOURCE_LENGTH) return '草稿超过 32,768 字符，当前内容未保存。请复制备份。'
+  if (draftStatus.value === 'unavailable' || successStatus.value === 'unavailable') {
+    return '浏览器存储不可用或已满。请复制需要保留的代码。'
   }
-  return null
-}
-
-const draft = readDraft()
-const code = ref(draft?.code ?? defaultSample.code)
-const sampleId = ref(samples.some(({ id }) => id === draft?.sampleId) ? draft.sampleId : defaultSample.id)
+  if (successStatus.value === 'too-large') return '上次成功运行的代码超过保存上限，关闭页面后无法恢复本次成功记录。'
+  return draftStatus.value === 'invalid' ? '本地草稿无法读取，已打开默认示例。' : ''
+})
+let draftTimer = null
 const selectedSample = computed(() => samples.find((sample) => sample.id === sampleId.value && sample.code === code.value)?.id ?? '')
 const undoDraft = ref(null)
 const diagnostic = ref(null)
 const diagnosticHeading = ref(null)
+const confirmDialog = ref(null)
+const pendingReplacement = ref(null)
 const renderedCode = ref(null)
 const dirty = computed(() => renderedCode.value !== null && code.value !== renderedCode.value)
 const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -141,22 +149,25 @@ function tokenize(line) {
 }
 
 const rows = computed(() =>
-  lines.value.map((text, i) => ({ i, text, tokens: tokenize(text), on: i === curLine.value }))
+  lines.value.map((text, i) => ({
+    i, text, tokens: tokenize(text), on: i === curLine.value, error: diagnostic.value?.error && i + 1 === diagnostic.value.line,
+  }))
 )
 
 /* ---------------- 运行 ---------------- */
 function run() {
   player.pause()
-  const res = runCode(code.value, { maxSteps: MAX_STEPS })
+  const source = { code: code.value, sampleId: sampleId.value }
+  const res = runCode(source.code, { maxSteps: MAX_STEPS })
 
-  if (res.error) {
-    const messages = {
-      empty: ['代码是空的', '在编辑器中输入代码，或从示例载入一段代码。'],
-      syntax: ['语法错误', '检查提示位置附近的括号、引号、逗号或声明。'],
-      runtime: ['运行错误', '检查该行使用的变量、函数和数组下标，再重新运行。'],
+  if (res.diagnostic) {
+    const { kind, message, hint, line, column } = res.diagnostic
+    const partialFrames = kind === 'runtime' ? res.frames.length : 0
+    if (partialFrames) {
+      renderedCode.value = source.code
+      player.loadFrames(res.frames, res.codeLines)
     }
-    const [label, hint] = messages[res.errorKind]
-    diagnostic.value = { label, hint, line: res.errorLine, column: res.errorColumn, detail: res.error, error: true }
+    diagnostic.value = { label: message, hint, line, column, detail: res.error, error: true, partialFrames }
     pane.value = 'code'
     nextTick(() => diagnosticHeading.value?.focus())
     return
@@ -165,7 +176,12 @@ function run() {
   diagnostic.value = res.truncated
     ? { label: `已到 ${MAX_STEPS} 步上限`, hint: '可播放已生成的帧。减少循环次数或检查循环结束条件后再运行。', line: res.limitLine }
     : null
-  renderedCode.value = code.value
+  if (!res.truncated && (lastSuccess.value?.code !== source.code ||
+      lastSuccess.value?.sampleId !== source.sampleId || successStatus.value !== 'saved')) {
+    lastSuccess.value = source
+    successStatus.value = saveEditorSource(LAST_SUCCESS_KEY, source)
+  }
+  renderedCode.value = source.code
   player.loadFrames(res.frames, res.codeLines)
   pane.value = 'result'
 }
@@ -177,9 +193,30 @@ function replaceDraft(next, id = sampleId.value) {
   pane.value = 'code'
 }
 
+function requestReplacement(replacement) {
+  if (code.value === replacement.code) return
+  if (code.value && !isSampleSource(code.value)) {
+    pendingReplacement.value = replacement
+    confirmDialog.value.showModal()
+  } else {
+    replaceDraft(replacement.code, replacement.sampleId)
+  }
+}
+
+function confirmReplacement() {
+  const replacement = pendingReplacement.value
+  confirmDialog.value.close()
+  if (replacement) replaceDraft(replacement.code, replacement.sampleId)
+}
+
 function pickSample(e) {
   const sample = samples.find(({ id }) => id === e.target.value)
-  if (sample) replaceDraft(sample.code, sample.id)
+  e.target.value = selectedSample.value
+  if (sample) requestReplacement({ code: sample.code, sampleId: sample.id, label: sample.name })
+}
+
+function restoreSuccess() {
+  if (lastSuccess.value) replaceDraft(lastSuccess.value.code, lastSuccess.value.sampleId)
 }
 
 function restoreDraft() {
@@ -195,14 +232,41 @@ async function locateDiagnostic() {
   pane.value = 'code'
   await nextTick()
   const field = taEl.value
-  const index = Math.min(Math.max((line || 1) - 1, 0), lines.value.length - 1)
-  const offset = lines.value.slice(0, index).reduce((sum, text) => sum + text.length + 1, 0)
-  const position = offset + Math.min(Math.max((column || 1) - 1, 0), lines.value[index].length)
-  field?.focus()
-  if (!field) return
-  field.setSelectionRange(position, column ? position : offset + lines.value[index].length)
-  field.scrollTop = Math.max(0, index - 2) * parseFloat(getComputedStyle(field).lineHeight)
+  if (!field || !line) return
+
+  const sourceLines = field.value.split('\n')
+  const index = Math.min(line - 1, sourceLines.length - 1)
+  const offset = sourceLines.slice(0, index).reduce((sum, text) => sum + text.length + 1, 0)
+  const end = offset + sourceLines[index].length
+  const position = column ? Math.min(offset + column - 1, end) : offset
+  field.focus({ preventScroll: true })
+  field.setSelectionRange(position, column ? position : end)
+  revealPosition(field, position)
   syncScroll()
+}
+
+function revealPosition(field, position) {
+  // Measure the actual row, including soft wraps on a narrow screen.
+  const style = getComputedStyle(field)
+  const mirror = document.createElement('div')
+  Object.assign(mirror.style, {
+    position: 'fixed', visibility: 'hidden', left: '-10000px', top: '0',
+    width: `${field.clientWidth}px`, boxSizing: 'border-box', padding: style.padding,
+    font: style.font, whiteSpace: style.whiteSpace, wordBreak: style.wordBreak,
+    overflowWrap: style.overflowWrap, tabSize: style.tabSize,
+  })
+  const marker = document.createElement('span')
+  marker.textContent = field.value[position] === '\n' ? '\u200b' : field.value[position] ?? '\u200b'
+  const after = field.value[position] === '\n' ? position : position + 1
+  mirror.append(field.value.slice(0, position), marker, field.value.slice(after))
+  document.body.append(mirror)
+  const box = mirror.getBoundingClientRect()
+  const target = marker.getBoundingClientRect()
+  mirror.remove()
+
+  const y = target.top - box.top
+  field.scrollTop = Math.max(0, y - field.clientHeight / 3)
+  if (!narrow.value) field.scrollLeft = Math.max(0, target.left - box.left - field.clientWidth / 3)
 }
 
 /* Tab 补两个空格；⌘/Ctrl + Enter 直接跑 */
@@ -228,7 +292,7 @@ let tabExits = false
 
 /* 全局快捷键：不在输入框里时接管方向键与空格 */
 function onGlobalKey(e) {
-  if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey
+  if (confirmDialog.value?.open || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey
       || e.target?.closest?.('input, textarea, select, button, a, summary, [contenteditable]')) return
   if (e.key === 'ArrowRight') {
     player.stepForward()
@@ -252,21 +316,26 @@ function syncScroll() {
   if (gutterEl.value) gutterEl.value.style.transform = `translateY(${-scrollTop}px)`
 }
 
+function flushDraft() {
+  if (draftTimer === null) return
+  clearTimeout(draftTimer)
+  draftTimer = null
+  draftStatus.value = saveEditorSource(DRAFT_KEY, { code: code.value, sampleId: sampleId.value })
+}
+
 watch([code, sampleId], () => {
-  try {
-    localStorage.setItem(DRAFT_KEY, JSON.stringify({ code: code.value, sampleId: sampleId.value }))
-  } catch {
-    // Editing and playback are available without storage.
-  }
+  clearTimeout(draftTimer)
+  draftTimer = setTimeout(flushDraft, 350)
 }, { flush: 'sync' })
 watch(code, () => {
-  if (diagnostic.value?.error) diagnostic.value = null
+  diagnostic.value = null
   player.pause()
   nextTick(syncScroll)
-})
+}, { flush: 'sync' })
 
 onMounted(() => {
   window.addEventListener('keydown', onGlobalKey)
+  window.addEventListener('pagehide', flushDraft)
   mq = window.matchMedia('(max-width: 900px)')
   onMq()
   mq.addEventListener?.('change', onMq)
@@ -276,6 +345,8 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onGlobalKey)
+  window.removeEventListener('pagehide', flushDraft)
+  flushDraft()
   mq?.removeEventListener?.('change', onMq)
   mq = null
   motionQuery.removeEventListener('change', updateMotion)
@@ -303,7 +374,7 @@ onBeforeUnmount(() => {
           <ChevronDown :size="14" class="ed__picker-ico" />
         </div>
 
-        <button class="ed__btn ed__btn--ghost" type="button" :disabled="!code" @click="replaceDraft('')">
+        <button class="ed__btn ed__btn--ghost" type="button" :disabled="!code" @click="requestReplacement({ code: '', sampleId })">
           <Eraser :size="15" />
           <span>清空</span>
         </button>
@@ -322,6 +393,8 @@ onBeforeUnmount(() => {
       </div>
       <span role="status">{{ dirty ? '代码已改，重新运行后更新结果' : player.total ? `已生成 ${player.total} 帧` : '运行后可单步查看结果' }}</span>
       <button v-if="undoDraft" type="button" class="ed__text-action" @click="restoreDraft">撤销替换</button>
+      <button v-if="canRestoreSuccess" type="button" class="ed__text-action" @click="restoreSuccess">回到上次能运行的代码</button>
+      <span v-if="storageMessage" class="ed__storage-message" role="status">{{ storageMessage }}</span>
     </div>
 
     <div class="ed__main" :class="{ 'ed__main--diagnostic': diagnostic }">
@@ -332,6 +405,7 @@ onBeforeUnmount(() => {
           <span v-if="diagnostic.column">第 {{ diagnostic.column }} 列</span>
         </h2>
         <p>{{ diagnostic.hint }}</p>
+        <p v-if="diagnostic.partialFrames">已保留出错前的执行轨迹，可在结果区继续单步查看。</p>
         <button v-if="diagnostic.line" type="button" class="ed__text-action" @click="locateDiagnostic">定位到代码</button>
         <details v-if="diagnostic.detail && diagnostic.label !== '代码是空的'">
           <summary>查看原始错误</summary>
@@ -349,7 +423,7 @@ onBeforeUnmount(() => {
         <div class="ed__editor">
           <div v-if="!narrow" class="ed__gutter">
             <div ref="gutterEl" class="ed__gutter-inner">
-              <span v-for="r in rows" :key="r.i" :class="{ 'is-on': r.on }">{{ r.i + 1 }}</span>
+              <span v-for="r in rows" :key="r.i" :class="{ 'is-on': r.on, 'is-error': r.error }">{{ r.i + 1 }}</span>
             </div>
           </div>
 
@@ -358,7 +432,7 @@ onBeforeUnmount(() => {
               v-for="r in rows"
               :key="r.i"
               class="ed__row"
-              :class="{ 'is-on': r.on }"
+              :class="{ 'is-on': r.on, 'is-error': r.error }"
             ><span v-for="(tk, j) in r.tokens" :key="j" :class="tk.c ? `t-${tk.c}` : ''">{{ tk.t }}</span></span></code></pre>
 
             <textarea
@@ -370,6 +444,7 @@ onBeforeUnmount(() => {
               :wrap="narrow ? 'soft' : 'off'"
               aria-label="代码编辑器"
               aria-describedby="ed-keys"
+              :aria-invalid="diagnostic?.error || undefined"
               @scroll="syncScroll"
               @keydown="onKey"
             />
@@ -435,6 +510,16 @@ onBeforeUnmount(() => {
     </div>
     <PlayerControls v-if="player.total" docked :reduced-motion="reducedMotion"
       :system-reduced-motion="systemReducedMotion" @reduce="ui.setReducedMotion" />
+
+    <dialog ref="confirmDialog" class="ed__confirm" aria-labelledby="editor-confirm-title"
+      aria-describedby="editor-confirm-description" @close="!confirmDialog.open && (pendingReplacement = null)">
+      <h2 id="editor-confirm-title">{{ pendingReplacement?.label ? `切换到「${pendingReplacement.label}」？` : '清空当前代码？' }}</h2>
+      <p id="editor-confirm-description">此操作会替换当前草稿。确认后仍可通过「撤销替换」找回它。</p>
+      <div class="ed__confirm-actions">
+        <button type="button" autofocus class="ed__btn ed__btn--ghost" @click="confirmDialog.close()">保留草稿</button>
+        <button type="button" class="ed__btn ed__btn--run" @click="confirmReplacement">{{ pendingReplacement?.label ? '切换示例' : '清空代码' }}</button>
+      </div>
+    </dialog>
   </div>
 </template>
 
@@ -602,6 +687,22 @@ onBeforeUnmount(() => {
 .ed__diagnostic p, .ed__diagnostic details { margin: 3px 0; color: var(--text2); font-size: .83rem; }
 .ed :is(button, summary, select, textarea):focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 .ed__btn:disabled { opacity: .5; }
+.ed__storage-message { width: 100%; }
+
+.ed__confirm {
+  width: min(360px, calc(100% - 32px));
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg2);
+  color: var(--text1);
+  box-shadow: var(--shadow-lg);
+}
+
+.ed__confirm::backdrop { background: rgba(0, 0, 0, .54); }
+.ed__confirm h2 { margin: 0; font-size: 1rem; }
+.ed__confirm p { margin: 6px 0 14px; color: var(--text2); font-size: .85rem; }
+.ed__confirm-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 
 .ed__pane {
   min-width: 0;
@@ -721,6 +822,17 @@ onBeforeUnmount(() => {
 .ed__row.is-on {
   background: rgba(var(--primary-rgb), 0.07);
   box-shadow: inset 2px 0 0 var(--primary);
+}
+
+.ed__gutter-inner span.is-error {
+  color: var(--error);
+  opacity: 1;
+  font-weight: 600;
+}
+
+.ed__row.is-error {
+  box-shadow: inset 2px 0 0 var(--error);
+  background: color-mix(in srgb, var(--error) 13%, transparent);
 }
 
 .ed__ta {
