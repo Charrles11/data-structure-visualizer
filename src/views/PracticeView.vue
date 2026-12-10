@@ -8,14 +8,15 @@ import { computed, onMounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import {
   Trash2, Timer, Flame, Layers, ChevronLeft, ChevronRight,
-  CircleCheck, CircleDashed, TrendingUp, Sparkles,
+  CircleCheck, CircleDashed, Sparkles, ArrowRight,
 } from 'lucide-vue-next'
-import { categories } from '@/data/algorithms'
+import { categories, findAlgorithm } from '@/data/algorithms'
 import { catIcon } from '@/lib/catIcons'
 import { useRecordsStore } from '@/stores/records'
 
 import { useBfsAnswerStore } from '@/practice/answerRecords'
-import { bfsLinkQuery } from '@/algorithms/bfs-link'
+import { bfsLinkQuery, readBfsLink } from '@/algorithms/bfs-link'
+import { bfsWorkbench } from '@/router/locations'
 
 const router = useRouter()
 const store = useRecordsStore()
@@ -26,6 +27,10 @@ const statusFilter = ref('all')
 const sortBy = ref('recent')
 const page = ref(1)
 const PAGE_SIZE = 6
+const exercises = [
+  { preset: 'diamond', title: 'BFS 出队预测', description: '在菱形图里判断下一个出队的节点。' },
+  { preset: 'transfer', title: 'BFS 换图练习', description: '换一张图，试着从新的队列中判断队首。' },
+]
 
 onMounted(() => {
   store.load()
@@ -63,8 +68,9 @@ const filtered = computed(() => {
   let arr = allRecords.value
   if (catFilter.value !== 'all') arr = arr.filter((r) => r.categoryName === catFilter.value)
   if (statusFilter.value !== 'all') {
-    const want = statusFilter.value === 'done'
-    arr = arr.filter((r) => r.finished === want)
+    arr = statusFilter.value === 'wrong'
+      ? arr.filter((record) => record.kind === 'bfs-answer' && record.correct === false)
+      : arr.filter((record) => record.finished === (statusFilter.value === 'done'))
   }
   if (sortBy.value === 'recent') {
     arr = [...arr].sort((a, b) => (a.date + a.time < b.date + b.time ? 1 : -1))
@@ -166,15 +172,35 @@ function clearAll() {
   resetPage()
 }
 
-function goAlgo(record) {
+function answerLocation(record, retry = false) {
+  if (record.kind !== 'bfs-answer' || !Number.isInteger(record.step) || record.step < 1 || !record.input) return null
+  try {
+    const query = bfsLinkQuery({ input: record.input, presetId: null, step: record.step - Number(retry) })
+    if (!readBfsLink(query)) return null
+    return { ...bfsWorkbench, query: retry ? { ...query, practice: '1' } : query }
+  } catch {
+    return null
+  }
+}
+
+const pendingRetries = computed(() => {
+  const seen = new Set()
+  return answerStore.records.filter((record) => {
+    if (!answerLocation(record, true)) return false
+    const { order, start, nodes, edges } = record.input
+    const key = JSON.stringify([order, start, [...nodes].sort(), edges.map((edge) => [...edge].sort().join('-')).sort()])
+    if (seen.has(key)) return false
+    seen.add(key)
+    return record.correct === false
+  })
+})
+
+function recordLocation(record) {
+  if (record.kind === 'bfs-answer') return answerLocation(record)
   const cat = categories.find((category) => category.name === record.categoryName)
-  if (!cat) return
-  const query = record.kind === 'bfs-answer' && record.input ? bfsLinkQuery({
-    input: record.input,
-    presetId: null,
-    step: record.step,
-  }) : {}
-  router.push({ name: 'workbench', params: { category: cat.id, slug: record.algoKey }, query })
+  return cat && findAlgorithm(cat.id, record.algoKey)
+    ? { name: 'workbench', params: { category: cat.id, slug: record.algoKey } }
+    : null
 }
 </script>
 
@@ -182,92 +208,32 @@ function goAlgo(record) {
   <div class="pv container">
     <header class="pv__head">
       <div>
-        <span class="pv__eyebrow">
-          <TrendingUp :size="13" />
-          本地记录 · 不联网
-        </span>
         <h1 class="pv__title">练习与记录</h1>
         <p class="pv__sub">演示和作答保存在这台设备。统计采用真实记录，示例单独标注。</p>
       </div>
-      <div class="pv__actions">
-        <RouterLink class="btn btn--primary" :to="{ name: 'workbench', params: { category: 'graph', slug: 'bfs' }, query: { practice: '1' } }">
-          做一道 BFS 出队预测
-        </RouterLink>
-        <button class="pv__reset" @click="store.reset()">
-          <Sparkles :size="13" />
-          恢复示例数据
-        </button>
-      </div>
     </header>
 
-    <!-- KPI -->
-    <div class="pv__kpis">
-      <div class="kpi">
-        <span class="kpi__ico"><Layers :size="16" /></span>
-        <strong>{{ activeRecords.length }}</strong>
-        <span class="kpi__label">条记录</span>
-      </div>
-      <div class="kpi">
-        <span class="kpi__ico"><Timer :size="16" /></span>
-        <strong>{{ totalMinutes }}</strong>
-        <span class="kpi__label">分钟总时长</span>
-      </div>
-      <div class="kpi">
-        <span class="kpi__ico"><Flame :size="16" /></span>
-        <strong>{{ streakDays }}</strong>
-        <span class="kpi__label">天连续练习</span>
-      </div>
-      <div class="kpi">
-        <span class="kpi__ico"><CircleCheck :size="16" /></span>
-        <strong>{{ doneRate }}<i>%</i></strong>
-        <span class="kpi__label">完成率</span>
-      </div>
-    </div>
-
-    <!-- 图表 -->
-    <div class="pv__charts">
-      <section class="card chart">
-        <header class="card__head">
-          <h2>最近 7 天</h2>
-          <span class="card__hint">共 {{ fmtShort(week.total) }}</span>
-        </header>
-        <div class="bars">
-          <div v-for="d in week.days" :key="d.key" class="bars__col" :class="{ 'is-today': d.isToday }">
-            <span class="bars__val">{{ d.seconds ? fmtShort(d.seconds) : '' }}</span>
-            <div class="bars__track">
-              <div
-                class="bars__fill"
-                :class="{ 'is-empty': !d.seconds }"
-                :style="{ height: d.seconds ? Math.max(10, (d.seconds / week.max) * 100) + '%' : '3px' }"
-                :title="`${d.label} ${fmtShort(d.seconds)}`"
-              />
-            </div>
-            <span class="bars__day">{{ d.label }}</span>
-            <span class="bars__week">周{{ d.weekday }}</span>
-          </div>
-        </div>
+    <div class="pv__learning">
+      <section class="card pv__activity" aria-labelledby="practice-start">
+        <h2 id="practice-start">开始练习</h2>
+        <RouterLink v-for="exercise in exercises" :key="exercise.preset" class="pv__exercise"
+          :to="{ ...bfsWorkbench, query: { preset: exercise.preset, practice: '1' } }">
+          <span><strong>{{ exercise.title }}</strong><small>{{ exercise.description }}</small></span>
+          <ArrowRight :size="17" aria-hidden="true" />
+        </RouterLink>
       </section>
-
-      <section class="card dist">
-        <header class="card__head">
-          <h2>分类分布</h2>
-          <span class="card__hint">按总时长</span>
-        </header>
-        <ul v-if="dist.length" class="dist__list">
-          <li v-for="d in dist" :key="d.name">
-            <span class="dist__ico"><component :is="d.icon" :size="14" /></span>
-            <div class="dist__body">
-              <div class="dist__top">
-                <strong>{{ d.name }}</strong>
-                <span>{{ d.count }} 条 · {{ fmtShort(d.seconds) }}</span>
-              </div>
-              <div class="dist__track">
-                <i :style="{ width: d.pct + '%' }" />
-              </div>
+      <section class="card pv__activity" aria-labelledby="practice-retry">
+        <h2 id="practice-retry">错题回练<span v-if="pendingRetries.length"> · {{ pendingRetries.length }} 题</span></h2>
+        <p v-if="!pendingRetries.length">暂无待回练的错题。答错的题会出现在这里。</p>
+        <ul v-else class="pv__retries">
+          <li v-for="record in pendingRetries" :key="record.id">
+            <strong>{{ record.values }}</strong>
+            <div class="pv__review-links">
+              <RouterLink :to="answerLocation(record, true)">再做一次</RouterLink>
+              <RouterLink :to="answerLocation(record)">看当时的步骤</RouterLink>
             </div>
           </li>
         </ul>
-        <p v-else class="dist__empty">还没有记录</p>
       </section>
     </div>
 
@@ -289,6 +255,7 @@ function goAlgo(record) {
               <option value="all">全部</option>
               <option value="done">已完成</option>
               <option value="doing">未完成</option>
+              <option value="wrong">答错</option>
             </select>
           </label>
           <label class="pv__group">
@@ -303,17 +270,24 @@ function goAlgo(record) {
             <Trash2 :size="13" />
             清空全部
           </button>
+          <button type="button" class="pv__reset" @click="store.reset()">
+            <Sparkles :size="13" aria-hidden="true" /> 恢复示例数据
+          </button>
         </div>
       </header>
 
       <div v-if="paged.length" class="rows">
-        <div v-for="r in paged" :key="r.id" class="row" @click="goAlgo(r)">
+        <div v-for="r in paged" :key="r.id" class="row">
           <span class="row__ico">
             <component :is="catIcon(catIdOf.get(r.categoryName))" :size="15" />
           </span>
           <div class="row__algo">
             <strong>{{ r.algoName }}</strong>
             <span>{{ r.categoryName }}<template v-if="isDemo(r)"> · 示例</template><template v-else-if="r.kind === 'bfs-answer'"> · {{ r.correct ? '答对' : '答错' }}</template></span>
+            <span v-if="r.kind === 'bfs-answer'">选择 {{ r.selected }} · 正确答案 {{ r.answer }}</span>
+            <RouterLink v-if="recordLocation(r)" class="row__link" :to="recordLocation(r)">
+              {{ r.kind === 'bfs-answer' ? '看当时的步骤' : '打开演示' }}
+            </RouterLink>
           </div>
           <code class="row__vals">{{ r.values }}</code>
           <span class="row__dur">{{ fmt(r.seconds) }}</span>
@@ -323,7 +297,7 @@ function goAlgo(record) {
             <CircleDashed v-else :size="13" />
             {{ r.finished ? '已完成' : '未完成' }}
           </span>
-          <button class="row__del" title="删除这条记录" @click.stop="del(r)">
+          <button class="row__del" type="button" title="删除这条记录" @click="del(r)">
             <Trash2 :size="13" />
           </button>
         </div>
@@ -345,6 +319,78 @@ function goAlgo(record) {
         </button>
       </div>
     </section>
+
+    <details class="pv__statistics">
+      <summary>学习统计</summary>
+      <div class="pv__kpis">
+        <div class="kpi">
+          <span class="kpi__ico"><Layers :size="16" /></span>
+          <strong>{{ activeRecords.length }}</strong>
+          <span class="kpi__label">条记录</span>
+        </div>
+        <div class="kpi">
+          <span class="kpi__ico"><Timer :size="16" /></span>
+          <strong>{{ totalMinutes }}</strong>
+          <span class="kpi__label">分钟总时长</span>
+        </div>
+        <div class="kpi">
+          <span class="kpi__ico"><Flame :size="16" /></span>
+          <strong>{{ streakDays }}</strong>
+          <span class="kpi__label">天连续练习</span>
+        </div>
+        <div class="kpi">
+          <span class="kpi__ico"><CircleCheck :size="16" /></span>
+          <strong>{{ doneRate }}<i>%</i></strong>
+          <span class="kpi__label">完成率</span>
+        </div>
+      </div>
+
+      <div class="pv__charts">
+        <section class="card chart">
+          <header class="card__head">
+            <h2>最近 7 天</h2>
+            <span class="card__hint">共 {{ fmtShort(week.total) }}</span>
+          </header>
+          <div class="bars">
+            <div v-for="d in week.days" :key="d.key" class="bars__col" :class="{ 'is-today': d.isToday }">
+              <span class="bars__val">{{ d.seconds ? fmtShort(d.seconds) : '' }}</span>
+              <div class="bars__track">
+                <div
+                  class="bars__fill"
+                  :class="{ 'is-empty': !d.seconds }"
+                  :style="{ height: d.seconds ? Math.max(10, (d.seconds / week.max) * 100) + '%' : '3px' }"
+                  :title="`${d.label} ${fmtShort(d.seconds)}`"
+                />
+              </div>
+              <span class="bars__day">{{ d.label }}</span>
+              <span class="bars__week">周{{ d.weekday }}</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="card dist">
+          <header class="card__head">
+            <h2>分类分布</h2>
+            <span class="card__hint">按总时长</span>
+          </header>
+          <ul v-if="dist.length" class="dist__list">
+            <li v-for="d in dist" :key="d.name">
+              <span class="dist__ico"><component :is="d.icon" :size="14" /></span>
+              <div class="dist__body">
+                <div class="dist__top">
+                  <strong>{{ d.name }}</strong>
+                  <span>{{ d.count }} 条 · {{ fmtShort(d.seconds) }}</span>
+                </div>
+                <div class="dist__track">
+                  <i :style="{ width: d.pct + '%' }" />
+                </div>
+              </div>
+            </li>
+          </ul>
+          <p v-else class="dist__empty">还没有记录</p>
+        </section>
+      </div>
+    </details>
   </div>
 </template>
 
@@ -363,17 +409,6 @@ function goAlgo(record) {
   flex-wrap: wrap;
 }
 
-.pv__eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 9px;
-  border-radius: 99px;
-  background: var(--primary-soft);
-  font-size: 11.5px;
-  color: var(--primary);
-}
-
 .pv__title {
   margin: 10px 0 0;
   font-size: 27px;
@@ -384,10 +419,44 @@ function goAlgo(record) {
 .pv__sub {
   margin: 7px 0 0;
   font-size: 13px;
-  color: var(--text3);
+  color: var(--text2);
 }
 
-.pv__actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pv__learning {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  margin: 16px 0;
+}
+
+.pv__activity { min-width: 0; padding: 14px; }
+.pv__activity h2 { margin: 0 0 9px; font-size: 1rem; }
+.pv__activity h2 span, .pv__activity p { color: var(--text2); font-size: .85rem; }
+.pv__exercise {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 52px;
+  margin-top: 6px;
+  padding: 7px 10px;
+  border-radius: var(--radius-xs);
+  background: var(--primary-soft);
+  color: var(--primary-deep);
+}
+.pv__exercise small { display: block; color: var(--text2); }
+.pv__exercise:hover { background: var(--hover); }
+.pv__retries { max-height: 220px; overflow: auto; margin: 0; padding: 0; list-style: none; }
+.pv__retries li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 14px; padding: 8px 0; border-top: 1px solid var(--border); }
+.pv__review-links { display: flex; flex-wrap: wrap; gap: 10px; }
+.pv__review-links a, .row__link { color: var(--primary-deep); text-decoration: underline; font-size: .84rem; }
+.pv__statistics { margin-top: 16px; padding: 11px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg2); }
+.pv__statistics summary { cursor: pointer; font-weight: 650; }
+.pv :is(a, button, summary, select):focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+@media (max-width: 620px) {
+  .pv__learning { grid-template-columns: minmax(0, 1fr); }
+}
 
 .pv__reset {
   display: inline-flex;
@@ -710,7 +779,6 @@ function goAlgo(record) {
   gap: 10px;
   padding: 11px 18px;
   border-top: 1px solid var(--border);
-  cursor: pointer;
   transition: background-color 0.16s ease;
 }
 

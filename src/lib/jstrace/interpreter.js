@@ -1307,6 +1307,7 @@ function walkThrowStatement(stmt, nextLi, vars, output, lines, steps, state, opt
 
   const err = new Error(typeof val === 'string' ? val : fv(val));
   err._thrownValue = val;
+  err._interpLine = li;
   throw err;
 }
 

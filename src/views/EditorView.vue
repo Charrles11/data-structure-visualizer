@@ -10,33 +10,44 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   Play,
-  RotateCcw,
   ChevronDown,
   Terminal,
-  Braces,
   CircleAlert,
-  CheckCircle2,
-  Keyboard,
   Eraser,
 } from 'lucide-vue-next'
 import VisualCanvas from '@/components/VisualCanvas.vue'
 import PlayerControls from '@/components/PlayerControls.vue'
 import { runCode, MAX_STEPS } from '@/lib/jstrace/adapt'
-import { mountBit } from '@/composables/useBits'
-import { bit } from '@/lib/bits'
 import { samples, defaultSample } from '@/data/editorSamples'
 import { usePlayerStore } from '@/stores/player'
+import { useUiStore } from '@/stores/ui'
 
 const player = usePlayerStore()
+const ui = useUiStore()
+const DRAFT_KEY = 'tuzhan.editor.draft.v1'
+function readDraft() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(DRAFT_KEY))
+    if (typeof saved?.code === 'string') return saved
+  } catch {
+    // A blocked or malformed local draft does not prevent opening the editor.
+  }
+  return null
+}
 
-const code = ref(defaultSample.code)
-const sampleId = ref(defaultSample.id)
-const errorText = ref('')
-const errorHint = ref('')
-const truncated = ref(false)
-const dirty = ref(false)
-const frameCount = ref(0)
-const elapsed = ref(0)
+const draft = readDraft()
+const code = ref(draft?.code ?? defaultSample.code)
+const sampleId = ref(samples.some(({ id }) => id === draft?.sampleId) ? draft.sampleId : defaultSample.id)
+const selectedSample = computed(() => samples.find((sample) => sample.id === sampleId.value && sample.code === code.value)?.id ?? '')
+const undoDraft = ref(null)
+const diagnostic = ref(null)
+const diagnosticHeading = ref(null)
+const renderedCode = ref(null)
+const dirty = computed(() => renderedCode.value !== null && code.value !== renderedCode.value)
+const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
+const systemReducedMotion = ref(motionQuery.matches)
+const reducedMotion = computed(() => systemReducedMotion.value || ui.reduceMotion)
+const updateMotion = (event) => { systemReducedMotion.value = event.matches }
 
 const taEl = ref(null)
 const preEl = ref(null)
@@ -45,12 +56,13 @@ const gutterEl = ref(null)
 /* 窄屏关掉「高亮层 + 行号槽」这套：它是按「一行代码 = 一个 22px 行块」对齐的，
  * 手机必须软换行，一换行行号就跟内容错位。窄屏退回普通文本域，能读能改。 */
 const narrow = ref(false)
+const pane = ref('code')
 let mq = null
 const onMq = () => { narrow.value = Boolean(mq?.matches) }
 
 const lines = computed(() => code.value.split('\n'))
 const lineCount = computed(() => lines.value.length)
-const curLine = computed(() => (player.frames.length ? player.currentLine : -1))
+const curLine = computed(() => (!dirty.value && player.frames.length ? player.currentLine : -1))
 const logs = computed(() => player.frame?.output || [])
 const hasArray = computed(() => Boolean(player.frame?.hasArray))
 const stats = computed(() => {
@@ -134,50 +146,68 @@ const rows = computed(() =>
 
 /* ---------------- 运行 ---------------- */
 function run() {
-  const t0 = performance.now()
+  player.pause()
   const res = runCode(code.value, { maxSteps: MAX_STEPS })
-  elapsed.value = Math.round(performance.now() - t0)
 
   if (res.error) {
-    errorText.value = res.friendly?.friendly || res.error
-    errorHint.value = res.friendly?.hint || ''
-    truncated.value = false
-    player.loadFrames([], res.codeLines)
-    frameCount.value = 0
+    const messages = {
+      empty: ['代码是空的', '在编辑器中输入代码，或从示例载入一段代码。'],
+      syntax: ['语法错误', '检查提示位置附近的括号、引号、逗号或声明。'],
+      runtime: ['运行错误', '检查该行使用的变量、函数和数组下标，再重新运行。'],
+    }
+    const [label, hint] = messages[res.errorKind]
+    diagnostic.value = { label, hint, line: res.errorLine, column: res.errorColumn, detail: res.error, error: true }
+    pane.value = 'code'
+    nextTick(() => diagnosticHeading.value?.focus())
     return
   }
 
-  errorText.value = ''
-  errorHint.value = ''
-  truncated.value = Boolean(res.truncated)
-  frameCount.value = res.frames.length
-  dirty.value = false
+  diagnostic.value = res.truncated
+    ? { label: `已到 ${MAX_STEPS} 步上限`, hint: '可播放已生成的帧。减少循环次数或检查循环结束条件后再运行。', line: res.limitLine }
+    : null
+  renderedCode.value = code.value
   player.loadFrames(res.frames, res.codeLines)
-  // 帧太多就别自动放：900 帧按 1× 要走十几分钟
-  if (!res.truncated && res.frames.length <= 160) player.play()
+  pane.value = 'result'
 }
 
-function reset() {
-  const s = samples.find((x) => x.id === sampleId.value) || defaultSample
-  code.value = s.code
-  nextTick(run)
+function replaceDraft(next, id = sampleId.value) {
+  undoDraft.value = { code: code.value, sampleId: sampleId.value }
+  sampleId.value = id
+  code.value = next
+  pane.value = 'code'
 }
 
 function pickSample(e) {
-  sampleId.value = e.target.value
-  reset()
+  const sample = samples.find(({ id }) => id === e.target.value)
+  if (sample) replaceDraft(sample.code, sample.id)
 }
 
-function clearCode() {
-  code.value = ''
-  errorText.value = ''
-  player.loadFrames([], [''])
-  frameCount.value = 0
+function restoreDraft() {
+  const previous = undoDraft.value
+  undoDraft.value = null
+  sampleId.value = previous.sampleId
+  code.value = previous.code
+  pane.value = 'code'
+}
+
+async function locateDiagnostic() {
+  const { line, column } = diagnostic.value ?? {}
+  pane.value = 'code'
+  await nextTick()
+  const field = taEl.value
+  const index = Math.min(Math.max((line || 1) - 1, 0), lines.value.length - 1)
+  const offset = lines.value.slice(0, index).reduce((sum, text) => sum + text.length + 1, 0)
+  const position = offset + Math.min(Math.max((column || 1) - 1, 0), lines.value[index].length)
+  field?.focus()
+  if (!field) return
+  field.setSelectionRange(position, column ? position : offset + lines.value[index].length)
+  field.scrollTop = Math.max(0, index - 2) * parseFloat(getComputedStyle(field).lineHeight)
+  syncScroll()
 }
 
 /* Tab 补两个空格；⌘/Ctrl + Enter 直接跑 */
 function onKey(e) {
-  if (e.key === 'Tab') {
+  if (e.key === 'Tab' && !e.shiftKey && !tabExits) {
     e.preventDefault()
     const el = e.target
     const { selectionStart: s, selectionEnd: en } = el
@@ -187,16 +217,19 @@ function onKey(e) {
     })
     return
   }
+  if (e.key === 'Escape') tabExits = true
+  else tabExits = false
   if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
     e.preventDefault()
     run()
   }
 }
+let tabExits = false
 
 /* 全局快捷键：不在输入框里时接管方向键与空格 */
 function onGlobalKey(e) {
-  const tag = (e.target?.tagName || '').toLowerCase()
-  if (tag === 'input' || tag === 'textarea' || tag === 'select') return
+  if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey
+      || e.target?.closest?.('input, textarea, select, button, a, summary, [contenteditable]')) return
   if (e.key === 'ArrowRight') {
     player.stepForward()
     e.preventDefault()
@@ -219,36 +252,33 @@ function syncScroll() {
   if (gutterEl.value) gutterEl.value.style.transform = `translateY(${-scrollTop}px)`
 }
 
+watch([code, sampleId], () => {
+  try {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ code: code.value, sampleId: sampleId.value }))
+  } catch {
+    // Editing and playback are available without storage.
+  }
+}, { flush: 'sync' })
 watch(code, () => {
-  if (player.frames.length) dirty.value = true
+  if (diagnostic.value?.error) diagnostic.value = null
+  player.pause()
   nextTick(syncScroll)
 })
 
-let sparkInst = null
-
-onMounted(async () => {
+onMounted(() => {
   window.addEventListener('keydown', onGlobalKey)
   mq = window.matchMedia('(max-width: 900px)')
   onMq()
   mq.addEventListener?.('change', onMq)
-  nextTick(run)
-  // 点击火花：跟首页同一套反馈，落点有回应
-  sparkInst = await mountBit(document.body, bit('click-spark'), {
-    sparkColor: '#5b4df0', sparkSize: 8, sparkRadius: 20, sparkCount: 6,
-    sparkWidth: 1.5, duration: 400, shape: 'line', layer: 'front',
-  })
+  motionQuery.addEventListener('change', updateMotion)
+  player.loadFrames([], lines.value)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onGlobalKey)
   mq?.removeEventListener?.('change', onMq)
   mq = null
-  try {
-    sparkInst?.destroy?.()
-  } catch (e) {
-    /* 已卸载 */
-  }
-  sparkInst = null
+  motionQuery.removeEventListener('change', updateMotion)
   player.pause()
 })
 </script>
@@ -266,33 +296,54 @@ onBeforeUnmount(() => {
 
       <div class="ed__actions">
         <div class="ed__picker">
-          <select :value="sampleId" aria-label="选择示例" @change="pickSample">
+          <select :value="selectedSample" aria-label="选择示例" @change="pickSample">
+            <option value="" disabled>当前草稿</option>
             <option v-for="s in samples" :key="s.id" :value="s.id">{{ s.name }}</option>
           </select>
           <ChevronDown :size="14" class="ed__picker-ico" />
         </div>
 
-        <button class="ed__btn ed__btn--ghost" title="清空" @click="clearCode">
+        <button class="ed__btn ed__btn--ghost" type="button" :disabled="!code" @click="replaceDraft('')">
           <Eraser :size="15" />
           <span>清空</span>
         </button>
 
-        <button class="ed__btn ed__btn--run" @click="run">
+        <button class="ed__btn ed__btn--run" type="button" @click="run">
           <Play :size="15" fill="currentColor" />
-          <span>运行</span>
-          <em>{{ frameCount }} 帧</em>
+          <span>运行代码</span>
         </button>
       </div>
     </header>
 
-    <div class="ed__main">
+    <div class="ed__status">
+      <div v-if="narrow" class="ed__tabs" role="group" aria-label="代码实验视图">
+        <button type="button" :aria-pressed="pane === 'code'" @click="pane = 'code'">代码</button>
+        <button type="button" :aria-pressed="pane === 'result'" @click="pane = 'result'">结果</button>
+      </div>
+      <span role="status">{{ dirty ? '代码已改，重新运行后更新结果' : player.total ? `已生成 ${player.total} 帧` : '运行后可单步查看结果' }}</span>
+      <button v-if="undoDraft" type="button" class="ed__text-action" @click="restoreDraft">撤销替换</button>
+    </div>
+
+    <div class="ed__main" :class="{ 'ed__main--diagnostic': diagnostic }">
+      <section v-if="diagnostic" class="ed__diagnostic" :class="{ 'is-error': diagnostic.error }" aria-label="运行反馈">
+        <h2 ref="diagnosticHeading" tabindex="-1">
+          <CircleAlert :size="15" aria-hidden="true" /> {{ diagnostic.label }}
+          <span v-if="diagnostic.line"> · 第 {{ diagnostic.line }} 行</span>
+          <span v-if="diagnostic.column">第 {{ diagnostic.column }} 列</span>
+        </h2>
+        <p>{{ diagnostic.hint }}</p>
+        <button v-if="diagnostic.line" type="button" class="ed__text-action" @click="locateDiagnostic">定位到代码</button>
+        <details v-if="diagnostic.detail && diagnostic.label !== '代码是空的'">
+          <summary>查看原始错误</summary>
+          <code>{{ diagnostic.detail }}</code>
+        </details>
+      </section>
       <!-- 左：编辑器 -->
-      <section class="ed__pane ed__pane--code">
+      <section v-show="!narrow || pane === 'code'" class="ed__pane ed__pane--code">
         <div class="ed__file">
           <span class="ed__dot" />
           <strong>main.js</strong>
-          <span class="ed__file-meta">{{ lineCount }} 行 · {{ elapsed }} ms</span>
-          <span v-if="dirty" class="ed__dirty">代码已改，重新运行</span>
+          <span class="ed__file-meta">{{ lineCount }} 行</span>
         </div>
 
         <div class="ed__editor">
@@ -318,50 +369,35 @@ onBeforeUnmount(() => {
               spellcheck="false"
               :wrap="narrow ? 'soft' : 'off'"
               aria-label="代码编辑器"
+              aria-describedby="ed-keys"
               @scroll="syncScroll"
               @keydown="onKey"
             />
           </div>
         </div>
 
-        <div class="ed__foot" :class="{ 'is-error': errorText }">
-          <template v-if="errorText">
-            <CircleAlert :size="14" />
-            <span class="ed__foot-msg">{{ errorText }}</span>
-          </template>
-          <template v-else-if="truncated">
-            <CircleAlert :size="14" />
-            <span class="ed__foot-msg">代码跑到 {{ MAX_STEPS }} 步上限，后面的就没画了</span>
-          </template>
-          <template v-else>
-            <CheckCircle2 :size="14" />
-            <span class="ed__foot-msg">
-              支持 let/const、if/else、for/while、函数与递归 · 数组进画布，标量进变量条
-            </span>
-          </template>
-          <span class="ed__foot-keys"><Keyboard :size="13" /> Ctrl / ⌘ + Enter</span>
+        <div id="ed-keys" class="ed__foot">
+          <span>Ctrl / ⌘ + Enter 运行 · Esc 后按 Tab 离开编辑器</span>
         </div>
       </section>
 
       <!-- 右：动画（视图卡 + 信息卡，两块，不是四个薄片） -->
-      <section class="ed__pane ed__pane--viz">
+      <section v-show="!narrow || pane === 'result'" class="ed__pane ed__pane--viz" :class="{ 'is-reduced': reducedMotion }">
         <div class="ed__view">
         <div class="ed__canvas">
-          <VisualCanvas :kind="'array'" :state="player.canvasState" :empty="!player.frames.length" />
+          <VisualCanvas v-if="player.total" kind="array" :state="player.canvasState" />
 
           <p v-if="player.description" class="ed__desc">
             <span class="ed__desc-idx">{{ player.cursor + 1 }}</span>{{ player.description }}
           </p>
 
           <div v-if="!player.frames.length" class="ed__blank">
-            <p>{{ errorText ? '代码没跑通，左边看报错' : '点「运行」生成动画' }}</p>
+            <p>点击「运行代码」生成执行步骤</p>
           </div>
           <div v-else-if="!hasArray" class="ed__noarr">
             这一帧里没有数组变量，下方「变量」条看标量变化
           </div>
 
-          <!-- 播放条：组件是深色画布专用配色（白字/暗底），必须留在画布内 -->
-          <PlayerControls v-if="player.frames.length" class="ed__player" />
         </div>
         </div>
 
@@ -397,6 +433,8 @@ onBeforeUnmount(() => {
         </div>
       </section>
     </div>
+    <PlayerControls v-if="player.total" docked :reduced-motion="reducedMotion"
+      :system-reduced-motion="systemReducedMotion" @reduce="ui.setReducedMotion" />
   </div>
 </template>
 
@@ -540,24 +578,30 @@ onBeforeUnmount(() => {
   background: var(--primary-deep);
 }
 
-.ed__btn--run em {
-  font-style: normal;
-  font-size: 11.5px;
-  padding-left: 7px;
-  margin-left: 2px;
-  border-left: 1px solid rgba(255, 255, 255, 0.28);
-  opacity: 0.82;
-}
-
 /* ---------------- 主体两栏 ---------------- */
 .ed__main {
   flex: 1;
   min-height: 0;
   display: grid;
+  grid-template-rows: minmax(0, 1fr);
   grid-template-columns: minmax(320px, 0.84fr) minmax(420px, 1.16fr);
   gap: 14px;
   padding: 14px 26px 16px;
 }
+
+.ed__main--diagnostic { grid-template-rows: auto minmax(0, 1fr); }
+.ed__pane--viz.is-reduced :deep(*) { transition: none !important; }
+.ed__status { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; padding: 6px 26px 0; color: var(--text2); font-size: .83rem; }
+.ed__tabs { display: flex; gap: 3px; padding: 2px; border-radius: var(--radius-xs); background: var(--bg3); }
+.ed__tabs button { min-height: 36px; padding: 0 12px; border-radius: var(--radius-xs); }
+.ed__tabs [aria-pressed='true'] { background: var(--tab-on-bg); color: var(--tab-on-fg); font-weight: 650; }
+.ed__text-action { min-height: 32px; color: var(--primary-deep); text-decoration: underline; }
+.ed__diagnostic { grid-column: 1 / -1; padding: 9px 13px; border: 1px solid var(--border); border-inline-start: 3px solid var(--primary); border-radius: var(--radius-xs); background: var(--bg2); overflow-wrap: anywhere; overflow: auto; max-height: 23dvh; }
+.ed__diagnostic.is-error { border-inline-start-color: var(--error); }
+.ed__diagnostic h2 { display: flex; align-items: center; gap: 5px; margin: 0; font-size: .93rem; }
+.ed__diagnostic p, .ed__diagnostic details { margin: 3px 0; color: var(--text2); font-size: .83rem; }
+.ed :is(button, summary, select, textarea):focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.ed__btn:disabled { opacity: .5; }
 
 .ed__pane {
   min-width: 0;
@@ -601,11 +645,6 @@ onBeforeUnmount(() => {
   margin-left: auto;
   font-size: 11.5px;
   color: var(--text3);
-}
-
-.ed__dirty {
-  font-size: 11.5px;
-  color: var(--warning);
 }
 
 .ed__editor {
@@ -733,27 +772,6 @@ onBeforeUnmount(() => {
   background: var(--card-2);
   font-size: 11.5px;
   color: var(--text3);
-}
-
-.ed__foot.is-error {
-  color: var(--error);
-  background: rgba(var(--error-rgb), 0.06);
-}
-
-.ed__foot-msg {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ed__foot-keys {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  flex: none;
-  opacity: 0.8;
 }
 
 /* ---------------- 动画区 ---------------- */
@@ -897,16 +915,6 @@ onBeforeUnmount(() => {
   text-align: center;
 }
 
-/* PlayerControls 自己是 absolute + height:50（工作台里贴画布底部用的），
- * 这里要它当普通横条，必须提高特异性压过去 */
-.ed__pane--viz .ed__player {
-  left: 6px;
-  right: 6px;
-  bottom: 6px;
-  height: 46px;
-  border-radius: 10px;
-}
-
 .ed__blank,
 .ed__noarr {
   position: absolute;
@@ -1035,10 +1043,7 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 900px) {
-  .ed {
-    height: auto;
-    min-height: 0;
-  }
+  .ed__status { padding: 6px 12px 0; }
 
   .ed__bar {
     flex-wrap: wrap;
@@ -1081,6 +1086,9 @@ onBeforeUnmount(() => {
 
   .ed__main {
     grid-template-columns: 1fr;
+    grid-template-rows: none;
+    align-content: start;
+    overflow: auto;
     gap: 10px;
     padding: 10px 12px 16px;
   }
@@ -1136,11 +1144,5 @@ onBeforeUnmount(() => {
     display: none;
   }
 
-  .ed__pane--viz .ed__player {
-    left: 4px;
-    right: 4px;
-    bottom: 4px;
-    height: 44px;
-  }
 }
 </style>

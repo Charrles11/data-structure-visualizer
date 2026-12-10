@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { nextTick, ref } from 'vue'
 import type { BfsQuizQuestion } from '@/practice/bfsQuiz'
+import { bfsWorkbench } from '@/router/locations'
 
-defineProps<{ question: BfsQuizQuestion; answer: string | null; atCheckpoint: boolean }>()
+defineProps<{ question: BfsQuizQuestion; answer: string | null; atCheckpoint: boolean; nextPreset: string }>()
 const emit = defineEmits<{ submit: [node: string]; checkpoint: []; replay: []; close: [] }>()
 const selected = ref('')
 const heading = ref<HTMLHeadingElement>()
@@ -35,6 +36,7 @@ defineExpose({ focusPrompt, focusFeedback })
       <p>{{ question.explanation }}</p>
       <div class="guided-quiz__links">
         <button type="button" @click="emit('replay')">重看答案动画</button>
+        <RouterLink :to="{ ...bfsWorkbench, query: { preset: nextPreset, practice: '1' } }">换图再做一题</RouterLink>
         <RouterLink :to="{ name: 'practice' }">查看作答记录</RouterLink>
       </div>
     </template>

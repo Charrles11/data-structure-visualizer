@@ -43,7 +43,7 @@ const reducedMotion = computed(() => props.reducedMotion)
 const { cursor, step, previous, last, reach, playing, speed, motion, replaying, jump, preview, move, stop, toggle, replay, restore, onCommit } =
   useStepPlayback(steps, bfsPacing, reducedMotion, { limit })
 const answerStore = useBfsAnswerStore()
-let attemptId = ''
+const attemptId = ref('')
 let startedAt = 0
 let loadingPosition = false
 const linkError = ref(false)
@@ -111,7 +111,7 @@ async function startPrediction(useDefault = false) {
     return
   }
   answer.value = null
-  attemptId = createAttemptId()
+  attemptId.value = createAttemptId()
   startedAt = Date.now()
   jump(active.reach)
   await nextTick()
@@ -137,7 +137,7 @@ async function submitPrediction(node: string) {
   const active = question.value
   if (!practicing.value || !active || answer.value !== null || cursor.value !== active.reach || !active.options.includes(node)) return
   answer.value = node
-  answerStore.add(buildAnswerRecord(active, node, { attemptId, seconds: (Date.now() - startedAt) / 1000 }))
+  answerStore.add(buildAnswerRecord(active, node, { attemptId: attemptId.value, seconds: (Date.now() - startedAt) / 1000 }))
   jump(active.revealAt, true)
   await quizPanel.value?.focusFeedback()
 }
@@ -354,7 +354,8 @@ onUnmounted(() => {
             </p>
           </BfsCodePanel>
         </section>
-        <BfsPracticeQuiz v-if="practicing && question" ref="quizPanel" :question="question"
+        <BfsPracticeQuiz v-if="practicing && question" :key="attemptId" ref="quizPanel" :question="question"
+          :next-preset="presetId === 'transfer' ? 'diamond' : 'transfer'"
           :answer="answer" :at-checkpoint="cursor === question.reach"
           @submit="submitPrediction" @checkpoint="returnToCheckpoint" @replay="replayAnswer" @close="closePrediction" />
       </div>

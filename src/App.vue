@@ -64,12 +64,13 @@ onMounted(() => ui.init())
   overflow: hidden;
 }
 
-.app--full {
+.app--full,
+.app--fixed {
   position: fixed;
   inset: 0;
 }
 
-:global(html:has(.app--full)) {
+:global(html:has(.app--full, .app--fixed)) {
   overflow: hidden;
 }
 
@@ -77,15 +78,6 @@ onMounted(() => ui.init())
 @media (max-width: 720px) {
   .app {
     padding-bottom: calc(64px + env(safe-area-inset-bottom));
-  }
-}
-
-/* 工作台内部滚动，播放栏始终可见。编辑器仍使用页面滚动。 */
-@media (max-width: 900px) {
-  .app--fixed {
-    height: auto;
-    min-height: calc(100vh - var(--header-h));
-    overflow: visible;
   }
 }
 

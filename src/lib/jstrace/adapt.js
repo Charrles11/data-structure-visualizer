@@ -247,26 +247,32 @@ export function toFrames(steps, code) {
 export function runCode(code, { maxSteps = MAX_STEPS } = {}) {
   const codeLines = String(code || '').split('\n')
   if (!String(code || '').trim()) {
-    return { frames: [], codeLines, error: '代码是空的' }
+    return { frames: [], codeLines, error: '代码是空的', errorKind: 'empty', errorLine: 1 }
   }
 
   let res
   try {
     res = interpret(code, { trackArrays: true, trackCalls: true, maxSteps })
   } catch (err) {
-    return { frames: [], codeLines, error: err?.message || '解释器异常' }
+    return { frames: [], codeLines, error: err?.message || '解释器异常', errorKind: 'runtime' }
   }
 
   if (res.error) {
     // acorn 的报错是英文 + 行列号，这里折成一句中文，原话留在 hint 里
-    const m = String(res.error).match(/\((\d+):(\d+)\)/)
+    const syntax = res.error.startsWith('Syntax error:')
+    const m = syntax && res.error.match(/\((\d+):(\d+)\)/)
     const friendly = m
       ? {
           friendly: `第 ${m[1]} 行第 ${Number(m[2]) + 1} 列附近语法有问题`,
           hint: String(res.error),
         }
       : res.friendly || null
-    return { frames: [], codeLines, error: res.error, friendly }
+    return {
+      frames: [], codeLines, error: res.error, friendly,
+      errorKind: syntax ? 'syntax' : 'runtime',
+      errorLine: Number(m?.[1] || res.error.match(/^Line (\d+):/)?.[1]) || null,
+      errorColumn: m ? Number(m[2]) + 1 : null,
+    }
   }
 
   const frames = toFrames(res.steps || [], code)
@@ -275,6 +281,7 @@ export function runCode(code, { maxSteps = MAX_STEPS } = {}) {
     codeLines,
     error: null,
     truncated: Boolean(res.truncated),
+    limitLine: res.truncated ? (frames.findLast(({ line }) => line >= 0)?.line ?? -1) + 1 : null,
     output: frames.at(-1)?.output || [],
   }
 }

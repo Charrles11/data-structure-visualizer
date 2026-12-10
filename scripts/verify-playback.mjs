@@ -5,6 +5,7 @@ import { effectScope, ref } from 'vue'
 import { describeFrameChange } from '../src/algorithms/frame-change.js'
 import { sortDemos } from '../src/data/algo/sort.js'
 import { sortDemos2 } from '../src/data/algo/sort2.js'
+import { runCode } from '../src/lib/jstrace/adapt.js'
 
 // ---------- 假计时器、假 document ----------
 const timers = new Map()
@@ -84,6 +85,16 @@ function setup({ count = 11, limit, hidden } = {}) {
 }
 
 console.log('useStepPlayback')
+
+await test('代码实验返回语法位置、运行位置与可回放的上限帧', () => {
+  const syntax = runCode('const a = 1;\nconst b = ;')
+  assert.deepEqual([syntax.errorKind, syntax.errorLine, syntax.errorColumn], ['syntax', 2, 11])
+  const runtime = runCode('let a = 0;\nthrow "example";')
+  assert.deepEqual([runtime.errorKind, runtime.errorLine], ['runtime', 2])
+  const limited = runCode('let i = 0;\nwhile (i < 1000) {\n  i++;\n}', { maxSteps: 12 })
+  assert(limited.truncated && limited.limitLine === 3 && limited.frames.length > 0)
+  assert.equal(runCode(' ').errorKind, 'empty')
+})
 
 await test('连点时取消前一步动画，跳步静态落位，仍可重看当前步', () => {
   const { player, scope } = setup()
