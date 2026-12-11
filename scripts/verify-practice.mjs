@@ -4,7 +4,8 @@ import { createBfsSteps } from '../src/algorithms/bfs.ts'
 import { bfsLinkQuery, readBfsLink } from '../src/algorithms/bfs-link.ts'
 import {
   BFS_ANSWER_STORAGE_KEY,
-  useBfsAnswerStore,
+  TRACK_ANSWER_STORAGE_KEY,
+  useAnswerStore,
 } from '../src/practice/answerRecords.js'
 import {
   buildAnswerRecord,
@@ -13,6 +14,7 @@ import {
   getBfsQuizQuestion,
   isAnswerCorrect,
 } from '../src/practice/bfsQuiz.ts'
+import { buildTrackAnswerRecord, readTrackQuiz, trackAnswerLocation, trackQuizPlayback, trackQuizzes } from '../src/practice/trackQuiz.ts'
 
 const question = createBfsQuizQuestion()
 
@@ -87,7 +89,7 @@ Object.defineProperty(globalThis, 'localStorage', {
 })
 
 setActivePinia(createPinia())
-const answers = useBfsAnswerStore()
+const answers = useAnswerStore()
 answers.load()
 assert.equal(answers.records.length, 0)
 answers.add(right)
@@ -99,7 +101,7 @@ assert.ok(answers.records[0].time)
 assert.equal(JSON.parse(memory.get(BFS_ANSWER_STORAGE_KEY)).length, 1)
 
 setActivePinia(createPinia())
-const reloaded = useBfsAnswerStore()
+const reloaded = useAnswerStore()
 reloaded.load()
 assert.equal(reloaded.records.length, 1, '刷新后应恢复真实作答')
 assert.equal(reloaded.records[0].selected, 'B')
@@ -110,7 +112,7 @@ assert.equal(reloaded.records.length, 0)
 
 memory.set(BFS_ANSWER_STORAGE_KEY, '{broken json')
 setActivePinia(createPinia())
-const recovered = useBfsAnswerStore()
+const recovered = useAnswerStore()
 recovered.load()
 assert.equal(recovered.records.length, 0, '损坏存储应回退为空记录')
 recovered.add(wrong)
@@ -119,3 +121,58 @@ assert.equal(recovered.records.length, 0)
 assert.equal(JSON.parse(memory.get(BFS_ANSWER_STORAGE_KEY)).length, 0)
 
 console.log('verify:practice 通过：检查点 %d，答案帧 %d，答案 %s；独立存储幂等与刷新恢复通过', question.reach, question.revealAt, question.answer)
+
+const [linkedQuiz, lomutoQuiz] = trackQuizzes
+assert.deepEqual([linkedQuiz.reach, linkedQuiz.revealAt, linkedQuiz.answer], [4, 5, '节点 30（自身）'])
+assert.equal(linkedQuiz.frames[linkedQuiz.reach].state.nodes.find(({ id }) => id === 'n2').detached, true)
+assert.equal(linkedQuiz.frames[linkedQuiz.revealAt].state.nodes.find(({ id }) => id === 'n3').next, 'n3')
+assert.deepEqual([lomutoQuiz.reach, lomutoQuiz.revealAt, lomutoQuiz.answer], [10, 11, '2'])
+assert.deepEqual(lomutoQuiz.frames[lomutoQuiz.revealAt].state.arr, [2, 3, 5, 7, 6])
+
+const mixed = recovered
+mixed.add(right)
+for (const quiz of trackQuizzes) {
+  const gated = trackQuizPlayback(quiz, false)
+  assert.equal(gated.step, quiz.reach)
+  assert.deepEqual(gated.frames, quiz.frames.slice(0, quiz.reach + 1))
+  assert(!gated.frames.includes(quiz.frames[quiz.revealAt]))
+  const revealed = trackQuizPlayback(quiz, true)
+  assert.equal(revealed.step, quiz.revealAt)
+  assert.deepEqual(revealed.frames, quiz.frames)
+
+  assert.equal(readTrackQuiz(quiz.category, quiz.slug, quiz.id, quiz.id), null)
+  assert.equal(readTrackQuiz(quiz.category, quiz.slug, [quiz.id], undefined), null)
+  assert.equal(readTrackQuiz('graph', 'bfs', quiz.id, undefined), null)
+  assert.equal(buildTrackAnswerRecord(quiz, 'not an option', 'invalid', 1), null)
+
+  const wrongChoice = quiz.options.find((option) => option !== quiz.answer)
+  const missed = buildTrackAnswerRecord(quiz, wrongChoice, 'wrong-' + quiz.id, 2)
+  const correct = buildTrackAnswerRecord(quiz, quiz.answer, 'right-' + quiz.id, 3)
+  assert.equal(missed.correct, false)
+  assert.equal(correct.correct, true)
+  for (const record of [missed, correct]) {
+    mixed.add(record)
+    mixed.add(record)
+    assert.equal(mixed.records.filter(({ id }) => id === record.id).length, 1)
+    const retry = trackAnswerLocation(record, true)
+    const review = trackAnswerLocation(record)
+    assert.equal(readTrackQuiz(retry.params.category, retry.params.slug, retry.query.practice).mode, 'practice')
+    assert.equal(readTrackQuiz(review.params.category, review.params.slug, undefined, review.query.review).mode, 'review')
+    assert.equal(trackAnswerLocation({ ...record, step: 0 }), null)
+  }
+}
+assert.deepEqual(JSON.parse(memory.get(BFS_ANSWER_STORAGE_KEY)).map(({ id }) => id), [right.id])
+assert.equal(JSON.parse(memory.get(TRACK_ANSWER_STORAGE_KEY)).length, 4)
+setActivePinia(createPinia())
+const allReloaded = useAnswerStore()
+allReloaded.load()
+assert.equal(allReloaded.records.length, 5)
+assert.equal(allReloaded.records.filter(({ kind }) => kind === 'track-answer').length, 4)
+memory.set(BFS_ANSWER_STORAGE_KEY, '{broken json')
+setActivePinia(createPinia())
+const tracksSurvive = useAnswerStore()
+tracksSurvive.load()
+assert.equal(tracksSurvive.records.length, 4)
+tracksSurvive.clear()
+assert.deepEqual(JSON.parse(memory.get(TRACK_ANSWER_STORAGE_KEY)), [])
+console.log('verify:practice 通过：链表与 Lomuto 的预测检查点、答案轨迹、混合记录、回看和重试通过')

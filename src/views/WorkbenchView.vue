@@ -3,8 +3,8 @@
  * 算法演示工作台 —— 三栏布局对齐图码
  * 左：算法目录 250px｜中：画布 + 播放条 + 数据输入｜右：代码面板 430px
  */
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { Maximize2, Minimize2, ChevronDown } from 'lucide-vue-next'
 import AlgoSidebar from '@/components/AlgoSidebar.vue'
 import VisualCanvas from '@/components/VisualCanvas.vue'
@@ -13,6 +13,10 @@ import PlayerControls from '@/components/PlayerControls.vue'
 import DataInputBar from '@/components/DataInputBar.vue'
 import LinkedInsertInputBar from '@/components/LinkedInsertInputBar.vue'
 import BfsLab from '@/components/BfsLab.vue'
+import PracticeQuiz from '@/components/PracticeQuiz.vue'
+import { createAttemptId } from '@/practice/bfsQuiz'
+import { useAnswerStore } from '@/practice/answerRecords'
+import { buildTrackAnswerRecord, readTrackQuiz, trackQuizLocation, trackQuizPlayback, trackQuizzes } from '@/practice/trackQuiz'
 import { findAlgorithm } from '@/data/algorithms'
 import { hasDemo } from '@/data/algo'
 import { describeFrameChange } from '@/algorithms/frame-change'
@@ -20,6 +24,7 @@ import { usePlayerStore } from '@/stores/player'
 import { useUiStore } from '@/stores/ui'
 
 const route = useRoute()
+const router = useRouter()
 const player = usePlayerStore()
 const ui = useUiStore()
 
@@ -27,7 +32,18 @@ const isBfs = computed(() => route.params.category === 'graph' && route.params.s
 
 const algo = computed(() => findAlgorithm(route.params.category, route.params.slug))
 const supported = computed(() => hasDemo(route.params.slug))
-const returnTo = computed(() => ui.catalogLocation)
+const trackPractice = computed(() => readTrackQuiz(
+  route.params.category, route.params.slug, route.query.practice, route.query.review,
+))
+const practicing = computed(() => trackPractice.value?.mode === 'practice')
+const returnTo = computed(() => trackPractice.value ? { name: 'practice' } : ui.catalogLocation)
+const answerStore = useAnswerStore()
+const answer = ref(null)
+const quizPanel = ref(null)
+const stepDetail = ref(null)
+const attemptId = ref('')
+let startedAt = 0
+const nextQuiz = computed(() => trackQuizzes.find(({ id }) => id !== trackPractice.value?.question.id))
 
 const kind = computed(() => player.canvasState?.kind || 'array')
 
@@ -60,24 +76,60 @@ watch(palette, (v) => {
   paletteOpen.value = false
 })
 
+function loadPracticeTrack(question, revealed) {
+  const { frames, code, step } = trackQuizPlayback(question, revealed)
+  player.loadFrames(frames, code, question.slug)
+  player.seek(step)
+}
+
 function boot() {
   zoomed.value = false
+  answer.value = null
   if (isBfs.value) {
     player.pause()
     return
   }
-  const slug = route.params.slug
-  player.load(slug, [])
+  const current = trackPractice.value
+  if (current) {
+    pane.value = 'canvas'
+    loadPracticeTrack(current.question, current.mode === 'review')
+    if (current.mode === 'practice') {
+      attemptId.value = createAttemptId(Date.now(), Math.random(), 'track-answer')
+      startedAt = Date.now()
+      nextTick(() => quizPanel.value?.focusPrompt())
+    }
+    return
+  }
+  player.load(route.params.slug, [])
   const step = Number(route.query.step)
   if (Number.isInteger(step) && step > 0) player.seek(step)
 }
 
-boot()
+function submitPrediction(selected) {
+  const question = trackPractice.value?.question
+  if (!practicing.value || !question || answer.value !== null || player.cursor !== question.reach) return
+  const record = buildTrackAnswerRecord(question, selected, attemptId.value, (Date.now() - startedAt) / 1000)
+  if (!record) return
+  answer.value = record.selected
+  answerStore.add(record)
+  pane.value = 'canvas'
+  loadPracticeTrack(question, true)
+  player.replayFrame()
+  nextTick(() => quizPanel.value?.focusFeedback())
+}
 
-watch(
-  () => [route.params.category, route.params.slug],
-  () => boot()
-)
+async function replayAnswer() {
+  if (answer.value === null) return
+  pane.value = 'canvas'
+  player.seek(trackPractice.value.question.revealAt)
+  player.replayFrame()
+  await nextTick()
+  stepDetail.value?.focus()
+}
+
+function returnToPractice() {
+  void router.push({ name: 'practice' })
+}
 
 /* 键盘快捷键：验收要求「键盘可以完成核心播放」。
  * ← / → 切步，空格播放暂停，Home 回到第一帧（重看），End 跳到末帧。
@@ -124,6 +176,11 @@ const syncNarrow = () => {
   else pane.value = 'canvas'
 }
 syncNarrow()
+watch(
+  [() => route.params.category, () => route.params.slug, () => route.query.practice, () => route.query.review],
+  boot,
+  { immediate: true },
+)
 
 const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)')
 const systemReducedMotion = ref(motionPreference.matches)
@@ -173,7 +230,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="wb" :class="{ 'wb--bfs': isBfs }">
+  <div class="wb" :class="{ 'wb--bfs': isBfs, 'wb--practice': practicing }">
     <AlgoSidebar />
 
     <BfsLab v-if="isBfs" :return-to="returnTo" :reduced-motion="reducedMotion"
@@ -181,7 +238,7 @@ onBeforeUnmount(() => {
     <section v-else class="wb__stage">
       <header class="wb__bar">
         <div class="wb__title-wrap">
-          <RouterLink class="wb__back" :to="returnTo">返回目录</RouterLink>
+          <RouterLink class="wb__back" :to="returnTo">{{ trackPractice ? '返回练习' : '返回目录' }}</RouterLink>
           <div class="wb__title-line">
             <h1 class="wb__title">{{ algo?.name || '未找到该算法' }}</h1>
             <span v-if="!supported" class="wb__todo">待接入</span>
@@ -235,7 +292,8 @@ onBeforeUnmount(() => {
             </button>
           </div>
 
-          <div v-if="supported && player.description" class="wb__step" :aria-live="player.playing ? 'off' : 'polite'">
+          <div v-if="supported && player.description" ref="stepDetail" class="wb__step" tabindex="-1"
+            :aria-live="player.playing ? 'off' : 'polite'">
             <p class="wb__desc">
               <span class="wb__desc-idx">{{ player.cursor + 1 }}</span>
               {{ player.description }}
@@ -245,13 +303,21 @@ onBeforeUnmount(() => {
             </p>
           </div>
           <p v-if="!supported" class="wb__hint">该算法还没有接入演示数据</p>
-          <LinkedInsertInputBar v-if="route.params.slug === 'linked-list-insert'" />
-          <DataInputBar v-else-if="supported" />
+          <template v-if="!trackPractice">
+            <LinkedInsertInputBar v-if="route.params.slug === 'linked-list-insert'" />
+            <DataInputBar v-else-if="supported" />
+          </template>
         </div>
 
         <CodePanel v-show="visibleCode" class="wb__code" :visible="visibleCode"
           :lesson="String(route.params.slug)" :lines="player.codeLines" :current-line="supported ? player.currentLine : -1" />
       </div>
+      <PracticeQuiz v-if="practicing && trackPractice" :key="attemptId" ref="quizPanel" class="wb__quiz"
+        :title="trackPractice.question.title" :question="trackPractice.question" :answer="answer"
+        :at-checkpoint="player.cursor === trackPractice.question.reach"
+        :next-to="nextQuiz && trackQuizLocation(nextQuiz)" next-label="换一题"
+        @submit="submitPrediction" @checkpoint="player.seek(trackPractice.question.reach)"
+        @replay="replayAnswer" @close="returnToPractice" />
       <PlayerControls v-if="supported && player.total" docked :show-replay="showReplay" :can-replay="!!change"
         :reduced-motion="reducedMotion" :system-reduced-motion="systemReducedMotion" @reduce="ui.setReducedMotion" />
     </section>
@@ -295,6 +361,13 @@ onBeforeUnmount(() => {
 }
 
 .wb__workspace--expanded { grid-template-columns: minmax(0, 1fr); }
+
+.wb__quiz {
+  flex: none;
+  margin: .35rem .75rem;
+  max-height: 38dvh;
+  overflow: auto;
+}
 
 /* ---------- 标题行 ---------- */
 .wb__bar {
@@ -624,6 +697,10 @@ onBeforeUnmount(() => {
   .wb__canvas {
     flex: none;
     height: clamp(175px, 37dvh, 320px);
+  }
+
+  .wb--practice .wb__canvas {
+    height: clamp(120px, 24dvh, 220px);
   }
 
   /* 分段开关：手机上只有它，没有别的入口能切到代码 */

@@ -1,11 +1,19 @@
 <script setup lang="ts">
-import { nextTick, ref } from 'vue'
-import type { BfsQuizQuestion } from '@/practice/bfsQuiz'
-import { bfsWorkbench } from '@/router/locations'
+import { nextTick, ref, useId } from 'vue'
+import type { RouteLocationRaw } from 'vue-router'
 
-defineProps<{ question: BfsQuizQuestion; answer: string | null; atCheckpoint: boolean; nextPreset: string }>()
-const emit = defineEmits<{ submit: [node: string]; checkpoint: []; replay: []; close: [] }>()
+defineProps<{
+  title: string
+  question: { prompt: string; options: readonly string[]; answer: string; explanation: string }
+  answer: string | null
+  atCheckpoint: boolean
+  nextTo?: RouteLocationRaw
+  nextLabel?: string
+  incorrectFeedback?: string
+}>()
+const emit = defineEmits<{ submit: [choice: string]; checkpoint: []; replay: []; close: [] }>()
 const selected = ref('')
+const headingId = useId()
 const heading = ref<HTMLHeadingElement>()
 const feedback = ref<HTMLHeadingElement>()
 
@@ -23,20 +31,20 @@ defineExpose({ focusPrompt, focusFeedback })
 </script>
 
 <template>
-  <section class="panel guided-quiz" aria-labelledby="bfs-quiz-title">
+  <section class="panel guided-quiz" :aria-labelledby="headingId">
     <div class="guided-quiz__head">
-      <h2 id="bfs-quiz-title" ref="heading" tabindex="-1">预测下一步出队</h2>
+      <h2 :id="headingId" ref="heading" tabindex="-1">{{ title }}</h2>
       <button type="button" @click="emit('close')">{{ answer === null ? '退出练习' : '关闭结果' }}</button>
     </div>
 
     <template v-if="answer !== null">
       <h3 ref="feedback" tabindex="-1" class="guided-quiz__result">
-        {{ answer === question.answer ? '答对了' : `你选了 ${answer}，这一步是 ${question.answer} 出队` }}
+        {{ answer === question.answer ? '答对了' : (incorrectFeedback || `你选了 ${answer}，正确答案是 ${question.answer}`) }}
       </h3>
       <p>{{ question.explanation }}</p>
       <div class="guided-quiz__links">
         <button type="button" @click="emit('replay')">重看答案动画</button>
-        <RouterLink :to="{ ...bfsWorkbench, query: { preset: nextPreset, practice: '1' } }">换图再做一题</RouterLink>
+        <RouterLink v-if="nextTo" :to="nextTo">{{ nextLabel }}</RouterLink>
         <RouterLink :to="{ name: 'practice' }">查看作答记录</RouterLink>
       </div>
     </template>
@@ -44,9 +52,9 @@ defineExpose({ focusPrompt, focusFeedback })
       <fieldset :disabled="!atCheckpoint">
         <legend>{{ atCheckpoint ? question.prompt : '回到检查点后选择答案。' }}</legend>
         <div v-if="atCheckpoint" class="guided-quiz__options">
-          <label v-for="node in question.options" :key="node">
-            <input v-model="selected" type="radio" name="bfs-dequeue" :value="node" />
-            <span>{{ node }}</span>
+          <label v-for="option in question.options" :key="option">
+            <input v-model="selected" type="radio" :name="headingId" :value="option" />
+            <span>{{ option }}</span>
           </label>
         </div>
       </fieldset>
@@ -57,7 +65,10 @@ defineExpose({ focusPrompt, focusFeedback })
 </template>
 
 <style scoped>
-.guided-quiz { grid-column: 1 / -1; min-width: 0; padding: .75rem; }
+.guided-quiz { grid-column: 1 / -1; min-width: 0; padding: .75rem; background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius); }
+.guided-quiz button { min-height: 36px; padding: .3rem .65rem; border: 1px solid var(--border); border-radius: var(--radius-xs); }
+.guided-quiz button.primary { background: var(--tab-on-bg); color: var(--tab-on-fg); border-color: var(--tab-on-bg); }
+.guided-quiz button:disabled { opacity: .55; }
 .guided-quiz__head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .4rem; align-items: center; }
 .guided-quiz fieldset { min-width: 0; padding: 0; margin: .5rem 0; border: 0; }
 .guided-quiz legend { color: var(--text2); overflow-wrap: anywhere; }
@@ -67,5 +78,5 @@ defineExpose({ focusPrompt, focusFeedback })
 .guided-quiz__options label:has(input:checked) { background: var(--primary-soft); border-color: var(--primary); }
 .guided-quiz__result { margin: .6rem 0 .35rem; font-size: 1rem; }
 .guided-quiz__links { display: flex; flex-wrap: wrap; gap: .45rem .7rem; align-items: center; }
-.guided-quiz a { color: var(--bfs-active); text-decoration: underline; text-underline-offset: .18em; }
+.guided-quiz a { color: var(--bfs-active, var(--primary-deep)); text-decoration: underline; text-underline-offset: .18em; }
 </style>

@@ -11,6 +11,7 @@ import { useStepPlayback } from '../src/composables/useStepPlayback.ts'
 import { makeCodeListings } from '../src/data/algo/code-listings.js'
 import { readContinueLearning, saveProgress } from '../src/progress/learningProgress.ts'
 import { toPlayerFrames } from '../src/workbench/track.ts'
+import { trackQuizPlayback, trackQuizzes } from '../src/practice/trackQuiz.ts'
 
 const steps = createQuickSortSteps(demo.def)
 const frames = demo.build(demo.def)
@@ -378,6 +379,31 @@ try {
     assert.equal(new Set(steps[0].state.elementIds).size, 5)
     assert(steps.some((frame, index) => describeFrameChange(steps[index - 1]?.state, frame.state)?.moves.length === 2))
     assert.deepEqual(steps.at(-1).state.arr, [-2, -2, 0, 5, 5])
+  })
+
+  await check('shared workbench player cannot advance, seek or replay past either practice checkpoint', async () => {
+    const { usePlayerStore } = await vite.ssrLoadModule('/src/stores/player.js')
+    const player = usePlayerStore(createPinia())
+    for (const quiz of trackQuizzes) {
+      const pending = trackQuizPlayback(quiz, false)
+      player.loadFrames(pending.frames, pending.code, quiz.slug)
+      player.seek(pending.step)
+      assert.equal(player.atEnd, true)
+      player.stepForward()
+      player.seek(quiz.revealAt)
+      player.replayFrame()
+      assert.equal(player.cursor, quiz.reach)
+      assert.equal(player.frame.step, quiz.reach)
+      assert.equal(player.frames.length, quiz.reach + 1)
+      const result = trackQuizPlayback(quiz, true)
+      player.loadFrames(result.frames, result.code, quiz.slug)
+      player.seek(result.step)
+      player.replayFrame()
+      assert.equal(player.frame, player.frames[quiz.revealAt])
+      assert.equal(player.motionRequest.replay, true)
+      assert.equal(player.currentLine, quiz.frames[quiz.revealAt].line)
+    }
+    player.pause()
   })
 
   await check('existing VisualCanvas renders the array frame and marker labels via SSR', async () => {

@@ -14,22 +14,31 @@ import { categories, findAlgorithm } from '@/data/algorithms'
 import { catIcon } from '@/lib/catIcons'
 import { useRecordsStore } from '@/stores/records'
 
-import { useBfsAnswerStore } from '@/practice/answerRecords'
+import { isPracticeAnswer, useAnswerStore } from '@/practice/answerRecords'
+import { trackAnswerLocation, trackQuizLocation, trackQuizzes } from '@/practice/trackQuiz'
 import { bfsLinkQuery, readBfsLink } from '@/algorithms/bfs-link'
 import { bfsWorkbench } from '@/router/locations'
 
 const router = useRouter()
 const store = useRecordsStore()
-const answerStore = useBfsAnswerStore()
+const answerStore = useAnswerStore()
 
 const catFilter = ref('all')
 const statusFilter = ref('all')
 const sortBy = ref('recent')
 const page = ref(1)
 const PAGE_SIZE = 6
-const exercises = [
+const bfsExercises = [
   { preset: 'diamond', title: 'BFS 出队预测', description: '在菱形图里判断下一个出队的节点。' },
   { preset: 'transfer', title: 'BFS 换图练习', description: '换一张图，试着从新的队列中判断队首。' },
+]
+const exercises = [
+  ...bfsExercises.map(({ preset, title, description }) => ({
+    id: preset, title, description, to: { ...bfsWorkbench, query: { preset, practice: '1' } },
+  })),
+  ...trackQuizzes.map((question) => ({
+    id: question.id, title: question.title, description: question.description, to: trackQuizLocation(question),
+  })),
 ]
 
 onMounted(() => {
@@ -69,7 +78,7 @@ const filtered = computed(() => {
   if (catFilter.value !== 'all') arr = arr.filter((r) => r.categoryName === catFilter.value)
   if (statusFilter.value !== 'all') {
     arr = statusFilter.value === 'wrong'
-      ? arr.filter((record) => record.kind === 'bfs-answer' && record.correct === false)
+      ? arr.filter((record) => isPracticeAnswer(record) && record.correct === false)
       : arr.filter((record) => record.finished === (statusFilter.value === 'done'))
   }
   if (sortBy.value === 'recent') {
@@ -161,7 +170,7 @@ function resetPage() {
 }
 
 function del(record) {
-  if (record.kind === 'bfs-answer') answerStore.remove(record.id)
+  if (isPracticeAnswer(record)) answerStore.remove(record.id)
   else store.remove(record.id)
   if (page.value > totalPages.value) page.value = totalPages.value
 }
@@ -173,6 +182,7 @@ function clearAll() {
 }
 
 function answerLocation(record, retry = false) {
+  if (record.kind === 'track-answer') return trackAnswerLocation(record, retry)
   if (record.kind !== 'bfs-answer' || !Number.isInteger(record.step) || record.step < 1 || !record.input) return null
   try {
     const query = bfsLinkQuery({ input: record.input, presetId: null, step: record.step - Number(retry) })
@@ -183,12 +193,17 @@ function answerLocation(record, retry = false) {
   }
 }
 
+function exerciseKey(record) {
+  if (record.kind === 'track-answer') return record.questionId
+  const { order, start, nodes, edges } = record.input
+  return JSON.stringify([order, start, [...nodes].sort(), edges.map((edge) => [...edge].sort().join('-')).sort()])
+}
+
 const pendingRetries = computed(() => {
   const seen = new Set()
   return answerStore.records.filter((record) => {
     if (!answerLocation(record, true)) return false
-    const { order, start, nodes, edges } = record.input
-    const key = JSON.stringify([order, start, [...nodes].sort(), edges.map((edge) => [...edge].sort().join('-')).sort()])
+    const key = exerciseKey(record)
     if (seen.has(key)) return false
     seen.add(key)
     return record.correct === false
@@ -196,7 +211,7 @@ const pendingRetries = computed(() => {
 })
 
 function recordLocation(record) {
-  if (record.kind === 'bfs-answer') return answerLocation(record)
+  if (isPracticeAnswer(record)) return answerLocation(record)
   const cat = categories.find((category) => category.name === record.categoryName)
   return cat && findAlgorithm(cat.id, record.algoKey)
     ? { name: 'workbench', params: { category: cat.id, slug: record.algoKey } }
@@ -216,8 +231,8 @@ function recordLocation(record) {
     <div class="pv__learning">
       <section class="card pv__activity" aria-labelledby="practice-start">
         <h2 id="practice-start">开始练习</h2>
-        <RouterLink v-for="exercise in exercises" :key="exercise.preset" class="pv__exercise"
-          :to="{ ...bfsWorkbench, query: { preset: exercise.preset, practice: '1' } }">
+        <RouterLink v-for="exercise in exercises" :key="exercise.id" class="pv__exercise"
+          :to="exercise.to">
           <span><strong>{{ exercise.title }}</strong><small>{{ exercise.description }}</small></span>
           <ArrowRight :size="17" aria-hidden="true" />
         </RouterLink>
@@ -227,7 +242,7 @@ function recordLocation(record) {
         <p v-if="!pendingRetries.length">暂无待回练的错题。答错的题会出现在这里。</p>
         <ul v-else class="pv__retries">
           <li v-for="record in pendingRetries" :key="record.id">
-            <strong>{{ record.values }}</strong>
+            <strong>{{ record.kind === 'track-answer' ? record.algoName : record.values }}</strong>
             <div class="pv__review-links">
               <RouterLink :to="answerLocation(record, true)">再做一次</RouterLink>
               <RouterLink :to="answerLocation(record)">看当时的步骤</RouterLink>
@@ -283,10 +298,10 @@ function recordLocation(record) {
           </span>
           <div class="row__algo">
             <strong>{{ r.algoName }}</strong>
-            <span>{{ r.categoryName }}<template v-if="isDemo(r)"> · 示例</template><template v-else-if="r.kind === 'bfs-answer'"> · {{ r.correct ? '答对' : '答错' }}</template></span>
-            <span v-if="r.kind === 'bfs-answer'">选择 {{ r.selected }} · 正确答案 {{ r.answer }}</span>
+            <span>{{ r.categoryName }}<template v-if="isDemo(r)"> · 示例</template><template v-else-if="isPracticeAnswer(r)"> · {{ r.correct ? '答对' : '答错' }}</template></span>
+            <span v-if="isPracticeAnswer(r)">选择 {{ r.selected }} · 正确答案 {{ r.answer }}</span>
             <RouterLink v-if="recordLocation(r)" class="row__link" :to="recordLocation(r)">
-              {{ r.kind === 'bfs-answer' ? '看当时的步骤' : '打开演示' }}
+              {{ isPracticeAnswer(r) ? '看当时的步骤' : '打开演示' }}
             </RouterLink>
           </div>
           <code class="row__vals">{{ r.values }}</code>

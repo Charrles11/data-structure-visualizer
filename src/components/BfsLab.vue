@@ -13,9 +13,10 @@ import { useStepPlayback } from '../composables/useStepPlayback'
 import { loadProgress, saveProgress } from '../progress/learningProgress'
 import BfsQueueGraph from './BfsQueueGraph.vue'
 import BfsPlayer from './BfsPlayer.vue'
-import BfsPracticeQuiz from './BfsPracticeQuiz.vue'
+import PracticeQuiz from './PracticeQuiz.vue'
+import { bfsWorkbench } from '../router/locations'
 import { buildAnswerRecord, createAttemptId, getBfsQuizQuestion } from '../practice/bfsQuiz'
-import { useBfsAnswerStore } from '../practice/answerRecords'
+import { useAnswerStore } from '../practice/answerRecords'
 import BfsCodePanel from './BfsCodePanel.vue'
 import BfsOrderComparison from './BfsOrderComparison.vue'
 import '../styles/bfs-workbench.css'
@@ -36,13 +37,13 @@ const question = computed(() => getBfsQuizQuestion(input.value, steps.value))
 const practiceReturn = shallowRef<BfsPosition | null>(null)
 const practicing = computed(() => practiceReturn.value !== null)
 const answer = ref<string | null>(null)
-const quizPanel = ref<InstanceType<typeof BfsPracticeQuiz>>()
+const quizPanel = ref<InstanceType<typeof PracticeQuiz>>()
 const practiceButton = ref<HTMLButtonElement>()
 const limit = computed(() => practicing.value && answer.value === null ? question.value?.reach : undefined)
 const reducedMotion = computed(() => props.reducedMotion)
 const { cursor, step, previous, last, reach, playing, speed, motion, replaying, jump, preview, move, stop, toggle, replay, restore, onCommit } =
   useStepPlayback(steps, bfsPacing, reducedMotion, { limit })
-const answerStore = useBfsAnswerStore()
+const answerStore = useAnswerStore()
 const attemptId = ref('')
 let startedAt = 0
 let loadingPosition = false
@@ -354,8 +355,10 @@ onUnmounted(() => {
             </p>
           </BfsCodePanel>
         </section>
-        <BfsPracticeQuiz v-if="practicing && question" :key="attemptId" ref="quizPanel" :question="question"
-          :next-preset="presetId === 'transfer' ? 'diamond' : 'transfer'"
+        <PracticeQuiz v-if="practicing && question" :key="attemptId" ref="quizPanel" :question="question"
+          title="预测下一步出队" next-label="换图再做一题"
+          :next-to="{ ...bfsWorkbench, query: { preset: presetId === 'transfer' ? 'diamond' : 'transfer', practice: '1' } }"
+          :incorrect-feedback="`你选了 ${answer}，这一步是 ${question.answer} 出队`"
           :answer="answer" :at-checkpoint="cursor === question.reach"
           @submit="submitPrediction" @checkpoint="returnToCheckpoint" @replay="replayAnswer" @close="closePrediction" />
       </div>

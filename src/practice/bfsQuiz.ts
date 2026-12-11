@@ -68,8 +68,8 @@ export function isAnswerCorrect(selected: string, answer: string): boolean {
 }
 
 /** 一次作答一个标识，刷新页面不会重复新增。 */
-export function createAttemptId(now = Date.now(), salt = Math.random()): string {
-  return `bfs-answer-${now.toString(36)}-${salt.toString(36).slice(2, 8)}`
+export function createAttemptId(now = Date.now(), salt = Math.random(), kind = 'bfs-answer'): string {
+  return `${kind}-${now.toString(36)}-${salt.toString(36).slice(2, 8)}`
 }
 
 export function buildAnswerRecord(
