@@ -29,6 +29,29 @@ export function findNextLine(lines, fromLine) {
   return -1;
 }
 
+function makeRuntimeError(ErrorType, message) {
+  const error = new ErrorType(message);
+  error._thrownValue = { name: error.name, message };
+  return error;
+}
+
+// Keep unbound lookup distinct from a binding whose value is undefined.
+function readIdentifier(name, vars, allowUnbound = false) {
+  if (Object.hasOwn(vars, name)) {
+    const value = vars[name];
+    if (value === TDZ) throw makeRuntimeError(ReferenceError, `Cannot access '${name}' before initialization`);
+    return value;
+  }
+  if (name === 'Infinity') return Infinity;
+  if (name === 'NaN') return NaN;
+  if (name === 'undefined' || allowUnbound) return undefined;
+  throw makeRuntimeError(ReferenceError, `${name} is not defined`);
+}
+
+function propertyError(action, object, property) {
+  return makeRuntimeError(TypeError, `Cannot ${action} properties of ${object} (${action === 'read' ? 'reading' : 'setting'} '${String(property)}')`);
+}
+
 // ── Safely evaluate an AST expression node against current vars ──
 export function evalNode(node, vars) {
   if (!node) return undefined;
@@ -38,23 +61,7 @@ export function evalNode(node, vars) {
       return node.value;
 
     case 'Identifier':
-      if (node.name in vars) {
-        if (vars[node.name] === TDZ) {
-          const err = new Error(`Cannot access '${node.name}' before initialization`);
-          err.name = 'ReferenceError';
-          err._thrownValue = { name: 'ReferenceError' };
-          throw err;
-        }
-        return vars[node.name];
-      }
-      // Built-in constants
-      if (node.name === 'undefined') return undefined;
-      if (node.name === 'true') return true;
-      if (node.name === 'false') return false;
-      if (node.name === 'null') return null;
-      if (node.name === 'Infinity') return Infinity;
-      if (node.name === 'NaN') return NaN;
-      return undefined;
+      return readIdentifier(node.name, vars);
 
     case 'TemplateLiteral': {
       let result = '';
@@ -86,7 +93,7 @@ export function evalNode(node, vars) {
 
     case 'UpdateExpression': {
       const name = node.argument.name;
-      const old = vars[name];
+      const old = readIdentifier(name, vars);
       if (node.operator === '++') { vars[name] = old + 1; return node.prefix ? old + 1 : old; }
       if (node.operator === '--') { vars[name] = old - 1; return node.prefix ? old - 1 : old; }
       return old;
@@ -179,7 +186,9 @@ export function evalBinary(node, vars) {
 }
 
 export function evalUnary(node, vars) {
-  const arg = evalNode(node.argument, vars);
+  const arg = node.operator === 'typeof' && node.argument.type === 'Identifier'
+    ? readIdentifier(node.argument.name, vars, true)
+    : evalNode(node.argument, vars);
   switch (node.operator) {
     case '-': return -arg;
     case '+': return +arg;
@@ -208,7 +217,8 @@ export function evalAssign(node, vars) {
   if (node.left.type === 'MemberExpression') {
     const obj = evalNode(node.left.object, vars);
     const prop = node.left.computed ? evalNode(node.left.property, vars) : node.left.property.name;
-    if (obj && typeof obj === 'object') {
+    if (obj == null) throw propertyError('set', obj, prop);
+    if (typeof obj === 'object') {
       switch (node.operator) {
         case '=': obj[prop] = val; break;
         case '+=': obj[prop] = obj[prop] + val; break;
@@ -223,8 +233,8 @@ export function evalAssign(node, vars) {
 
 export function evalMember(node, vars) {
   const obj = evalNode(node.object, vars);
-  if (obj === undefined || obj === null) return undefined;
   const prop = node.computed ? evalNode(node.property, vars) : node.property.name;
+  if (obj == null) throw propertyError('read', obj, prop);
 
   // Built-in property access
   if (prop === 'length' && (Array.isArray(obj) || typeof obj === 'string')) return obj.length;
@@ -243,16 +253,24 @@ export function evalCall(node, vars) {
 
   // Array/Object methods via member expression
   if (node.callee.type === 'MemberExpression') {
-    const obj = evalNode(node.callee.object, vars);
+    const target = node.callee.object;
+    // Built-in calls have separate dispatch from user variables.
+    const builtin = target.type === 'Identifier' && !Object.hasOwn(vars, target.name)
+      && (target.name === 'Object' || target.name === 'Math');
+    const obj = builtin ? null : evalNode(target, vars);
     const method = node.callee.computed ? evalNode(node.callee.property, vars) : node.callee.property.name;
 
-    // Static methods: Object.keys, Object.values, Object.entries
-    if (node.callee.object.type === 'Identifier' && node.callee.object.name === 'Object') {
-      const arg = evalNode(node.arguments[0], vars);
-      if (method === 'keys') return Object.keys(arg || {});
-      if (method === 'values') return Object.values(arg || {});
-      if (method === 'entries') return Object.entries(arg || {});
+    if (builtin) {
+      if (target.name === 'Object' && ['keys', 'values', 'entries'].includes(method)) {
+        return Object[method](evalNode(node.arguments[0], vars));
+      }
+      if (target.name === 'Math' && Object.hasOwn(Math, method) && typeof Math[method] === 'function') {
+        return Math[method](...node.arguments.map(arg => evalNode(arg, vars)));
+      }
+      throw makeRuntimeError(TypeError, `${target.name}.${String(method)} is not a function`);
     }
+
+    if (obj == null) throw propertyError('read', obj, method);
 
     if (Array.isArray(obj)) {
       const args = node.arguments.map(a => evalNode(a, vars));
@@ -316,32 +334,24 @@ export function evalCall(node, vars) {
       }
       return fn.call(obj, ...args);
     }
+    throw makeRuntimeError(TypeError, `${String(method)} is not a function`);
   }
 
-  // Math functions
-  if (node.callee.type === 'MemberExpression' &&
-      node.callee.object.type === 'Identifier' &&
-      node.callee.object.name === 'Math') {
-    const method = node.callee.property.name;
-    const args = node.arguments.map(a => evalNode(a, vars));
-    if (Math[method]) return Math[method](...args);
-  }
-
-  // User-defined function calls
+  // User functions and the editor's existing built-in helpers.
   if (node.callee.type === 'Identifier') {
-    const fn = vars[node.callee.name];
-    if (typeof fn === 'function') {
-      const args = node.arguments.map(a => evalNode(a, vars));
-      return fn(...args);
+    const { name } = node.callee;
+    if (!Object.hasOwn(vars, name)) {
+      if (name === 'parseInt') return parseInt(...node.arguments.map(a => evalNode(a, vars)));
+      if (name === 'parseFloat') return parseFloat(evalNode(node.arguments[0], vars));
+      if (name === 'String') return String(evalNode(node.arguments[0], vars));
+      if (name === 'Number') return Number(evalNode(node.arguments[0], vars));
+      if (name === 'Boolean') return Boolean(evalNode(node.arguments[0], vars));
+      if (name === 'isNaN') return isNaN(evalNode(node.arguments[0], vars));
+      if (name === 'isFinite') return isFinite(evalNode(node.arguments[0], vars));
     }
-    // Built-in globals
-    if (node.callee.name === 'parseInt') return parseInt(...node.arguments.map(a => evalNode(a, vars)));
-    if (node.callee.name === 'parseFloat') return parseFloat(evalNode(node.arguments[0], vars));
-    if (node.callee.name === 'String') return String(evalNode(node.arguments[0], vars));
-    if (node.callee.name === 'Number') return Number(evalNode(node.arguments[0], vars));
-    if (node.callee.name === 'Boolean') return Boolean(evalNode(node.arguments[0], vars));
-    if (node.callee.name === 'isNaN') return isNaN(evalNode(node.arguments[0], vars));
-    if (node.callee.name === 'isFinite') return isFinite(evalNode(node.arguments[0], vars));
+    const fn = readIdentifier(name, vars);
+    if (typeof fn !== 'function') throw makeRuntimeError(TypeError, `${name} is not a function`);
+    return fn(...node.arguments.map(a => evalNode(a, vars)));
   }
 
   return undefined;
@@ -451,10 +461,11 @@ const _CLOSURE_BUILTINS = new Set([
 // ── Seed TDZ markers for let/const declared in a statement list ───────────
 export function seedTDZ(stmts, vars) {
   for (const s of stmts) {
-    if (s.type === 'VariableDeclaration' && (s.kind === 'let' || s.kind === 'const')) {
-      for (const d of s.declarations) {
-        if (d.id && d.id.type === 'Identifier') vars[d.id.name] = TDZ;
-      }
+    if (s.type !== 'VariableDeclaration') continue;
+    for (const d of s.declarations) {
+      if (d.id?.type !== 'Identifier') continue;
+      if (s.kind !== 'var') vars[d.id.name] = TDZ;
+      else if (!Object.hasOwn(vars, d.id.name)) vars[d.id.name] = undefined;
     }
   }
 }

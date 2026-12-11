@@ -313,12 +313,15 @@ export function interpret(code, options = {}) {
     // [本仓定制] 返回结构化语句行号，供编辑器定位运行错误。
     const errorLine = runtimeErr._interpLine == null ? null : runtimeErr._interpLine + 1;
     const errLine = errorLine ?? '?';
+    const detail = runtimeErr.name && runtimeErr.name !== 'Error'
+      ? `${runtimeErr.name}: ${runtimeErr.message}`
+      : runtimeErr.message;
     const fe = friendlyError(runtimeErr.message, code, typeof errLine === 'number' ? errLine : undefined);
     steps.push(makeStep(-1, -1, vars, output, null, 'error',
       `${fe.friendly}\n\n${fe.hint}\n\n(Technical detail: ${runtimeErr.message})`,
       `ERROR at line ${errLine}`, state, options, true));
     setGlobalTrackClosures(false);
-    return { steps, error: `Line ${errLine}: ${runtimeErr.message}`, friendly: fe, errorLine };
+    return { steps, error: `Line ${errLine}: ${detail}`, friendly: fe, errorLine };
   }
 
   // Done step

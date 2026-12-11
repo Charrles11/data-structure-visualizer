@@ -177,6 +177,7 @@ const huffCode = [
   '        HT[i].weight = HT[s1].weight + HT[s2].weight;',
   '    }',
   '}',
+  '// 最后一次合并得到哈夫曼树的根。',
 ]
 
 function buildHuffman() {
@@ -327,7 +328,17 @@ const avlCode = [
   '    return B;',
   '}',
   '',
-  '// LR / RL：先转孩子统一成 LL / RR，再转自己',
+  '// LR / RL：先转孩子，再转失衡节点',
+  '',
+  'BiTree RotateLR(BiTree T) {',
+  '    T->lchild = RotateRR(T->lchild);',
+  '    return RotateLL(T);',
+  '}',
+  '',
+  'BiTree RotateRL(BiTree T) {',
+  '    T->rchild = RotateLL(T->rchild);',
+  '    return RotateRR(T);',
+  '}',
 ]
 
 function buildAvl(vals) {
@@ -458,12 +469,12 @@ function buildAvl(vals) {
     }
     if (kind === 'LR') {
       T.left = rotLeft(T.left)
-      r.add(28, `LR 型第一步：先对左孩子 ${T.left ? T.left.val : ''} 左旋，把「><」掰成「//」，形态统一成 LL。`, collect({
+      r.add(29, `LR 型第一步：先对左孩子 ${T.left ? T.left.val : ''} 左旋，把「><」掰成「//」，形态统一成 LL。`, collect({
         active: T.id,
         note: 'LR 第一步：先转孩子',
       }), vv([{ k: '步骤', v: '1 / 2' }]))
       const nb = rotRight(T)
-      r.add(12, `LR 型第二步：再对 ${T.val} 右旋。两次旋转后 ${nb.val} 上位，两边高度都回到 ${nb.h - 1}，平衡恢复。`, collect({
+      r.add(30, `LR 型第二步：再对 ${T.val} 右旋。两次旋转后 ${nb.val} 上位，两边高度都回到 ${nb.h - 1}，平衡恢复。`, collect({
         active: nb.id,
         note: `LR 两次旋转完成：${nb.val} 上位`,
       }), vv([{ k: '新根', v: String(nb.val) }]))
@@ -471,12 +482,12 @@ function buildAvl(vals) {
     }
     /* RL */
     T.right = rotRight(T.right)
-    r.add(28, `RL 型第一步：先对右孩子 ${T.right ? T.right.val : ''} 右旋，把「<>」掰成「\\\\」，形态统一成 RR。`, collect({
+    r.add(34, `RL 型第一步：先对右孩子 ${T.right ? T.right.val : ''} 右旋，把「<>」掰成「\\\\」，形态统一成 RR。`, collect({
       active: T.id,
       note: 'RL 第一步：先转孩子',
     }), vv([{ k: '步骤', v: '1 / 2' }]))
     const nb = rotLeft(T)
-    r.add(20, `RL 型第二步：再对 ${T.val} 左旋。两次旋转完成，${nb.val} 上位。四种情况处理完，AVL 的任何插入都逃不出这四类。`, collect({
+    r.add(35, `RL 型第二步：再对 ${T.val} 左旋。两次旋转完成，${nb.val} 上位。四种情况处理完，AVL 的任何插入都逃不出这四类。`, collect({
       active: nb.id,
       note: `RL 两次旋转完成：${nb.val} 上位`,
     }), vv([{ k: '新根', v: String(nb.val) }]))

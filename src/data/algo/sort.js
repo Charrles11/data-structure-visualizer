@@ -1,7 +1,7 @@
 /**
  * 排序 · 前 5 个：直接插入 / 折半插入 / 希尔 / 冒泡 / 简单选择
  */
-import { recorder, arrState, arrayMagnitude, swapArrayEntries } from './_util.js'
+import { recorder, arrState, arrayMagnitude, swapArrayEntries, withSortInput } from './_util.js'
 
 const bars = (arr, note, extra = {}) =>
   arrState(arr, { bars: true, note, ...extra })
@@ -23,7 +23,7 @@ const insertCode = [
 ]
 
 function buildInsertSort(vals) {
-  const arr = vals.slice(0, 10)
+  const arr = vals.slice()
   const n = arr.length
   const r = recorder()
 
@@ -95,7 +95,7 @@ const binInsertCode = [
 ]
 
 function buildBinInsert(vals) {
-  const arr = vals.slice(0, 10)
+  const arr = vals.slice()
   const n = arr.length
   const r = recorder()
   let cmp = 0
@@ -180,7 +180,7 @@ const shellCode = [
 ]
 
 function buildShellSort(vals) {
-  const arr = vals.slice(0, 10)
+  const arr = vals.slice()
   const n = arr.length
   const r = recorder()
 
@@ -255,7 +255,7 @@ const bubbleCode = [
 ]
 
 function buildBubbleSort(vals) {
-  const arr = vals.slice(0, 10)
+  const arr = vals.slice()
   const elementIds = arr.map((_, index) => index)
   const barMax = arrayMagnitude(arr)
   const snapshot = (note, extra) => bars(arr, note, { elementIds, barMax, ...extra })
@@ -317,7 +317,7 @@ const selectCode = [
 ]
 
 function buildSelectSort(vals) {
-  const arr = vals.slice(0, 10)
+  const arr = vals.slice()
   const elementIds = arr.map((_, index) => index)
   const barMax = arrayMagnitude(arr)
   const snapshot = (note, extra) => bars(arr, note, { elementIds, barMax, ...extra })
@@ -367,9 +367,9 @@ function buildSelectSort(vals) {
 }
 
 export const sortDemos = {
-  'insert-sort': { code: insertCode, def: [49, 38, 65, 97, 76, 13, 27, 49], input: '49,38,65,97,76,13,27,49', build: (v) => buildInsertSort(v) },
-  'binary-insert-sort': { code: binInsertCode, def: [49, 38, 65, 97, 76, 13, 27, 49], input: '49,38,65,97,76,13,27,49', build: (v) => buildBinInsert(v) },
-  'shell-sort': { code: shellCode, def: [49, 38, 65, 97, 76, 13, 27, 49], input: '49,38,65,97,76,13,27,49', build: (v) => buildShellSort(v) },
-  'bubble-sort': { code: bubbleCode, def: [49, 38, 65, 97, 76, 13, 27, 49], input: '49,38,65,97,76,13,27,49', build: (v) => buildBubbleSort(v) },
-  'select-sort': { code: selectCode, def: [49, 38, 65, 97, 76, 13, 27, 49], input: '49,38,65,97,76,13,27,49', build: (v) => buildSelectSort(v) },
+  'insert-sort': { code: insertCode, def: [49, 38, 65, 97, 76, 13, 27, 49], input: '49,38,65,97,76,13,27,49', ...withSortInput(buildInsertSort, 10) },
+  'binary-insert-sort': { code: binInsertCode, def: [49, 38, 65, 97, 76, 13, 27, 49], input: '49,38,65,97,76,13,27,49', ...withSortInput(buildBinInsert, 10) },
+  'shell-sort': { code: shellCode, def: [49, 38, 65, 97, 76, 13, 27, 49], input: '49,38,65,97,76,13,27,49', ...withSortInput(buildShellSort, 10) },
+  'bubble-sort': { code: bubbleCode, def: [49, 38, 65, 97, 76, 13, 27, 49], input: '49,38,65,97,76,13,27,49', ...withSortInput(buildBubbleSort, 10) },
+  'select-sort': { code: selectCode, def: [49, 38, 65, 97, 76, 13, 27, 49], input: '49,38,65,97,76,13,27,49', ...withSortInput(buildSelectSort, 10) },
 }

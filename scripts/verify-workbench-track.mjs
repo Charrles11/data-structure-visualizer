@@ -281,6 +281,67 @@ try {
     }
   })
 
+  await check('all basic sorting demos preserve valid inputs and reject inputs that would have been truncated', async () => {
+    const { demos, demoMeta } = await vite.ssrLoadModule('/src/data/algo/index.js')
+    const { categories } = await vite.ssrLoadModule('/src/data/algorithms.js')
+    const eightItems = new Set(['quick-sort', 'heap-sort', 'merge-sort', 'radix-sort'])
+    const sorting = categories.find(({ id }) => id === 'sort').items.filter(({ slug }) => slug !== 'quick-sort-lomuto')
+    for (const { slug } of sorting) {
+      const maxItems = eightItems.has(slug) ? 8 : 10
+      const { parseInput } = demoMeta(slug)
+      assert.match(parseInput('').error, /至少 1 个/, slug)
+      assert.match(parseInput('3,abc,5').error, /第 2 项/, slug)
+      assert.match(parseInput('1,,2').error, /分隔符/, slug)
+      assert.match(parseInput('3,1.2').error, /第 2 项/, slug)
+      const boundary = Array.from({ length: maxItems }, (_, index) => index ? maxItems - index : maxItems - 1)
+      assert.deepEqual(parseInput(boundary.join('，')).values, boundary, slug)
+      const overflow = [...boundary, 1]
+      assert.match(parseInput(overflow.join(',')).error, new RegExp(`最多支持 ${maxItems} 个`), slug)
+      assert.throws(() => demos[slug].build(overflow), /最多支持/, slug)
+      const sorted = boundary.slice().sort((a, b) => a - b)
+      const frames = demos[slug].build(boundary)
+      assert.deepEqual(frames.at(-1).state.arr, sorted, slug)
+    }
+    assert.match(demoMeta('radix-sort').parseInput('1,-2').error, /非负整数/)
+    assert.deepEqual(demoMeta('quick-sort').parseInput('-1,0,+2').values, [-1, 0, 2])
+  })
+
+  await check('catalog default frames map to valid code lines and repaired anchors describe the active operation', async () => {
+    const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
+    const { allAlgorithms } = await vite.ssrLoadModule('/src/data/algorithms.js')
+    for (const { slug } of allAlgorithms) {
+      const { frames, code } = buildSteps(slug, [])
+      assert(frames.length, slug)
+      for (const { line } of frames) {
+        assert(Number.isInteger(line) && line >= -1 && line < code.length, `${slug}: code line ${line} for ${code.length} rows`)
+      }
+    }
+
+    const corrected = [
+      ['queue-link-no-head', /取走队头/, /Q\.front = p->next/],
+      ['array-store', /两种映射的完整对照/, /j \* m \+ i/],
+      ['tree-huffman', /哈夫曼树建成/, /合并得到哈夫曼树的根/],
+      ['tree-avl', /RL 型第一步/, /rchild = RotateLL/],
+      ['topological', /全部输出完/, /return count == G\.vexnum/],
+      ['critical-path', /关键活动的最早和最迟/, /d == 0/],
+    ]
+    for (const [slug, description, statement] of corrected) {
+      const { frames, code } = buildSteps(slug, [])
+      const frame = frames.find(({ desc }) => description.test(desc))
+      assert(frame, slug)
+      const listing = makeCodeListings(slug, code).cpp
+      assert.match(listing.lines[frame.line + listing.lineOffset], statement, slug)
+    }
+
+    const lr = buildSteps('tree-avl', [30, 10, 20, 25])
+    const leftRotation = lr.frames.find(({ desc }) => desc.startsWith('LR 型第一步'))
+    assert(leftRotation, 'expected an LR rotation')
+    assert.match(lr.code[leftRotation.line], /lchild = RotateRR/)
+    const queue = buildSteps('queue-link-no-head', [10])
+    assert.deepEqual(queue.frames.at(-1).state.nodes, [])
+    assert.deepEqual(queue.frames.at(-1).state.pointers, [])
+  })
+
   await check('linked-list modes play in the shared registry and preserve slots and the C++ highlight', async () => {
     const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
     const { findAlgorithm } = await vite.ssrLoadModule('/src/data/algorithms.js')

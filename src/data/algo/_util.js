@@ -59,6 +59,35 @@ export function arrayMagnitude(values) {
 /** 指针标记快捷构造 */
 export const mk = (i, label, tone = 'pri') => ({ i, label, tone })
 
+/** 让基础排序的输入框和轨迹生成共用同一份约束。 */
+export function withSortInput(build, maxItems, { nonNegative = false } = {}) {
+  function validate(values) {
+    if (!Array.isArray(values) || !values.length) return '请输入至少 1 个整数。'
+    if (values.length > maxItems) return `此演示最多支持 ${maxItems} 个整数，当前有 ${values.length} 项。`
+    const invalid = Array.from(values).findIndex((value) => !Number.isSafeInteger(value) || (nonNegative && value < 0))
+    if (invalid < 0) return null
+    return `第 ${invalid + 1} 项需要是${nonNegative ? '非负' : ''}整数，且不能超出安全整数范围。`
+  }
+
+  return {
+    parseInput(text) {
+      const source = text.trim()
+      if (!source) return { error: validate([]) }
+      const groups = source.split(/[,，、;；]/u).map((part) => part.trim())
+      if (groups.includes('')) return { error: '分隔符两侧都需要整数。' }
+      const values = groups.flatMap((part) => part.split(/\s+/u))
+        .map((token) => /^[+-]?\d+$/u.test(token) ? Number(token) : NaN)
+      const error = validate(values)
+      return error ? { error } : { values }
+    },
+    build(values) {
+      const error = validate(values)
+      if (error) throw new RangeError(error)
+      return build(values)
+    },
+  }
+}
+
 /** 一维数组里找最大值的位数（基数排序用） */
 export function maxDigits(arr) {
   return Math.max(1, ...arr.map((v) => String(Math.abs(Math.trunc(v))).length))

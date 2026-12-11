@@ -1,7 +1,7 @@
 /**
  * 排序 · 后 4 个：快速排序 / 堆排序 / 归并排序 / 基数排序
  */
-import { recorder, arrState, arrayMagnitude, swapArrayEntries } from './_util.js'
+import { recorder, arrState, arrayMagnitude, swapArrayEntries, withSortInput } from './_util.js'
 
 const bars = (arr, note, extra = {}) =>
   arrState(arr, { bars: true, note, ...extra })
@@ -23,7 +23,7 @@ const quickCode = [
 ]
 
 function buildQuickSort(vals) {
-  const arr = vals.slice(0, 8)
+  const arr = vals.slice()
   const elementIds = arr.map((_, index) => index)
   const barMax = arrayMagnitude(arr)
   const n = arr.length
@@ -144,7 +144,7 @@ const heapCode = [
 ]
 
 function buildHeapSort(vals) {
-  const arr = vals.slice(0, 8)
+  const arr = vals.slice()
   const elementIds = arr.map((_, index) => index)
   const barMax = arrayMagnitude(arr)
   const n = arr.length
@@ -242,7 +242,7 @@ const mergeCode = [
 ]
 
 function buildMergeSort(vals) {
-  const arr = vals.slice(0, 8)
+  const arr = vals.slice()
   const n = arr.length
   const r = recorder()
 
@@ -327,7 +327,7 @@ const radixCode = [
 ]
 
 function buildRadixSort(vals) {
-  const arr = vals.slice(0, 8)
+  const arr = vals.slice()
   const n = arr.length
   const r = recorder()
   const maxDigit = Math.max(...arr.map((v) => String(v).length))
@@ -373,24 +373,24 @@ export const sortDemos2 = {
     code: quickCode,
     def: [49, 38, 65, 97, 76, 13, 27],
     input: '49,38,65,97,76,13,27',
-    build: (v) => buildQuickSort(v),
+    ...withSortInput(buildQuickSort, 8),
   },
   'heap-sort': {
     code: heapCode,
     def: [49, 38, 65, 97, 76, 13, 27, 49],
     input: '49,38,65,97,76,13,27,49',
-    build: (v) => buildHeapSort(v),
+    ...withSortInput(buildHeapSort, 8),
   },
   'merge-sort': {
     code: mergeCode,
     def: [49, 38, 65, 97, 76, 13, 27, 49],
     input: '49,38,65,97,76,13,27,49',
-    build: (v) => buildMergeSort(v),
+    ...withSortInput(buildMergeSort, 8),
   },
   'radix-sort': {
     code: radixCode,
     def: [278, 109, 63, 930, 589, 184, 505, 269],
     input: '278,109,63,930,589,184,505,269',
-    build: (v) => buildRadixSort(v),
+    ...withSortInput(buildRadixSort, 8, { nonNegative: true }),
   },
 }

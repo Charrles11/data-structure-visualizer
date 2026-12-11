@@ -366,6 +366,16 @@ const linkQueueNoHeadCode = [
   '        Q.rear = p;',
   '    }',
   '}',
+  '',
+  'bool DeQueue(LinkQueue &Q, ElemType &x) {',
+  '    if (Q.front == NULL) return false;',
+  '    LNode *p = Q.front;',
+  '    x = p->data;',
+  '    Q.front = p->next;',
+  '    if (Q.front == NULL) Q.rear = NULL;',
+  '    free(p);',
+  '    return true;',
+  '}',
 ]
 
 function buildLinkQueue(vals, headNode) {
@@ -424,13 +434,10 @@ function buildLinkQueue(vals, headNode) {
     const h = remain.find((n) => n.id === 0)
     if (h) h.next = outNode.next
   }
-  if (remain.filter((n) => n.head || !n.head).length) {
-    frontId = headNode ? 0 : remain[0]?.id ?? null
-    if (!headNode) frontId = remain.length ? remain[0].id : null
-  }
+  frontId = headNode ? 0 : remain[0]?.id ?? null
   if (rearId === outId) rearId = frontId
 
-  r.add(headNode ? 14 : 12, `DeQueue()：取走队头 ${outNode.val}，让 front 跳过它。${headNode ? '注意如果它是唯一元素，rear 要退回 front，否则 rear 就成了野指针。' : ''}`, {
+  r.add(headNode ? 14 : 16, `DeQueue()：取走队头 ${outNode.val}，让 front 跳过它。${headNode ? '注意如果它是唯一元素，rear 要退回 front，否则 rear 就成了野指针。' : ''}`, {
     kind: 'linked',
     nodes: remain,
     pointers: frontId !== null ? [{ id: frontId, label: frontId === rearId ? 'front / rear' : 'front', tone: 'pri' }].concat(rearId !== frontId ? [{ id: rearId, label: 'rear', tone: 'gold' }] : []) : [],

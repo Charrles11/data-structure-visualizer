@@ -518,7 +518,7 @@ function buildCritical() {
     return e === l
   })
 
-  r.add(16, `关键活动是 ve == vl 的那些，也就是一点余量都没有的：${crit.map(([u, v]) => `${u}→${v}`).join('、')}。这条路上的任何一天延误，总工期都会跟着延。`, st(
+  r.add(13, `关键活动的最早和最迟开始时间相等，也就是一点余量都没有：${crit.map(([u, v]) => `${u}→${v}`).join('、')}。这条路上的任何一天延误，总工期都会跟着延。`, st(
     `关键路径：${crit.map(([u, v]) => `${u}→${v}`).join('、')}`,
     { crit }
   ), [{ k: '关键活动', v: String(crit.length) }, { k: '总工期', v: String(total) }])

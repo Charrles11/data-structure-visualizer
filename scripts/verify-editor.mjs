@@ -153,13 +153,35 @@ test('手动 throw 的原文不被当成语法坐标', () => {
   assert.match(result.error, /\(99:99\)/)
 })
 
-test('null.x 和未声明变量读取记录解释器现有行为', () => {
-  const readNull = runCode('console.log(null.x)')
-  const readMissing = runCode('console.log(missingVariable)')
-  for (const result of [readNull, readMissing]) {
-    assert.equal(result.diagnostic, null)
-    assert.deepEqual(result.output, ['undefined'])
+test('空值属性读写和未声明变量报错并保留真实执行轨迹', () => {
+  for (const [statement, type, hint] of [
+    ['console.log(null.x)', 'TypeError', /确认对象已赋值/],
+    ['let obj; obj.x = 1', 'TypeError', /确认对象已赋值/],
+    ['console.log(missingVariable)', 'ReferenceError', /先声明并赋值/],
+    ['let fn = 42; fn()', 'TypeError', /确认要调用的值是函数/],
+  ]) {
+    const result = runCode(`let list = [2]\nlist.push(7)\n${statement}\nlist.push(9)`)
+    assert.equal(result.diagnostic.kind, 'runtime')
+    assert.equal(result.diagnostic.line, 3)
+    assert.match(result.error, new RegExp(type))
+    assert.match(result.diagnostic.hint, hint)
+    assert.deepEqual(result.frames.at(-1).state.arr, [2, 7])
+    assert.deepEqual(result.output, [])
   }
+})
+
+test('合法的 undefined、内置方法和可捕获的运行错误仍然正常', () => {
+  const result = runCode([
+    'console.log(typeof missingVariable, ({}).missing, later)',
+    'var later = 1',
+    'console.log(Math.max(1, 2), Object.keys({ a: 1 }), typeof Infinity, typeof NaN)',
+    'try { console.log(null.x) } catch (error) { console.log(error.name) }',
+    'try { console.log(missingVariable) } catch (error) { console.log(error.name) }',
+  ].join('\n'))
+  assert.equal(result.diagnostic, null)
+  assert.deepEqual(result.output, ['undefined undefined undefined', '2 ["a"] number number', 'TypeError', 'ReferenceError'])
+  const tdz = runCode('console.log(typeof later)\nlet later = 1')
+  assert.match(tdz.error, /ReferenceError.*before initialization/)
 })
 
 for (const code of ['while(true){}', 'for(;;){}', 'do {} while(true)', 'try { while(true){} } catch (e) { console.log("caught") }']) {
