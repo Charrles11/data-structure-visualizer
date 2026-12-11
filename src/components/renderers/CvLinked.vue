@@ -28,6 +28,7 @@ const doubly = computed(() => Boolean(props.state?.doubly))
 const circular = computed(() => Boolean(props.state?.circular))
 
 const nodes = computed(() => props.state?.nodes || [])
+const teaching = computed(() => Number.isInteger(props.state?.slotCount))
 const svg = ref(null)
 const arrowId = useId()
 
@@ -38,7 +39,7 @@ const PTR_W = 22
 const boxW = computed(() => (doubly.value ? DATA_W + PTR_W * 2 : DATA_W + PTR_W))
 
 const layout = computed(() => {
-  const n = nodes.value.length || 1
+  const n = props.state?.slotCount ?? (nodes.value.length || 1)
   const gap = 38
   const w = boxW.value
   const total = n * w + (n - 1) * gap
@@ -48,13 +49,21 @@ const layout = computed(() => {
   return { n, gap, w, total, scale, startX, y }
 })
 
+const viewBox = computed(() => {
+  if (!teaching.value) return `0 0 ${VB_W} ${VB_H}`
+  const { total, scale } = layout.value
+  const width = Math.min(VB_W, Math.max(420, total * scale + 100))
+  return `${(VB_W - width) / 2} 20 ${width} 340`
+})
+
 const items = computed(() =>
   nodes.value.map((n, i) => {
     const L = layout.value
+    const slot = teaching.value ? n.slot : i
     return {
       ...n,
-      i,
-      x: L.startX + i * (L.w + L.gap) * L.scale,
+      i: slot,
+      x: L.startX + slot * (L.w + L.gap) * L.scale,
       w: L.w * L.scale,
       y: L.y,
       on: n.id === props.state?.active,
@@ -82,9 +91,7 @@ const links = computed(() => {
       if (to) {
         out.push({
           key: `n-${n.id}-${to.id}`,
-          d: circular.value && to.i <= n.i
-            ? loop(n, to)
-            : arc(n.x + n.w, n.y + BOX_H / 2, to.x, to.y + BOX_H / 2, -30),
+          d: nextPath(n, to),
           hot: props.state?.linkFrom === n.id && props.state?.linkTo === to.id,
           changed: changed(n.id, 'next'),
           kind: 'next',
@@ -106,6 +113,17 @@ const links = computed(() => {
   })
   return out
 })
+
+function nextPath(from, to) {
+  if ((circular.value && to.i <= from.i) || (teaching.value && from.id === to.id)) return loop(from, to)
+  if (teaching.value && Math.abs(from.i - to.i) > 1) {
+    const startX = from.x + from.w
+    const endX = to.x
+    const y = from.y + BOX_H / 2
+    return `M${startX},${y} C${startX + 18},${y - 105} ${endX - 18},${y - 105} ${endX},${y}`
+  }
+  return arc(from.x + from.w, from.y + BOX_H / 2, to.x, to.y + BOX_H / 2, -30)
+}
 
 function loop(from, to) {
   const start = from.x + from.w * .8
@@ -151,7 +169,7 @@ watch(() => props.motion, (motion, _previous, onCleanup) => {
 </script>
 
 <template>
-  <svg v-if="items.length" ref="svg" class="cv" :viewBox="`0 0 ${VB_W} ${VB_H}`" preserveAspectRatio="xMidYMid meet">
+  <svg v-if="items.length || teaching" ref="svg" class="cv" :viewBox="viewBox" preserveAspectRatio="xMidYMid meet">
     <defs>
       <marker :id="arrowId" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto">
         <path d="M0,0 L8,4 L0,8 Z" fill="context-stroke" />
@@ -166,7 +184,7 @@ watch(() => props.motion, (motion, _previous, onCleanup) => {
     </g>
 
     <!-- 节点 -->
-    <g v-for="n in items" :key="n.id">
+    <g v-for="n in items" :key="n.id" :data-node-id="n.id">
       <rect
         :x="n.x"
         :y="n.y"
@@ -174,7 +192,7 @@ watch(() => props.motion, (motion, _previous, onCleanup) => {
         height="44"
         rx="3"
         class="cv__box"
-        :class="{ 'is-on': n.on, 'is-fresh': n.fresh }"
+        :class="{ 'is-on': n.on, 'is-fresh': n.fresh, 'is-detached': n.detached }"
       />
 
       <!-- 双链表：prior 区 -->
@@ -189,14 +207,20 @@ watch(() => props.motion, (motion, _previous, onCleanup) => {
       <!-- 单链表：右侧指针区一点 -->
       <template v-else>
         <line :x1="n.x + DATA_W * layout.scale" :y1="n.y" :x2="n.x + DATA_W * layout.scale" :y2="n.y + 44" class="cv__div" />
-        <circle :cx="n.x + (DATA_W + PTR_W * 0.5) * layout.scale" :cy="n.y + 22" r="3" class="cv__dot" :class="{ 'is-changed': changed(n.id, 'next') }" />
-        <text :x="n.x + (DATA_W / 2) * layout.scale" :y="n.y + 28" class="cv__val">{{ n.val }}</text>
+        <text v-if="teaching && n.next === null"
+          :x="n.x + (DATA_W + PTR_W * 0.5) * layout.scale" :y="n.y + 26" class="cv__nil"
+          :class="{ 'is-changed': changed(n.id, 'next') }">∅</text>
+        <circle v-else :cx="n.x + (DATA_W + PTR_W * 0.5) * layout.scale" :cy="n.y + 22" r="3" class="cv__dot"
+          :class="{ 'is-changed': changed(n.id, 'next') }" />
+        <text :x="n.x + (DATA_W / 2) * layout.scale" :y="n.y + 28" class="cv__val"
+          :style="{ fontSize: teaching ? Math.max(9, 16 * layout.scale) + 'px' : undefined }">{{ n.val }}</text>
+        <text v-if="n.detached" :x="n.x + n.w / 2" :y="n.y + BOX_H + 18" class="cv__detached">不可达</text>
       </template>
     </g>
 
     <!-- 末尾 NULL -->
     <text
-      v-if="!circular && items.length"
+      v-if="!teaching && !circular && items.length"
       :x="items[items.length - 1].x + items[items.length - 1].w + 34"
       :y="layout.y + 28"
       class="cv__null"
@@ -217,6 +241,10 @@ watch(() => props.motion, (motion, _previous, onCleanup) => {
 </template>
 
 <style scoped>
+.cv__box.is-detached { stroke: var(--error); stroke-dasharray: 5 3; }
+.cv__nil, .cv__detached { text-anchor: middle; font-size: 12px; }
+.cv__nil { fill: var(--cv-ink-70); }
+.cv__nil.is-changed, .cv__detached { fill: var(--error); }
 .cv {
   width: 100%;
   height: 100%;

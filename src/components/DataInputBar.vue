@@ -11,6 +11,8 @@ import { parseNums } from '@/data/algo/_util'
 
 const player = usePlayerStore()
 const text = ref('')
+const error = ref('')
+const dataInput = ref(null)
 
 const meta = computed(() => demoMeta(player.algoKey))
 const hidden = computed(() => !meta.value || meta.value.noInput)
@@ -18,13 +20,21 @@ const hidden = computed(() => !meta.value || meta.value.noInput)
 watch(
   () => player.algoKey,
   () => {
+    error.value = ''
     text.value = meta.value?.input || (meta.value?.def || []).join(',')
   },
   { immediate: true }
 )
 
 function apply() {
-  const nums = parseNums(text.value, meta.value?.def || [])
+  const parsed = meta.value?.parseInput?.(text.value)
+  if (parsed?.error) {
+    error.value = parsed.error
+    dataInput.value?.focus()
+    return
+  }
+  error.value = ''
+  const nums = parsed?.values ?? parseNums(text.value, meta.value?.def || [])
   text.value = nums.join(',')
   player.load(player.algoKey, nums)
   /* 点「创建」的意图是「跑给我看」，只重建不播等于没反应 */
@@ -32,6 +42,7 @@ function apply() {
 }
 
 function randomize() {
+  error.value = ''
   const n = 6 + Math.floor(Math.random() * 3)
   const nums = Array.from({ length: n }, () => Math.floor(Math.random() * 90) + 10)
   text.value = nums.join(',')
@@ -40,6 +51,7 @@ function randomize() {
 }
 
 function clear() {
+  error.value = ''
   text.value = ''
   player.load(player.algoKey, [])
 }
@@ -50,13 +62,17 @@ function onKey(e) {
 </script>
 
 <template>
-  <div v-if="!hidden" class="di">
+  <div v-if="!hidden" class="di" :class="{ 'di--invalid': error }">
     <input
+      ref="dataInput"
       v-model="text"
       class="di__input"
       type="text"
       placeholder="请输入数据，以逗号隔开"
       aria-label="输入演示数据"
+      :aria-invalid="Boolean(error)"
+      :aria-describedby="error ? 'demo-data-error' : undefined"
+      @input="error = ''"
       @keyup="onKey"
     />
     <button class="di__btn di__btn--main" title="用这组数据重新生成演示" @click="apply">
@@ -71,6 +87,7 @@ function onKey(e) {
       <Trash2 :size="13" />
       清空
     </button>
+    <p v-if="error" id="demo-data-error" class="di__error" role="alert">{{ error }}</p>
   </div>
 </template>
 
@@ -98,6 +115,10 @@ function onKey(e) {
   outline: none;
   transition: border-color 0.2s ease, background-color 0.2s ease;
 }
+
+.di--invalid { flex-wrap: wrap; }
+.di__input[aria-invalid='true'] { border-color: var(--error); }
+.di__error { flex: 1 0 100%; margin: 0; color: var(--error); font-size: 13px; }
 
 .di__input:focus {
   background: var(--bg1);

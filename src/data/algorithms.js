@@ -10,6 +10,7 @@ export const categories = [
     items: [
       { slug: 'array', name: '顺序表-数组', ready: true, desc: '用一段连续内存存元素，随机访问 O(1)，中间插入要整体后移。' },
       { slug: 'link-no-head', name: '单链表-不带头节点', ready: true, desc: 'head 直接指向首元节点，插入删除要单独处理首元节点这一特例。' },
+      { slug: 'linked-list-insert', name: '无头单链表插入', ready: true, desc: '逐步插入节点，对照正确改线与错误顺序造成的脱链和自环。' },
       { slug: 'link-head-node', name: '单链表-带头结点', ready: true, desc: '多加一个不存数据的头结点，插入删除逻辑统一，是教材推荐写法。' },
       { slug: 'link-double-no-head', name: '双链表-不带头结点', ready: true, desc: '每个节点多一个 prior 指针，可双向遍历，删除时不用再找前驱。' },
       { slug: 'link-double-head', name: '双链表-带头结点', ready: true, desc: '双链表加头结点，四个指针的改动顺序是插入正确性的关键。' },
@@ -104,6 +105,7 @@ export const categories = [
       { slug: 'shell-sort', name: '希尔排序', ready: true, desc: '按增量分组做插入排序，增量缩到 1 时基本有序。' },
       { slug: 'bubble-sort', name: '冒泡排序', ready: true, desc: '相邻两两比较交换，一轮冒出一个最大值，可提前退出。' },
       { slug: 'quick-sort', name: '快速排序', ready: true, desc: '选枢轴分区，左边都比它小右边都比它大，再对两半递归。' },
+      { slug: 'quick-sort-lomuto', name: 'Lomuto 快排', ready: true, desc: '以区间末元素为基准，逐步比较、交换并观察基准归位。' },
       { slug: 'select-sort', name: '简单选择排序', ready: true, desc: '每轮选最小值和当前位置交换，交换次数最少。' },
       { slug: 'heap-sort', name: '堆排序', ready: true, desc: '建大根堆后反复取堆顶，取完再向下调整，O(n log n) 原地。' },
       { slug: 'merge-sort', name: '归并排序', ready: true, desc: '不断二分再合并两个有序段，稳定且最坏也是 O(n log n)。' },

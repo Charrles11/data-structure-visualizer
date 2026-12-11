@@ -59,6 +59,6 @@ function sortedArrayChange(before, after) {
 export function describeFrameChange(before, after) {
   if (!before || !after || before.kind !== after.kind) return null
   if (after.kind === 'linked') return linkedChange(before, after)
-  if (after.kind === 'array' && after.bars) return sortedArrayChange(before, after)
+  if (after.kind === 'array') return sortedArrayChange(before, after)
   return null
 }

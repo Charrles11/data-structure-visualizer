@@ -2,6 +2,7 @@
 const cppOnly = new Set([
   'array',
   'link-static',
+  'linked-list-insert',
   'stack-array',
   'stack-link-head',
   'stack-link-no-head',
