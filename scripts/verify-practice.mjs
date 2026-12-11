@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { createPinia, setActivePinia } from 'pinia'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import { createBfsSteps } from '../src/algorithms/bfs.ts'
 import { bfsLinkQuery, readBfsLink } from '../src/algorithms/bfs-link.ts'
 import {
@@ -8,6 +9,9 @@ import {
   useAnswerStore,
 } from '../src/practice/answerRecords.js'
 import {
+  bfsAnswerLocation,
+  bfsExerciseLocation,
+  bfsFromPractice,
   buildAnswerRecord,
   createAttemptId,
   createBfsQuizQuestion,
@@ -71,6 +75,39 @@ assert.equal(right.values, '队列 B,C')
 assert.equal(right.categoryName, '图结构')
 assert.equal(right.step, question.revealAt)
 assert.equal(wrong.seconds, 3)
+
+const router = createRouter({
+  history: createMemoryHistory(),
+  routes: [{ path: '/algorithms/:category/:slug', name: 'workbench', component: {} }],
+})
+const resolveLink = (location) => router.resolve(router.resolve(location).href)
+for (const preset of ['diamond', 'transfer']) {
+  const practiceLink = resolveLink(bfsExerciseLocation(preset, true))
+  assert.equal(bfsFromPractice(practiceLink.query), true)
+  assert.equal(practiceLink.query.practice, '1')
+  assert.equal(readBfsLink(practiceLink.query).presetId, preset)
+
+  const courseLink = resolveLink(bfsExerciseLocation(preset, false))
+  assert.equal(bfsFromPractice(courseLink.query), false, '课程内换图仍应回目录')
+  assert.equal(courseLink.query.practice, '1')
+}
+const customAnswer = buildAnswerRecord(customQuestion, 'Y', { attemptId: 'custom', seconds: 1 })
+for (const record of [wrong, customAnswer]) {
+  const { nodes, edges, start, order } = record.input
+  const expectedInput = { nodes, edges, start, order }
+  const review = resolveLink(bfsAnswerLocation(record))
+  assert.equal(bfsFromPractice(review.query), true)
+  assert.equal(review.query.practice, undefined, '回看不开启测验')
+  assert.deepEqual(readBfsLink(review.query), { input: expectedInput, presetId: null, step: record.step })
+  const retry = resolveLink(bfsAnswerLocation(record, true))
+  assert.equal(bfsFromPractice(retry.query), true)
+  assert.equal(retry.query.practice, '1')
+  assert.deepEqual(readBfsLink(retry.query), { input: expectedInput, presetId: null, step: record.step - 1 })
+}
+assert.equal(bfsAnswerLocation({ ...wrong, step: 0 }), null)
+assert.equal(bfsFromPractice(resolveLink({ ...bfsExerciseLocation('diamond', false), query: bfsLinkQuery(position) }).query), false)
+assert.equal(bfsFromPractice({ from: ['practice', 'other'] }), false)
+console.log('verify:practice 通过：BFS 练习、回看与重试保留来源，课程内预测与普通分享链接仍回目录')
 
 // 同一 attemptId 生成两次是同一个 id，便于刷新时去重
 const seed = 1_764_000_000_000

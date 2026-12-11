@@ -16,8 +16,7 @@ import { useRecordsStore } from '@/stores/records'
 
 import { isPracticeAnswer, useAnswerStore } from '@/practice/answerRecords'
 import { trackAnswerLocation, trackQuizLocation, trackQuizzes } from '@/practice/trackQuiz'
-import { bfsLinkQuery, readBfsLink } from '@/algorithms/bfs-link'
-import { bfsWorkbench } from '@/router/locations'
+import { bfsAnswerLocation, bfsExerciseLocation } from '@/practice/bfsQuiz'
 
 const router = useRouter()
 const store = useRecordsStore()
@@ -34,7 +33,7 @@ const bfsExercises = [
 ]
 const exercises = [
   ...bfsExercises.map(({ preset, title, description }) => ({
-    id: preset, title, description, to: { ...bfsWorkbench, query: { preset, practice: '1' } },
+    id: preset, title, description, to: bfsExerciseLocation(preset, true),
   })),
   ...trackQuizzes.map((question) => ({
     id: question.id, title: question.title, description: question.description, to: trackQuizLocation(question),
@@ -183,14 +182,7 @@ function clearAll() {
 
 function answerLocation(record, retry = false) {
   if (record.kind === 'track-answer') return trackAnswerLocation(record, retry)
-  if (record.kind !== 'bfs-answer' || !Number.isInteger(record.step) || record.step < 1 || !record.input) return null
-  try {
-    const query = bfsLinkQuery({ input: record.input, presetId: null, step: record.step - Number(retry) })
-    if (!readBfsLink(query)) return null
-    return { ...bfsWorkbench, query: retry ? { ...query, practice: '1' } : query }
-  } catch {
-    return null
-  }
+  return record.kind === 'bfs-answer' ? bfsAnswerLocation(record, retry) : null
 }
 
 function exerciseKey(record) {

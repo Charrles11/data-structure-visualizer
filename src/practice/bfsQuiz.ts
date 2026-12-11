@@ -1,6 +1,8 @@
 import { BFS_NEXT_DEQUEUE_CHECKPOINT, createBfsSteps } from '../algorithms/bfs.ts'
 import type { BfsInput, BfsStep } from '../algorithms/bfs.ts'
 import { createBfsPracticeScenarios } from '../algorithms/bfs-teaching.ts'
+import { bfsLinkQuery, readBfsLink } from '../algorithms/bfs-link.ts'
+import { bfsWorkbench } from '../router/locations.js'
 
 /** 出队预测的题面、答案和展示都使用同一条 BFS 轨迹。 */
 export const BFS_QUIZ_ID = 'bfs-dequeue-guided'
@@ -61,6 +63,25 @@ export function createBfsQuizQuestion(): BfsQuizQuestion {
   const question = getBfsQuizQuestion(guided.input, createBfsSteps(guided.input))
   if (!question) throw new Error('Default graph does not provide a BFS question.')
   return question
+}
+
+export function bfsFromPractice(query: Readonly<Record<string, unknown>>): boolean {
+  return query.from === 'practice'
+}
+
+export function bfsExerciseLocation(preset: string, fromPractice: boolean) {
+  return { ...bfsWorkbench, query: { preset, practice: '1', from: fromPractice ? 'practice' : undefined } }
+}
+
+export function bfsAnswerLocation(record: Pick<AnswerRecord, 'input' | 'step'>, retry = false) {
+  if (!Number.isInteger(record.step) || record.step < 1 || !record.input) return null
+  try {
+    const query = bfsLinkQuery({ input: record.input, presetId: null, step: record.step - Number(retry) })
+    if (!readBfsLink(query)) return null
+    return { ...bfsWorkbench, query: { ...query, practice: retry ? '1' : undefined, from: 'practice' } }
+  } catch {
+    return null
+  }
 }
 
 export function isAnswerCorrect(selected: string, answer: string): boolean {

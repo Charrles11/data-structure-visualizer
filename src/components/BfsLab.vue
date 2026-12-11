@@ -14,8 +14,7 @@ import { loadProgress, saveProgress } from '../progress/learningProgress'
 import BfsQueueGraph from './BfsQueueGraph.vue'
 import BfsPlayer from './BfsPlayer.vue'
 import PracticeQuiz from './PracticeQuiz.vue'
-import { bfsWorkbench } from '../router/locations'
-import { buildAnswerRecord, createAttemptId, getBfsQuizQuestion } from '../practice/bfsQuiz'
+import { bfsExerciseLocation, bfsFromPractice, buildAnswerRecord, createAttemptId, getBfsQuizQuestion } from '../practice/bfsQuiz'
 import { useAnswerStore } from '../practice/answerRecords'
 import BfsCodePanel from './BfsCodePanel.vue'
 import BfsOrderComparison from './BfsOrderComparison.vue'
@@ -29,6 +28,8 @@ const props = defineProps<{
 const emit = defineEmits<{ reduce: [enabled: boolean] }>()
 const route = useRoute()
 const router = useRouter()
+const fromPractice = computed(() => bfsFromPractice(route.query))
+const backLocation = computed<RouteLocationRaw>(() => fromPractice.value ? { name: 'practice' } : props.returnTo)
 const firstPreset = bfsPresets[0]
 const input = ref<BfsInput>({ ...firstPreset, order: 'asc' })
 const presetId = ref<string>(firstPreset.id)
@@ -60,7 +61,9 @@ onCommit(({ index, reason }) => {
   shareUrl.value = ''
   if (practicing.value) return
   saveProgress({ input: input.value, presetId: presetId.value || null, step: index })
-  if (hasBfsLink(route.query) || route.query.practice === '1') void router.replace({ query: {} })
+  if (hasBfsLink(route.query) || route.query.practice === '1') {
+    void router.replace({ query: fromPractice.value ? { from: 'practice' } : {} })
+  }
 })
 
 function resetPrediction() {
@@ -120,6 +123,10 @@ async function startPrediction(useDefault = false) {
 }
 
 async function closePrediction() {
+  if (fromPractice.value) {
+    await router.push(backLocation.value)
+    return
+  }
   const returnTo = practiceReturn.value
   resetPrediction()
   if (returnTo) restorePosition(returnTo)
@@ -259,8 +266,10 @@ async function submitInput() {
 }
 
 loadPosition()
-watch(() => route.query, (query) => {
-  if (hasBfsLink(query) || query.practice === '1') loadPosition()
+watch(() => route.query, (query, previousQuery) => {
+  if (route.name !== 'workbench' || route.params.category !== 'graph' || route.params.slug !== 'bfs') return
+  const leftPractice = bfsFromPractice(previousQuery) && !bfsFromPractice(query)
+  if (hasBfsLink(query) || query.practice === '1' || leftPractice) loadPosition()
 })
 
 onMounted(() => {
@@ -277,7 +286,7 @@ onUnmounted(() => {
     <div class="lab-scroll">
       <div class="lab-heading">
         <div>
-          <RouterLink class="back-link" :to="returnTo">返回目录</RouterLink>
+          <RouterLink class="back-link" :to="backLocation">{{ fromPractice ? '返回练习' : '返回目录' }}</RouterLink>
           <h1>广度优先搜索 <span>BFS</span></h1>
           <p>观察无向无权图的遍历顺序、最短边数和父节点。</p>
         </div>
@@ -357,7 +366,7 @@ onUnmounted(() => {
         </section>
         <PracticeQuiz v-if="practicing && question" :key="attemptId" ref="quizPanel" :question="question"
           title="预测下一步出队" next-label="换图再做一题"
-          :next-to="{ ...bfsWorkbench, query: { preset: presetId === 'transfer' ? 'diamond' : 'transfer', practice: '1' } }"
+          :next-to="bfsExerciseLocation(presetId === 'transfer' ? 'diamond' : 'transfer', fromPractice)"
           :incorrect-feedback="`你选了 ${answer}，这一步是 ${question.answer} 出队`"
           :answer="answer" :at-checkpoint="cursor === question.reach"
           @submit="submitPrediction" @checkpoint="returnToCheckpoint" @replay="replayAnswer" @close="closePrediction" />
