@@ -11,6 +11,7 @@ import VisualCanvas from '@/components/VisualCanvas.vue'
 import CodePanel from '@/components/CodePanel.vue'
 import PlayerControls from '@/components/PlayerControls.vue'
 import DataInputBar from '@/components/DataInputBar.vue'
+import LinkedInsertInputBar from '@/components/LinkedInsertInputBar.vue'
 import BfsLab from '@/components/BfsLab.vue'
 import { findAlgorithm } from '@/data/algorithms'
 import { hasDemo } from '@/data/algo'
@@ -244,7 +245,8 @@ onBeforeUnmount(() => {
             </p>
           </div>
           <p v-if="!supported" class="wb__hint">该算法还没有接入演示数据</p>
-          <DataInputBar v-if="supported" />
+          <LinkedInsertInputBar v-if="route.params.slug === 'linked-list-insert'" />
+          <DataInputBar v-else-if="supported" />
         </div>
 
         <CodePanel v-show="visibleCode" class="wb__code" :visible="visibleCode"

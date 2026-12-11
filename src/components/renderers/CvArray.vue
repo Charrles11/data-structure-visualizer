@@ -36,7 +36,7 @@ const cmp = computed(() => hashSet('compare'))
 const srt = computed(() => hashSet('sorted'))
 const emp = computed(() => hashSet('empty'))
 const moved = computed(() => new Set(props.change?.moves?.map(({ id }) => id)))
-const barsLayer = ref(null)
+const itemLayer = ref(null)
 
 /* 槽位布局：小数据量放大格子（6 个元素铺到 84% 宽），20 格以上自动收窄 */
 const layout = computed(() => {
@@ -100,9 +100,9 @@ function barHeight(cell) {
 }
 
 watch(() => props.motion, (motion, _previous, onCleanup) => {
-  if (!motion || !barsLayer.value) return
+  if (!motion || !itemLayer.value) return
   const moves = props.change?.moves ?? []
-  const elements = new Map([...barsLayer.value.querySelectorAll('[data-sort-item]')]
+  const elements = new Map([...itemLayer.value.querySelectorAll('[data-sort-item]')]
     .map((element) => [element.dataset.sortItem, element]))
   const animations = []
 
@@ -139,7 +139,7 @@ const frame = computed(() => {
     <text v-if="state?.note" :x="VB_W / 2" y="46" class="cv__note">{{ state.note }}</text>
 
     <!-- 柱状图模式 -->
-    <g v-if="bars" ref="barsLayer">
+    <g v-if="bars" ref="itemLayer">
       <g v-for="c in cells" :key="c.id ?? `slot-${c.i}`" :data-sort-item="c.id">
         <rect v-if="!c.blank" :x="c.x" :y="c.baseY - barHeight(c)" :width="c.boxW" :height="barHeight(c)"
           rx="3" class="cv__bar" :class="{ 'is-on': c.on, 'is-hot': c.hot, 'is-done': c.done, 'is-moved': c.moving }" />
@@ -154,8 +154,8 @@ const frame = computed(() => {
     </g>
 
     <!-- 方格模式 -->
-    <g v-else>
-      <g v-for="c in cells" :key="'c' + c.i">
+    <g v-else ref="itemLayer">
+      <g v-for="c in cells" :key="c.id ?? `slot-${c.i}`" :data-sort-item="c.id">
         <rect
           :x="c.x"
           :y="c.baseY - c.boxH / 2"
@@ -163,13 +163,13 @@ const frame = computed(() => {
           :height="c.boxH"
           :rx="c.boxH > 70 ? 6 : 3"
           class="cv__cell"
-          :class="{ 'is-on': c.on, 'is-hot': c.hot, 'is-done': c.done, 'is-blank': c.blank }"
+          :class="{ 'is-on': c.on, 'is-hot': c.hot, 'is-done': c.done, 'is-blank': c.blank, 'is-moved': c.moving }"
         />
         <text v-if="!c.blank" :x="c.cx" :y="c.baseY + 8" class="cv__val">
           {{ c.v }}
         </text>
-        <text :x="c.cx" :y="c.baseY + c.boxH / 2 + 26" class="cv__idx">{{ c.i }}</text>
       </g>
+      <text v-for="c in cells" :key="'cx' + c.i" :x="c.cx" :y="c.baseY + c.boxH / 2 + 26" class="cv__idx">{{ c.i }}</text>
     </g>
 
     <!-- 指针标记 -->
@@ -238,6 +238,8 @@ const frame = computed(() => {
   fill: var(--cv-amber);
   stroke: var(--cv-amber);
 }
+
+.cv__cell.is-moved { stroke: var(--cv-emph-stroke); stroke-width: 2; }
 
 .cv__cell.is-done {
   fill: var(--cv-green-soft);

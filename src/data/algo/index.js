@@ -14,6 +14,8 @@ import { graphDemos2 } from './graph2'
 import { searchDemos } from './search'
 import { sortDemos } from './sort'
 import { sortDemos2 } from './sort2'
+import { linkedInsertWorkbenchDemo } from '../../algorithms/linked-list-workbench'
+import { lomutoWorkbenchDemo } from '../../algorithms/quicksort-lomuto-workbench'
 
 export const demos = {
   ...listDemos,
@@ -28,6 +30,8 @@ export const demos = {
   ...searchDemos,
   ...sortDemos,
   ...sortDemos2,
+  'linked-list-insert': linkedInsertWorkbenchDemo,
+  'quick-sort-lomuto': lomutoWorkbenchDemo,
 }
 
 export function hasDemo(key) {
@@ -37,7 +41,7 @@ export function hasDemo(key) {
 export function demoMeta(key) {
   const d = demos[key]
   if (!d) return null
-  return { code: d.code, def: d.def || [], input: d.input ?? '', noInput: Boolean(d.noInput) }
+  return { code: d.code, def: d.def || [], input: d.input ?? '', noInput: Boolean(d.noInput), parseInput: d.parseInput }
 }
 
 /**
