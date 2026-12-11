@@ -23,6 +23,12 @@ export const useUiStore = defineStore('ui', {
       this.apply()
     },
 
+    /* 算法目录抽屉是 fixed 定位且 z-index 高于页面内容。跨页时必须收起，
+     * 否则练习页的播放 / 提交控件会被旧抽屉盖住，点击落到别的课程上。 */
+    closeSidebar() {
+      this.sidebarOpen = false
+    },
+
     apply() {
       document.documentElement.setAttribute('data-theme', this.theme)
       // 让滚动条、原生控件（select / option）跟着深色走，否则会闪白块

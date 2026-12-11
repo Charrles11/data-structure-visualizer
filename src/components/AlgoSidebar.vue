@@ -301,10 +301,14 @@ function pick(catId, slug) {
     transform: translateX(-100%);
     transition: transform 0.28s ease;
     box-shadow: 4px 0 24px rgba(0, 0, 0, 0.12);
+    /* 关闭后（含离场动画期间）不再接收点击，
+     * 否则半透明的抽屉仍会盖住播放 / 提交控件，把点击吞掉。 */
+    pointer-events: none;
   }
 
   .side--open {
     transform: translateX(0);
+    pointer-events: auto;
   }
 
   .side__close {

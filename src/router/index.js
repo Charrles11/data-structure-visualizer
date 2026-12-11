@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { findAlgorithm } from '@/data/algorithms'
+import { useUiStore } from '@/stores/ui'
 
 const bfsWorkbench = { name: 'workbench', params: { category: 'graph', slug: 'bfs' } }
 
@@ -51,6 +52,10 @@ const router = createRouter({
 })
 
 router.beforeEach((to) => {
+  /* 从工作台离开时立刻收起算法目录。
+   * 抽屉是 fixed + z-index:25，若留着打开状态跨页，会盖住练习页的播放与提交控件。 */
+  if (to.name !== 'workbench') useUiStore().closeSidebar()
+
   if (to.path === '/' && /^#\/lab\/bfs\/?(?:[?#]|$)/i.test(to.hash)) {
     const legacyLocation = router.resolve(to.hash.slice(1))
     return {
