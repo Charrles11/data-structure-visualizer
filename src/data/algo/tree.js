@@ -1,7 +1,7 @@
 /**
  * 树结构 · 5 个：二叉树链式存储 / 二叉排序树 / 哈夫曼树 / 线索二叉树 / AVL
  */
-import { recorder, arrState } from './_util'
+import { withIntegerInput, recorder, arrState } from './_util'
 
 const mkTree = (nodes, root, extra = {}) => ({
   kind: 'tree',
@@ -96,10 +96,9 @@ const bstCode = [
   '}',
 ]
 
-function buildBst() {
+function buildBst(seq) {
   const r = recorder()
-  const seq = [50, 30, 70, 20, 40, 60, 80]
-  let nodes = []
+  const nodes = []
   let nextId = 1
 
   const st = (note, active, path = []) =>
@@ -112,7 +111,7 @@ function buildBst() {
     note: '空树',
   }, [{ k: '插入序列', v: seq.join(',') }])
 
-  seq.forEach((v, idx) => {
+  seq.forEach((v) => {
     if (!nodes.length) {
       nodes.push({ id: nextId++, val: v, left: null, right: null })
       r.add(3, `插入 ${v}：树是空的，直接当根节点。`, st(`插入 ${v} 作为根`, nodes[0].id), [
@@ -155,9 +154,18 @@ function buildBst() {
     }
   })
 
-  r.add(1, '全部插入完成。注意：中序遍历这棵树会得到 20,30,40,50,60,70,80，正好有序——这是 BST 最重要的性质。', st(
+  const byId = new Map(nodes.map((node) => [node.id, node]))
+  const inOrder = []
+  function visit(node) {
+    if (!node) return
+    visit(byId.get(node.left))
+    inOrder.push(node.val)
+    visit(byId.get(node.right))
+  }
+  visit(nodes[0])
+  r.add(1, `全部插入完成。中序遍历得到 ${inOrder.join('、')}，结果有序。`, st(
     '中序遍历即有序序列', null
-  ), [{ k: '节点数', v: String(nodes.length) }, { k: '中序', v: '20,30,40,50,60,70,80' }])
+  ), [{ k: '节点数', v: String(nodes.length) }, { k: '中序', v: inOrder.join(',') }])
 
   return r.frames
 }
@@ -180,19 +188,11 @@ const huffCode = [
   '// 最后一次合并得到哈夫曼树的根。',
 ]
 
-function buildHuffman() {
+const MAX_HUFFMAN_WEIGHTS = 8
+
+function buildHuffman(weights) {
   const r = recorder()
-  let pool = [
-    { id: 'a', w: 5 },
-    { id: 'b', w: 29 },
-    { id: 'c', w: 7 },
-    { id: 'd', w: 8 },
-    { id: 'e', w: 14 },
-    { id: 'f', w: 23 },
-    { id: 'g', w: 3 },
-    { id: 'h', w: 11 },
-  ]
-  const tree = []
+  let pool = weights.map((w, index) => ({ id: String.fromCharCode(97 + index), w }))
   let nodeId = 1
 
   const st = (note, hi = []) =>
@@ -203,12 +203,11 @@ function buildHuffman() {
       markers: pool.map((p, k) => ({ i: k, label: p.id, tone: 'gold' })),
     })
 
-  r.add(1, `8 个字符的权值是 ${pool.map((p) => p.w).join(', ')}。哈夫曼树的目标：让权值大的离根近，权值小的离根远，这样加权路径长度最短。`, st(
-    '初始：8 棵只有一个节点的树'
-  ), [{ k: '节点数', v: '8' }, { k: 'WPL', v: '待计算' }])
+  r.add(1, `${weights.length} 个字符的权值是 ${weights.join(', ')}。哈夫曼树的目标：让权值大的离根近，权值小的离根远，这样加权路径长度最短。`, st(
+    `初始：${weights.length} 棵只有一个节点的树`
+  ), [{ k: '节点数', v: String(weights.length) }, { k: 'WPL', v: '待计算' }])
 
-  let guard = 0
-  while (pool.length > 1 && guard++ < 12) {
+  while (pool.length > 1) {
     const sorted = pool.map((p, k) => ({ ...p, k })).sort((a, b) => a.w - b.w)
     const a = sorted[0]
     const b = sorted[1]
@@ -219,7 +218,6 @@ function buildHuffman() {
     ), [{ k: '合并', v: `${a.w}+${b.w}` }, { k: '新权值', v: String(a.w + b.w) }])
 
     const newId = `n${nodeId++}`
-    tree.push({ id: a.id, w: a.w }, { id: b.id, w: b.w })
     pool = pool.filter((p) => p.id !== a.id && p.id !== b.id)
     pool.push({ id: newId, w: a.w + b.w })
   }
@@ -343,7 +341,7 @@ const avlCode = [
 
 function buildAvl(vals) {
   const r = recorder()
-  const seqVals = (Array.isArray(vals) && vals.length >= 4 ? vals : [30, 20, 10, 50, 70, 25, 5]).slice(0, 8)
+  const seqVals = vals
 
   let seq = 0
   let root = null
@@ -525,13 +523,17 @@ export const treeDemos = {
     code: bstCode,
     def: [50, 30, 70, 20, 40, 60, 80],
     input: '50,30,70,20,40,60,80',
-    build: () => buildBst(),
+    ...withIntegerInput(buildBst, 8, { unique: true }),
   },
   'tree-huffman': {
     code: huffCode,
     def: [5, 29, 7, 8, 14, 23, 3, 11],
     input: '5,29,7,8,14,23,3,11',
-    build: () => buildHuffman(),
+    ...withIntegerInput(buildHuffman, MAX_HUFFMAN_WEIGHTS, {
+      minItems: 2,
+      nonNegative: true,
+      maxValue: Math.floor(Number.MAX_SAFE_INTEGER / MAX_HUFFMAN_WEIGHTS),
+    }),
   },
   'tree-threaded': {
     code: threadCode,
@@ -544,6 +546,6 @@ export const treeDemos = {
     code: avlCode,
     def: [30, 20, 10, 50, 70, 25, 5],
     input: '30,20,10,50,70,25,5',
-    build: (vals) => buildAvl(vals),
+    ...withIntegerInput(buildAvl, 8, { unique: true }),
   },
 }

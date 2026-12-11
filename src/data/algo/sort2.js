@@ -1,7 +1,7 @@
 /**
  * 排序 · 后 4 个：快速排序 / 堆排序 / 归并排序 / 基数排序
  */
-import { recorder, arrState, arrayMagnitude, swapArrayEntries, withSortInput } from './_util.js'
+import { recorder, arrState, arrayMagnitude, swapArrayEntries, withIntegerInput } from './_util.js'
 
 const bars = (arr, note, extra = {}) =>
   arrState(arr, { bars: true, note, ...extra })
@@ -373,24 +373,24 @@ export const sortDemos2 = {
     code: quickCode,
     def: [49, 38, 65, 97, 76, 13, 27],
     input: '49,38,65,97,76,13,27',
-    ...withSortInput(buildQuickSort, 8),
+    ...withIntegerInput(buildQuickSort, 8),
   },
   'heap-sort': {
     code: heapCode,
     def: [49, 38, 65, 97, 76, 13, 27, 49],
     input: '49,38,65,97,76,13,27,49',
-    ...withSortInput(buildHeapSort, 8),
+    ...withIntegerInput(buildHeapSort, 8),
   },
   'merge-sort': {
     code: mergeCode,
     def: [49, 38, 65, 97, 76, 13, 27, 49],
     input: '49,38,65,97,76,13,27,49',
-    ...withSortInput(buildMergeSort, 8),
+    ...withIntegerInput(buildMergeSort, 8),
   },
   'radix-sort': {
     code: radixCode,
     def: [278, 109, 63, 930, 589, 184, 505, 269],
     input: '278,109,63,930,589,184,505,269',
-    ...withSortInput(buildRadixSort, 8, { nonNegative: true }),
+    ...withIntegerInput(buildRadixSort, 8, { nonNegative: true }),
   },
 }

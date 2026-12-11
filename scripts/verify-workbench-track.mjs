@@ -307,6 +307,98 @@ try {
     assert.deepEqual(demoMeta('quick-sort').parseInput('-1,0,+2').values, [-1, 0, 2])
   })
 
+  await check('every editable demo validates the whole input and consumes the submitted values', async () => {
+    const { buildSteps, demoMeta } = await vite.ssrLoadModule('/src/data/algo/index.js')
+    const { allAlgorithms } = await vite.ssrLoadModule('/src/data/algorithms.js')
+    for (const { slug } of allAlgorithms) {
+      const meta = demoMeta(slug)
+      if (meta.noInput) continue
+      assert.equal(typeof meta.parseInput, 'function', slug)
+      assert.deepEqual(meta.parseInput(meta.input).values, meta.def, slug)
+      for (const invalid of ['', '91,错,92', '91,,92', '91,', ',92', '0x16,92', '1.5,92']) {
+        assert(meta.parseInput(invalid).error, `${slug}: ${invalid}`)
+      }
+
+      const values = meta.def.map((_, index) => 91 + index)
+      const { frames } = buildSteps(slug, meta.parseInput(values.join('，')).values)
+      const drawn = new Set(frames.flatMap(({ state }) => [
+        ...(state.arr ?? []),
+        ...(state.nodes ?? []).flatMap(({ val, keys }) => keys ?? [val]),
+        ...(state.cells ?? []).flat().map(({ v }) => v),
+      ].map(String)))
+      for (const value of values) assert(drawn.has(String(value)), `${slug}: missing ${value}`)
+    }
+
+    const stack = demoMeta('stack-array')
+    assert.deepEqual(stack.parseInput(' 12  0，-34  ').values, [12, 0, -34])
+    assert.match(stack.parseInput('1,2,3,4,5').error, /最多支持 4 个/)
+    for (const slug of ['tree-bst', 'tree-avl', 'red-black-tree', 'b-tree']) {
+      assert.match(demoMeta(slug).parseInput('91,91').error, /重复/, slug)
+      const { nodes } = buildSteps(slug, [91]).frames.at(-1).state
+      assert.deepEqual(nodes.flatMap(({ val, keys }) => keys ?? [val]).map(String), ['91'], slug)
+    }
+    const huffman = buildSteps('tree-huffman', [1, 2, 3, 4]).frames
+    assert.deepEqual(huffman[0].state.arr, [1, 2, 3, 4])
+    assert.deepEqual(huffman.at(-1).state.arr, [10])
+    assert.match(demoMeta('tree-huffman').parseInput('1').error, /至少 2 个/)
+    assert.match(demoMeta('tree-huffman').parseInput('1,-2').error, /非负整数/)
+    assert(demoMeta('binary-search').noInput)
+  })
+
+  await check('B-tree root splits preserve every key and the B-tree invariants after each insertion', async () => {
+    const { buildSteps, demoMeta } = await vite.ssrLoadModule('/src/data/algo/index.js')
+    const sorted = (values) => values.slice().sort((a, b) => a - b)
+    for (const input of [
+      demoMeta('b-tree').def,
+      [91, 92, 93, 94, 95, 96, 97, 98],
+      [8, 7, 6, 5, 4, 3, 2, 1],
+      [6, -1, 9, 2, 0, 5, 8, 3],
+    ]) {
+      for (let length = 1; length <= input.length; length += 1) {
+        const inserted = input.slice(0, length)
+        const { nodes, root } = buildSteps('b-tree', inserted).frames.at(-1).state
+        const byId = new Map(nodes.map((node) => [node.id, node]))
+        const visited = new Set()
+        const leafDepths = new Set()
+        function visit(id, lower, upper, depth) {
+          assert(!visited.has(id), `node re-used: ${id}`)
+          visited.add(id)
+          const { keys, kids } = byId.get(id)
+          assert(keys.length >= 1 && keys.length <= 2)
+          assert(keys.every((key, index) => key > (keys[index - 1] ?? lower) && key < upper))
+          if (!kids.length) {
+            leafDepths.add(depth)
+            return
+          }
+          assert.equal(kids.length, keys.length + 1)
+          kids.forEach((child, index) => visit(child, keys[index - 1] ?? lower, keys[index] ?? upper, depth + 1))
+        }
+        visit(root, -Infinity, Infinity, 1)
+        assert.equal(visited.size, nodes.length)
+        assert.equal(leafDepths.size, 1)
+        assert.deepEqual(sorted(nodes.flatMap(({ keys }) => keys)), sorted(inserted))
+      }
+    }
+  })
+
+  await check('rejected workbench input leaves the previous data and playback frame intact', async () => {
+    const { usePlayerStore } = await vite.ssrLoadModule('/src/stores/player.js')
+    const player = usePlayerStore(createPinia())
+    assert(player.load('stack-array', [12, 34]))
+    player.seek(2)
+    const previous = player.frames
+    const originalWarn = console.warn
+    try {
+      console.warn = () => {}
+      assert.equal(player.load('stack-array', [1, 2, 3, 4, 5]), false)
+    } finally {
+      console.warn = originalWarn
+    }
+    assert.equal(player.frames, previous)
+    assert.equal(player.cursor, 2)
+    assert.deepEqual(player.values, [12, 34])
+  })
+
   await check('catalog default frames map to valid code lines and repaired anchors describe the active operation', async () => {
     const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
     const { allAlgorithms } = await vite.ssrLoadModule('/src/data/algorithms.js')

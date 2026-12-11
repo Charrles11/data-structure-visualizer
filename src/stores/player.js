@@ -34,15 +34,19 @@ export const usePlayerStore = defineStore('player', {
 
   actions: {
     load(algoKey, values) {
+      const meta = demoMeta(algoKey)
+      const hasInput = Boolean(values?.length)
+      const vals = hasInput ? values : meta?.def || []
+      const { frames, code } = buildSteps(algoKey, vals)
+      if (hasInput && !frames.length) return false
+
       this.pause()
       this.algoKey = algoKey
-      const meta = demoMeta(algoKey)
-      const vals = values && values.length ? values : meta?.def || []
       this.values = vals
-      const { frames, code } = buildSteps(algoKey, vals)
       this.frames = frames
       this.code = code
       this.cursor = 0
+      return true
     },
 
     /** 自定义代码：帧由解释器现算，直接灌进来 */

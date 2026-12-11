@@ -2,6 +2,9 @@ import { BFS_NEXT_DEQUEUE_CHECKPOINT, createBfsSteps } from '../algorithms/bfs.t
 import type { BfsInput, BfsStep } from '../algorithms/bfs.ts'
 import { createBfsPracticeScenarios } from '../algorithms/bfs-teaching.ts'
 import { bfsLinkQuery, readBfsLink } from '../algorithms/bfs-link.ts'
+import type { BfsPosition } from '../algorithms/bfs-link.ts'
+import { saveProgress } from '../progress/learningProgress.ts'
+import type { ProgressStorage } from '../progress/learningProgress.ts'
 import { bfsWorkbench } from '../router/locations.js'
 
 /** 出队预测的题面、答案和展示都使用同一条 BFS 轨迹。 */
@@ -67,6 +70,17 @@ export function createBfsQuizQuestion(): BfsQuizQuestion {
 
 export function bfsFromPractice(query: Readonly<Record<string, unknown>>): boolean {
   return query.from === 'practice'
+}
+
+export function commitBfsPosition(
+  position: BfsPosition,
+  { practicing, fromPractice }: { practicing: boolean; fromPractice: boolean },
+  storage?: ProgressStorage | null,
+) {
+  if (practicing) return { kind: 'prediction' } as const
+  if (fromPractice) return { kind: 'review', query: { ...bfsLinkQuery(position), from: 'practice' } } as const
+  saveProgress(position, storage)
+  return { kind: 'course' } as const
 }
 
 export function bfsExerciseLocation(preset: string, fromPractice: boolean) {

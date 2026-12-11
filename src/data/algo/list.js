@@ -3,7 +3,7 @@
  *   顺序表-数组 / 单链表-不带头节点 / 单链表-带头结点 /
  *   双链表-不带头结点 / 双链表-带头结点
  */
-import { recorder, arrState, mk } from './_util'
+import { withIntegerInput, recorder, arrState, mk } from './_util'
 
 /* ============================================================
    顺序表-数组：在第 i 个位置插入元素
@@ -22,7 +22,7 @@ const seqCode = [
 ]
 
 function buildSeqInsert(vals, pos = 3, val = 25) {
-  const arr = vals.slice(0, 8)
+  const arr = vals.slice()
   const n = arr.length
   const idx = Math.min(Math.max(pos, 1), n + 1) - 1
   const r = recorder()
@@ -371,30 +371,30 @@ export const listDemos = {
     code: seqCode,
     def: [12, 7, 25, 18, 40],
     input: '12,7,25,18,40',
-    build: (vals) => buildSeqInsert(vals, 3, 25),
+    ...withIntegerInput(buildSeqInsert, 8),
   },
   'link-no-head': {
     code: singlyCodeNoHead,
     def: [30, 20, 10],
     input: '30,20,10',
-    build: (vals) => buildSingly(vals, false),
+    ...withIntegerInput((vals) => buildSingly(vals, false), 16),
   },
   'link-head-node': {
     code: singlyCodeHead,
     def: [30, 20, 10],
     input: '30,20,10',
-    build: (vals) => buildSingly(vals, true),
+    ...withIntegerInput((vals) => buildSingly(vals, true), 16),
   },
   'link-double-no-head': {
     code: doublyCode,
     def: [30, 20, 10],
     input: '30,20,10',
-    build: (vals) => buildDoubly(vals, false, 25, 1),
+    ...withIntegerInput((vals) => buildDoubly(vals, false), 16),
   },
   'link-double-head': {
     code: doublyCode,
     def: [30, 20, 10],
     input: '30,20,10',
-    build: (vals) => buildDoubly(vals, true, 25, 1),
+    ...withIntegerInput((vals) => buildDoubly(vals, true), 16),
   },
 }

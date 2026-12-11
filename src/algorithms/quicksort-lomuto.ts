@@ -1,4 +1,5 @@
 import type { AlgorithmStep } from './step'
+import { splitIntegerInput } from './integer-input.ts'
 
 /**
  * 末元素 Lomuto 快排的教学轨迹（纯函数，不依赖 DOM）。
@@ -34,7 +35,8 @@ export type QuickSortParseResult = { readonly values: number[] } | { readonly er
  * 先逐个检查整数与值域（能指出第几个数），再检查个数。
  */
 export function parseQuickSortInput(text: string): QuickSortParseResult {
-  const tokens = text.trim().split(/[\s,，]+/u).filter(Boolean)
+  const tokens = splitIntegerInput(text)
+  if (!tokens) return { error: '分隔符两侧都需要整数。' }
   const values: number[] = []
   for (const [index, token] of tokens.entries()) {
     const position = index + 1

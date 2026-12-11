@@ -1,7 +1,7 @@
 /**
  * 线性表 · 后 3 个：循环单链表 / 循环双链表 / 静态链表
  */
-import { recorder } from './_util'
+import { withIntegerInput, recorder } from './_util'
 
 /* ---------- 循环单链表：尾节点 next 指回头 ---------- */
 const circCode = [
@@ -312,10 +312,9 @@ const staticCode = [
   '}',
 ]
 
-function buildStatic(vals) {
+function buildStatic(seed) {
   const r = recorder()
   const CAP = 10
-  const seed = Array.isArray(vals) && vals.length ? vals.slice(0, 3) : [12, 7, 25]
 
   /* 0 号头结点；data[0] 画成 Ø。avail 是备用链头，独立于 next[0] */
   const data = new Array(CAP).fill('·')
@@ -462,18 +461,18 @@ export const listDemos2 = {
     code: circCode,
     def: [30, 20, 10],
     input: '30,20,10',
-    build: (vals) => buildCircular(vals),
+    ...withIntegerInput(buildCircular, 16),
   },
   'link-circular-double': {
     code: circDCode,
     def: [30, 20, 10],
     input: '30,20,10',
-    build: (vals) => buildCircularDouble(vals),
+    ...withIntegerInput(buildCircularDouble, 16),
   },
   'link-static': {
     code: staticCode,
     def: [12, 7, 25, 18],
     input: '12,7,25,18',
-    build: (vals) => buildStatic(vals),
+    ...withIntegerInput(buildStatic, 9),
   },
 }

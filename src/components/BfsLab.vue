@@ -10,11 +10,11 @@ import type { BfsPosition } from '../algorithms/bfs-link'
 import { bfsPresets } from '../algorithms/bfs-presets'
 import { bfsActionLabel, bfsMilestones, bfsPacing, bfsTimelineMarks } from '../algorithms/bfs-presentation'
 import { useStepPlayback } from '../composables/useStepPlayback'
-import { loadProgress, saveProgress } from '../progress/learningProgress'
+import { loadProgress } from '../progress/learningProgress'
 import BfsQueueGraph from './BfsQueueGraph.vue'
 import BfsPlayer from './BfsPlayer.vue'
 import PracticeQuiz from './PracticeQuiz.vue'
-import { bfsExerciseLocation, bfsFromPractice, buildAnswerRecord, createAttemptId, getBfsQuizQuestion } from '../practice/bfsQuiz'
+import { bfsExerciseLocation, bfsFromPractice, buildAnswerRecord, commitBfsPosition, createAttemptId, getBfsQuizQuestion } from '../practice/bfsQuiz'
 import { useAnswerStore } from '../practice/answerRecords'
 import BfsCodePanel from './BfsCodePanel.vue'
 import BfsOrderComparison from './BfsOrderComparison.vue'
@@ -55,14 +55,27 @@ const marks = computed(() => bfsTimelineMarks(steps.value))
 const milestones = computed(() => bfsMilestones(steps.value).filter(({ index }) => index <= reach.value))
 const canReplay = computed(() => bfsPacing(step.value).motion > 0)
 
+let pendingReviewPath = ''
+const isBfsRoute = () => route.name === 'workbench' && route.params.category === 'graph' && route.params.slug === 'bfs'
+
 onCommit(({ index, reason }) => {
-  if (loadingPosition || reason === 'restore') return
+  if (loadingPosition || reason === 'restore' || !isBfsRoute()) return
   shareStatus.value = ''
   shareUrl.value = ''
-  if (practicing.value) return
-  saveProgress({ input: input.value, presetId: presetId.value || null, step: index })
-  if (hasBfsLink(route.query) || route.query.practice === '1') {
-    void router.replace({ query: fromPractice.value ? { from: 'practice' } : {} })
+  const saved = commitBfsPosition(
+    { input: input.value, presetId: presetId.value || null, step: index },
+    { practicing: practicing.value, fromPractice: fromPractice.value },
+  )
+  if (saved.kind === 'review') {
+    const location = { query: saved.query }
+    const path = router.resolve(location).fullPath
+    if (path === route.fullPath) return
+    pendingReviewPath = path
+    void router.replace(location).finally(() => {
+      if (pendingReviewPath === path) pendingReviewPath = ''
+    })
+  } else if (saved.kind === 'course' && (hasBfsLink(route.query) || route.query.practice === '1')) {
+    void router.replace({ query: {} })
   }
 })
 
@@ -92,7 +105,7 @@ function restorePosition(position: BfsPosition) {
 function loadPosition() {
   const linked = hasBfsLink(route.query)
   const shared = linked ? readBfsLink(route.query) : null
-  const saved = linked ? null : loadProgress()
+  const saved = linked || fromPractice.value ? null : loadProgress()
   const active = shared ?? (saved?.status === 'ok'
     ? { input: saved.input, presetId: saved.record.input.presetId, step: saved.record.step }
     : defaultPosition())
@@ -267,7 +280,7 @@ async function submitInput() {
 
 loadPosition()
 watch(() => route.query, (query, previousQuery) => {
-  if (route.name !== 'workbench' || route.params.category !== 'graph' || route.params.slug !== 'bfs') return
+  if (!isBfsRoute() || route.fullPath === pendingReviewPath) return
   const leftPractice = bfsFromPractice(previousQuery) && !bfsFromPractice(query)
   if (hasBfsLink(query) || query.practice === '1' || leftPractice) loadPosition()
 })

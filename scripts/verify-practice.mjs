@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { createBfsSteps } from '../src/algorithms/bfs.ts'
+import { bfsPresets } from '../src/algorithms/bfs-presets.ts'
+import { PROGRESS_KEY, readContinueLearning } from '../src/progress/learningProgress.ts'
 import { bfsLinkQuery, readBfsLink } from '../src/algorithms/bfs-link.ts'
 import {
   BFS_ANSWER_STORAGE_KEY,
@@ -13,6 +15,7 @@ import {
   bfsExerciseLocation,
   bfsFromPractice,
   buildAnswerRecord,
+  commitBfsPosition,
   createAttemptId,
   createBfsQuizQuestion,
   getBfsQuizQuestion,
@@ -124,6 +127,27 @@ Object.defineProperty(globalThis, 'localStorage', {
     clear: () => memory.clear(),
   },
 })
+
+const otherPreset = bfsPresets.find(({ id }) => id === 'disconnected')
+const course = { input: { ...otherPreset, order: 'desc' }, presetId: otherPreset.id, step: 2 }
+const storage = globalThis.localStorage
+assert.equal(commitBfsPosition(course, { practicing: false, fromPractice: false }, storage).kind, 'course')
+const courseBeforeReview = storage.getItem(PROGRESS_KEY)
+const continueBeforeReview = readContinueLearning(storage)
+assert.equal(continueBeforeReview.step, 2)
+assert.equal(continueBeforeReview.inputLabel, otherPreset.title)
+
+const answerReview = resolveLink(bfsAnswerLocation(wrong))
+const initialReview = readBfsLink(answerReview.query)
+const advanced = { ...initialReview, step: initialReview.step + 1 }
+const reviewCommit = commitBfsPosition(advanced, { practicing: false, fromPractice: bfsFromPractice(answerReview.query) }, storage)
+assert.equal(reviewCommit.kind, 'review')
+assert.deepEqual(readBfsLink(reviewCommit.query), advanced, 'reload must stay on the review graph and its current frame')
+assert.equal(bfsFromPractice(reviewCommit.query), true)
+assert.equal(commitBfsPosition(advanced, { practicing: true, fromPractice: true }, storage).kind, 'prediction')
+assert.equal(storage.getItem(PROGRESS_KEY), courseBeforeReview, 'review and prediction must not change course progress')
+assert.deepEqual(readContinueLearning(storage), continueBeforeReview)
+console.log('verify:practice 通过：BFS 回看和预测保留原课程续学记录')
 
 setActivePinia(createPinia())
 const answers = useAnswerStore()

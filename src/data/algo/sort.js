@@ -1,7 +1,7 @@
 /**
  * 排序 · 前 5 个：直接插入 / 折半插入 / 希尔 / 冒泡 / 简单选择
  */
-import { recorder, arrState, arrayMagnitude, swapArrayEntries, withSortInput } from './_util.js'
+import { recorder, arrState, arrayMagnitude, swapArrayEntries, withIntegerInput } from './_util.js'
 
 const bars = (arr, note, extra = {}) =>
   arrState(arr, { bars: true, note, ...extra })
@@ -367,9 +367,9 @@ function buildSelectSort(vals) {
 }
 
 export const sortDemos = {
-  'insert-sort': { code: insertCode, def: [49, 38, 65, 97, 76, 13, 27, 49], input: '49,38,65,97,76,13,27,49', ...withSortInput(buildInsertSort, 10) },
-  'binary-insert-sort': { code: binInsertCode, def: [49, 38, 65, 97, 76, 13, 27, 49], input: '49,38,65,97,76,13,27,49', ...withSortInput(buildBinInsert, 10) },
-  'shell-sort': { code: shellCode, def: [49, 38, 65, 97, 76, 13, 27, 49], input: '49,38,65,97,76,13,27,49', ...withSortInput(buildShellSort, 10) },
-  'bubble-sort': { code: bubbleCode, def: [49, 38, 65, 97, 76, 13, 27, 49], input: '49,38,65,97,76,13,27,49', ...withSortInput(buildBubbleSort, 10) },
-  'select-sort': { code: selectCode, def: [49, 38, 65, 97, 76, 13, 27, 49], input: '49,38,65,97,76,13,27,49', ...withSortInput(buildSelectSort, 10) },
+  'insert-sort': { code: insertCode, def: [49, 38, 65, 97, 76, 13, 27, 49], input: '49,38,65,97,76,13,27,49', ...withIntegerInput(buildInsertSort, 10) },
+  'binary-insert-sort': { code: binInsertCode, def: [49, 38, 65, 97, 76, 13, 27, 49], input: '49,38,65,97,76,13,27,49', ...withIntegerInput(buildBinInsert, 10) },
+  'shell-sort': { code: shellCode, def: [49, 38, 65, 97, 76, 13, 27, 49], input: '49,38,65,97,76,13,27,49', ...withIntegerInput(buildShellSort, 10) },
+  'bubble-sort': { code: bubbleCode, def: [49, 38, 65, 97, 76, 13, 27, 49], input: '49,38,65,97,76,13,27,49', ...withIntegerInput(buildBubbleSort, 10) },
+  'select-sort': { code: selectCode, def: [49, 38, 65, 97, 76, 13, 27, 49], input: '49,38,65,97,76,13,27,49', ...withIntegerInput(buildSelectSort, 10) },
 }

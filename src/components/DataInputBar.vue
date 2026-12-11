@@ -7,7 +7,6 @@ import { computed, ref, watch } from 'vue'
 import { Shuffle, Trash2, Play } from 'lucide-vue-next'
 import { usePlayerStore } from '@/stores/player'
 import { demoMeta } from '@/data/algo'
-import { parseNums } from '@/data/algo/_util'
 
 const player = usePlayerStore()
 const text = ref('')
@@ -15,7 +14,7 @@ const error = ref('')
 const dataInput = ref(null)
 
 const meta = computed(() => demoMeta(player.algoKey))
-const hidden = computed(() => !meta.value || meta.value.noInput)
+const editable = computed(() => !meta.value?.noInput && Boolean(meta.value?.parseInput))
 
 watch(
   () => player.algoKey,
@@ -26,43 +25,43 @@ watch(
   { immediate: true }
 )
 
-function apply() {
-  const parsed = meta.value?.parseInput?.(text.value)
-  if (parsed?.error) {
-    error.value = parsed.error
-    dataInput.value?.focus()
-    return
+function apply(source = text.value) {
+  const parsed = meta.value?.parseInput?.(source)
+  error.value = parsed?.error ?? ''
+  if (!error.value && (!parsed?.values || !player.load(player.algoKey, parsed.values))) {
+    error.value = '无法用这组数据生成演示。'
   }
-  error.value = ''
-  const nums = parsed?.values ?? parseNums(text.value, meta.value?.def || [])
-  text.value = nums.join(',')
-  player.load(player.algoKey, nums)
-  /* 点「创建」的意图是「跑给我看」，只重建不播等于没反应 */
+  if (error.value) {
+    dataInput.value?.focus()
+    return false
+  }
   player.play()
+  return true
 }
 
 function randomize() {
-  error.value = ''
-  const n = 6 + Math.floor(Math.random() * 3)
-  const nums = Array.from({ length: n }, () => Math.floor(Math.random() * 90) + 10)
-  text.value = nums.join(',')
-  player.load(player.algoKey, nums)
-  player.play()
+  // Use the course's known valid sample length. Draw without replacement for tree keys.
+  const pool = Array.from({ length: 90 }, (_, index) => index + 10)
+  const values = Array.from({ length: meta.value.def.length }, () =>
+    pool.splice(Math.floor(Math.random() * pool.length), 1)[0]
+  )
+  const source = values.join(',')
+  if (apply(source)) text.value = source
 }
 
 function clear() {
   error.value = ''
   text.value = ''
-  player.load(player.algoKey, [])
+  dataInput.value?.focus()
 }
 
 function onKey(e) {
-  if (e.key === 'Enter') apply()
+  if (e.key === 'Enter' && !e.isComposing) apply()
 }
 </script>
 
 <template>
-  <div v-if="!hidden" class="di" :class="{ 'di--invalid': error }">
+  <div v-if="editable" class="di" :class="{ 'di--invalid': error }">
     <input
       ref="dataInput"
       v-model="text"
@@ -75,7 +74,7 @@ function onKey(e) {
       @input="error = ''"
       @keyup="onKey"
     />
-    <button class="di__btn di__btn--main" title="用这组数据重新生成演示" @click="apply">
+    <button class="di__btn di__btn--main" title="用这组数据重新生成演示" @click="apply()">
       <Play :size="13" />
       创建
     </button>
@@ -89,9 +88,17 @@ function onKey(e) {
     </button>
     <p v-if="error" id="demo-data-error" class="di__error" role="alert">{{ error }}</p>
   </div>
+  <p v-else-if="meta" class="di__fixed">此课程使用固定示例。</p>
 </template>
 
 <style scoped>
+.di__fixed {
+  margin: 0;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border);
+  color: var(--text2);
+  font-size: .82rem;
+}
 .di {
   display: flex;
   align-items: center;

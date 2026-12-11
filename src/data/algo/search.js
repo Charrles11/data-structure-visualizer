@@ -1,7 +1,7 @@
 /**
  * 查找 · 7 个：顺序查找（乱序/有序）/ 折半查找 / 红黑树 / B树 / 哈希（拉链、开放定址）
  */
-import { recorder, arrState, mk } from './_util'
+import { withIntegerInput, recorder, arrState, mk } from './_util'
 
 /* ==================== 顺序查找-乱序表 ==================== */
 const unsortedCode = [
@@ -208,7 +208,7 @@ const rbCode = [
 
 function buildRb(vals) {
   const r = recorder()
-  const seqVals = (Array.isArray(vals) && vals.length >= 3 ? vals : [10, 20, 30, 15, 25]).slice(0, 6)
+  const seqVals = vals
 
   let seq = 0
   let root = null
@@ -444,7 +444,7 @@ const btreeCode = [
 function buildBTree(vals) {
   const r = recorder()
   const M = 3 /* 3 阶：最多 2 个关键字，第 3 个进来就分裂 */
-  const seqVals = (Array.isArray(vals) && vals.length >= 4 ? vals : [10, 20, 30, 40, 50, 25]).slice(0, 8)
+  const seqVals = vals
 
   let seq = 0
   let root = null
@@ -522,13 +522,9 @@ function buildBTree(vals) {
         `[${p.keys.join('|')}] 里 ${key} 落在第 ${i + 1} 棵子树`,
         { path: trail, active: p.id }
       ), vv([{ k: '插入值', v: String(key) }]))
-      p = p.kids[i]
-      if (!p) break
-    }
-
-    if (!p) {
-      /* 理论上不会发生（B 树插入总落在叶子），兜底 */
-      return
+      const child = p.kids[i]
+      if (!child) throw new Error('B 树内部节点缺少搜索路径上的子树。')
+      p = child
     }
 
     /* ---------- 插入叶子 ---------- */
@@ -563,6 +559,7 @@ function buildBTree(vals) {
         const rightNode = mkNode(rightKeys, p.leaf)
         p.keys = leftKeys
         p.kids = leftKid
+        rightNode.kids = rightKid
         rightNode.parent = newRoot
         newRoot.kids = [p, rightNode]
         p.parent = newRoot
@@ -744,13 +741,13 @@ export const searchDemos = {
     code: rbCode,
     def: [10, 20, 30, 15, 25],
     input: '10,20,30,15,25',
-    build: (vals) => buildRb(vals),
+    ...withIntegerInput(buildRb, 6, { unique: true }),
   },
   'b-tree': {
     code: btreeCode,
     def: [10, 20, 30, 40, 50, 25],
     input: '10,20,30,40,50,25',
-    build: (vals) => buildBTree(vals),
+    ...withIntegerInput(buildBTree, 8, { unique: true }),
   },
   'hash-chain': { code: hashChainCode, def: [], input: '', noInput: true, build: () => buildHashChain() },
   'hash-open': { code: hashOpenCode, def: [], input: '', noInput: true, build: () => buildHashOpen() },

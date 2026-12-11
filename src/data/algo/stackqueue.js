@@ -4,7 +4,7 @@
  *   队列-顺序表 / 队列-链表-带头 / 队列-链表-不带头 /
  *   队列-顺序表-循环队列 / 队列-双端队列
  */
-import { recorder, arrState, mk } from './_util'
+import { withIntegerInput, recorder, arrState, mk } from './_util'
 
 /* ============================ 栈-顺序表 ============================ */
 const sqStackCode = [
@@ -46,7 +46,7 @@ function buildSeqStack(vals) {
     { k: '判空', v: 'top == -1' },
   ])
 
-  vals.slice(0, 4).forEach((v, i) => {
+  vals.forEach((v, i) => {
     top += 1
     arr[top] = v
     r.add(8, `Push(${v})：先 top++ 变成 ${top}，再写 data[${top}] = ${v}。顺序反了会把旧的栈顶覆盖。`, snap({
@@ -135,7 +135,7 @@ function buildLinkStack(vals, headNode) {
     note: headNode ? 'S->next == NULL，栈空' : 'S == NULL，栈空',
   }, [{ k: '栈空', v: '是' }])
 
-  vals.slice(0, 4).forEach((v, i) => {
+  vals.forEach((v, i) => {
     const id = nextId++
     if (headNode) {
       const n = { id, val: v, head: false, next: nodes[0].next }
@@ -232,7 +232,7 @@ function buildSeqQueue(vals) {
     { k: 'rear', v: '0' },
   ])
 
-  vals.slice(0, 3).forEach((v) => {
+  vals.forEach((v) => {
     arr[rear] = v
     r.add(8, `EnQueue(${v})：放进 data[${rear}]，然后 rear++ 变成 ${rear + 1}。`, snap({ highlight: [rear] }), [
       { k: 'rear', v: String(rear + 1) },
@@ -302,7 +302,7 @@ function buildCircQueue(vals) {
     { k: '判满', v: '(rear+1)%8 == front' },
   ])
 
-  const seq = [...vals.slice(0, 5), ...vals.slice(0, 3)]
+  const seq = [...vals, ...vals.slice(0, 3)]
   seq.forEach((v, i) => {
     const wrap = rear === max - 1
     arr[rear] = v
@@ -402,7 +402,7 @@ function buildLinkQueue(vals, headNode) {
     return out
   }
 
-  vals.slice(0, 3).forEach((v, i) => {
+  vals.forEach((v, i) => {
     const id = i + 1
     const n = { id, val: v, head: false, next: null }
     nodes.push(n)
@@ -491,13 +491,13 @@ function buildDeque(vals) {
     { k: 'rear', v: String(rear) },
   ])
 
-  // 队尾进 2 个
-  ;[10, 20].forEach((v) => {
-    arr[rear] = v
-    r.add(13, `PushRear(${v})：放到 data[${rear}]，rear 右移。和普通队列一样。`, snap({ highlight: [rear] }), [
-      { k: 'rear', v: String((rear + 1) % max) },
-    ])
+  vals.forEach((v) => {
+    const slot = rear
+    arr[slot] = v
     rear = (rear + 1) % max
+    r.add(13, `PushRear(${v})：放到 data[${slot}]，rear 右移。和普通队列一样。`, snap({ highlight: [slot] }), [
+      { k: 'rear', v: String(rear) },
+    ])
   })
 
   // 队头进 2 个
@@ -509,9 +509,10 @@ function buildDeque(vals) {
     ])
   })
 
-  r.add(5, '现在队列里顺序是 1 → 5 → 10 → 20：队头进的两个反而排在最前面。这就是双端队列和普通队列的区别。', snap(), [
-    { k: '元素', v: '1,5,10,20' },
-    { k: '长度', v: '4' },
+  const contents = Array.from({ length: (rear - front + max) % max }, (_, index) => arr[(front + index) % max])
+  r.add(5, `现在队列里顺序是 ${contents.join(' → ')}：队头进的两个排在最前面。`, snap(), [
+    { k: '元素', v: contents.join(',') },
+    { k: '长度', v: String(contents.length) },
   ])
 
   return r.frames
@@ -522,48 +523,48 @@ export const stackQueueDemos = {
     code: sqStackCode,
     def: [10, 20, 30, 40],
     input: '10,20,30,40',
-    build: (vals) => buildSeqStack(vals),
+    ...withIntegerInput(buildSeqStack, 4),
   },
   'stack-link-head': {
     code: linkStackHeadCode,
     def: [10, 20, 30],
     input: '10,20,30',
-    build: (vals) => buildLinkStack(vals, true),
+    ...withIntegerInput((vals) => buildLinkStack(vals, true), 4),
   },
   'stack-link-no-head': {
     code: linkStackNoHeadCode,
     def: [10, 20, 30],
     input: '10,20,30',
-    build: (vals) => buildLinkStack(vals, false),
+    ...withIntegerInput((vals) => buildLinkStack(vals, false), 4),
   },
   'queue-array': {
     code: seqQueueCode,
     def: [10, 20, 30],
     input: '10,20,30',
-    build: (vals) => buildSeqQueue(vals),
+    ...withIntegerInput(buildSeqQueue, 3),
   },
   'queue-link-head': {
     code: linkQueueHeadCode,
     def: [10, 20, 30],
     input: '10,20,30',
-    build: (vals) => buildLinkQueue(vals, true),
+    ...withIntegerInput((vals) => buildLinkQueue(vals, true), 3),
   },
   'queue-link-no-head': {
     code: linkQueueNoHeadCode,
     def: [10, 20, 30],
     input: '10,20,30',
-    build: (vals) => buildLinkQueue(vals, false),
+    ...withIntegerInput((vals) => buildLinkQueue(vals, false), 3),
   },
   'queue-circular': {
     code: circQueueCode,
     def: [10, 20, 30, 40, 50],
     input: '10,20,30,40,50',
-    build: (vals) => buildCircQueue(vals),
+    ...withIntegerInput(buildCircQueue, 5),
   },
   'queue-deque': {
     code: dequeCode,
     def: [10, 20],
     input: '10,20',
-    build: (vals) => buildDeque(vals),
+    ...withIntegerInput(buildDeque, 5),
   },
 }
