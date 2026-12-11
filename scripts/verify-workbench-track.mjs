@@ -3,6 +3,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { createPinia } from 'pinia'
 import { createSSRApp, effectScope, h, ref, shallowRef } from 'vue'
 import { renderToString } from 'vue/server-renderer'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import { createServer } from 'vite'
 import { bfsPresets } from '../src/algorithms/bfs-presets.ts'
 import { createQuickSortSteps, quickSortAnchors } from '../src/algorithms/quicksort-lomuto.ts'
@@ -496,6 +497,40 @@ try {
       assert.equal(player.currentLine, quiz.frames[quiz.revealAt].line)
     }
     player.pause()
+  })
+
+  await check('sidebar categories and clearing records expose native, labelled controls', async () => {
+    const { default: Sidebar } = await vite.ssrLoadModule('/src/components/AlgoSidebar.vue')
+    const { default: Practice } = await vite.ssrLoadModule('/src/views/PracticeView.vue')
+    const { categories } = await vite.ssrLoadModule('/src/data/algorithms.js')
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/', name: 'home', component: {} },
+        { path: '/practice', name: 'practice', component: {} },
+        { path: '/editor', name: 'editor', component: {} },
+        { path: '/algorithms/:category/:slug', name: 'workbench', component: {} },
+      ],
+    })
+    await router.push({ name: 'workbench', params: { category: 'graph', slug: 'bfs' } })
+    const render = (component) => renderToString(createSSRApp({ render: () => h(component) }).use(createPinia()).use(router))
+    const side = await render(Sidebar)
+    for (const { id } of categories) {
+      const control = side.match(new RegExp('<button[^>]*aria-controls="workbench-courses-' + id + '"[^>]*>'))?.[0]
+      assert(control, id)
+      assert.match(control, /type="button"/)
+      assert.match(control, /aria-expanded="true"/)
+      assert.match(side, new RegExp('<ul[^>]*id="workbench-courses-' + id + '"'))
+    }
+
+    const practice = await render(Practice)
+    const dialog = practice.match(/<dialog[^>]*aria-labelledby="clear-records-title"[^>]*>[\s\S]*?<\/dialog>/)?.[0]
+    assert(dialog)
+    assert.match(dialog, /aria-describedby="clear-records-description"/)
+    assert.match(dialog, /<form method="dialog"/)
+    assert.match(dialog, /<button type="submit" value="cancel" autofocus/)
+    assert.match(dialog, /<button type="submit" value="clear"/)
+    assert.match(practice, /<button[^>]+class="pv__clear"[^>]*disabled/)
   })
 
   await check('existing VisualCanvas renders the array frame and marker labels via SSR', async () => {

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { createBfsSteps } from '../src/algorithms/bfs.ts'
+import { RECORDS_STORAGE_KEY, useRecordsStore } from '../src/stores/records.js'
 import { bfsPresets } from '../src/algorithms/bfs-presets.ts'
 import { PROGRESS_KEY, readContinueLearning } from '../src/progress/learningProgress.ts'
 import { bfsLinkQuery, readBfsLink } from '../src/algorithms/bfs-link.ts'
@@ -237,3 +238,61 @@ assert.equal(tracksSurvive.records.length, 4)
 tracksSurvive.clear()
 assert.deepEqual(JSON.parse(memory.get(TRACK_ANSWER_STORAGE_KEY)), [])
 console.log('verify:practice 通过：链表与 Lomuto 的预测检查点、答案轨迹、混合记录、回看和重试通过')
+
+const oldRecord = {
+  id: 'legacy-demo',
+  algoKey: 'bfs',
+  algoName: '旧版 BFS 演示',
+  categoryName: '图结构',
+  values: 'A',
+  seconds: 28,
+  finished: false,
+  date: '2026-12-09',
+  time: '10:00',
+}
+for (const raw of ['{bad json', 'null', 'false', '3', '{}', '"text"']) {
+  memory.set(RECORDS_STORAGE_KEY, raw)
+  const legacy = useRecordsStore(createPinia())
+  legacy.load()
+  assert.deepEqual(legacy.records, [], raw)
+  assert.equal(memory.get(RECORDS_STORAGE_KEY), raw, 'loading a damaged value must not overwrite it')
+}
+memory.delete(RECORDS_STORAGE_KEY)
+const firstVisit = useRecordsStore(createPinia())
+firstVisit.load()
+assert(firstVisit.records.length > 0 && firstVisit.records.every(({ id }) => id.startsWith('seed')))
+const legacyRaw = JSON.stringify([
+  null, false, {}, { ...oldRecord, id: 3 }, { ...oldRecord, algoName: [] },
+  { ...oldRecord, seconds: '30' }, { ...oldRecord, finished: null }, oldRecord,
+])
+memory.set(RECORDS_STORAGE_KEY, legacyRaw)
+const legacy = useRecordsStore(createPinia())
+legacy.load()
+assert.deepEqual(legacy.records, [oldRecord])
+assert.equal(memory.get(RECORDS_STORAGE_KEY), legacyRaw)
+assert.equal(legacy.totalMinutes, 0)
+
+const liveAnswers = useAnswerStore(createPinia())
+const validAnswer = liveAnswers.add(right)
+const validTrack = liveAnswers.add(buildTrackAnswerRecord(linkedQuiz, linkedQuiz.answer, 'valid-track', 2))
+memory.set(BFS_ANSWER_STORAGE_KEY, JSON.stringify([
+  null, { id: 'missing-fields', kind: 'bfs-answer' }, { ...validAnswer, correct: 'yes' }, validAnswer,
+]))
+memory.set(TRACK_ANSWER_STORAGE_KEY, JSON.stringify([{ ...validTrack, algoName: null }, validTrack]))
+memory.set(RECORDS_STORAGE_KEY, '{}')
+const pinia = createPinia()
+const restoredAnswers = useAnswerStore(pinia)
+const restoredLegacy = useRecordsStore(pinia)
+restoredAnswers.load()
+restoredLegacy.load()
+assert.deepEqual(restoredLegacy.records, [])
+assert.deepEqual(restoredAnswers.records.map(({ id }) => id), [validAnswer.id, validTrack.id])
+restoredAnswers.clear()
+restoredLegacy.clear()
+for (const key of [RECORDS_STORAGE_KEY, BFS_ANSWER_STORAGE_KEY, TRACK_ANSWER_STORAGE_KEY]) {
+  assert.deepEqual(JSON.parse(memory.get(key)), [], key)
+}
+const cleared = useRecordsStore(createPinia())
+cleared.load()
+assert.deepEqual(cleared.records, [], 'an explicitly cleared store must remain empty after reload')
+console.log('verify:practice 通过：旧记录格式、混合无效条目、两类作答隔离和清空后刷新')

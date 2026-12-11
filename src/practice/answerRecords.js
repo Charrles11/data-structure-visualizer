@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import { isStoredRecord } from './recordSummary.js'
 
 /** 分工 E 的独立作答记录，不改写原有播放记录存储。 */
 export const BFS_ANSWER_STORAGE_KEY = 'tuzhan.practice.bfs-answers.v1'
@@ -17,7 +18,7 @@ function readAnswers(kind, key) {
   try {
     const records = JSON.parse(localStorage.getItem(key) ?? '[]')
     return Array.isArray(records)
-      ? records.filter((record) => record?.kind === kind && typeof record.id === 'string')
+      ? records.filter((record) => isStoredRecord(record) && record.kind === kind && typeof record.correct === 'boolean')
       : []
   } catch {
     return []

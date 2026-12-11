@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
+import { isStoredRecord } from '../practice/recordSummary.js'
 
-const KEY = 'tuzhan.practice.records'
+export const RECORDS_STORAGE_KEY = 'tuzhan.practice.records'
 
 /**
  * 练习记录：数据持久化（localStorage）——课程要求「至少实现一次数据持久化」
@@ -33,17 +34,18 @@ export const useRecordsStore = defineStore('records', {
     load() {
       if (this.loaded) return
       try {
-        const raw = localStorage.getItem(KEY)
-        this.records = raw ? JSON.parse(raw) : seedRecords()
+        const raw = localStorage.getItem(RECORDS_STORAGE_KEY)
+        const records = raw === null ? seedRecords() : JSON.parse(raw)
+        this.records = Array.isArray(records) ? records.filter(isStoredRecord) : []
       } catch {
-        this.records = seedRecords()
+        this.records = []
       }
       this.loaded = true
     },
 
     persist() {
       try {
-        localStorage.setItem(KEY, JSON.stringify(this.records))
+        localStorage.setItem(RECORDS_STORAGE_KEY, JSON.stringify(this.records))
       } catch {
         /* 隐私模式下忽略 */
       }
@@ -73,6 +75,7 @@ export const useRecordsStore = defineStore('records', {
 
     clear() {
       this.records = []
+      this.loaded = true
       this.persist()
     },
 

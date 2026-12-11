@@ -4,7 +4,7 @@
  *   看板（4 个 KPI + 最近 7 天时长 + 分类分布）+ 明细表
  *   数据全部来自本地记录，不引图表库：柱状图和横条都是纯 CSS。
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import {
   Trash2, Timer, Flame, Layers, ChevronLeft, ChevronRight,
@@ -21,6 +21,9 @@ import { bfsAnswerLocation, bfsExerciseLocation } from '@/practice/bfsQuiz'
 const router = useRouter()
 const store = useRecordsStore()
 const answerStore = useAnswerStore()
+const clearDialog = ref(null)
+const clearTrigger = ref(null)
+const recordsHeading = ref(null)
 
 const catFilter = ref('all')
 const statusFilter = ref('all')
@@ -174,10 +177,22 @@ function del(record) {
   if (page.value > totalPages.value) page.value = totalPages.value
 }
 
-function clearAll() {
-  answerStore.clear()
-  store.clear()
-  resetPage()
+function requestClearAll() {
+  if (!allRecords.value.length || clearDialog.value.open) return
+  clearDialog.value.returnValue = ''
+  clearDialog.value.showModal()
+}
+
+async function finishClear(event) {
+  if (event.currentTarget.returnValue === 'clear') {
+    answerStore.clear()
+    store.clear()
+    resetPage()
+    await nextTick()
+    recordsHeading.value?.focus()
+  } else {
+    clearTrigger.value?.focus()
+  }
 }
 
 function answerLocation(record, retry = false) {
@@ -244,10 +259,24 @@ function recordLocation(record) {
       </section>
     </div>
 
+    <dialog ref="clearDialog" class="pv__confirm" aria-labelledby="clear-records-title"
+      aria-describedby="clear-records-description" @close="finishClear">
+      <form method="dialog">
+        <h2 id="clear-records-title">清空全部记录？</h2>
+        <p id="clear-records-description">
+          将清空这台设备上的 {{ allRecords.length }} 条演示和作答记录，包括未显示的筛选结果。真实记录清空后无法恢复。
+        </p>
+        <div class="pv__confirm-actions">
+          <button type="submit" value="cancel" autofocus>取消</button>
+          <button type="submit" value="clear" class="pv__confirm-clear">确认清空</button>
+        </div>
+      </form>
+    </dialog>
+
     <!-- 明细 -->
     <section class="card list">
       <header class="card__head list__head">
-        <h2>全部记录</h2>
+        <h2 ref="recordsHeading" tabindex="-1">全部记录</h2>
         <div class="pv__filters">
           <label class="pv__group">
             <span>分类</span>
@@ -273,8 +302,8 @@ function recordLocation(record) {
               <option value="algo">按算法名</option>
             </select>
           </label>
-          <button class="pv__clear" @click="clearAll">
-            <Trash2 :size="13" />
+          <button ref="clearTrigger" type="button" class="pv__clear" :disabled="!allRecords.length" @click="requestClearAll">
+            <Trash2 :size="13" aria-hidden="true" />
             清空全部
           </button>
           <button type="button" class="pv__reset" @click="store.reset()">
@@ -770,7 +799,33 @@ function recordLocation(record) {
   transition: color 0.2s ease, background-color 0.2s ease;
 }
 
-.pv__clear:hover {
+.pv__confirm {
+  width: min(400px, calc(100% - 32px));
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg2);
+  color: var(--text1);
+  box-shadow: var(--shadow-lg);
+}
+
+.pv__confirm::backdrop { background: rgba(0, 0, 0, .54); }
+.pv__confirm h2 { margin: 0; font-size: 1rem; }
+.pv__confirm p { margin: 8px 0 16px; color: var(--text2); font-size: .9rem; }
+.pv__confirm-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.pv__confirm-actions button {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+}
+.pv__confirm-actions .pv__confirm-clear {
+  border-color: var(--error);
+  color: var(--error);
+}
+.pv__clear:disabled { opacity: .5; cursor: default; }
+
+.pv__clear:not(:disabled):hover {
   color: #d1453b;
   background: rgba(209, 69, 59, 0.08);
 }

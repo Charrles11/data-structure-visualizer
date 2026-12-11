@@ -5,7 +5,7 @@
  * 二级 14px·line-height 20px·a padding 8px 0·默认 opacity .7
  * 选中：背景 rgba(primary,.1) + 左侧 5px 蓝条（右圆角 5px）
  */
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { ChevronDown, Search, X } from 'lucide-vue-next'
 import { catIcon } from '@/lib/catIcons'
@@ -18,7 +18,17 @@ const ui = useUiStore()
 
 const keyword = ref('')
 const collapsed = ref(new Set())
+const searchCollapsed = ref(new Set())
+const closeButton = ref(null)
 const searching = computed(() => Boolean(keyword.value.trim()))
+const currentCollapsed = computed(() => searching.value ? searchCollapsed.value : collapsed.value)
+const isExpanded = (catId) => !currentCollapsed.value.has(catId)
+const isMobile = () => window.matchMedia('(max-width: 900px)').matches
+
+watch(keyword, () => searchCollapsed.value.clear())
+watch(() => ui.sidebarOpen, (open) => {
+  if (open && isMobile()) closeButton.value?.focus()
+}, { flush: 'post' })
 
 const filtered = computed(() => {
   if (!searching.value) return categories
@@ -35,19 +45,22 @@ function isOn(catId, slug) {
 }
 
 function toggle(catId) {
-  const next = new Set(collapsed.value)
-  if (next.has(catId)) next.delete(catId)
-  else next.add(catId)
-  collapsed.value = next
+  const state = currentCollapsed.value
+  if (state.has(catId)) state.delete(catId)
+  else state.add(catId)
 }
 
-function closeOnMobile() {
-  if (window.innerWidth <= 900) ui.sidebarOpen = false
+function closeOnMobile(event) {
+  if (!isMobile()) return
+  if (event?.type === 'keydown') event.stopPropagation()
+  ui.sidebarOpen = false
+  document.getElementById('workbench-sidebar-toggle')?.focus()
 }
 </script>
 
 <template>
-  <aside id="workbench-course-sidebar" class="side" :class="{ 'side--open': ui.sidebarOpen }">
+  <aside id="workbench-course-sidebar" class="side" :class="{ 'side--open': ui.sidebarOpen }"
+    @keydown.esc="closeOnMobile">
     <div class="side__top">
       <label class="side__search">
         <Search :size="13" class="side__search-icon" />
@@ -62,20 +75,23 @@ function closeOnMobile() {
           <X :size="12" />
         </button>
       </label>
-      <button class="side__close" @click="ui.sidebarOpen = false" aria-label="关闭目录">
+      <button ref="closeButton" type="button" class="side__close" @click="closeOnMobile" aria-label="关闭目录">
         <X :size="16" />
       </button>
     </div>
 
     <nav class="side__body" aria-label="算法目录">
       <div v-for="cat in filtered" :key="cat.id" class="nav1">
-        <h2 class="nav1__head" @click="toggle(cat.id)">
-          <component :is="catIcon(cat.id)" :size="14" :stroke-width="1.9" class="nav1__icon" />
-          <span>{{ cat.name }}</span>
-          <ChevronDown :size="13" class="nav1__chev" :class="{ 'is-closed': !searching && collapsed.has(cat.id) }" />
+        <h2 class="nav1__head">
+          <button type="button" class="nav1__toggle" :aria-expanded="isExpanded(cat.id)"
+            :aria-controls="`workbench-courses-${cat.id}`" @click="toggle(cat.id)">
+            <component :is="catIcon(cat.id)" :size="14" :stroke-width="1.9" class="nav1__icon" aria-hidden="true" />
+            <span>{{ cat.name }}</span>
+            <ChevronDown :size="13" class="nav1__chev" :class="{ 'is-closed': !isExpanded(cat.id) }" aria-hidden="true" />
+          </button>
         </h2>
 
-        <ul v-show="searching || !collapsed.has(cat.id)" class="nav1__list">
+        <ul :id="`workbench-courses-${cat.id}`" v-show="isExpanded(cat.id)" class="nav1__list">
           <li v-for="item in cat.items" :key="item.slug" class="nav2" :class="{ on: isOn(cat.id, item.slug) }">
             <h3 class="nav2__title">
               <RouterLink class="nav2__link" :title="item.desc" :to="workbenchLocation(cat.id, item.slug)" @click="closeOnMobile">
@@ -185,8 +201,11 @@ function closeOnMobile() {
   opacity: 0.72;
 }
 
-.nav1__head {
+.nav1__head { margin: 0; }
+
+.nav1__toggle {
   display: flex;
+  width: 100%;
   align-items: center;
   justify-content: flex-start;
   gap: 5px;
@@ -197,6 +216,12 @@ function closeOnMobile() {
   color: var(--text1);
   cursor: pointer;
   user-select: none;
+}
+
+.nav1__toggle:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+  border-radius: var(--radius-xs);
 }
 
 .nav1__chev {
