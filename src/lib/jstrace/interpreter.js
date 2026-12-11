@@ -295,8 +295,10 @@ export function interpret(code, options = {}) {
   } catch (runtimeErr) {
     if (runtimeErr instanceof StepLimitError) {
       // Graceful step-limit: return partial steps with an informative final step
-      steps.push(makeStep(-1, -1, vars, output, null, 'limit',
-        `STEP LIMIT REACHED (${MAX_STEPS} steps)\n\n` +
+      // [本仓定制] 中止帧沿用最后一次快照，不纳入来不及生成帧的操作。
+      const lastComplete = steps.at(-1);
+      steps.push(makeStep(-1, -1, lastComplete.vars, lastComplete.output, null, 'limit',
+        `STEP LIMIT REACHED (${runtimeErr.limit} steps)\n\n` +
         'Your code produced too many execution steps to visualize safely. ' +
         'This usually means a loop runs many iterations or there\'s an infinite loop.\n\n' +
         'Tips:\n' +
@@ -308,13 +310,15 @@ export function interpret(code, options = {}) {
       return { steps, error: null, truncated: true };
     }
     // Return partial steps so the user can see what executed before the error
-    const errLine = runtimeErr._interpLine != null ? runtimeErr._interpLine + 1 : '?';
+    // [本仓定制] 返回结构化语句行号，供编辑器定位运行错误。
+    const errorLine = runtimeErr._interpLine == null ? null : runtimeErr._interpLine + 1;
+    const errLine = errorLine ?? '?';
     const fe = friendlyError(runtimeErr.message, code, typeof errLine === 'number' ? errLine : undefined);
     steps.push(makeStep(-1, -1, vars, output, null, 'error',
       `${fe.friendly}\n\n${fe.hint}\n\n(Technical detail: ${runtimeErr.message})`,
       `ERROR at line ${errLine}`, state, options, true));
     setGlobalTrackClosures(false);
-    return { steps, error: `Line ${errLine}: ${runtimeErr.message}`, friendly: fe };
+    return { steps, error: `Line ${errLine}: ${runtimeErr.message}`, friendly: fe, errorLine };
   }
 
   // Done step
@@ -344,6 +348,19 @@ export function interpret(code, options = {}) {
 }
 
 function walkStatement(stmt, nextStmt, vars, output, lines, steps, state, options, depth) {
+  // [本仓定制] 异常上抛时保留最内层可定位的语句，外层循环或函数不覆盖它。
+  try {
+    walkStatementBody(stmt, nextStmt, vars, output, lines, steps, state, options, depth);
+  } catch (err) {
+    const line = nodeLine(stmt);
+    if (err instanceof Error && !(err instanceof StepLimitError) && err._interpLine == null && line >= 0) {
+      err._interpLine = line;
+    }
+    throw err;
+  }
+}
+
+function walkStatementBody(stmt, nextStmt, vars, output, lines, steps, state, options, depth) {
   if (!stmt) return;
   const li = nodeLine(stmt);
   const nextLi = nextStmt ? nodeLine(nextStmt) : findNextLine(lines, li);
@@ -911,7 +928,8 @@ function walkForStatement(stmt, nextLi, vars, output, lines, steps, state, optio
 
   let guard = 0;
   let prevCounterVal = null;
-  while (guard++ < 500) {
+  // [本仓定制] 可追踪循环以本次调用的步数预算为准，不提前静默退出。
+  while (guard++ < (state._maxSteps || MAX_STEPS)) {
     // Test
     if (stmt.test) {
       const counterVal = counterName ? vars[counterName] : null;
@@ -944,6 +962,10 @@ function walkForStatement(stmt, nextLi, vars, output, lines, steps, state, optio
 
       prevCounterVal = counterVal;
       if (!testVal) break;
+    } else {
+      // [本仓定制] 缺省条件的 for 循环也消耗预算，空循环同样能报告超限。
+      steps.push(makeStep(li, null, vars, output, null, 'loop-test',
+        'FOR: No condition. Continue to the loop body.', 'FOR: no test', state, options));
     }
 
     // Body — for lexical loops, runs against a fresh per-iteration scope so
@@ -993,7 +1015,8 @@ function walkForStatement(stmt, nextLi, vars, output, lines, steps, state, optio
 function walkWhileStatement(stmt, nextLi, vars, output, lines, steps, state, options, depth) {
   const li = nodeLine(stmt);
   let guard = 0;
-  while (guard++ < 500) {
+  // [本仓定制] 让 makeStep 报告本次运行超限。
+  while (guard++ < (state._maxSteps || MAX_STEPS)) {
     const testVal = evalMaybe(stmt.test, vars, output, lines, steps, state, options, depth);
     state.comps++;
     if (options.trackLoops) state.extra.loopIters++;
@@ -1185,7 +1208,8 @@ function walkForOfStatement(stmt, nextLi, vars, output, lines, steps, state, opt
 
   let guard = 0;
   for (const item of items) {
-    if (guard++ > 500) break;
+    // [本仓定制] 跟踪步数的运行由 makeStep 截断。无步数限制时保留原迭代保护。
+    if (++guard > (state._maxSteps || MAX_STEPS + 1)) break;
     const iterScope = isLexical ? { ...vars } : vars;
     iterScope[varName] = item;
     state.memOps++;
@@ -1220,7 +1244,8 @@ function walkForOfStatement(stmt, nextLi, vars, output, lines, steps, state, opt
 function walkDoWhileStatement(stmt, nextLi, vars, output, lines, steps, state, options, depth) {
   const li = nodeLine(stmt);
   let guard = 0;
-  while (guard++ < 500) {
+  // [本仓定制] 让 makeStep 报告本次运行超限。
+  while (guard++ < (state._maxSteps || MAX_STEPS)) {
     // Execute body first
     const body = stmt.body.type === 'BlockStatement' ? stmt.body.body : [stmt.body];
     let hitBreak = false;
@@ -1260,7 +1285,8 @@ function walkTryStatement(stmt, nextLi, vars, output, lines, steps, state, optio
   try {
     walkBlockBody(stmt.block.body, null, vars, output, lines, steps, state, options, depth + 1);
   } catch (e) {
-    if (e instanceof ReturnSignal) throw e;
+    // [本仓定制] 编辑器的步数中止应先交给外层解释器处理。
+    if (e instanceof ReturnSignal || e instanceof StepLimitError) throw e;
     caught = true;
     if (stmt.handler) {
       const catchLi = nodeLine(stmt.handler);
@@ -1307,7 +1333,6 @@ function walkThrowStatement(stmt, nextLi, vars, output, lines, steps, state, opt
 
   const err = new Error(typeof val === 'string' ? val : fv(val));
   err._thrownValue = val;
-  err._interpLine = li;
   throw err;
 }
 

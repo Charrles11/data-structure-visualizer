@@ -132,11 +132,10 @@ function fnLabel(step, lines) {
 }
 
 /** 一句中文：优先讲「哪个变量变了」，没有变化才退回阶段说明 */
-function describe(step, prevVars, lines) {
+function describe(step, prevVars, lines, maxSteps) {
   if (step.phase === 'start') return '开始执行'
   if (step.phase === 'done') return '执行结束'
-  if (step.phase === 'limit') return `执行步数到上限（${MAX_STEPS} 步），演示在此截断`
-  if (step.phase === 'error') return '执行出错，见下方提示'
+  if (step.phase === 'limit') return `执行步数到上限（${maxSteps} 步），演示在此截断`
   if (step.phase === 'fn-declare') return `定义函数 ${fnLabel(step, lines)}，还没执行`
   if (step.phase === 'fn-call') return `调用 ${fnLabel(step, lines)}`
   if (step.phase === 'fn-return') return '函数返回，回到上一层'
@@ -192,15 +191,15 @@ function describe(step, prevVars, lines) {
 }
 
 /** StepData[] → 帧[] */
-export function toFrames(steps, code) {
+export function toFrames(steps, code, maxSteps = MAX_STEPS) {
   const lines = code.split('\n')
   const frames = []
   let prevVars = null
   let primary = ''
 
   for (const step of steps) {
-    // 「开始执行」那一帧还没读任何变量，留着只会让画布空一帧
-    if (step.phase === 'start') continue
+    // 错误说明由编辑器呈现。最后一帧保留中止前的实际快照。
+    if (step.phase === 'start' || step.phase === 'error') continue
     const vars = step.vars || {}
     const arrays = {}
     for (const [k, v] of Object.entries(vars)) {
@@ -226,7 +225,7 @@ export function toFrames(steps, code) {
 
     frames.push({
       line: typeof step.lineIndex === 'number' ? step.lineIndex : -1,
-      desc: describe(step, prevVars, lines),
+      desc: describe(step, prevVars, lines, maxSteps),
       state,
       vars: buildVarPanel(vars, primary),
       output: Array.isArray(step.output) ? step.output.slice() : [],
@@ -240,48 +239,67 @@ export function toFrames(steps, code) {
   return frames
 }
 
-/**
- * 跑一段代码，拿到帧。
- * 返回 { frames, codeLines, error, friendly, truncated }
- */
-export function runCode(code, { maxSteps = MAX_STEPS } = {}) {
-  const codeLines = String(code || '').split('\n')
-  if (!String(code || '').trim()) {
-    return { frames: [], codeLines, error: '代码是空的', errorKind: 'empty', errorLine: 1 }
+function syntaxHint(error) {
+  if (/sourceType: module|import.*export/i.test(error)) {
+    return '删掉 import 或 export，将要演示的逻辑写在同一个脚本里。'
   }
-
-  let res
-  try {
-    res = interpret(code, { trackArrays: true, trackCalls: true, maxSteps })
-  } catch (err) {
-    return { frames: [], codeLines, error: err?.message || '解释器异常', errorKind: 'runtime' }
+  if (/already been declared/i.test(error)) {
+    return '检查同一作用域是否重复声明了变量，给后一个变量换名或直接赋值。'
   }
+  if (/Missing initializer in const/i.test(error)) return '用 const 声明时，请同时给变量赋值。'
+  return '检查这一行和上一行的括号、引号是否配对，以及表达式是否写完整。'
+}
 
-  if (res.error) {
-    // acorn 的报错是英文 + 行列号，这里折成一句中文，原话留在 hint 里
-    const syntax = res.error.startsWith('Syntax error:')
-    const m = syntax && res.error.match(/\((\d+):(\d+)\)/)
-    const friendly = m
-      ? {
-          friendly: `第 ${m[1]} 行第 ${Number(m[2]) + 1} 列附近语法有问题`,
-          hint: String(res.error),
-        }
-      : res.friendly || null
+function runtimeHint(error) {
+  if (/before initialization|is not defined/i.test(error)) {
+    return '先声明并赋值再使用变量，同时检查变量名拼写和作用域。'
+  }
+  if (/Cannot read propert|Cannot set propert/i.test(error)) {
+    return '访问属性前，先确认对象已赋值，并检查属性名。'
+  }
+  if (/is not a function/i.test(error)) return '检查函数名和调用方式，确认要调用的值是函数。'
+  if (/assignment to const/i.test(error)) return '检查常量是否被重复赋值。变量需要更新时可用 let。'
+  return '查看报错详情，检查这一句用到的变量和输入值。'
+}
+
+function describeError(error, errorLine) {
+  if (error.startsWith('Syntax error: ')) {
+    const location = /\((\d+):(\d+)\)$/.exec(error)
     return {
-      frames: [], codeLines, error: res.error, friendly,
-      errorKind: syntax ? 'syntax' : 'runtime',
-      errorLine: Number(m?.[1] || res.error.match(/^Line (\d+):/)?.[1]) || null,
-      errorColumn: m ? Number(m[2]) + 1 : null,
+      kind: 'syntax',
+      line: location ? Number(location[1]) : null,
+      column: location ? Number(location[2]) + 1 : null,
+      message: '语法错误',
+      hint: syntaxHint(error),
     }
   }
+  return { kind: 'runtime', line: errorLine ?? null, column: null, message: '运行错误', hint: runtimeHint(error) }
+}
 
-  const frames = toFrames(res.steps || [], code)
-  return {
-    frames,
-    codeLines,
-    error: null,
-    truncated: Boolean(res.truncated),
-    limitLine: res.truncated ? (frames.findLast(({ line }) => line >= 0)?.line ?? -1) + 1 : null,
-    output: frames.at(-1)?.output || [],
+/** 执行结果保留源代码、可播帧、结构化诊断与预算状态。诊断行列均从 1 开始。 */
+export function runCode(source, { maxSteps = MAX_STEPS } = {}) {
+  const code = String(source ?? '')
+  const codeLines = code.split('\n')
+  if (!code.trim()) {
+    const error = '代码是空的'
+    const diagnostic = { kind: 'empty', line: null, column: null, message: error, hint: '写几行 JavaScript，或选择一个示例再运行。' }
+    return { frames: [], codeLines, error, diagnostic, truncated: false }
+  }
+
+  try {
+    const res = interpret(code, { trackArrays: true, trackCalls: true, maxSteps })
+    const frames = toFrames(res.steps, code, maxSteps)
+    return {
+      frames,
+      codeLines,
+      error: res.error,
+      diagnostic: res.error ? describeError(res.error, res.errorLine) : null,
+      truncated: Boolean(res.truncated),
+      limitLine: res.truncated ? (frames.findLast(({ line }) => line >= 0)?.line ?? -1) + 1 : null,
+      output: frames.at(-1)?.output || [],
+    }
+  } catch (err) {
+    const error = err?.message || '解释器异常'
+    return { frames: [], codeLines, error, diagnostic: describeError(error), truncated: false }
   }
 }

@@ -36,3 +36,5 @@ jobs:
         run: npm run verify:practice
       - name: Verify Lomuto quicksort trace
         run: npm run verify:quicksort
+      - name: Verify editor drafts and diagnostics
+        run: npm run verify:editor
