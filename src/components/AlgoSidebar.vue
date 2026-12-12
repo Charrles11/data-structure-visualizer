@@ -2,14 +2,14 @@
 /**
  * 算法目录侧栏 —— 对齐图码 .c-algorithms-aside
  * 实测值：宽 250（min）~300（max）/ 一级 16px·700·padding 20px 0 6px
- * 二级 14px·line-height 20px·a padding 8px 0·默认 opacity .7
+ * 二级课程名称 14px，课型 12px，长名称可换行。
  * 选中：背景 rgba(primary,.1) + 左侧 5px 蓝条（右圆角 5px）
  */
 import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { ChevronDown, Search, X } from 'lucide-vue-next'
 import { catIcon } from '@/lib/catIcons'
-import { categories, matchesAlgorithm } from '@/data/algorithms'
+import { algorithmModeLabel, categories, matchesAlgorithm } from '@/data/algorithms'
 import { workbenchLocation } from '@/router/locations'
 import { useUiStore } from '@/stores/ui'
 
@@ -95,7 +95,10 @@ function closeOnMobile(event) {
           <li v-for="item in cat.items" :key="item.slug" class="nav2" :class="{ on: isOn(cat.id, item.slug) }">
             <h3 class="nav2__title">
               <RouterLink class="nav2__link" :title="item.desc" :to="workbenchLocation(cat.id, item.slug)" @click="closeOnMobile">
-                {{ item.name }}
+                <span class="nav2__name">{{ item.name }}</span>
+                <span class="nav2__mode" :class="{ 'nav2__mode--guided': item.learningMode === 'guided' }">
+                  {{ algorithmModeLabel(item) }}
+                </span>
               </RouterLink>
             </h3>
           </li>
@@ -274,25 +277,42 @@ function closeOnMobile(event) {
 .nav2__link {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   width: 100%;
-  padding: 8px 0;
+  padding: 8px 6px 8px 0;
   font-size: 14px;
   font-weight: 400;
   line-height: 20px;
-  color: var(--text1);
-  opacity: 0.7;
+  color: var(--text2);
   text-align: left;
   text-decoration: none;
-  transition: opacity 0.25s ease, font-weight 0.2s ease;
+  transition: color 0.25s ease, font-weight 0.2s ease;
+}
+
+.nav2__name {
+  overflow-wrap: anywhere;
+}
+
+.nav2__mode {
+  flex: none;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text2);
+}
+
+.nav2__mode--guided {
+  color: var(--primary-deep);
+  font-weight: 600;
 }
 
 .nav2:hover .nav2__link,
 .nav2.on .nav2__link {
-  opacity: 1;
+  color: var(--text1);
   font-weight: 700;
 }
 
-.nav2__link:hover {
+.nav2__link:hover .nav2__name {
   text-decoration: underline;
 }
 

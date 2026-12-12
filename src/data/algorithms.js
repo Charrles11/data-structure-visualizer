@@ -121,6 +121,10 @@ export const allAlgorithms = categories.flatMap((c) =>
 export const totalCount = allAlgorithms.length
 export const readyCount = allAlgorithms.filter((a) => a.ready).length
 
+export function algorithmModeLabel(algorithm) {
+  return algorithm.learningMode === 'guided' ? '引导学习' : '基础演示'
+}
+
 function normalizeSearch(text) {
   return text.normalize('NFKC').trim().toLowerCase()
 }

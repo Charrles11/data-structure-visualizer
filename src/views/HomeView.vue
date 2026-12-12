@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { ArrowRight, ChevronRight, Search, X } from 'lucide-vue-next'
-import { allAlgorithms, categories, matchesAlgorithm } from '@/data/algorithms'
+import { algorithmModeLabel, allAlgorithms, categories, matchesAlgorithm } from '@/data/algorithms'
 import { catIcon } from '@/lib/catIcons'
 import { workbenchLocation } from '@/router/locations'
 import { BFS_COURSE_ID, progressCourses, readContinueLearning } from '@/progress/learningProgress'
@@ -111,8 +111,13 @@ onBeforeUnmount(() => cancelAnimationFrame(restoreFrame))
       <RouterLink class="catalog__continue" data-lesson="continue-bfs" :to="learningTarget"
         @click="rememberLesson($event, 'continue-bfs')">
         <span>
-          <strong>{{ lastLearning ? '继续学习 BFS' : '开始 BFS 引导课' }}</strong>
-          <small v-if="lastLearning">{{ lastLearning.inputLabel }} · {{ lastLearning.stepLabel }}</small>
+          <strong v-if="!lastLearning">开始 BFS 引导课</strong>
+          <strong v-else-if="lastLearning.finished">回看 BFS 演示</strong>
+          <strong v-else>继续学习 BFS</strong>
+          <small v-if="lastLearning">
+            {{ lastLearning.inputLabel }} · {{ lastLearning.order === 'desc' ? '邻居降序' : '邻居升序' }} ·
+            <span>{{ lastLearning.stepLabel }}</span>
+          </small>
           <small v-else>观察节点如何逐层入队、出队</small>
         </span>
         <ArrowRight :size="19" aria-hidden="true" />
@@ -145,7 +150,7 @@ onBeforeUnmount(() => cancelAnimationFrame(restoreFrame))
             <p class="catalog__meta">
               {{ item.categoryName }}
               <span class="catalog__mode" :class="{ 'catalog__guided': item.learningMode === 'guided' }">
-                {{ item.learningMode === 'guided' ? '引导学习' : '基础演示' }}
+                {{ algorithmModeLabel(item) }}
               </span>
             </p>
             <h2>{{ item.name }}</h2>
@@ -227,6 +232,8 @@ onBeforeUnmount(() => cancelAnimationFrame(restoreFrame))
   margin-top: 2px;
   color: var(--text2);
 }
+
+.catalog__continue small span { white-space: nowrap; }
 
 .catalog__search {
   display: flex;
