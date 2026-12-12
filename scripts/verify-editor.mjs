@@ -271,4 +271,84 @@ test('写入复用带副作用的对象与下标，沿用 JavaScript 左到右�
   assert.deepEqual(nested.output, ['[[5,2],[3,4]] 1'])
 })
 
+test('for...of 按轮写入数组元素并执行循环体，带副作用的目标只求值一次', () => {
+  const statement = 'for (data[i++] of [4, 8, 12]) { runs++; }'
+  const input = ['const data = [0, 0, 0]', 'let i = 0', 'let runs = 0']
+  const plain = runCode([...input, statement, 'console.log(data, i, runs)'].join('\n'))
+  assert.equal(plain.error, null)
+  assert.deepEqual(plain.output, ['[4,8,12] 3 3'])
+  for (const array of ['4,0,0', '4,8,0', '4,8,12']) {
+    assert.ok(plain.frames.some(frame => frame.state.arr?.join(',') === array), array)
+  }
+  const callback = runCode([...input, `[0].forEach(() => { ${statement} });`, 'console.log(data, i, runs)']
+    .join(';\n'))
+  assert.equal(callback.error, null)
+  assert.deepEqual(callback.output, plain.output)
+  const keys = runCode('const out = [""]\nfor (out[0] in {a: 1, b: 2}) {}\nconsole.log(out)')
+  assert.equal(keys.error, null)
+  assert.deepEqual(keys.output, ['["b"]'])
+})
+
+test('逐帧函数和回调使用声明处绑定，调用处同名 const 保持原值', () => {
+  const result = runCode([
+    'let x = 0;',
+    'const arr = [0];',
+    'function set(value = x + 1) { arr[0] = x = value; return x; }',
+    '{ const x = 99; const first = set(); console.log(first, x); set(); }',
+    'const third = [0].map(() => set());',
+    'console.log(arr, x, third);',
+  ].join('\n'))
+  assert.equal(result.error, null)
+  assert.deepEqual(result.output, ['1 99', '[3] 3 [3]'])
+  const closures = runCode([
+    'const callbacks = [];',
+    'for (let i = 0; i < 3; i++) callbacks.push(() => i);',
+    'function counter(start) { let n = start; return () => ++n; }',
+    'const next = counter(4);',
+    'console.log(callbacks.map(f => f()), next(), next());',
+  ].join('\n'))
+  assert.equal(closures.error, null)
+  assert.deepEqual(closures.output, ['[0,1,2] 5 6'])
+})
+
+test('catch 参数可修改且不泄漏，逐帧、回调和回调内循环均尊重外层常量', () => {
+  const result = runCode([
+    'const err = 1;',
+    'let clean = 0;',
+    'try { throw 2; } catch (err) { err++; console.log(err); }',
+    'const value = [0].map(() => {',
+    '  try { throw 2; } catch (err) { err++; return err; } finally { clean++; }',
+    '});',
+    'const perLoop = [0].map(() => { for (let err = 0; err < 1; err++) {} return err; });',
+    'console.log(value, err, clean, perLoop);',
+  ].join('\n'))
+  assert.equal(result.error, null)
+  assert.deepEqual(result.output, ['3', '[3] 1 1 [1]'])
+})
+
+test('const 的数组、对象与嵌套解构写入会报错，合法解构仍会执行', () => {
+  for (const statement of ['[n] = [2]', '({ n } = { n: 2 })', '({ a: [n] } = { a: [2] })']) {
+    for (const [assignment, line] of [
+      [statement, 3],
+      ['[0].map(() => {\n' + statement + ';\n});', 4],
+    ]) {
+      const result = runCode('const n = 1;\nconst arr = [n];\n' + assignment + ';\nconsole.log(n);')
+      assert.match(result.error, /TypeError.*constant/, statement)
+      assert.equal(result.diagnostic.line, line)
+      assert.deepEqual(result.frames.at(-1).state.arr, [1])
+      assert.deepEqual(result.output, [])
+    }
+  }
+  const legal = runCode([
+    'let a = 0, b = 0, rest = [];',
+    'const arr = [1, 2];',
+    '[arr[1], a] = arr;',
+    '({ b = 3 } = {});',
+    '[, ...rest] = [4, 5, 6];',
+    'console.log(arr, a, b, rest);',
+  ].join('\n'))
+  assert.equal(legal.error, null)
+  assert.deepEqual(legal.output, ['[1,1] 1 3 [5,6]'])
+})
+
 console.log(`\n${passed} cases passed`)

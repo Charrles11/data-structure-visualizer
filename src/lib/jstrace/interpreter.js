@@ -58,7 +58,8 @@ import {
   evalNode, evalCall, createFuncFromNode, createClassFromNode,
   detectClosureVarNames, isConsoleLog, detectPhase,
   nodeLine, findNextLine, setGlobalTrackClosures, seedTDZ,
-  bindVariable, copyScope, collectLexicalNames, evalAssign, evalUpdate, resolveWriteTarget
+  bindVariable, bindPattern, copyScope, mergeScope, collectLexicalNames, enterFunctionScope, enterCatchScope,
+  evalAssign, evalUpdate, resolveWriteTarget, writeLoopTarget
 } from './evaluator.js';
 import { buildDeclBrain, buildDoneBrain, buildClosureStartBrain, buildClosureFnDeclareBrain, buildClosureCreateBrain, buildClosureCallBrain, buildClosureDoneBrain, buildFnCallStartBrain, buildFnCallFnDeclareBrain, buildFnCallCallBrain, buildFnCallReturnBrain, buildFnCallDoneBrain, buildLoopStartBrain, buildLoopTestBrain, buildWhileTestBrain, buildDoWhileTestBrain, buildForOfInitBrain, buildForOfIterBrain, buildLoopDoneBrain, buildArrayStartBrain, buildArrayDeclareBrain, buildArrayPushBrain, buildArrayPopBrain, buildArrayShiftBrain, buildArraySortBrain, buildArraySetBrain, buildArrayDoneBrain, buildObjStartBrain, buildObjDeclareBrain, buildObjSetBrain, buildObjDestructBrain, buildObjMethodBrain, buildObjDoneBrain, buildDSStartBrain, buildDSDeclareBrain, buildDSPushBrain, buildDSPopBrain, buildDSDequeueBrain, buildDSSortBrain, buildDSDoneBrain, buildIfStartBrain, buildIfConditionBrain, buildIfSkipBrain, buildIfElseEnterBrain, buildIfDoneBrain, buildVarStartBrain, buildVarDeclareBrain, buildVarAssignBrain, buildVarUpdateBrain, buildVarDoneBrain } from './brain-text.js';
 
@@ -101,23 +102,24 @@ class ReturnSignal {
 /** 递归上限：超过就退回原子执行，宁可少几帧也不要炸栈 */
 const MAX_FN_DEPTH = 18;
 
-function userFnNode(expr, vars) {
+function userFunction(expr, vars) {
   if (!expr || expr.type !== 'CallExpression') return null;
   if (expr.callee.type !== 'Identifier') return null;
   const fn = vars[expr.callee.name];
   if (typeof fn !== 'function' || !fn._astNode) return null;
   if (!fn._astNode.body || fn._astNode.body.type !== 'BlockStatement') return null;
-  return fn._astNode;
+  return fn;
 }
 
 /** 带帧求值：是用户函数调用就步入逐帧走，否则原子求值 */
 function evalMaybe(expr, vars, output, lines, steps, state, options, depth) {
-  const node = userFnNode(expr, vars);
-  if (!node) return evalNode(expr, vars);
-  return walkUserCall(node, expr, vars, output, lines, steps, state, options, depth);
+  const fn = userFunction(expr, vars);
+  if (!fn) return evalNode(expr, vars);
+  return walkUserCall(fn, expr, vars, output, lines, steps, state, options, depth);
 }
 
-function walkUserCall(fnNode, expr, vars, output, lines, steps, state, options, depth) {
+function walkUserCall(fn, expr, vars, output, lines, steps, state, options, depth) {
+  const fnNode = fn._astNode;
   const fnName =
     (fnNode.id && fnNode.id.name) ||
     (expr.callee.type === 'Identifier' ? expr.callee.name : 'fn');
@@ -133,15 +135,7 @@ function walkUserCall(fnNode, expr, vars, output, lines, steps, state, options, 
     `CALL ${fnName}(${argVals.map(fv).join(', ')})`,
     `CALL: ${fnName}(${argVals.map(fv).join(', ')})`, state, options));
 
-  /* 函数作用域：拷一份当前可见变量，参数覆盖同名项。
-     数组/对象是引用，函数里改它们外面的也看得见。 */
-  const local = copyScope(vars);
-  fnNode.params.forEach((p, i) => {
-    if (p.type === 'Identifier') bindVariable(local, p.name, argVals[i]);
-    else if (p.type === 'AssignmentPattern' && p.left?.type === 'Identifier') {
-      bindVariable(local, p.left.name, argVals[i] === undefined ? evalNode(p.right, local) : argVals[i]);
-    }
-  });
+  const local = enterFunctionScope(fn, argVals);
 
   state.extra.fnDepth = d + 1;
   if (options.trackCalls) {
@@ -174,12 +168,6 @@ function walkUserCall(fnNode, expr, vars, output, lines, steps, state, options, 
 // approach used by walkForStatement's lexical loop bindings.
 // ═══════════════════════════════════════════════════════
 
-// Copy every binding except the block-scoped names back into the outer scope.
-function mergeScope(scope, outerVars, scopedNames) {
-  for (const key of Object.keys(scope)) {
-    if (!scopedNames.includes(key)) outerVars[key] = scope[key];
-  }
-}
 
 // Walk a block's statement list with proper lexical scoping. If the block
 // declares let/const/class bindings, statements run against a copied scope
@@ -524,14 +512,8 @@ function walkVarDeclaration(stmt, nextLi, vars, output, lines, steps, state, opt
     else if (decl.id.type === 'ObjectPattern') {
       // Destructuring: let { a, b } = obj;
       const srcVal = decl.init ? evalNode(decl.init, vars) : {};
-      const names = [];
-      for (const prop of decl.id.properties) {
-        const key = prop.key.type === 'Identifier' ? prop.key.name : String(evalNode(prop.key, vars));
-        const localName = prop.value.type === 'Identifier' ? prop.value.name : key;
-        bindVariable(vars, localName, srcVal ? srcVal[key] : undefined, stmt.kind);
-        state.memOps++;
-        names.push(localName);
-      }
+      const names = bindPattern(decl.id, srcVal, vars, stmt.kind);
+      state.memOps += names.length;
       if (options.trackObjects) state.extra.objOps++;
 
       const destructBrain = options.trackObjects
@@ -543,17 +525,10 @@ function walkVarDeclaration(stmt, nextLi, vars, output, lines, steps, state, opt
     }
     else if (decl.id.type === 'ArrayPattern') {
       const srcVal = decl.init ? evalNode(decl.init, vars) : [];
-      const names = [];
-      for (let i = 0; i < decl.id.elements.length; i++) {
-        const el = decl.id.elements[i];
-        if (el && el.type === 'Identifier') {
-          bindVariable(vars, el.name, Array.isArray(srcVal) ? srcVal[i] : undefined, stmt.kind);
-          state.memOps++;
-          names.push(el.name);
-        }
-      }
+      const names = bindPattern(decl.id, srcVal, vars, stmt.kind);
+      state.memOps += names.length;
       steps.push(makeStep(nodeLine(stmt), nextLi, vars, output, names[0], 'declare',
-        `ARRAY DESTRUCTURING:\n\n${names.map((n, i) => `  ${n} = [${i}] → ${fv(vars[n])}`).join('\n')}`,
+        `ARRAY DESTRUCTURING:\n\n${names.map(n => `  ${n} = ${fv(vars[n])}`).join('\n')}`,
         `DESTRUCT: ${names.length} elements`, state, options));
     }
   }
@@ -626,6 +601,11 @@ function walkAssignmentExpr(expr, li, nextLi, vars, output, lines, steps, state,
   }
   else if (expr.left.type === 'MemberExpression') {
     walkMemberWrite(expr, expr.left, evalAssign, li, nextLi, vars, output, steps, state, options);
+  } else {
+    evalAssign(expr, vars);
+    state.memOps++;
+    steps.push(makeStep(li, nextLi, vars, output, null, 'assign',
+      'DESTRUCTURING ASSIGNMENT', 'DESTRUCTURING ASSIGNMENT', state, options));
   }
 }
 
@@ -656,9 +636,9 @@ function walkMemberWrite(expr, left, execute, li, nextLi, vars, output, steps, s
 
 function walkCallExpr(expr, li, nextLi, vars, output, lines, steps, state, options) {
   // [本仓定制] 用户自定义函数：步入逐帧执行，而不是一步算完
-  const userNode = userFnNode(expr, vars);
-  if (userNode) {
-    walkUserCall(userNode, expr, vars, output, lines, steps, state, options, 0);
+  const fn = userFunction(expr, vars);
+  if (fn) {
+    walkUserCall(fn, expr, vars, output, lines, steps, state, options, 0);
     return;
   }
 
@@ -958,7 +938,7 @@ function walkForStatement(stmt, nextLi, vars, output, lines, steps, state, optio
     // Body — for lexical loops, runs against a fresh per-iteration scope so
     // any closures created here capture this iteration's binding values.
     // walkBlockBody additionally scopes let/const declared in the body itself.
-    const iterScope = isLexical ? copyScope(vars) : vars;
+    const iterScope = isLexical ? copyScope(vars, loopBindings) : vars;
     const body = stmt.body.type === 'BlockStatement' ? stmt.body.body : [stmt.body];
     let hitBreak = false;
     try {
@@ -972,11 +952,7 @@ function walkForStatement(stmt, nextLi, vars, output, lines, steps, state, optio
     // scope. The loop binding(s) stay frozen in the snapshot the closures
     // captured, while everything else (accumulators, outer vars, leaked
     // block-locals) carries forward exactly as before.
-    if (isLexical) {
-      for (const key of Object.keys(iterScope)) {
-        if (!loopBindings.includes(key)) vars[key] = iterScope[key];
-      }
-    }
+    if (isLexical) mergeScope(iterScope, vars, loopBindings);
 
     if (hitBreak) break;
 
@@ -1030,7 +1006,7 @@ function walkWhileStatement(stmt, nextLi, vars, output, lines, steps, state, opt
 function walkFunctionDeclaration(stmt, nextLi, vars, output, lines, steps, state, options) {
   const li = nodeLine(stmt);
   const name = stmt.id.name;
-  vars[name] = createFuncFromNode(stmt, vars);
+  bindVariable(vars, name, createFuncFromNode(stmt, vars));
   state.memOps++;
   if (options.trackCalls) {
     state.extra.calls = state.extra.calls || 0;
@@ -1170,9 +1146,10 @@ function walkForOfStatement(stmt, nextLi, vars, output, lines, steps, state, opt
   const iterable = evalNode(stmt.right, vars);
   const isForIn = stmt.type === 'ForInStatement';
   const items = isForIn ? Object.keys(iterable || {}) : (iterable || []);
-  const varName = stmt.left.type === 'VariableDeclaration'
-    ? stmt.left.declarations[0].id.name
-    : (stmt.left.type === 'Identifier' ? stmt.left.name : '_');
+  const target = stmt.left.type === 'VariableDeclaration' ? stmt.left.declarations[0].id : stmt.left;
+  const targetName = target.type === 'Identifier' ? target.name
+    : lines[li]?.slice(target.loc.start.column, target.loc.end.column) || '循环目标';
+  const names = collectLexicalNames([stmt.left]);
 
   // let/const loop bindings are scoped to the loop — fresh per iteration,
   // gone after the loop ends. `var` (or plain identifier) keeps writing to
@@ -1193,20 +1170,18 @@ function walkForOfStatement(stmt, nextLi, vars, output, lines, steps, state, opt
     // [本仓定制] 跟踪步数的运行由 makeStep 截断。无步数限制时保留原迭代保护。
     if (++guard > (state._maxSteps || MAX_STEPS + 1)) break;
     const iterScope = isLexical ? copyScope(vars) : vars;
-    if (stmt.left.type === 'VariableDeclaration') bindVariable(iterScope, varName, item, stmt.left.kind);
-    else if (stmt.left.type === 'Identifier') resolveWriteTarget(stmt.left, iterScope).write(item);
-    else continue;
+    writeLoopTarget(stmt.left, item, iterScope);
     state.memOps++;
     if (options.trackLoops) state.extra.loopIters++;
 
     const iterNum = options.trackLoops ? state.extra.loopIters : guard;
     const forOfBrain = options.trackLoops
-      ? buildForOfIterBrain(isForIn, varName, item, iterNum)
-      : `${isForIn ? 'FOR...IN' : 'FOR...OF'} iteration ${iterNum}: ${varName} = ${fv(item)}` +
+      ? buildForOfIterBrain(isForIn, targetName, item, iterNum)
+      : `${isForIn ? 'FOR...IN' : 'FOR...OF'} iteration ${iterNum}: ${targetName} = ${fv(item)}` +
         `\n\nV8 Internal — ${iterNum >= 3 ? 'HOT LOOP → TurboFan JIT via OSR.' : 'Ignition collecting type feedback.'}`;
-    steps.push(makeStep(li, null, iterScope, output, varName, 'loop-test',
+    steps.push(makeStep(li, null, iterScope, output, target.type === 'Identifier' ? targetName : null, 'loop-test',
       forOfBrain,
-      `${isForIn ? 'FOR-IN' : 'FOR-OF'}: ${varName}=${fv(item)}`, state, options,
+      `${isForIn ? 'FOR-IN' : 'FOR-OF'}: ${targetName}=${fv(item)}`, state, options,
       false, { loopIter: iterNum }));
 
     const body = stmt.body.type === 'BlockStatement' ? stmt.body.body : [stmt.body];
@@ -1219,7 +1194,7 @@ function walkForOfStatement(stmt, nextLi, vars, output, lines, steps, state, opt
     }
     // Carry body mutations of non-loop bindings back to the outer scope;
     // the loop binding itself stays scoped to this iteration.
-    if (isLexical) mergeScope(iterScope, vars, [varName]);
+    if (isLexical) mergeScope(iterScope, vars, names);
     if (hitBreak) break;
   }
 }
@@ -1274,24 +1249,17 @@ function walkTryStatement(stmt, nextLi, vars, output, lines, steps, state, optio
     caught = true;
     if (stmt.handler) {
       const catchLi = nodeLine(stmt.handler);
-      const errVal = e && e._thrownValue !== undefined ? e._thrownValue : (e ? e.message : 'unknown error');
-      // The catch parameter is scoped to the catch block — it must not leak.
-      let paramName = null;
-      const catchScope = stmt.handler.param ? copyScope(vars) : vars;
-      if (stmt.handler.param) {
-        paramName = stmt.handler.param.type === 'Identifier' ? stmt.handler.param.name : 'err';
-        bindVariable(catchScope, paramName, errVal);
-        state.memOps++;
-      }
+      const { scope, names, value: errVal } = enterCatchScope(stmt.handler, e, vars);
+      if (stmt.handler.param) state.memOps++;
 
-      steps.push(makeStep(catchLi, null, catchScope, output, null, 'catch-enter',
+      steps.push(makeStep(catchLi, null, scope, output, null, 'catch-enter',
         `CATCH: Exception caught → ${fv(errVal)}\n\nV8 Internal — Stack Unwinding:\nV8 unwound the call stack from the throw point to this catch handler. All intermediate stack frames were discarded. The Error object contains a .stack property with the full call trace — V8 captures this lazily (only formatted when .stack is actually read).`,
         `CATCH: ${fv(errVal)}`, state, options));
 
       try {
-        walkBlockBody(stmt.handler.body.body, null, catchScope, output, lines, steps, state, options, depth + 1);
+        walkBlockBody(stmt.handler.body.body, null, scope, output, lines, steps, state, options, depth + 1);
       } finally {
-        if (catchScope !== vars) mergeScope(catchScope, vars, [paramName]);
+        if (scope !== vars) mergeScope(scope, vars, names);
       }
     }
   }

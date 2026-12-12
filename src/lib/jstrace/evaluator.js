@@ -50,21 +50,56 @@ function readIdentifier(name, vars, allowUnbound = false) {
 
 // Keep binding metadata outside the values that are shown in the trace.
 const constants = new WeakMap();
+const bindingSources = new WeakMap();
 
-export function copyScope(vars) {
-  const scope = { ...vars };
-  if (constants.has(vars)) constants.set(scope, new Set(constants.get(vars)));
+function setBinding(vars, name, value) {
+  if (vars[name] === TDZ) readIdentifier(name, vars);
+  if (constants.get(vars)?.has(name)) {
+    throw makeRuntimeError(TypeError, 'Assignment to constant variable.');
+  }
+  vars[name] = value;
+}
+
+// Inherited names refer to their declaring scope. A loop can snapshot its own
+// bindings for a new iteration, while other names keep referring to the same cells.
+export function copyScope(vars, snapshots = []) {
+  const scope = {};
+  const sources = new Map();
+  for (const name of Object.keys(vars)) {
+    const source = bindingSources.get(vars)?.get(name) ?? vars;
+    if (snapshots.includes(name)) {
+      bindVariable(scope, name, vars[name], constants.get(source)?.has(name) ? 'const' : 'let');
+    } else {
+      sources.set(name, source);
+      Object.defineProperty(scope, name, {
+        enumerable: true,
+        configurable: true,
+        get: () => source[name],
+        set: (value) => setBinding(source, name, value),
+      });
+    }
+  }
+  bindingSources.set(scope, sources);
   return scope;
 }
 
+export function mergeScope(scope, outerVars, scopedNames) {
+  for (const key of Object.keys(scope)) {
+    if (!scopedNames.includes(key) && !bindingSources.get(scope)?.has(key)) {
+      outerVars[key] = scope[key];
+    }
+  }
+}
+
 export function bindVariable(vars, name, value, kind) {
+  bindingSources.get(vars)?.delete(name);
   if (kind === 'const') {
     if (!constants.has(vars)) constants.set(vars, new Set());
     constants.get(vars).add(name);
   } else {
     constants.get(vars)?.delete(name);
   }
-  vars[name] = value;
+  Object.defineProperty(vars, name, { value, writable: true, configurable: true, enumerable: true });
 }
 
 function propertyError(action, object, property) {
@@ -223,11 +258,14 @@ export function resolveWriteTarget(node, vars) {
     return {
       read: () => readIdentifier(name, vars),
       write(value) {
-        if (vars[name] === TDZ) readIdentifier(name, vars);
-        if (constants.get(vars)?.has(name)) {
-          throw makeRuntimeError(TypeError, 'Assignment to constant variable.');
+        try {
+          setBinding(vars, name, value);
+        } catch (error) {
+          if (error instanceof Error && error._interpLine == null && nodeLine(node) >= 0) {
+            error._interpLine = nodeLine(node);
+          }
+          throw error;
         }
-        vars[name] = value;
       },
     };
   }
@@ -251,9 +289,105 @@ export function resolveWriteTarget(node, vars) {
   return null;
 }
 
+// Both ordinary destructuring assignments and loop targets use the same writes.
+function writePattern(pattern, read, vars, declarationKind) {
+  switch (pattern.type) {
+    case 'Identifier':
+    case 'MemberExpression': {
+      if (declarationKind) bindVariable(vars, pattern.name, read(), declarationKind);
+      else resolveWriteTarget(pattern, vars).write(read());
+      return;
+    }
+    case 'AssignmentPattern':
+      writePattern(pattern.left, () => {
+        const value = read();
+        return value === undefined ? evalNode(pattern.right, vars) : value;
+      }, vars, declarationKind);
+      return;
+    case 'ArrayPattern': {
+      const value = read();
+      if (typeof value?.[Symbol.iterator] !== 'function') {
+        throw makeRuntimeError(TypeError, 'Cannot destructure a non-iterable value.');
+      }
+      const iterator = value[Symbol.iterator]();
+      let done = false;
+      const next = () => {
+        if (done) return undefined;
+        const step = iterator.next();
+        done = !!step.done;
+        return done ? undefined : step.value;
+      };
+      try {
+        for (const element of pattern.elements) {
+          if (!element) next();
+          else if (element.type === 'RestElement') {
+            writePattern(element.argument, () => {
+              const remaining = [];
+              while (!done) {
+                const item = next();
+                if (!done) remaining.push(item);
+              }
+              return remaining;
+            }, vars, declarationKind);
+          } else writePattern(element, next, vars, declarationKind);
+        }
+      } finally {
+        if (!done) iterator.return?.();
+      }
+      return;
+    }
+    case 'ObjectPattern': {
+      const value = read();
+      if (value == null) throw makeRuntimeError(TypeError, 'Cannot destructure properties of ' + value + '.');
+      const object = Object(value);
+      const used = new Set();
+      for (const prop of pattern.properties) {
+        if (prop.type === 'RestElement') {
+          writePattern(prop.argument, () => Object.fromEntries(Reflect.ownKeys(object)
+            .filter((key) => !used.has(key) && Object.prototype.propertyIsEnumerable.call(object, key))
+            .map((key) => [key, object[key]])), vars, declarationKind);
+          continue;
+        }
+        const property = prop.computed ? evalNode(prop.key, vars) : prop.key.name ?? prop.key.value;
+        const key = typeof property === 'symbol' ? property : String(property);
+        used.add(key);
+        writePattern(prop.value, () => object[key], vars, declarationKind);
+      }
+      return;
+    }
+    default:
+      throw makeRuntimeError(TypeError, 'Unsupported assignment target: ' + pattern.type);
+  }
+}
+
+export function enterCatchScope(handler, error, vars) {
+  const value = error?._thrownValue !== undefined ? error._thrownValue : (error?.message ?? 'error');
+  const names = bindingNames(handler.param);
+  const scope = handler.param ? copyScope(vars) : vars;
+  if (handler.param) writePattern(handler.param, () => value, scope, 'let');
+  return { scope, names, value };
+}
+
+export function bindPattern(pattern, value, vars, kind) {
+  writePattern(pattern, () => value, vars, kind);
+  return bindingNames(pattern);
+}
+
+export function writeLoopTarget(left, value, vars) {
+  if (left.type === 'VariableDeclaration') {
+    bindPattern(left.declarations[0].id, value, vars, left.kind);
+  } else {
+    writePattern(left, () => value, vars);
+  }
+}
+
 export function evalAssign(node, vars, target = resolveWriteTarget(node.left, vars)) {
   const { operator } = node;
-  if (!target) return evalNode(node.right, vars);
+  if (!target) {
+    const value = evalNode(node.right, vars);
+    writePattern(node.left, () => value, vars);
+    return value;
+  }
   if (operator === '=') {
     const value = evalNode(node.right, vars);
     target.write(value);
@@ -405,46 +539,34 @@ export function evalCall(node, vars) {
   return undefined;
 }
 
-export function createFuncFromNode(node, outerVars) {
-  const paramNames = node.params.map(p => {
-    if (p.type === 'Identifier') return p.name;
-    if (p.type === 'AssignmentPattern') return p.left.name;
-    return '_';
-  });
-  const defaults = node.params.map(p => {
-    if (p.type === 'AssignmentPattern') return evalNode(p.right, outerVars);
-    return undefined;
-  });
-  const paramSet = new Set(paramNames);
+const functionScopes = new WeakMap();
 
-  const fn = function(...args) {
-    const localVars = copyScope(outerVars);
-    // If caller set _thisBinding, use it (for class method calls)
-    if (fn._thisBinding !== undefined) {
-      localVars['this'] = fn._thisBinding;
-      fn._thisBinding = undefined; // consume it
-    }
-    paramNames.forEach((name, i) => {
-      bindVariable(localVars, name, i < args.length ? args[i] : defaults[i]);
-    });
-
-    let returnVal = undefined;
-    if (node.body.type === 'BlockStatement') {
-      returnVal = execStmtSimple(node.body, localVars)?.value;
+export function enterFunctionScope(fn, args) {
+  const local = copyScope(functionScopes.get(fn));
+  const { params } = fn._astNode;
+  if (fn._thisBinding !== undefined) {
+    bindVariable(local, 'this', fn._thisBinding);
+    fn._thisBinding = undefined;
+  }
+  for (let index = 0; index < params.length; index++) {
+    const param = params[index];
+    if (param.type === 'RestElement') {
+      writePattern(param.argument, () => args.slice(index), local, 'let');
     } else {
-      // Arrow with expression body
-      returnVal = evalNode(node.body, localVars);
+      writePattern(param, () => args[index], local, 'let');
     }
+  }
+  return local;
+}
 
-    // Write back outer-scope mutations (closure semantics — always needed)
-    for (const key of Object.keys(outerVars)) {
-      if (!paramSet.has(key) && localVars[key] !== outerVars[key]) {
-        outerVars[key] = localVars[key];
-      }
-    }
-
-    return returnVal;
+export function createFuncFromNode(node, outerVars) {
+  const fn = function(...args) {
+    const local = enterFunctionScope(fn, args);
+    return node.body.type === 'BlockStatement'
+      ? execStmtSimple(node.body, local)?.value
+      : evalNode(node.body, local);
   };
+  functionScopes.set(fn, outerVars);
   fn._isInterpreted = true;
   // Source name from the AST — immune to minifier renaming.
   // Named functions: node.id.name ('makeCounter'); anonymous: null → 'ƒ ()'
@@ -507,38 +629,34 @@ const _CLOSURE_BUILTINS = new Set([
 export function seedTDZ(stmts, vars) {
   for (const s of stmts) {
     if (s.type !== 'VariableDeclaration') continue;
-    for (const d of s.declarations) {
-      if (d.id?.type !== 'Identifier') continue;
-      if (s.kind !== 'var') bindVariable(vars, d.id.name, TDZ, s.kind);
-      else if (!Object.hasOwn(vars, d.id.name)) vars[d.id.name] = undefined;
+    for (const { id } of s.declarations) {
+      for (const name of bindingNames(id)) {
+        if (s.kind !== 'var') bindVariable(vars, name, TDZ, s.kind);
+        else if (!Object.hasOwn(vars, name)) bindVariable(vars, name, undefined);
+      }
     }
   }
 }
 
 // ── Collect let/const/class names declared directly in a statement list ──
-export function collectLexicalNames(stmts) {
-  const names = [];
-  for (const s of stmts) {
-    if (!s) continue;
-    if (s.type === 'VariableDeclaration' && (s.kind === 'let' || s.kind === 'const')) {
-      for (const d of s.declarations) {
-        if (!d.id) continue;
-        if (d.id.type === 'Identifier') names.push(d.id.name);
-        else if (d.id.type === 'ObjectPattern') {
-          for (const p of d.id.properties) {
-            const local = p.value && p.value.type === 'Identifier' ? p.value.name
-              : (p.key && p.key.type === 'Identifier' ? p.key.name : null);
-            if (local) names.push(local);
-          }
-        } else if (d.id.type === 'ArrayPattern') {
-          for (const el of d.id.elements) {
-            if (el && el.type === 'Identifier') names.push(el.name);
-          }
-        }
-      }
-    }
+function bindingNames(pattern) {
+  switch (pattern?.type) {
+    case 'Identifier': return [pattern.name];
+    case 'AssignmentPattern': return bindingNames(pattern.left);
+    case 'RestElement': return bindingNames(pattern.argument);
+    case 'ArrayPattern': return pattern.elements.flatMap(bindingNames);
+    case 'ObjectPattern': return pattern.properties.flatMap((prop) => bindingNames(prop.value ?? prop));
+    default: return [];
   }
-  return names;
+}
+
+export function collectLexicalNames(stmts) {
+  return stmts.flatMap((stmt) => {
+    if (stmt?.type === 'VariableDeclaration' && (stmt.kind === 'let' || stmt.kind === 'const')) {
+      return stmt.declarations.flatMap(({ id }) => bindingNames(id));
+    }
+    return stmt?.type === 'ClassDeclaration' ? bindingNames(stmt.id) : [];
+  });
 }
 
 export function detectClosureVarNames(funcNode, outerVarNames) {
@@ -623,20 +741,8 @@ export function execStmtSimple(stmt, vars) {
   if (!stmt) return null;
   switch (stmt.type) {
     case 'VariableDeclaration':
-      for (const d of stmt.declarations) {
-        const name = d.id.type === 'Identifier' ? d.id.name : null;
-        if (name) bindVariable(vars, name, d.init ? evalNode(d.init, vars) : undefined, stmt.kind);
-        if (d.id.type === 'ArrayPattern' || d.id.type === 'ObjectPattern') {
-          const value = evalNode(d.init, vars);
-          const bindings = d.id.type === 'ArrayPattern'
-            ? d.id.elements.map((element, index) => [element?.name, index])
-            : d.id.properties.map(({ key, value: local, computed }) => [
-                local?.name, computed ? evalNode(key, vars) : key?.name ?? key?.value,
-              ]);
-          for (const [localName, key] of bindings) {
-            if (localName) bindVariable(vars, localName, value?.[key], stmt.kind);
-          }
-        }
+      for (const { id, init } of stmt.declarations) {
+        bindPattern(id, evalNode(init, vars), vars, stmt.kind);
       }
       return null;
     case 'ExpressionStatement':
@@ -647,20 +753,18 @@ export function execStmtSimple(stmt, vars) {
     case 'IfStatement':
       return execStmtSimple(evalNode(stmt.test, vars) ? stmt.consequent : stmt.alternate, vars);
     case 'ForStatement': {
-      if (stmt.init) execStmtSimple(stmt.init, vars);
+      const names = collectLexicalNames([stmt.init]);
+      let scope = names.length ? copyScope(vars) : vars;
+      if (scope !== vars) seedTDZ([stmt.init], scope);
+      execStmtSimple(stmt.init, scope);
       let guard = 0;
       while (guard++ < 10000) {
-        if (stmt.test && !evalNode(stmt.test, vars)) break;
-        const body = stmt.body.type === 'BlockStatement' ? stmt.body.body : [stmt.body];
-        let brk = false;
-        for (const s of body) {
-          if (s.type === 'BreakStatement') { brk = true; break; }
-          if (s.type === 'ContinueStatement') break;
-          const r = execStmtSimple(s, vars);
-          if (r && r.__return__) return r;
-        }
-        if (brk) break;
-        if (stmt.update) evalNode(stmt.update, vars);
+        if (stmt.test && !evalNode(stmt.test, scope)) break;
+        const result = execSimpleLoopBody(stmt.body, scope);
+        if (result?.__break__) break;
+        if (result?.__return__) return result;
+        if (names.length) scope = copyScope(scope, names);
+        if (stmt.update) evalNode(stmt.update, scope);
       }
       return null;
     }
@@ -700,33 +804,19 @@ export function execStmtSimple(stmt, vars) {
     case 'ForInStatement': {
       const iterable = evalNode(stmt.right, vars);
       const items = stmt.type === 'ForInStatement' ? Object.keys(iterable || {}) : (iterable || []);
-      const binding = stmt.left;
-      const varName = binding.type === 'VariableDeclaration' ? binding.declarations[0].id.name : binding.name;
-      const lexical = binding.kind === 'let' || binding.kind === 'const';
+      const names = collectLexicalNames([stmt.left]);
       let guard = 0;
       for (const item of items) {
         if (guard++ > 10000) break;
-        const scope = lexical ? copyScope(vars) : vars;
-        if (binding.type === 'VariableDeclaration') bindVariable(scope, varName, item, binding.kind);
-        else if (binding.type === 'Identifier') resolveWriteTarget(binding, scope).write(item);
-        else continue;
-        const body = stmt.body.type === 'BlockStatement' ? stmt.body.body : [stmt.body];
-        let brk = false;
+        const scope = names.length ? copyScope(vars) : vars;
+        writeLoopTarget(stmt.left, item, scope);
         try {
-          for (const s of body) {
-            if (s.type === 'BreakStatement') { brk = true; break; }
-            if (s.type === 'ContinueStatement') break;
-            const r = execStmtSimple(s, scope);
-            if (r && r.__return__) return r;
-          }
+          const result = execSimpleLoopBody(stmt.body, scope);
+          if (result?.__break__) break;
+          if (result?.__return__) return result;
         } finally {
-          if (lexical) {
-            for (const key of Object.keys(scope)) {
-              if (key !== varName) vars[key] = scope[key];
-            }
-          }
+          if (scope !== vars) mergeScope(scope, vars, names);
         }
-        if (brk) break;
       }
       return null;
     }
@@ -756,34 +846,22 @@ export function execStmtSimple(stmt, vars) {
       return null;
     }
     case 'TryStatement': {
-      // Defer any return from try/catch so the finalizer ALWAYS runs first
-      // (matching JS semantics). A return in finally overrides the deferred one.
-      let pending = null;
       try {
-        for (const s of stmt.block.body) {
-          const r = execStmtSimple(s, vars);
-          if (r && r.__return__) { pending = r; break; }
+        return execStmtSimple(stmt.block, vars);
+      } catch (error) {
+        if (!stmt.handler) throw error;
+        const { scope, names } = enterCatchScope(stmt.handler, error, vars);
+        try {
+          return execStmtSimple(stmt.handler.body, scope);
+        } finally {
+          if (scope !== vars) mergeScope(scope, vars, names);
         }
-      } catch (e) {
-        if (stmt.handler) {
-          if (stmt.handler.param) {
-            const paramName = stmt.handler.param.type === 'Identifier' ? stmt.handler.param.name : 'err';
-            vars[paramName] = e && e._thrownValue !== undefined ? e._thrownValue : (e ? e.message : 'error');
-          }
-          for (const s of stmt.handler.body.body) {
-            const r = execStmtSimple(s, vars);
-            if (r && r.__return__) { pending = r; break; }
-          }
-        }
+      } finally {
+        const result = execStmtSimple(stmt.finalizer, vars);
+        if (result?.__return__) return result;
       }
-      if (stmt.finalizer) {
-        for (const s of stmt.finalizer.body) {
-          const r = execStmtSimple(s, vars);
-          if (r && r.__return__) return r;
-        }
-      }
-      return pending;
     }
+
     case 'ThrowStatement': {
       const val = evalNode(stmt.argument, vars);
       const err = new Error(typeof val === 'string' ? val : String(val));
@@ -798,36 +876,34 @@ export function execStmtSimple(stmt, vars) {
     }
     case 'FunctionDeclaration': {
       const name = stmt.id ? stmt.id.name : null;
-      if (name) vars[name] = createFuncFromNode(stmt, vars);
+      if (name) bindVariable(vars, name, createFuncFromNode(stmt, vars));
       return null;
     }
-    case 'BlockStatement': {
-      const scopedNames = collectLexicalNames(stmt.body);
-      const scope = scopedNames.length ? copyScope(vars) : vars;
-      if (scope !== vars) seedTDZ(stmt.body, scope);
-      for (const s of stmt.body) {
-        const r = execStmtSimple(s, scope);
-        if (r && r.__return__) {
-          if (scope !== vars) {
-            for (const k of Object.keys(scope)) {
-              if (!scopedNames.includes(k)) vars[k] = scope[k];
-            }
-          }
-          return r;
-        }
-      }
-      if (scope !== vars) {
-        for (const k of Object.keys(scope)) {
-          if (!scopedNames.includes(k)) vars[k] = scope[k];
-        }
-      }
-      return null;
-    }
+    case 'BlockStatement':
+      return execSimpleLoopBody(stmt, vars);
     case 'BreakStatement':
     case 'ContinueStatement':
       return null;
     default:
       return null;
+  }
+}
+
+function execSimpleLoopBody(stmt, vars) {
+  const statements = stmt.type === 'BlockStatement' ? stmt.body : [stmt];
+  const names = collectLexicalNames(statements);
+  const scope = names.length ? copyScope(vars) : vars;
+  if (scope !== vars) seedTDZ(statements, scope);
+  try {
+    for (const statement of statements) {
+      if (statement.type === 'BreakStatement') return { __break__: true };
+      if (statement.type === 'ContinueStatement') return null;
+      const result = execStmtSimple(statement, scope);
+      if (result?.__return__) return result;
+    }
+    return null;
+  } finally {
+    if (scope !== vars) mergeScope(scope, vars, names);
   }
 }
 
