@@ -3,7 +3,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { createPinia } from 'pinia'
 import { createSSRApp, effectScope, h, ref, shallowRef } from 'vue'
 import { renderToString } from 'vue/server-renderer'
-import { createMemoryHistory, createRouter } from 'vue-router'
+import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import { createServer } from 'vite'
 import { bfsPresets } from '../src/algorithms/bfs-presets.ts'
 import { createQuickSortSteps, quickSortAnchors } from '../src/algorithms/quicksort-lomuto.ts'
@@ -532,6 +532,43 @@ try {
     assert.equal(ui.sidebarOpen, false)
     await router.push({ ...exercise, query: { review: 'linked-wrong-order-v1' } })
     assert.equal(ui.sidebarOpen, false)
+  })
+
+  await check('home distinguishes new, paused and completed BFS sessions and shares course labels with the sidebar', async () => {
+    const { default: router } = await vite.ssrLoadModule('/src/router/index.js')
+    const { default: Sidebar } = await vite.ssrLoadModule('/src/components/AlgoSidebar.vue')
+    await router.push('/')
+    const render = (component) => renderToString(createSSRApp(component).use(createPinia()).use(router))
+    const storage = memoryStorage()
+    const priorWindow = globalThis.window
+    globalThis.window = { localStorage: storage }
+    try {
+      const home = await render(RouterView)
+      assert.match(home, /开始 BFS 引导课/)
+      const sidebar = await render(Sidebar)
+      for (const markup of [home, sidebar]) {
+        const links = markup.match(/<a\b[^>]*>[\s\S]*?<\/a>/g)
+        for (const [slug, mode] of [
+          ['graph/bfs', '引导学习'],
+          ['list/linked-list-insert', '基础演示'],
+          ['sort/quick-sort-lomuto', '基础演示'],
+        ]) {
+          assert(links.some(link => link.includes(`href="/algorithms/${slug}"`) && link.includes(mode)), slug)
+        }
+      }
+
+      const input = { ...bfsPresets[0], order: 'desc' }
+      for (const step of [0, 3, 26]) {
+        assert(saveProgress({ input, presetId: 'diamond', step }, storage))
+        const page = await render(RouterView)
+        assert(page.includes(step === 26 ? '回看 BFS 演示' : '继续学习 BFS'))
+        assert(page.includes('邻居降序'))
+        assert(page.includes(`第 ${step} / 26 步`))
+      }
+    } finally {
+      if (priorWindow === undefined) delete globalThis.window
+      else globalThis.window = priorWindow
+    }
   })
 
   await check('sidebar categories and clearing records expose native, labelled controls', async () => {
