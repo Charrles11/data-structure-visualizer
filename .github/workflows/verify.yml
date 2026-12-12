@@ -42,3 +42,8 @@ jobs:
         run: npm run verify:linked-list
       - name: Verify workbench track integration
         run: npm run verify:workbench-track
+
+      - name: Install Chromium for browser regressions
+        run: npx playwright install --with-deps chromium
+      - name: Verify practice navigation and focus on desktop and mobile
+        run: npm run verify:browser

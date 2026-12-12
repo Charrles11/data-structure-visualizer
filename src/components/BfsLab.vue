@@ -140,25 +140,39 @@ function loadPosition() {
   resetPrediction()
   restorePosition(active)
   linkError.value = linked && !shared
-  if (requestedPractice) void startPrediction(true)
+  if (requestedPractice) startPrediction(true)
 }
 
-async function startPrediction(useDefault = false) {
+function startPrediction(useDefault = false) {
   if (trail.value || practicing.value || (!question.value && !useDefault)) return
   stop()
   practiceReturn.value = { input: input.value, presetId: presetId.value || null, step: cursor.value }
   if (!question.value) restorePosition(defaultPosition())
+  openQuestion()
+}
+
+function openQuestion() {
   const active = question.value
   if (!active) {
-    await closePrediction()
+    void closePrediction()
     return
   }
+  choice.value = ''
   answer.value = null
   attemptId.value = createAttemptId()
   startedAt = Date.now()
   jump(active.reach)
-  await nextTick()
-  await quizPanel.value?.focusPrompt()
+}
+
+const nextPresetId = computed(() => presetId.value === 'transfer' ? 'diamond' : 'transfer')
+
+function switchPracticeGraph() {
+  if (!practiceReturn.value || answer.value === null) return
+  const preset = bfsPresets.find(({ id }) => id === nextPresetId.value)
+  if (!preset) return
+  // All in-lesson questions share the position captured before the first question.
+  restorePosition({ input: { ...preset, order: 'asc' }, presetId: preset.id, step: 0 })
+  openQuestion()
 }
 
 async function closePrediction() {
@@ -167,6 +181,7 @@ async function closePrediction() {
     return
   }
   const returnTo = practiceReturn.value
+  stop()
   resetPrediction()
   if (returnTo) restorePosition(returnTo)
   if (route.query.practice === '1') {
@@ -493,7 +508,8 @@ onUnmounted(() => {
         </section>
         <PracticeQuiz v-model:selected="choice" v-if="practicing && question" :key="attemptId" ref="quizPanel" :question="question"
           title="预测下一步出队" next-label="换图再做一题"
-          :next-to="bfsExerciseLocation(presetId === 'transfer' ? 'diamond' : 'transfer', fromPractice)"
+          :next-to="fromPractice ? bfsExerciseLocation(nextPresetId, true) : undefined"
+          @next="switchPracticeGraph"
           :outcome="answer ? { predicted: '剩余队列 ' + predictQueue(question.queue, answer), actual: '剩余队列 ' + predictQueue(question.queue, question.answer) } : null"
           :incorrect-feedback="`你选了 ${answer}，这一步是 ${question.answer} 出队`"
           :answer="answer" :at-checkpoint="cursor === question.reach"

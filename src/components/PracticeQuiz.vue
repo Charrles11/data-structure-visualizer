@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, ref, useId } from 'vue'
+import { nextTick, onMounted, ref, useId } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
 
 defineProps<{
@@ -12,20 +12,18 @@ defineProps<{
   incorrectFeedback?: string
   outcome?: { predicted: string; actual: string } | null
 }>()
-const emit = defineEmits<{ submit: [choice: string]; checkpoint: []; replay: []; close: [] }>()
+const emit = defineEmits<{ submit: [choice: string]; checkpoint: []; replay: []; close: []; next: [] }>()
 const selected = defineModel<string>('selected', { default: '' })
 const headingId = useId()
 const heading = ref<HTMLHeadingElement>()
 const feedback = ref<HTMLHeadingElement>()
 const form = ref<HTMLFormElement>()
 
-async function focusPrompt() {
-  await nextTick()
+// Route transitions can delay mounting the quiz until the previous view leaves.
+onMounted(() => {
   heading.value?.focus({ preventScroll: true })
-  const study = heading.value?.closest('.wb__study')
-  if (study) study.scrollTo(0, 0)
-  else heading.value?.scrollIntoView({ block: 'nearest' })
-}
+  heading.value?.scrollIntoView({ block: 'nearest' })
+})
 
 async function focusFeedback() {
   await nextTick()
@@ -41,7 +39,7 @@ async function focusAnswer() {
   control?.scrollIntoView({ block: 'nearest' })
 }
 
-defineExpose({ focusPrompt, focusFeedback, focusAnswer })
+defineExpose({ focusFeedback, focusAnswer })
 </script>
 
 <template>
@@ -63,6 +61,7 @@ defineExpose({ focusPrompt, focusFeedback, focusAnswer })
       <div class="guided-quiz__links">
         <button type="button" @click="emit('replay')">重看答案动画</button>
         <RouterLink v-if="nextTo" :to="nextTo">{{ nextLabel }}</RouterLink>
+        <button v-else-if="nextLabel" type="button" @click="emit('next')">{{ nextLabel }}</button>
         <RouterLink :to="{ name: 'practice' }">查看作答记录</RouterLink>
       </div>
     </template>

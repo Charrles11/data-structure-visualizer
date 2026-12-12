@@ -7,3 +7,6 @@ shots/*.png
 
 # 本机推送脚本（含凭据路径与代理端口，不进仓库）
 tools/push-main.sh
+
+/test-results/
+/playwright-report/

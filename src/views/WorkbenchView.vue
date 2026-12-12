@@ -165,7 +165,6 @@ function boot() {
     if (current.mode === 'practice') {
       attemptId.value = createAttemptId(Date.now(), Math.random(), 'track-answer')
       startedAt = Date.now()
-      nextTick(() => quizPanel.value?.focusPrompt())
     }
     return
   }
