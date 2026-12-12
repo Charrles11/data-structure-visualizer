@@ -24,6 +24,10 @@ export const useUiStore = defineStore('ui', {
       this.apply()
     },
 
+    closeSidebar() {
+      this.sidebarOpen = false
+    },
+
     toggleTheme() {
       this.theme = this.theme === 'light' ? 'dark' : 'light'
       localStorage.setItem(KEY, this.theme)

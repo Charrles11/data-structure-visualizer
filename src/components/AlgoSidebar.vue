@@ -53,7 +53,7 @@ function toggle(catId) {
 function closeOnMobile(event) {
   if (!isMobile()) return
   if (event?.type === 'keydown') event.stopPropagation()
-  ui.sidebarOpen = false
+  ui.closeSidebar()
   document.getElementById('workbench-sidebar-toggle')?.focus()
 }
 </script>
@@ -325,6 +325,7 @@ function closeOnMobile(event) {
     z-index: 25;
     transform: translateX(-100%);
     visibility: hidden;
+    pointer-events: none;
     transition: transform 0.28s ease, visibility 0s linear 0.28s;
     box-shadow: 4px 0 24px rgba(0, 0, 0, 0.12);
   }
@@ -332,6 +333,7 @@ function closeOnMobile(event) {
   .side--open {
     transform: translateX(0);
     visibility: visible;
+    pointer-events: auto;
     transition-delay: 0s;
   }
 

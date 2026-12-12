@@ -499,6 +499,41 @@ try {
     player.pause()
   })
 
+  await check('leaving the workbench closes the drawer before returning to a practice or review', async () => {
+    const { default: router } = await vite.ssrLoadModule('/src/router/index.js')
+    const { useUiStore } = await vite.ssrLoadModule('/src/stores/ui.js')
+    const ui = useUiStore(createPinia())
+    const lesson = { name: 'workbench', params: { category: 'graph', slug: 'bfs' } }
+    const exercise = {
+      name: 'workbench',
+      params: { category: 'list', slug: 'linked-list-insert' },
+      query: { practice: 'linked-wrong-order-v1' },
+    }
+    await router.push(lesson)
+    ui.sidebarOpen = true
+    await router.replace({ ...lesson, query: { step: '2' } })
+    assert.equal(ui.sidebarOpen, true, 'playback query changes do not close the drawer')
+
+    const removeGuard = router.beforeEach((to) => to.name === 'practice' ? false : undefined)
+    try {
+      await router.push({ name: 'practice' })
+      assert.equal(router.currentRoute.value.name, 'workbench')
+      assert.equal(ui.sidebarOpen, true, 'cancelled navigation keeps the current drawer')
+    } finally {
+      removeGuard()
+    }
+
+    await router.push({ name: 'practice' })
+    assert.equal(ui.sidebarOpen, false)
+    await router.push(exercise)
+    assert.equal(ui.sidebarOpen, false)
+    ui.sidebarOpen = true
+    await router.push({ name: 'practice' })
+    assert.equal(ui.sidebarOpen, false)
+    await router.push({ ...exercise, query: { review: 'linked-wrong-order-v1' } })
+    assert.equal(ui.sidebarOpen, false)
+  })
+
   await check('sidebar categories and clearing records expose native, labelled controls', async () => {
     const { default: Sidebar } = await vite.ssrLoadModule('/src/components/AlgoSidebar.vue')
     const { default: Practice } = await vite.ssrLoadModule('/src/views/PracticeView.vue')
