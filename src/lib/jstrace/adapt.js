@@ -257,6 +257,7 @@ function runtimeHint(error) {
   if (/Cannot read propert|Cannot set propert/i.test(error)) {
     return '访问属性前，先确认对象已赋值，并检查属性名。'
   }
+  if (/Assignment to constant/i.test(error)) return 'const 声明的变量不能重新赋值。需要改变绑定时，请使用 let。'
   if (/is not a function/i.test(error)) return '检查函数名和调用方式，确认要调用的值是函数。'
   if (/assignment to const/i.test(error)) return '检查常量是否被重复赋值。变量需要更新时可用 let。'
   return '查看报错详情，检查这一句用到的变量和输入值。'

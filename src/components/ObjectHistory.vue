@@ -31,7 +31,7 @@ function apply() {
       <option v-for="i in entries" :key="i" :value="i">第 {{ i+1 }} 帧 · {{ player.frames[i].desc }}</option>
     </select>
     <button v-if="player.currentLine >= 0" type="button" @click="$emit('code')">看本步代码</button>
-    <button type="button" @click="player.seek(target.origin); $emit('close')">返回第 {{ target.origin+1 }} 帧</button>
+    <button type="button" @click="$emit('close')">返回第 {{ target.origin+1 }} 帧</button>
     <form v-if="original >= 0" @submit.prevent="apply">
       <label>原输入 [{{ original }}] <input v-model="value" inputmode="numeric" pattern="-?[0-9]+" required /></label>
       <button type="submit">修改并重跑</button>

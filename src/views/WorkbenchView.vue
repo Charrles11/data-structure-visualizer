@@ -71,8 +71,8 @@ const outcome = computed(() => {
   const source = before.nodes.find(n => n.id === before.pointers.find(p => p.label === 'node')?.id)?.val
   return { predicted: nextTarget(answer.value, source), actual: nextTarget(q.answer, source) }
 })
-function pickCanvas(id) {
-  if (!practicing.value) return inspectObject(id)
+function pickCanvas(id, trigger) {
+  if (!practicing.value) return inspectObject(id, trigger)
   if (!choosing.value) return
   const selected = kind.value === 'array' ? String(id) : linkChoices.value.find(x => x.id === id)?.option
   choice.value = selected ?? ''
@@ -85,7 +85,8 @@ const nextQuiz = computed(() => trackQuizzes.find(({ id }) => id !== trackPracti
 
 const kind = computed(() => player.canvasState?.kind || 'array')
 
-const target = ref(null)
+const target = shallowRef(null)
+const canvasSurface = ref(null)
 const dataBar = ref(null)
 const listing = ref(null)
 watch(() => player.frames, () => { target.value = null })
@@ -96,19 +97,37 @@ const selection = computed(() => {
   if (!item.array) return item.id
   return player.canvasState?.elementIds?.indexOf(item.id) ?? item.index
 })
-function inspectObject(id) {
+function inspectObject(id, trigger) {
   const s = player.canvasState
   if (id == null) { target.value = null; return }
   const origin = target.value?.origin ?? player.cursor
   if (s.kind === 'array') {
     const identity = s.elementIds?.[id]
     if (s.elementIds && identity == null) return
-    target.value = { array: true, index:id, id:identity, origin, name: identity == null ? '下标 ' + id : '元素 ' + s.arr[id] }
+    target.value = { array: true, index:id, id:identity, origin, trigger, name: identity == null ? '下标 ' + id : '元素 ' + s.arr[id] }
   } else {
     const n = s.nodes?.find(n => n.id === id)
-    if (n) target.value = { id, origin, name: '节点 ' + (n.keys?.join('、') ?? n.val ?? id) }
+    if (n) target.value = { id, origin, trigger, name: '节点 ' + (n.keys?.join('、') ?? n.val ?? id) }
   }
 }
+async function closeObjectHistory() {
+  const item = target.value
+  target.value = null
+  if (!item) return
+  player.seek(item.origin)
+  await nextTick()
+  let trigger = item.trigger
+  if (item.array) {
+    const index = item.id == null ? item.index : player.canvasState?.elementIds?.indexOf(item.id)
+    trigger = canvasSurface.value?.querySelector(`[data-array-index="${index}"]`)
+  }
+  if (trigger?.isConnected && trigger.getClientRects().length) {
+    trigger.focus()
+    if (document.activeElement === trigger) return
+  }
+  stepDetail.value?.focus()
+}
+
 function visitLine(line) {
   const i = nextMatch(player.frames, player.cursor, frame => frame.line === line)
   if (i >= 0) player.seek(i)
@@ -346,7 +365,7 @@ onBeforeUnmount(() => {
       <div class="wb__workspace" :class="{ 'wb__workspace--expanded': zoomed }">
         <div v-show="visibleCanvas" class="wb__pane">
           <div class="wb__canvas" :class="[`is-${palette}`, { 'is-reduced': reducedMotion, 'wb__canvas--sort': kind === 'array' }]">
-            <div class="wb__canvas-inner">
+            <div ref="canvasSurface" class="wb__canvas-inner">
               <VisualCanvas :key="player.algoKey" :interactive="choosing || !practicing" @select="pickCanvas"
                 :selection="selection"
                 :prediction="choosing ? { source: linkedSource, target: picked, choice } : null" @inspect="player.pause()" :kind="kind" :state="player.canvasState" :empty="!supported" :change="change" :motion="motion" />
@@ -359,7 +378,7 @@ onBeforeUnmount(() => {
             </button>
           </div>
 
-          <ObjectHistory v-if="target && !practicing" :target="target" @close="target = null" @code="showCode"
+          <ObjectHistory v-if="target && !practicing" :target="target" @close="closeObjectHistory" @code="showCode"
             @edit="dataBar?.replaceValues($event)" />
           <FrameVariables v-if="supported && (!practicing || !choosing)" :narrow="narrow" :reduced="reducedMotion" />
           <div v-if="choosing" class="wb__prompt" role="status">

@@ -215,4 +215,60 @@ test('截断帧只显示预算内已生成快照的状态和输出', () => {
   assert.deepEqual(result.frames.at(-1).vars, result.frames.at(-2).vars)
 })
 
+test('const 绑定拒绝赋值和递增，保留之前的有效帧和错误位置', () => {
+  for (const operation of ['n = 2', 'n += 2', 'n++', '++n']) {
+    const result = runCode(`const n = 1\nlet values = [n]\n${operation}\nvalues.push(2)`)
+    assert.match(result.error, /TypeError/, operation)
+    assert.equal(result.diagnostic.line, 3)
+    assert.match(result.diagnostic.hint, /const/)
+    assert.deepEqual(result.frames.at(-1).state.arr, [1])
+  }
+})
+
+test('内部可变绑定可遮蔽外层 const，const 对象属性仍可更新', () => {
+  const result = runCode([
+    'const i = 7',
+    'const arr = [1, 2]',
+    'if (true) { let i = 0; arr[i++] = 5; }',
+    'function set(i) { i++; arr[1] = i; }',
+    'set(8)',
+    'for (let i = 0; i < 1; i++) { arr[0]++; }',
+    'for (const value of arr) { arr[1] = value; }',
+    'console.log(arr, i)',
+  ].join('\n'))
+  assert.equal(result.error, null)
+  assert.deepEqual(result.output, ['[6,6] 7'])
+  for (const code of [
+    'const i = 0\nfunction bad() { i++; }\nbad()',
+    'const i = 0\nconst bad = () => { i++; }\nconst result = bad()',
+    'for (const i of [0]) { i++; }',
+    'const [i] = [0]\ni++',
+    'const i = 5\nfor (let i = 0; i < 1; i++) {}\ni++',
+  ]) {
+    assert.match(runCode(code).error, /TypeError/, code)
+  }
+})
+
+test('写入复用带副作用的对象与下标，沿用 JavaScript 左到右的求值顺序', () => {
+  const result = runCode([
+    'const arr = [10, 20, 30]',
+    'let i = 0',
+    'arr[i++] += i + 4',
+    'const old = arr[i++]++',
+    'arr[i++] = i',
+    'console.log(arr, i, old)',
+  ].join('\n'))
+  assert.equal(result.error, null)
+  assert.deepEqual(result.output, ['[15,21,3] 3 20'])
+  assert.ok(result.frames.some(frame => frame.state.arr?.join(',') === '15,20,30'))
+  const nested = runCode([
+    'const holder = { data: [[1, 2], [3, 4]] }',
+    'let i = 0',
+    'holder.data[i++][0] *= 5',
+    'console.log(holder.data, i)',
+  ].join('\n'))
+  assert.equal(nested.error, null)
+  assert.deepEqual(nested.output, ['[[5,2],[3,4]] 1'])
+})
+
 console.log(`\n${passed} cases passed`)

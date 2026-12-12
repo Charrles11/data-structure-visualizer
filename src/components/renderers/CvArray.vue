@@ -214,7 +214,7 @@ const frame = computed(() => {
       <text x="135" y="102" class="cv__ghostText">{{ state.ghostText }}</text>
     </g>
     <g v-if="interactive" class="slots">
-      <g v-for="c in cells" :key="c.i" role="button" tabindex="0"
+      <g v-for="c in cells" :key="c.i" :data-array-index="c.i" role="button" tabindex="0"
         :aria-label="(prediction ? '预测基准归位到下标 ' : '查看数组下标 ') + c.i + '，值 ' + c.v"
         :aria-pressed="selection === c.i" @click="pick(c.i)" @keydown.enter.prevent="pick(c.i)" @keydown.space.stop.prevent="pick(c.i)">
         <rect :x="c.x - 4" :y="bars ? 94 : c.baseY - c.boxH / 2 - 8" :width="c.boxW + 8"

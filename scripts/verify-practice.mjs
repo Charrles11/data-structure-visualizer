@@ -122,6 +122,8 @@ const memory = new Map()
 Object.defineProperty(globalThis, 'localStorage', {
   configurable: true,
   value: {
+    get length() { return memory.size },
+    key: (index) => [...memory.keys()][index] ?? null,
     getItem: (key) => memory.get(key) ?? null,
     setItem: (key, value) => memory.set(key, String(value)),
     removeItem: (key) => memory.delete(key),
@@ -160,7 +162,7 @@ assert.equal(answers.records.length, 1, '同一作答 id 不能重复新增')
 assert.equal(answers.records[0].kind, 'bfs-answer')
 assert.ok(answers.records[0].date)
 assert.ok(answers.records[0].time)
-assert.equal(JSON.parse(memory.get(BFS_ANSWER_STORAGE_KEY)).length, 1)
+assert.equal(memory.size, 2, 'only one answer key alongside the course progress should be written')
 
 setActivePinia(createPinia())
 const reloaded = useAnswerStore()
@@ -223,8 +225,8 @@ for (const quiz of trackQuizzes) {
     assert.equal(trackAnswerLocation({ ...record, step: 0 }), null)
   }
 }
-assert.deepEqual(JSON.parse(memory.get(BFS_ANSWER_STORAGE_KEY)).map(({ id }) => id), [right.id])
-assert.equal(JSON.parse(memory.get(TRACK_ANSWER_STORAGE_KEY)).length, 4)
+assert.deepEqual(mixed.records.filter(({ kind }) => kind === 'bfs-answer').map(({ id }) => id), [right.id])
+assert.equal(mixed.records.filter(({ kind }) => kind === 'track-answer').length, 4)
 setActivePinia(createPinia())
 const allReloaded = useAnswerStore()
 allReloaded.load()
@@ -234,7 +236,7 @@ memory.set(BFS_ANSWER_STORAGE_KEY, '{broken json')
 setActivePinia(createPinia())
 const tracksSurvive = useAnswerStore()
 tracksSurvive.load()
-assert.equal(tracksSurvive.records.length, 4)
+assert.equal(tracksSurvive.records.length, 5, 'corrupt legacy records must not affect the individual records')
 tracksSurvive.clear()
 assert.deepEqual(JSON.parse(memory.get(TRACK_ANSWER_STORAGE_KEY)), [])
 console.log('verify:practice 通过：链表与 Lomuto 的预测检查点、答案轨迹、混合记录、回看和重试通过')
@@ -286,7 +288,7 @@ const restoredLegacy = useRecordsStore(pinia)
 restoredAnswers.load()
 restoredLegacy.load()
 assert.deepEqual(restoredLegacy.records, [])
-assert.deepEqual(restoredAnswers.records.map(({ id }) => id), [validAnswer.id, validTrack.id])
+assert.deepEqual(restoredAnswers.records.map(({ id }) => id), [validTrack.id, validAnswer.id], 'legacy duplicates must not overwrite or duplicate saved answers')
 restoredAnswers.clear()
 restoredLegacy.clear()
 for (const key of [RECORDS_STORAGE_KEY, BFS_ANSWER_STORAGE_KEY, TRACK_ANSWER_STORAGE_KEY]) {
@@ -296,3 +298,31 @@ const cleared = useRecordsStore(createPinia())
 cleared.load()
 assert.deepEqual(cleared.records, [], 'an explicitly cleared store must remain empty after reload')
 console.log('verify:practice 通过：旧记录格式、混合无效条目、两类作答隔离和清空后刷新')
+
+// Stale stores share browser storage. Independent writes cannot replay a captured list.
+memory.clear()
+const tabA = useAnswerStore(createPinia())
+const tabB = useAnswerStore(createPinia())
+const oldWrong = {
+  ...buildTrackAnswerRecord(lomutoQuiz, '3', 'old-lomuto-wrong', 5),
+  date: '2026-12-09', time: '10:00',
+}
+memory.set(TRACK_ANSWER_STORAGE_KEY, JSON.stringify([oldWrong]))
+tabA.load()
+tabB.load()
+const fixed = buildTrackAnswerRecord(lomutoQuiz, '2', 'fixed-lomuto', 5)
+tabA.add(fixed)
+tabB.add(wrong)
+tabA.add(right)
+tabB.add(right)
+const tabC = useAnswerStore(createPinia())
+tabC.load()
+assert.deepEqual(tabC.records.map(({ id }) => id), [right.id, wrong.id, fixed.id, oldWrong.id])
+assert.equal(tabC.records.find(({ questionId }) => questionId === lomutoQuiz.id).correct, true)
+tabB.remove(oldWrong.id)
+tabC.load()
+assert.deepEqual(tabC.records.map(({ id }) => id), [right.id, wrong.id, fixed.id])
+tabC.clear()
+tabA.load()
+assert.deepEqual(tabA.records, [])
+console.log('verify:practice 通过：交错写入、旧记录删除与跨标签页清空后刷新')

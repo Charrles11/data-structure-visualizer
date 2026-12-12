@@ -4,7 +4,7 @@
  *   看板（4 个 KPI + 最近 7 天时长 + 分类分布）+ 明细表
  *   数据全部来自本地记录，不引图表库：柱状图和横条都是纯 CSS。
  */
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import {
   Trash2, Timer, Flame, Layers, ChevronLeft, ChevronRight,
@@ -14,7 +14,7 @@ import { categories, findAlgorithm } from '@/data/algorithms'
 import { catIcon } from '@/lib/catIcons'
 import { useRecordsStore } from '@/stores/records'
 
-import { isPracticeAnswer, useAnswerStore } from '@/practice/answerRecords'
+import { isAnswerStorageKey, isPracticeAnswer, useAnswerStore } from '@/practice/answerRecords'
 import { trackAnswerLocation, trackQuizLocation, trackQuizzes } from '@/practice/trackQuiz'
 import { bfsAnswerLocation, bfsExerciseLocation } from '@/practice/bfsQuiz'
 
@@ -43,10 +43,16 @@ const exercises = [
   })),
 ]
 
+function syncAnswers(event) {
+  if (event.storageArea === window.localStorage && isAnswerStorageKey(event.key)) answerStore.load()
+}
+
 onMounted(() => {
   store.load()
   answerStore.load()
+  window.addEventListener('storage', syncAnswers)
 })
+onUnmounted(() => window.removeEventListener('storage', syncAnswers))
 
 function isDemo(record) {
   return record.demo === true || record.id.startsWith('seed')
@@ -84,7 +90,7 @@ const filtered = computed(() => {
       : arr.filter((record) => record.finished === (statusFilter.value === 'done'))
   }
   if (sortBy.value === 'recent') {
-    arr = [...arr].sort((a, b) => (a.date + a.time < b.date + b.time ? 1 : -1))
+    arr = [...arr].sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time))
   } else if (sortBy.value === 'long') {
     arr = [...arr].sort((a, b) => b.seconds - a.seconds)
   } else if (sortBy.value === 'algo') {

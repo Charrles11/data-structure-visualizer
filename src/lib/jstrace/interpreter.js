@@ -57,7 +57,8 @@ import { parseCode, friendlyError } from './parser.js';
 import {
   evalNode, evalCall, createFuncFromNode, createClassFromNode,
   detectClosureVarNames, isConsoleLog, detectPhase,
-  nodeLine, findNextLine, setGlobalTrackClosures, seedTDZ
+  nodeLine, findNextLine, setGlobalTrackClosures, seedTDZ,
+  bindVariable, copyScope, collectLexicalNames, evalAssign, evalUpdate, resolveWriteTarget
 } from './evaluator.js';
 import { buildDeclBrain, buildDoneBrain, buildClosureStartBrain, buildClosureFnDeclareBrain, buildClosureCreateBrain, buildClosureCallBrain, buildClosureDoneBrain, buildFnCallStartBrain, buildFnCallFnDeclareBrain, buildFnCallCallBrain, buildFnCallReturnBrain, buildFnCallDoneBrain, buildLoopStartBrain, buildLoopTestBrain, buildWhileTestBrain, buildDoWhileTestBrain, buildForOfInitBrain, buildForOfIterBrain, buildLoopDoneBrain, buildArrayStartBrain, buildArrayDeclareBrain, buildArrayPushBrain, buildArrayPopBrain, buildArrayShiftBrain, buildArraySortBrain, buildArraySetBrain, buildArrayDoneBrain, buildObjStartBrain, buildObjDeclareBrain, buildObjSetBrain, buildObjDestructBrain, buildObjMethodBrain, buildObjDoneBrain, buildDSStartBrain, buildDSDeclareBrain, buildDSPushBrain, buildDSPopBrain, buildDSDequeueBrain, buildDSSortBrain, buildDSDoneBrain, buildIfStartBrain, buildIfConditionBrain, buildIfSkipBrain, buildIfElseEnterBrain, buildIfDoneBrain, buildVarStartBrain, buildVarDeclareBrain, buildVarAssignBrain, buildVarUpdateBrain, buildVarDoneBrain } from './brain-text.js';
 
@@ -134,13 +135,11 @@ function walkUserCall(fnNode, expr, vars, output, lines, steps, state, options, 
 
   /* 函数作用域：拷一份当前可见变量，参数覆盖同名项。
      数组/对象是引用，函数里改它们外面的也看得见。 */
-  const local = { ...vars };
+  const local = copyScope(vars);
   fnNode.params.forEach((p, i) => {
-    if (p.type === 'Identifier') local[p.name] = i < argVals.length ? argVals[i] : undefined;
-    else if (p.type === 'AssignmentPattern' && p.left && p.left.type === 'Identifier') {
-      local[p.left.name] = i < argVals.length && argVals[i] !== undefined
-        ? argVals[i]
-        : evalNode(p.right, local);
+    if (p.type === 'Identifier') bindVariable(local, p.name, argVals[i]);
+    else if (p.type === 'AssignmentPattern' && p.left?.type === 'Identifier') {
+      bindVariable(local, p.left.name, argVals[i] === undefined ? evalNode(p.right, local) : argVals[i]);
     }
   });
 
@@ -175,35 +174,6 @@ function walkUserCall(fnNode, expr, vars, output, lines, steps, state, options, 
 // approach used by walkForStatement's lexical loop bindings.
 // ═══════════════════════════════════════════════════════
 
-// Names declared with let/const (or class) directly in a statement list.
-function collectLexicalNames(stmts) {
-  const names = [];
-  for (const s of stmts) {
-    if (!s) continue;
-    if (s.type === 'VariableDeclaration' && (s.kind === 'let' || s.kind === 'const')) {
-      for (const d of s.declarations) {
-        if (!d.id) continue;
-        if (d.id.type === 'Identifier') {
-          names.push(d.id.name);
-        } else if (d.id.type === 'ObjectPattern') {
-          for (const p of d.id.properties) {
-            const local = p.value && p.value.type === 'Identifier' ? p.value.name
-              : (p.key && p.key.type === 'Identifier' ? p.key.name : null);
-            if (local) names.push(local);
-          }
-        } else if (d.id.type === 'ArrayPattern') {
-          for (const el of d.id.elements) {
-            if (el && el.type === 'Identifier') names.push(el.name);
-          }
-        }
-      }
-    } else if (s.type === 'ClassDeclaration' && s.id) {
-      names.push(s.id.name);
-    }
-  }
-  return names;
-}
-
 // Copy every binding except the block-scoped names back into the outer scope.
 function mergeScope(scope, outerVars, scopedNames) {
   for (const key of Object.keys(scope)) {
@@ -217,7 +187,8 @@ function mergeScope(scope, outerVars, scopedNames) {
 // throw, so mutations made before the jump persist — like real JS).
 function walkBlockBody(stmts, fallbackNext, vars, output, lines, steps, state, options, depth) {
   const scopedNames = collectLexicalNames(stmts);
-  const scope = scopedNames.length ? { ...vars } : vars;
+  const scope = scopedNames.length ? copyScope(vars) : vars;
+  if (scope !== vars) seedTDZ(stmts, scope);
   try {
     for (let i = 0; i < stmts.length; i++) {
       walkStatement(stmts[i], stmts[i + 1] || fallbackNext, scope, output, lines, steps, state, options, depth);
@@ -381,9 +352,17 @@ function walkStatementBody(stmt, nextStmt, vars, output, lines, steps, state, op
       walkIfStatement(stmt, nextLi, vars, output, lines, steps, state, options, depth);
       break;
 
-    case 'ForStatement':
-      walkForStatement(stmt, nextLi, vars, output, lines, steps, state, options, depth);
+    case 'ForStatement': {
+      const loopBindings = collectLexicalNames([stmt.init]);
+      const scope = loopBindings.length ? copyScope(vars) : vars;
+      if (scope !== vars) seedTDZ([stmt.init], scope);
+      try {
+        walkForStatement(stmt, nextLi, scope, output, lines, steps, state, options, depth);
+      } finally {
+        if (scope !== vars) mergeScope(scope, vars, loopBindings);
+      }
       break;
+    }
 
     case 'WhileStatement':
       walkWhileStatement(stmt, nextLi, vars, output, lines, steps, state, options, depth);
@@ -445,7 +424,7 @@ function walkVarDeclaration(stmt, nextLi, vars, output, lines, steps, state, opt
     if (decl.id.type === 'Identifier') {
       const name = decl.id.name;
       const val = decl.init ? evalMaybe(decl.init, vars, output, lines, steps, state, options, 0) : undefined;
-      vars[name] = val;
+      bindVariable(vars, name, val, stmt.kind);
       state.memOps++;
 
       let phase = detectPhase(val, options);
@@ -549,7 +528,7 @@ function walkVarDeclaration(stmt, nextLi, vars, output, lines, steps, state, opt
       for (const prop of decl.id.properties) {
         const key = prop.key.type === 'Identifier' ? prop.key.name : String(evalNode(prop.key, vars));
         const localName = prop.value.type === 'Identifier' ? prop.value.name : key;
-        vars[localName] = srcVal ? srcVal[key] : undefined;
+        bindVariable(vars, localName, srcVal ? srcVal[key] : undefined, stmt.kind);
         state.memOps++;
         names.push(localName);
       }
@@ -568,7 +547,7 @@ function walkVarDeclaration(stmt, nextLi, vars, output, lines, steps, state, opt
       for (let i = 0; i < decl.id.elements.length; i++) {
         const el = decl.id.elements[i];
         if (el && el.type === 'Identifier') {
-          vars[el.name] = Array.isArray(srcVal) ? srcVal[i] : undefined;
+          bindVariable(vars, el.name, Array.isArray(srcVal) ? srcVal[i] : undefined, stmt.kind);
           state.memOps++;
           names.push(el.name);
         }
@@ -604,6 +583,10 @@ function walkExpressionStatement(stmt, nextLi, vars, output, lines, steps, state
 
   // Update expression: i++, i--
   if (expr.type === 'UpdateExpression') {
+    if (expr.argument.type === 'MemberExpression') {
+      walkMemberWrite(expr, expr.argument, evalUpdate, li, nextLi, vars, output, steps, state, options);
+      return;
+    }
     const name = expr.argument.name;
     const old = vars[name];
     evalNode(expr, vars);
@@ -642,28 +625,33 @@ function walkAssignmentExpr(expr, li, nextLi, vars, output, lines, steps, state,
       `${name}: ${fv(old)} → ${fv(vars[name])}`, state, options));
   }
   else if (expr.left.type === 'MemberExpression') {
-    const objName = expr.left.object.type === 'Identifier' ? expr.left.object.name : null;
-    const prop = expr.left.computed ? evalNode(expr.left.property, vars) : expr.left.property.name;
-    const old = objName ? dc(vars[objName]) : null;
-    evalNode(expr, vars);
-    state.memOps++;
-    if (options.trackObjects) state.extra.objOps++;
-    if (options.trackDS) state.extra.dsOps++;
-
-    const phase = Array.isArray(vars[objName]) ? 'arr-set' : 'obj-set';
-    let setBrain;
-    if (phase === 'arr-set' && options.trackArrays) {
-      setBrain = buildArraySetBrain(objName, prop, Array.isArray(old) ? old : [], vars[objName]);
-    } else if (phase === 'obj-set' && options.trackObjects) {
-      setBrain = buildObjSetBrain(objName, prop, old, vars[objName]);
-    } else {
-      setBrain = `PROPERTY SET: ${objName}[${fv(prop)}] = ${fv(vars[objName]?.[prop])}\n\nO(1) hash map operation.\n\nV8 Internal — Hidden Class Transition:\nAdding a new property causes V8 to transition the object's hidden class (Map). Each unique property addition creates a new Map in the transition tree. Objects that add properties in the SAME ORDER share Maps, enabling fast inline-cached access.\n\nIf you add properties in inconsistent orders across similar objects, V8 falls into "dictionary mode" (slow properties) — losing the fast-path optimization.`;
-    }
-    steps.push(makeStep(li, nextLi, vars, output, objName, phase,
-      setBrain,
-      `SET: ${objName}[${fv(prop)}]`, state, options,
-      false, { highlightKey: String(prop) }));
+    walkMemberWrite(expr, expr.left, evalAssign, li, nextLi, vars, output, steps, state, options);
   }
+}
+
+function walkMemberWrite(expr, left, execute, li, nextLi, vars, output, steps, state, options) {
+  const target = resolveWriteTarget(left, vars);
+  const objName = left.object.type === 'Identifier' ? left.object.name : '对象';
+  const { object, key: prop } = target;
+  const old = object && typeof object === 'object' ? dc(object) : null;
+  execute(expr, vars, target);
+  state.memOps++;
+  if (options.trackObjects) state.extra.objOps++;
+  if (options.trackDS) state.extra.dsOps++;
+
+  const phase = Array.isArray(object) ? 'arr-set' : 'obj-set';
+  let setBrain;
+  if (phase === 'arr-set' && options.trackArrays) {
+    setBrain = buildArraySetBrain(objName, prop, Array.isArray(old) ? old : [], object);
+  } else if (phase === 'obj-set' && options.trackObjects) {
+    setBrain = buildObjSetBrain(objName, prop, old, object);
+  } else {
+    setBrain = `PROPERTY SET: ${objName}[${fv(prop)}] = ${fv(object?.[prop])}\n\nO(1) hash map operation.\n\nV8 Internal — Hidden Class Transition:\nAdding a new property causes V8 to transition the object's hidden class (Map). Each unique property addition creates a new Map in the transition tree. Objects that add properties in the SAME ORDER share Maps, enabling fast inline-cached access.\n\nIf you add properties in inconsistent orders across similar objects, V8 falls into "dictionary mode" (slow properties) — losing the fast-path optimization.`;
+  }
+  steps.push(makeStep(li, nextLi, vars, output, objName, phase,
+    setBrain,
+    `SET: ${objName}[${fv(prop)}]`, state, options,
+    false, { highlightKey: String(prop) }));
 }
 
 function walkCallExpr(expr, li, nextLi, vars, output, lines, steps, state, options) {
@@ -914,11 +902,7 @@ function walkForStatement(stmt, nextLi, vars, output, lines, steps, state, optio
   // loops keep the historical flat-scope behaviour (single shared binding).
   const isLexical = !!(stmt.init && stmt.init.type === 'VariableDeclaration'
     && (stmt.init.kind === 'let' || stmt.init.kind === 'const'));
-  const loopBindings = isLexical
-    ? stmt.init.declarations
-        .filter(d => d.id && d.id.type === 'Identifier')
-        .map(d => d.id.name)
-    : [];
+  const loopBindings = collectLexicalNames([stmt.init]);
 
   // Init
   if (stmt.init) {
@@ -974,7 +958,7 @@ function walkForStatement(stmt, nextLi, vars, output, lines, steps, state, optio
     // Body — for lexical loops, runs against a fresh per-iteration scope so
     // any closures created here capture this iteration's binding values.
     // walkBlockBody additionally scopes let/const declared in the body itself.
-    const iterScope = isLexical ? { ...vars } : vars;
+    const iterScope = isLexical ? copyScope(vars) : vars;
     const body = stmt.body.type === 'BlockStatement' ? stmt.body.body : [stmt.body];
     let hitBreak = false;
     try {
@@ -1006,12 +990,6 @@ function walkForStatement(stmt, nextLi, vars, output, lines, steps, state, optio
     }
   }
 
-  // Lexical loop bindings are scoped to the loop — remove them so they
-  // don't leak into statements after the loop (real let/const semantics).
-  // Closures captured per-iteration snapshots, so they're unaffected.
-  if (isLexical) {
-    for (const b of loopBindings) delete vars[b];
-  }
 }
 
 // ── While Statement ──
@@ -1132,7 +1110,8 @@ function walkSwitchStatement(stmt, nextLi, vars, output, lines, steps, state, op
   const allCaseStmts = [];
   for (const c of stmt.cases) allCaseStmts.push(...c.consequent);
   const swLexicals = collectLexicalNames(allCaseStmts);
-  const swScope = swLexicals.length ? { ...vars } : vars;
+  const swScope = swLexicals.length ? copyScope(vars) : vars;
+  if (swScope !== vars) seedTDZ(allCaseStmts, swScope);
 
   let matched = false;
   let fell = false;
@@ -1213,8 +1192,10 @@ function walkForOfStatement(stmt, nextLi, vars, output, lines, steps, state, opt
   for (const item of items) {
     // [本仓定制] 跟踪步数的运行由 makeStep 截断。无步数限制时保留原迭代保护。
     if (++guard > (state._maxSteps || MAX_STEPS + 1)) break;
-    const iterScope = isLexical ? { ...vars } : vars;
-    iterScope[varName] = item;
+    const iterScope = isLexical ? copyScope(vars) : vars;
+    if (stmt.left.type === 'VariableDeclaration') bindVariable(iterScope, varName, item, stmt.left.kind);
+    else if (stmt.left.type === 'Identifier') resolveWriteTarget(stmt.left, iterScope).write(item);
+    else continue;
     state.memOps++;
     if (options.trackLoops) state.extra.loopIters++;
 
@@ -1296,10 +1277,10 @@ function walkTryStatement(stmt, nextLi, vars, output, lines, steps, state, optio
       const errVal = e && e._thrownValue !== undefined ? e._thrownValue : (e ? e.message : 'unknown error');
       // The catch parameter is scoped to the catch block — it must not leak.
       let paramName = null;
-      const catchScope = stmt.handler.param ? { ...vars } : vars;
+      const catchScope = stmt.handler.param ? copyScope(vars) : vars;
       if (stmt.handler.param) {
         paramName = stmt.handler.param.type === 'Identifier' ? stmt.handler.param.name : 'err';
-        catchScope[paramName] = errVal;
+        bindVariable(catchScope, paramName, errVal);
         state.memOps++;
       }
 
@@ -1362,7 +1343,7 @@ function walkClassDeclaration(stmt, nextLi, vars, output, lines, steps, state, o
 
   // Build the class as a constructor function
   const parentClass = stmt.superClass ? evalNode(stmt.superClass, vars) : null;
-  vars[name] = createClassFromNode(stmt, vars, parentClass);
+  bindVariable(vars, name, createClassFromNode(stmt, vars, parentClass));
   state.memOps++;
 
   steps.push(makeStep(li, nextLi, vars, output, name, 'class-declare',

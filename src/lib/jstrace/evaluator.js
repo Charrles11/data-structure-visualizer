@@ -48,6 +48,25 @@ function readIdentifier(name, vars, allowUnbound = false) {
   throw makeRuntimeError(ReferenceError, `${name} is not defined`);
 }
 
+// Keep binding metadata outside the values that are shown in the trace.
+const constants = new WeakMap();
+
+export function copyScope(vars) {
+  const scope = { ...vars };
+  if (constants.has(vars)) constants.set(scope, new Set(constants.get(vars)));
+  return scope;
+}
+
+export function bindVariable(vars, name, value, kind) {
+  if (kind === 'const') {
+    if (!constants.has(vars)) constants.set(vars, new Set());
+    constants.get(vars).add(name);
+  } else {
+    constants.get(vars)?.delete(name);
+  }
+  vars[name] = value;
+}
+
 function propertyError(action, object, property) {
   return makeRuntimeError(TypeError, `Cannot ${action} properties of ${object} (${action === 'read' ? 'reading' : 'setting'} '${String(property)}')`);
 }
@@ -91,13 +110,8 @@ export function evalNode(node, vars) {
       return val;
     }
 
-    case 'UpdateExpression': {
-      const name = node.argument.name;
-      const old = readIdentifier(name, vars);
-      if (node.operator === '++') { vars[name] = old + 1; return node.prefix ? old + 1 : old; }
-      if (node.operator === '--') { vars[name] = old - 1; return node.prefix ? old - 1 : old; }
-      return old;
-    }
+    case 'UpdateExpression':
+      return evalUpdate(node, vars);
 
     case 'MemberExpression':
       return evalMember(node, vars);
@@ -157,8 +171,11 @@ export function evalBinary(node, vars) {
   if (node.operator === '||') return l ? l : evalNode(node.right, vars);
   if (node.operator === '??') return l !== null && l !== undefined ? l : evalNode(node.right, vars);
 
-  const r = evalNode(node.right, vars);
-  switch (node.operator) {
+  return applyBinary(node.operator, l, evalNode(node.right, vars));
+}
+
+function applyBinary(operator, l, r) {
+  switch (operator) {
     case '+': return l + r;
     case '-': return l - r;
     case '*': return l * r;
@@ -199,36 +216,67 @@ export function evalUnary(node, vars) {
   }
 }
 
-export function evalAssign(node, vars) {
-  const val = evalNode(node.right, vars);
-  if (node.left.type === 'Identifier') {
-    const name = node.left.name;
-    switch (node.operator) {
-      case '=': vars[name] = val; break;
-      case '+=': vars[name] = vars[name] + val; break;
-      case '-=': vars[name] = vars[name] - val; break;
-      case '*=': vars[name] = vars[name] * val; break;
-      case '/=': vars[name] = vars[name] / val; break;
-      case '%=': vars[name] = vars[name] % val; break;
-      default: vars[name] = val;
-    }
-    return vars[name];
+// Resolve the object and property once, then reuse that reference for the write and the trace.
+export function resolveWriteTarget(node, vars) {
+  if (node.type === 'Identifier') {
+    const name = node.name;
+    return {
+      read: () => readIdentifier(name, vars),
+      write(value) {
+        if (vars[name] === TDZ) readIdentifier(name, vars);
+        if (constants.get(vars)?.has(name)) {
+          throw makeRuntimeError(TypeError, 'Assignment to constant variable.');
+        }
+        vars[name] = value;
+      },
+    };
   }
-  if (node.left.type === 'MemberExpression') {
-    const obj = evalNode(node.left.object, vars);
-    const prop = node.left.computed ? evalNode(node.left.property, vars) : node.left.property.name;
-    if (obj == null) throw propertyError('set', obj, prop);
-    if (typeof obj === 'object') {
-      switch (node.operator) {
-        case '=': obj[prop] = val; break;
-        case '+=': obj[prop] = obj[prop] + val; break;
-        case '-=': obj[prop] = obj[prop] - val; break;
-        default: obj[prop] = val;
-      }
-      return obj[prop];
-    }
+  if (node.type === 'MemberExpression') {
+    const object = evalNode(node.object, vars);
+    const property = node.computed ? evalNode(node.property, vars) : node.property.name;
+    const key = typeof property === 'symbol' ? property : String(property);
+    return {
+      object,
+      key,
+      read() {
+        if (object == null) throw propertyError('read', object, key);
+        return object[key];
+      },
+      write(value) {
+        if (object == null) throw propertyError('set', object, key);
+        if (typeof object === 'object' || typeof object === 'function') object[key] = value;
+      },
+    };
   }
-  return val;
+  return null;
+}
+
+export function evalAssign(node, vars, target = resolveWriteTarget(node.left, vars)) {
+  const { operator } = node;
+  if (!target) return evalNode(node.right, vars);
+  if (operator === '=') {
+    const value = evalNode(node.right, vars);
+    target.write(value);
+    return value;
+  }
+  const previous = target.read();
+  if (operator === '&&=' && !previous || operator === '||=' && previous ||
+      operator === '??=' && previous != null) return previous;
+
+  const right = evalNode(node.right, vars);
+  const value = ['&&=', '||=', '??='].includes(operator)
+    ? right : applyBinary(operator.slice(0, -1), previous, right);
+  target.write(value);
+  return value;
+}
+
+export function evalUpdate(node, vars, target = resolveWriteTarget(node.argument, vars)) {
+  const value = target.read();
+  const previous = typeof value === 'bigint' ? value : Number(value);
+  const one = typeof previous === 'bigint' ? 1n : 1;
+  const next = node.operator === '++' ? previous + one : previous - one;
+  target.write(next);
+  return node.prefix ? next : previous;
 }
 
 export function evalMember(node, vars) {
@@ -370,22 +418,19 @@ export function createFuncFromNode(node, outerVars) {
   const paramSet = new Set(paramNames);
 
   const fn = function(...args) {
-    const localVars = { ...outerVars };
+    const localVars = copyScope(outerVars);
     // If caller set _thisBinding, use it (for class method calls)
     if (fn._thisBinding !== undefined) {
       localVars['this'] = fn._thisBinding;
       fn._thisBinding = undefined; // consume it
     }
     paramNames.forEach((name, i) => {
-      localVars[name] = i < args.length ? args[i] : defaults[i];
+      bindVariable(localVars, name, i < args.length ? args[i] : defaults[i]);
     });
 
     let returnVal = undefined;
     if (node.body.type === 'BlockStatement') {
-      for (const stmt of node.body.body) {
-        const result = execStmtSimple(stmt, localVars);
-        if (result && result.__return__) { returnVal = result.value; break; }
-      }
+      returnVal = execStmtSimple(node.body, localVars)?.value;
     } else {
       // Arrow with expression body
       returnVal = evalNode(node.body, localVars);
@@ -464,14 +509,14 @@ export function seedTDZ(stmts, vars) {
     if (s.type !== 'VariableDeclaration') continue;
     for (const d of s.declarations) {
       if (d.id?.type !== 'Identifier') continue;
-      if (s.kind !== 'var') vars[d.id.name] = TDZ;
+      if (s.kind !== 'var') bindVariable(vars, d.id.name, TDZ, s.kind);
       else if (!Object.hasOwn(vars, d.id.name)) vars[d.id.name] = undefined;
     }
   }
 }
 
 // ── Collect let/const/class names declared directly in a statement list ──
-function collectLexicalNames(stmts) {
+export function collectLexicalNames(stmts) {
   const names = [];
   for (const s of stmts) {
     if (!s) continue;
@@ -535,10 +580,11 @@ export function createClassFromNode(stmt, outerVars, parentClass) {
     const instance = Object.create(ClassCtor.prototype);
     // Run constructor body
     if (ctorNode) {
-      const localVars = { ...outerVars, this: instance };
+      const localVars = copyScope(outerVars);
+      bindVariable(localVars, 'this', instance);
       ctorNode.params.forEach((p, i) => {
         const name = p.type === 'Identifier' ? p.name : (p.type === 'AssignmentPattern' ? p.left.name : '_');
-        localVars[name] = i < args.length ? args[i] : (p.type === 'AssignmentPattern' ? evalNode(p.right, outerVars) : undefined);
+        bindVariable(localVars, name, i < args.length ? args[i] : (p.type === 'AssignmentPattern' ? evalNode(p.right, outerVars) : undefined));
       });
       for (const s of ctorNode.body.body) {
         execStmtSimple(s, localVars);
@@ -579,7 +625,18 @@ export function execStmtSimple(stmt, vars) {
     case 'VariableDeclaration':
       for (const d of stmt.declarations) {
         const name = d.id.type === 'Identifier' ? d.id.name : null;
-        if (name) vars[name] = d.init ? evalNode(d.init, vars) : undefined;
+        if (name) bindVariable(vars, name, d.init ? evalNode(d.init, vars) : undefined, stmt.kind);
+        if (d.id.type === 'ArrayPattern' || d.id.type === 'ObjectPattern') {
+          const value = evalNode(d.init, vars);
+          const bindings = d.id.type === 'ArrayPattern'
+            ? d.id.elements.map((element, index) => [element?.name, index])
+            : d.id.properties.map(({ key, value: local, computed }) => [
+                local?.name, computed ? evalNode(key, vars) : key?.name ?? key?.value,
+              ]);
+          for (const [localName, key] of bindings) {
+            if (localName) bindVariable(vars, localName, value?.[key], stmt.kind);
+          }
+        }
       }
       return null;
     case 'ExpressionStatement':
@@ -587,29 +644,8 @@ export function execStmtSimple(stmt, vars) {
       return null;
     case 'ReturnStatement':
       return { __return__: true, value: stmt.argument ? evalNode(stmt.argument, vars) : undefined };
-    case 'IfStatement': {
-      const test = evalNode(stmt.test, vars);
-      if (test) {
-        if (stmt.consequent.type === 'BlockStatement') {
-          for (const s of stmt.consequent.body) {
-            const r = execStmtSimple(s, vars);
-            if (r && r.__return__) return r;
-          }
-        } else {
-          return execStmtSimple(stmt.consequent, vars);
-        }
-      } else if (stmt.alternate) {
-        if (stmt.alternate.type === 'BlockStatement') {
-          for (const s of stmt.alternate.body) {
-            const r = execStmtSimple(s, vars);
-            if (r && r.__return__) return r;
-          }
-        } else {
-          return execStmtSimple(stmt.alternate, vars);
-        }
-      }
-      return null;
-    }
+    case 'IfStatement':
+      return execStmtSimple(evalNode(stmt.test, vars) ? stmt.consequent : stmt.alternate, vars);
     case 'ForStatement': {
       if (stmt.init) execStmtSimple(stmt.init, vars);
       let guard = 0;
@@ -664,20 +700,31 @@ export function execStmtSimple(stmt, vars) {
     case 'ForInStatement': {
       const iterable = evalNode(stmt.right, vars);
       const items = stmt.type === 'ForInStatement' ? Object.keys(iterable || {}) : (iterable || []);
-      const varName = stmt.left.type === 'VariableDeclaration'
-        ? stmt.left.declarations[0].id.name
-        : (stmt.left.type === 'Identifier' ? stmt.left.name : '_');
+      const binding = stmt.left;
+      const varName = binding.type === 'VariableDeclaration' ? binding.declarations[0].id.name : binding.name;
+      const lexical = binding.kind === 'let' || binding.kind === 'const';
       let guard = 0;
       for (const item of items) {
         if (guard++ > 10000) break;
-        vars[varName] = item;
+        const scope = lexical ? copyScope(vars) : vars;
+        if (binding.type === 'VariableDeclaration') bindVariable(scope, varName, item, binding.kind);
+        else if (binding.type === 'Identifier') resolveWriteTarget(binding, scope).write(item);
+        else continue;
         const body = stmt.body.type === 'BlockStatement' ? stmt.body.body : [stmt.body];
         let brk = false;
-        for (const s of body) {
-          if (s.type === 'BreakStatement') { brk = true; break; }
-          if (s.type === 'ContinueStatement') break;
-          const r = execStmtSimple(s, vars);
-          if (r && r.__return__) return r;
+        try {
+          for (const s of body) {
+            if (s.type === 'BreakStatement') { brk = true; break; }
+            if (s.type === 'ContinueStatement') break;
+            const r = execStmtSimple(s, scope);
+            if (r && r.__return__) return r;
+          }
+        } finally {
+          if (lexical) {
+            for (const key of Object.keys(scope)) {
+              if (key !== varName) vars[key] = scope[key];
+            }
+          }
         }
         if (brk) break;
       }
@@ -746,7 +793,7 @@ export function execStmtSimple(stmt, vars) {
     case 'ClassDeclaration': {
       const name = stmt.id ? stmt.id.name : null;
       const parentClass = stmt.superClass ? evalNode(stmt.superClass, vars) : null;
-      if (name) vars[name] = createClassFromNode(stmt, vars, parentClass);
+      if (name) bindVariable(vars, name, createClassFromNode(stmt, vars, parentClass));
       return null;
     }
     case 'FunctionDeclaration': {
@@ -756,7 +803,8 @@ export function execStmtSimple(stmt, vars) {
     }
     case 'BlockStatement': {
       const scopedNames = collectLexicalNames(stmt.body);
-      const scope = scopedNames.length ? { ...vars } : vars;
+      const scope = scopedNames.length ? copyScope(vars) : vars;
+      if (scope !== vars) seedTDZ(stmt.body, scope);
       for (const s of stmt.body) {
         const r = execStmtSimple(s, scope);
         if (r && r.__return__) {

@@ -45,7 +45,7 @@ const effects = computed(() => (comp.value === CvArray || comp.value === CvLinke
 
 <template>
   <div class="cvw">
-    <component :is="comp" :state="state" :empty="empty" v-bind="effects" :selection="selection" @select="$emit('select', $event)" @inspect="$emit('inspect')" />
+    <component :is="comp" :state="state" :empty="empty" v-bind="effects" :selection="selection" @select="(id, trigger) => $emit('select', id, trigger)" @inspect="$emit('inspect')" />
   </div>
 </template>
 
