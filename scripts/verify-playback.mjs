@@ -151,7 +151,7 @@ await test('链表快照只报告有变化的 next 与尾指针', () => {
   const linked = { ...before, nodes: [{ ...nodes[0], next: 1 }, nodes[1]] }
   const movedTail = { ...linked, pointers: [{ id: 0, label: 'pHead' }, { id: 1, label: 'pTail' }] }
   const edge = describeFrameChange(before, linked)
-  assert.deepEqual(edge.links, [{ id: 0, field: 'next', detail: '头结点.next：NULL → 30' }])
+  assert.deepEqual(edge.links, [{ id: 0, field: 'next', from: null, to: 1, detail: '头结点.next：NULL → 30' }])
   assert.deepEqual(edge.pointers, [])
   const pointer = describeFrameChange(linked, movedTail)
   assert.deepEqual(pointer.links, [])

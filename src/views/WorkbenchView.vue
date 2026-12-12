@@ -9,11 +9,16 @@ import { Maximize2, Minimize2, ChevronDown } from 'lucide-vue-next'
 import AlgoSidebar from '@/components/AlgoSidebar.vue'
 import VisualCanvas from '@/components/VisualCanvas.vue'
 import CodePanel from '@/components/CodePanel.vue'
+import SortComparison from '@/components/SortComparison.vue'
+import FrameVariables from '@/components/FrameVariables.vue'
+import ObjectHistory from '@/components/ObjectHistory.vue'
+import { nextMatch } from '@/workbench/inspection'
 import PlayerControls from '@/components/PlayerControls.vue'
 import DataInputBar from '@/components/DataInputBar.vue'
 import LinkedInsertInputBar from '@/components/LinkedInsertInputBar.vue'
 import BfsLab from '@/components/BfsLab.vue'
 import PracticeQuiz from '@/components/PracticeQuiz.vue'
+import { predictPlacement, nextTarget } from '@/practice/prediction'
 import { createAttemptId } from '@/practice/bfsQuiz'
 import { useAnswerStore } from '@/practice/answerRecords'
 import { buildTrackAnswerRecord, readTrackQuiz, trackQuizLocation, trackQuizPlayback, trackQuizzes } from '@/practice/trackQuiz'
@@ -39,6 +44,39 @@ const practicing = computed(() => trackPractice.value?.mode === 'practice')
 const returnTo = computed(() => trackPractice.value ? { name: 'practice' } : ui.catalogLocation)
 const answerStore = useAnswerStore()
 const answer = ref(null)
+const choice = ref('')
+const choosing = computed(() => practicing.value && answer.value === null &&
+  player.cursor === trackPractice.value.question.reach)
+const linkedSource = computed(() => player.canvasState?.pointers?.find(p => p.label === 'node')?.id)
+const linkChoices = computed(() => {
+  const options = trackPractice.value?.question.options ?? []
+  return (player.canvasState?.nodes ?? []).flatMap(node => {
+    const option = options.find(text => text === '节点 ' + node.val ||
+      (text.includes('自身') && node.id === linkedSource.value))
+    return option ? [{ id: node.id, option }] : []
+  })
+})
+const picked = computed(() => {
+  if (!choosing.value || !choice.value) return null
+  return kind.value === 'array' ? Number(choice.value) : linkChoices.value.find(x => x.option === choice.value)?.id
+})
+const outcome = computed(() => {
+  if (answer.value === null || !trackPractice.value) return null
+  const q = trackPractice.value.question
+  const before = q.frames[q.reach].state
+  if (before.kind === 'array') return {
+    predicted: predictPlacement(before.arr, before.high, Number(answer.value)),
+    actual: '[' + q.frames[q.revealAt].state.arr.join(', ') + ']',
+  }
+  const source = before.nodes.find(n => n.id === before.pointers.find(p => p.label === 'node')?.id)?.val
+  return { predicted: nextTarget(answer.value, source), actual: nextTarget(q.answer, source) }
+})
+function pickCanvas(id) {
+  if (!practicing.value) return inspectObject(id)
+  if (!choosing.value) return
+  const selected = kind.value === 'array' ? String(id) : linkChoices.value.find(x => x.id === id)?.option
+  choice.value = selected ?? ''
+}
 const quizPanel = ref(null)
 const stepDetail = ref(null)
 const attemptId = ref('')
@@ -47,11 +85,41 @@ const nextQuiz = computed(() => trackQuizzes.find(({ id }) => id !== trackPracti
 
 const kind = computed(() => player.canvasState?.kind || 'array')
 
-/* 主要变量面板：优先用帧自带的 vars */
-const vars = computed(() => {
-  if (!supported.value) return []
-  return player.vars || []
+const target = ref(null)
+const dataBar = ref(null)
+const listing = ref(null)
+watch(() => player.frames, () => { target.value = null })
+const selection = computed(() => {
+  if (practicing.value) return picked.value
+  const item = target.value
+  if (!item) return null
+  if (!item.array) return item.id
+  return player.canvasState?.elementIds?.indexOf(item.id) ?? item.index
 })
+function inspectObject(id) {
+  const s = player.canvasState
+  if (id == null) { target.value = null; return }
+  const origin = target.value?.origin ?? player.cursor
+  if (s.kind === 'array') {
+    const identity = s.elementIds?.[id]
+    if (s.elementIds && identity == null) return
+    target.value = { array: true, index:id, id:identity, origin, name: identity == null ? '下标 ' + id : '元素 ' + s.arr[id] }
+  } else {
+    const n = s.nodes?.find(n => n.id === id)
+    if (n) target.value = { id, origin, name: '节点 ' + (n.keys?.join('、') ?? n.val ?? id) }
+  }
+}
+function visitLine(line) {
+  const i = nextMatch(player.frames, player.cursor, frame => frame.line === line)
+  if (i >= 0) player.seek(i)
+}
+async function showCode() {
+  player.pause()
+  zoomed.value = false
+  pane.value = 'code'
+  await nextTick()
+  listing.value?.focusLine()
+}
 
 const zoomed = ref(false)
 
@@ -84,6 +152,7 @@ function loadPracticeTrack(question, revealed) {
 
 function boot() {
   zoomed.value = false
+  choice.value = ''
   answer.value = null
   if (isBfs.value) {
     player.pause()
@@ -124,7 +193,10 @@ async function replayAnswer() {
   player.seek(trackPractice.value.question.revealAt)
   player.replayFrame()
   await nextTick()
-  stepDetail.value?.focus()
+  if (narrow.value) {
+    stepDetail.value?.focus({ preventScroll: true })
+    stepDetail.value?.closest('.wb__study')?.scrollTo(0, 0)
+  } else stepDetail.value?.focus()
 }
 
 function returnToPractice() {
@@ -138,10 +210,10 @@ function returnToPractice() {
  * 2) 输入框里的方向键和光标移动不能被抢，所以 input/textarea/select 直接放行。
  * BFS 页由 BfsPlayer 自己处理（它整块可聚焦，还写了 aria-label 说明）。 */
 function onKey(e) {
-  if (isBfs.value || !supported.value || e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented) return
+  if (isBfs.value || !supported.value || document.querySelector('dialog[open]') || e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented) return
   const target = e.target instanceof Element ? e.target : null
   if (target?.closest('input, textarea, select, summary, [contenteditable], .side, .pl__settings-panel')) return
-  const spaceOwned = target?.closest('button, a')
+  const spaceOwned = target?.closest('button, a, [role="button"]')
 
   if (e.key === 'ArrowRight') {
     if (player.playing) player.pause()
@@ -158,7 +230,8 @@ function onKey(e) {
     player.seek(player.frames.length - 1)
     e.preventDefault()
   } else if (e.code === 'Space' && !spaceOwned) {
-    player.toggle()
+    if (choosing.value) quizPanel.value?.focusAnswer()
+    else player.toggle()
     e.preventDefault()
   }
 }
@@ -251,6 +324,8 @@ onBeforeUnmount(() => {
             <button type="button" :class="{ 'is-on': pane === 'code' }" :aria-pressed="pane === 'code'" @click="pane = 'code'">代码</button>
           </div>
 
+          <SortComparison v-if="!trackPractice && ['bubble-sort', 'quick-sort-lomuto'].includes(player.algoKey)"
+            :values="player.values" @inspect="player.pause()" />
           <div class="wb__palette">
             <button type="button" class="wb__pill" :aria-expanded="paletteOpen" @click="paletteOpen = !paletteOpen">
               配色
@@ -268,22 +343,15 @@ onBeforeUnmount(() => {
         </div>
       </header>
 
+      <div class="wb__study" :key="attemptId">
       <div class="wb__workspace" :class="{ 'wb__workspace--expanded': zoomed }">
         <div v-show="visibleCanvas" class="wb__pane">
-          <div class="wb__canvas" :class="[`is-${palette}`, { 'is-reduced': reducedMotion }]">
+          <div class="wb__canvas" :class="[`is-${palette}`, { 'is-reduced': reducedMotion, 'wb__canvas--sort': kind === 'array' }]">
             <div class="wb__canvas-inner">
-              <VisualCanvas :kind="kind" :state="player.canvasState" :empty="!supported" :change="change" :motion="motion" />
+              <VisualCanvas :key="player.algoKey" :interactive="choosing || !practicing" @select="pickCanvas"
+                :selection="selection"
+                :prediction="choosing ? { source: linkedSource, target: picked, choice } : null" @inspect="player.pause()" :kind="kind" :state="player.canvasState" :empty="!supported" :change="change" :motion="motion" />
             </div>
-
-            <aside v-if="vars.length" class="wb__vars">
-              <span class="wb__vars-title">主要变量</span>
-              <dl class="wb__vars-list">
-                <template v-for="v in vars" :key="v.k">
-                  <dt>{{ v.k }}</dt>
-                  <dd>{{ v.v }}</dd>
-                </template>
-              </dl>
-            </aside>
 
             <button type="button" class="wb__full" :title="zoomed ? '还原布局' : '扩大画布'"
               :aria-pressed="zoomed" @click="toggleZoom">
@@ -292,6 +360,16 @@ onBeforeUnmount(() => {
             </button>
           </div>
 
+          <ObjectHistory v-if="target && !practicing" :target="target" @close="target = null" @code="showCode"
+            @edit="dataBar?.replaceValues($event)" />
+          <FrameVariables v-if="supported && (!practicing || !choosing)" :narrow="narrow" :reduced="reducedMotion" />
+          <div v-if="choosing" class="wb__prompt" role="status">
+            <template v-if="kind === 'linked'">
+              点 40 或 30 预连新节点的 next，虚线表示预测。
+              <button type="button" :aria-pressed="choice === 'NULL'" @click="choice = 'NULL'">接 NULL</button>
+            </template>
+            <template v-else>点柱子或下标选定基准位置，提交前可改选。</template>
+          </div>
           <div v-if="supported && player.description" ref="stepDetail" class="wb__step" tabindex="-1"
             :aria-live="player.playing ? 'off' : 'polite'">
             <p class="wb__desc">
@@ -299,26 +377,28 @@ onBeforeUnmount(() => {
               {{ player.description }}
             </p>
             <p v-if="change" class="wb__diff">
-              <span v-if="player.motionRequest?.replay">重看本步 · </span>{{ change.text }}
+              <span v-if="player.motionRequest?.replay">重看本步 · </span>{{ change.text }}<span v-if="change.links?.some(link => link.from != null)"> · 虚线为原连接</span>
             </p>
           </div>
           <p v-if="!supported" class="wb__hint">该算法还没有接入演示数据</p>
           <template v-if="!trackPractice">
             <LinkedInsertInputBar v-if="route.params.slug === 'linked-list-insert'" />
-            <DataInputBar v-else-if="supported" />
+            <DataInputBar ref="dataBar" v-else-if="supported" />
           </template>
         </div>
 
-        <CodePanel v-show="visibleCode" class="wb__code" :visible="visibleCode"
+        <CodePanel ref="listing" :frames="player.frames" @visit="visitLine" @inspect="player.pause()" v-show="visibleCode" class="wb__code" :visible="visibleCode"
           :lesson="String(route.params.slug)" :lines="player.codeLines" :current-line="supported ? player.currentLine : -1" />
       </div>
-      <PracticeQuiz v-if="practicing && trackPractice" :key="attemptId" ref="quizPanel" class="wb__quiz"
+      <PracticeQuiz v-model:selected="choice" :outcome="outcome" v-if="practicing && trackPractice" :key="attemptId" ref="quizPanel" class="wb__quiz"
         :title="trackPractice.question.title" :question="trackPractice.question" :answer="answer"
         :at-checkpoint="player.cursor === trackPractice.question.reach"
         :next-to="nextQuiz && trackQuizLocation(nextQuiz)" next-label="换一题"
         @submit="submitPrediction" @checkpoint="player.seek(trackPractice.question.reach)"
         @replay="replayAnswer" @close="returnToPractice" />
+      </div>
       <PlayerControls v-if="supported && player.total" docked :show-replay="showReplay" :can-replay="!!change"
+        :limited="practicing && answer === null" :answer-ready="!!choice" @answer="quizPanel?.focusAnswer()"
         :reduced-motion="reducedMotion" :system-reduced-motion="systemReducedMotion" @reduce="ui.setReducedMotion" />
     </section>
   </div>
@@ -353,6 +433,7 @@ onBeforeUnmount(() => {
   min-height: 0;
 }
 
+.wb__study { display:contents; }
 .wb__workspace {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(270px, min(38%, var(--code-w)));
@@ -362,6 +443,9 @@ onBeforeUnmount(() => {
 
 .wb__workspace--expanded { grid-template-columns: minmax(0, 1fr); }
 
+.wb__prompt { padding: 4px 14px; background:var(--primary-soft); color:var(--text2); font-size:13px; }
+.wb__prompt button { padding:5px 10px; border-radius:8px; border:1px solid var(--primary); color:var(--text1); }
+.wb__prompt button[aria-pressed=true] { background:var(--tab-on-bg); color:var(--tab-on-fg); }
 .wb__quiz {
   flex: none;
   margin: .35rem .75rem;
@@ -543,48 +627,6 @@ onBeforeUnmount(() => {
 
 .wb__canvas.is-reduced :deep(*) { transition: none !important; }
 
-/* 主要变量 */
-.wb__vars {
-  position: absolute;
-  right: 48px;
-  top: 10px;
-  z-index: 3;
-  min-width: 128px;
-  padding: 7px 9px;
-  border-radius: 4px;
-  border: 1px solid var(--cv-pl-line);
-  background: var(--cv-pl-bg);
-  backdrop-filter: blur(2px);
-}
-
-.wb__vars-title {
-  display: block;
-  margin-bottom: 4px;
-  padding-bottom: 4px;
-  border-bottom: 1px solid var(--cv-pl-line);
-  font-size: 11px;
-  color: var(--cv-ink-70);
-}
-
-.wb__vars-list {
-  display: grid;
-  grid-template-columns: auto auto;
-  gap: 2px 10px;
-  margin: 0;
-  font-family: var(--font-mono);
-  font-size: 12px;
-}
-
-.wb__vars-list dt {
-  color: var(--cv-ink-60);
-}
-
-.wb__vars-list dd {
-  margin: 0;
-  color: var(--cv-ink);
-  text-align: right;
-}
-
 /* 步骤说明 */
 .wb__step {
   flex: none;
@@ -699,9 +741,37 @@ onBeforeUnmount(() => {
     height: clamp(175px, 37dvh, 320px);
   }
 
-  .wb--practice .wb__canvas {
-    height: clamp(120px, 24dvh, 220px);
+  .wb--practice .wb__study {
+    flex:1;
+    min-height:0;
+    display:flex;
+    flex-direction:column;
+    overflow:auto;
+    scroll-padding-block:8px;
+    overscroll-behavior:contain;
   }
+  .wb--practice .wb__workspace, .wb--practice .wb__pane { display:contents; }
+  .wb--practice .wb__code { flex:none; height:36dvh; }
+  .wb--practice .wb__canvas { min-height:140px; height:clamp(140px,24dvh,220px); margin-bottom:4px; }
+  /* 仅放大固定练习的 SVG 标注，避免密集自定义输入互相遮挡。 */
+  .wb--practice .wb__canvas--sort { min-height:176px; }
+  .wb--practice .wb__canvas :deep(.cv__barnum) { font-size:42px; font-weight:700; }
+  .wb--practice .wb__canvas :deep(.cv__idx) { font-size:36px; fill:var(--cv-ink-90); transform:translateY(21px); }
+  .wb--practice .wb__canvas :deep(.cv__ptr) { font-size:20px; }
+  .wb--practice .wb__canvas--sort :deep(.cv__ptr) { font-size:34px; transform:translateY(70px); }
+  .wb--practice .wb__canvas--sort :deep(.cv__ptrArrow) { transform:translateY(53px); }
+  .wb--practice .wb__canvas :deep(.cv__val) { font-size:25px !important; transform:translateY(3px); }
+  .wb--practice .wb__canvas :deep(.cv__nil),
+  .wb--practice .wb__canvas :deep(.cv__detached) { font-size:19px; }
+  .wb--practice .wb__quiz { max-height:none; overflow:visible; margin:4px 10px; }
+  .wb--practice .wb__step, .wb--practice .wb__pane > :deep(.values) { order:2; }
+  .wb--practice .wb__prompt { font-size:12px; background:none; }
+  .wb--practice .wb__prompt button { min-height:36px; }
+  .wb--practice .wb__quiz :deep(.guided-quiz__head h2) { font-size:14px; }
+  .wb--practice .wb__quiz :deep(.guided-quiz__head) { gap:2px; }
+  .wb--practice .wb__quiz :deep(legend) { font-size:14px; }
+  .wb--practice .wb__quiz :deep(.guided-quiz__options label) { padding:4px 7px; font-size:14px; }
+  .wb--practice .wb__quiz :deep(.guided-quiz__options) { gap:5px; }
 
   /* 分段开关：手机上只有它，没有别的入口能切到代码 */
   .wb__seg {
@@ -737,9 +807,7 @@ onBeforeUnmount(() => {
     border-top: 1px solid var(--border);
   }
 
-  .wb__vars {
-    display: none;
-  }
+
 
   /* 手机上全屏按钮没用，还会压在步骤说明的右上角 */
   .wb__full {

@@ -16,6 +16,8 @@ import {
   Eraser,
 } from 'lucide-vue-next'
 import VisualCanvas from '@/components/VisualCanvas.vue'
+import FrameVariables from '@/components/FrameVariables.vue'
+import { nextMatch } from '@/workbench/inspection'
 import PlayerControls from '@/components/PlayerControls.vue'
 import { runCode, MAX_STEPS } from '@/lib/jstrace/adapt'
 import { samples, defaultSample } from '@/data/editorSamples'
@@ -73,10 +75,20 @@ const lineCount = computed(() => lines.value.length)
 const curLine = computed(() => (!dirty.value && player.frames.length ? player.currentLine : -1))
 const logs = computed(() => player.frame?.output || [])
 const hasArray = computed(() => Boolean(player.frame?.hasArray))
-const stats = computed(() => {
-  const v = player.frame?.vars || []
-  return v
-})
+const tracedLines = computed(() => new Set(dirty.value ? [] : player.frames.map(frame => frame.line)))
+function visitLine(line) {
+  if (!tracedLines.value.has(line)) return
+  const index = nextMatch(player.frames, player.cursor, frame => frame.line === line)
+  if (index >= 0) {
+    player.seek(index)
+    pane.value = 'result'
+  }
+}
+function inspectLastFrame() {
+  if (dirty.value || !diagnostic.value?.partialFrames) return
+  player.seek(player.total - 1)
+  pane.value = 'result'
+}
 
 /* ---------------- 语法高亮（够用的极简分词，不引第三方） ---------------- */
 const KW = new Set(
@@ -406,6 +418,7 @@ onBeforeUnmount(() => {
         </h2>
         <p>{{ diagnostic.hint }}</p>
         <p v-if="diagnostic.partialFrames">已保留出错前的执行轨迹，可在结果区继续单步查看。</p>
+        <button v-if="diagnostic.partialFrames && !dirty" type="button" class="ed__text-action" @click="inspectLastFrame">查看出错前一步</button>
         <button v-if="diagnostic.line" type="button" class="ed__text-action" @click="locateDiagnostic">定位到代码</button>
         <details v-if="diagnostic.detail && diagnostic.label !== '代码是空的'">
           <summary>查看原始错误</summary>
@@ -417,13 +430,19 @@ onBeforeUnmount(() => {
         <div class="ed__file">
           <span class="ed__dot" />
           <strong>main.js</strong>
+          <select v-if="tracedLines.size" aria-label="跳至执行行" class="line-picker"
+            @change="visitLine(Number($event.target.value)); $event.target.value = ''">
+            <option value="" disabled selected>跳至执行行</option>
+            <option v-for="i in [...tracedLines].filter(i => i >= 0).sort((a,b) => a-b)" :key="i" :value="i">第 {{ i+1 }} 行</option>
+          </select>
           <span class="ed__file-meta">{{ lineCount }} 行</span>
         </div>
 
         <div class="ed__editor">
           <div v-if="!narrow" class="ed__gutter">
             <div ref="gutterEl" class="ed__gutter-inner">
-              <span v-for="r in rows" :key="r.i" :class="{ 'is-on': r.on, 'is-error': r.error }">{{ r.i + 1 }}</span>
+              <span v-for="r in rows" :key="r.i" :class="{ 'is-on': r.on, 'is-error': r.error, executable:tracedLines.has(r.i) }"
+                :title="tracedLines.has(r.i) ? '跳至该行下次执行' : undefined" @click="visitLine(r.i)">{{ r.i + 1 }}</span>
             </div>
           </div>
 
@@ -477,16 +496,7 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="ed__info">
-        <!-- 变量条：原来压在画布右上角，跟帧说明抢地方；改成横向一条 -->
-        <aside v-if="stats.length" class="ed__vars">
-          <span class="ed__vars-title">变量</span>
-          <div class="ed__vars-list">
-            <span v-for="v in stats" :key="v.k" class="ed__var">
-              <b>{{ v.k }}</b>
-              <em>{{ v.v }}</em>
-            </span>
-          </div>
-        </aside>
+          <FrameVariables v-if="!dirty" :narrow="narrow" :reduced="reducedMotion" />
 
         <div class="ed__console">
           <header>
@@ -943,60 +953,8 @@ onBeforeUnmount(() => {
   background-size: 100% 100%, 21px 21px, 21px 21px;
 }
 
-/* 变量条：画布下方一条横带，跟 console 同一种卡片语言 */
-.ed__vars {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--border-soft);
-  background: var(--card-2);
-  overflow: hidden;
-}
-
-.ed__vars-title {
-  flex: none;
-  font-size: 11px;
-  letter-spacing: 0.4px;
-  color: var(--text3);
-}
-
-.ed__vars-list {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.ed__vars-list::-webkit-scrollbar {
-  display: none;
-}
-
-.ed__var {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 5px;
-  flex: none;
-  padding: 3px 9px;
-  border-radius: var(--radius-pill);
-  background: var(--tag1);
-  font-family: var(--font-mono);
-  font-size: 11.5px;
-  line-height: 1;
-}
-
-.ed__var b {
-  font-weight: 600;
-  color: var(--text2);
-}
-
-.ed__var em {
-  font-style: normal;
-  color: var(--primary);
-}
+.line-picker { color:var(--text1); background:var(--bg2); font-size:12px; border:1px solid var(--border); padding:4px; border-radius:6px; }
+.ed__gutter-inner .executable { cursor:pointer; text-decoration:underline dotted; pointer-events:auto; }
 
 .ed__desc {
   position: absolute;
@@ -1252,9 +1210,7 @@ onBeforeUnmount(() => {
     padding: 0 12px;
   }
 
-  .ed__vars {
-    display: none;
-  }
+
 
 }
 </style>

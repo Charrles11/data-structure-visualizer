@@ -14,7 +14,7 @@ function linkedChange(before, after) {
       const from = oldNodes.get(node.id)?.[field] ?? null
       const to = node[field] ?? null
       if (from !== to) {
-        links.push({ id: node.id, field, detail: `${nodeName(node.id)}.${field}：${nodeName(from)} → ${nodeName(to)}` })
+        links.push({ id: node.id, field, from, to, detail: `${nodeName(node.id)}.${field}：${nodeName(from)} → ${nodeName(to)}` })
       }
     }
   }

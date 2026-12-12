@@ -16,7 +16,11 @@
  */
 import { computed } from 'vue'
 
+import { useNodeSelection } from '@/composables/useNodeSelection'
+
+const emit = defineEmits(['inspect', 'select'])
 const props = defineProps({
+  selection: { default: undefined },
   state: { type: Object, default: null },
   empty: { type: Boolean, default: false },
 })
@@ -30,6 +34,7 @@ const padTop = computed(() => compact.value ? 34 : 70)
 const padBottom = computed(() => compact.value ? 44 : 100)
 
 const nodes = computed(() => props.state?.nodes || [])
+const { selected, nodeProps, incident } = useNodeSelection(nodes, emit, props)
 const pos = computed(() => {
   const m = new Map()
   nodes.value.forEach((n) => {
@@ -131,7 +136,7 @@ const bar = computed(() => {
         :x2="e.x2"
         :y2="e.y2"
         class="cv__edge"
-        :class="`is-${e.cls || 'plain'}`"
+        :class="[`is-${e.cls || 'plain'}`, { 'is-related': incident(e.u, e.v) }]"
         :marker-end="state?.directed === false ? undefined : e.cls === 'hot' ? 'url(#gArrowHot)' : 'url(#gArrow)'"
       />
       <text v-for="(e, k) in edges" :key="'w' + k" :x="e.mx" :y="e.my" class="cv__w" :class="`is-${e.cls || 'plain'}`">
@@ -139,12 +144,13 @@ const bar = computed(() => {
       </text>
     </g>
 
-    <g v-for="n in items" :key="n.id" :data-graph-node="n.id">
+    <g v-for="n in items" :key="n.id" :data-graph-node="n.id" v-bind="nodeProps(n, n.id)">
+      <circle :cx="n.cx" :cy="n.cy" :r="R + 7" class="selection-ring" />
       <circle :cx="n.cx" :cy="n.cy" :r="R" class="cv__node node-body" :class="{ 'is-on': n.on, 'is-done': n.done, 'is-scan': n.scan, 'is-queued': n.queued }" />
       <text :x="n.cx" :y="n.cy + 6" class="cv__val" :class="{ 'is-long': compact && n.id.length > 4 }">{{ n.id }}</text>
     </g>
 
-    <g v-for="(l, k) in labels" :key="'l' + k">
+    <g pointer-events="none" v-for="(l, k) in labels" :key="'l' + k">
       <text :x="l.x" :y="l.y" class="cv__label" :class="`tone-${l.tone || 'gold'}`">{{ l.text }}</text>
     </g>
 
@@ -153,7 +159,7 @@ const bar = computed(() => {
       <rect x="0" y="0" width="320" height="34" rx="4" class="cv__barBox" />
       <text x="10" y="22" class="cv__barTitle">{{ bar.title }}</text>
       <g v-for="(v, k) in bar.list" :key="k">
-        <rect :x="66 + k * 34" y="5" width="28" height="24" rx="3" class="cv__barItem" :class="`tone-${bar.tone}`" />
+        <rect :x="66 + k * 34" y="5" width="28" height="24" rx="3" class="cv__barItem" :class="[`tone-${bar.tone}`, { 'is-related': selected === v }]" />
         <text :x="80 + k * 34" y="22" class="cv__barVal">{{ v }}</text>
       </g>
       <text v-if="!bar.list.length" x="72" y="22" class="cv__barEmpty">空</text>

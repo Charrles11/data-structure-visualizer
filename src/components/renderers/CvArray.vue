@@ -17,12 +17,20 @@ import { computed, ref, watch } from 'vue'
 import { arrayMagnitude } from '@/data/algo/_util.js'
 
 const props = defineProps({
+  interactive: Boolean,
+  prediction: Object,
+  selection: { default: undefined },
   state: { type: Object, default: null },
   empty: { type: Boolean, default: false },
   change: { type: Object, default: null },
   motion: { type: Object, default: null },
 })
 
+const emit = defineEmits(['inspect', 'select'])
+function pick(index) {
+  emit('inspect')
+  emit('select', index)
+}
 const VB_W = 1000
 const VB_H = 540
 
@@ -110,12 +118,15 @@ watch(() => props.motion, (motion, _previous, onCleanup) => {
     const node = elements.get(String(move.id))
     if (!node?.animate) continue
     const offset = (move.from - move.to) * layout.value.slot
-    const lift = offset < 0 ? -38 : 24
+    const height = Math.min(66, 30 + Math.abs(offset) * .08)
+    const lift = offset < 0 ? -height : height * .55
     animations.push(node.animate([
       { transform: `translateX(${offset}px)` },
+      { transform: `translate(${offset * .8}px, ${lift * .7}px)`, offset: .25 },
       { transform: `translate(${offset / 2}px, ${lift}px)`, offset: .5 },
+      { transform: `translate(${offset * .2}px, ${lift * .7}px)`, offset: .75 },
       { transform: 'translate(0)' },
-    ], { duration: motion.duration, easing: 'cubic-bezier(.22,.61,.36,1)' }))
+    ], { duration: motion.duration, easing: 'ease-in-out' }))
   }
 
   onCleanup(() => animations.forEach((animation) => animation.cancel()))
@@ -202,6 +213,14 @@ const frame = computed(() => {
       <rect x="60" y="80" width="150" height="34" rx="4" class="cv__ghostBox" />
       <text x="135" y="102" class="cv__ghostText">{{ state.ghostText }}</text>
     </g>
+    <g v-if="interactive" class="slots">
+      <g v-for="c in cells" :key="c.i" role="button" tabindex="0"
+        :aria-label="(prediction ? '预测基准归位到下标 ' : '查看数组下标 ') + c.i + '，值 ' + c.v"
+        :aria-pressed="selection === c.i" @click="pick(c.i)" @keydown.enter.prevent="pick(c.i)" @keydown.space.stop.prevent="pick(c.i)">
+        <rect :x="c.x - 4" :y="bars ? 94 : c.baseY - c.boxH / 2 - 8" :width="c.boxW + 8"
+          :height="bars ? 332 : c.boxH + 40" rx="10" class="slot-hit" />
+      </g>
+    </g>
   </svg>
 
   <div v-else class="cv__blank">
@@ -210,6 +229,9 @@ const frame = computed(() => {
 </template>
 
 <style scoped>
+.slot-hit { fill: transparent; stroke: transparent; cursor: pointer; vector-effect: non-scaling-stroke; }
+.slots g:hover rect, .slots g:focus-visible rect { stroke: var(--cv-ink-75); stroke-dasharray: 4 3; }
+.slots g[aria-pressed=true] rect { fill: var(--cv-fill-09); stroke: var(--cv-cyan); stroke-width: 2.5; }
 .cv {
   width: 100%;
   height: 100%;

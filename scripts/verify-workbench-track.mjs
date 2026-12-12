@@ -5,6 +5,11 @@ import { createSSRApp, effectScope, h, ref, shallowRef } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import { createServer } from 'vite'
+import { compareNodeEvent, eventName, nodeEvents } from '../src/algorithms/bfs-trace.ts'
+import { createBfsSteps } from '../src/algorithms/bfs.ts'
+import { predictQueue, predictPlacement, nextTarget } from '../src/practice/prediction.ts'
+import { variableChanges, lastChange, nextMatch, objectEvents, framePreview } from '../src/workbench/inspection.js'
+import { useNodeSelection } from '../src/composables/useNodeSelection.js'
 import { bfsPresets } from '../src/algorithms/bfs-presets.ts'
 import { createQuickSortSteps, quickSortAnchors } from '../src/algorithms/quicksort-lomuto.ts'
 import { lomutoAnchorLines, lomutoWorkbenchDemo as demo, parseQuickSortInput } from '../src/algorithms/quicksort-lomuto-workbench.ts'
@@ -244,8 +249,93 @@ await check('continue-learning reads only, with valid/invalid/missing/unavailabl
   assert.equal(readContinueLearning(null), null)
 })
 
+await check('BFS tracks discovery by event instead of sharing frame numbers', () => {
+  const graph = { ...bfsPresets[0], order: 'asc' }
+  const history = nodeEvents(createBfsSteps(graph), 'D')
+  assert.deepEqual(history.map(x => x.index), [12,18,20,25])
+  assert.deepEqual(nodeEvents(createBfsSteps({ ...graph, order:'desc' }), 'D').map(x => x.index), [10,16,20,25])
+  const compare = event => compareNodeEvent(graph, 'D', event).map(({ event }) => event)
+  assert.deepEqual(compare(history[0]).map(x => [x.index, x.parent, x.distance]), [[12,'B',2],[10,'C',2]])
+  assert.deepEqual(compare(history[1]).map(x => [x.index, x.label, x.parent]), [[18,'C 跳过','B'],[16,'B 跳过','C']])
+  assert.equal(eventName(history[1]), '第 1 次被跳过')
+  assert.deepEqual(compare(history[2]).map(x => [x.index, x.beforeQueue, x.queue]), [[20,['D'],[]],[20,['D'],[]]])
+  assert(compareNodeEvent({ ...bfsPresets[1], order:'asc' }, 'E').every(x => !x.event))
+  assert(compareNodeEvent(graph, 'A').every(({ event }) => event.parent === null && event.distance === 0))
+  const repeating = { ...bfsPresets[0], order:'asc', edges:[...bfsPresets[0].edges,['A','D']] }
+  const skips = nodeEvents(createBfsSteps(repeating), 'D').filter(x => x.kind === 'skip')
+  assert.equal(skips.length, 2)
+  assert(compareNodeEvent(repeating, 'D', skips[1]).every(({ event }) => event.occurrence === 2))
+})
+
+await check('prediction previews do not mutate the checkpoint or reveal a future frame', () => {
+  const q = trackQuizzes[1]
+  const before = q.frames[q.reach].state.arr
+  assert.equal(predictPlacement(before, 4, 1), '[2, 5, 6, 7, 3]')
+  assert.equal(predictPlacement(before, 4, 2), '[2, 3, 5, 7, 6]')
+  assert.deepEqual(before, [2,3,6,7,5])
+  assert.equal(predictQueue(['B','C'], 'C'), '[B]')
+  assert.match(nextTarget('节点 30（自身）', 30), /自环/)
+  assert.match(nextTarget('NULL', 30), /NULL/)
+  for (const quiz of trackQuizzes) {
+    const locked = trackQuizPlayback(quiz, false).frames
+    assert.equal(framePreview(locked, quiz.revealAt), '')
+    assert.equal(nextMatch(locked, 0, frame => frame === quiz.frames[quiz.revealAt]), -1)
+  }
+})
+
+await check('line navigation wraps and variables never trace through a missing binding', () => {
+  const trace = [0,1,1,null,2].map((v, line) => ({ line:line % 2, vars:v === null ? [] : [{ k:'i',v }] }))
+  assert.equal(nextMatch(trace, 0, f => f.line === 0), 2)
+  assert.equal(nextMatch(trace, 4, f => f.line === 0), 0)
+  assert.equal(lastChange(trace, 2, 'i'), 1)
+  assert.equal(lastChange(trace, 4, 'i'), -1)
+  assert.equal(variableChanges(trace, 1)[0].before, 0)
+  assert.match(framePreview(trace, 1), /0 → 1/)
+})
+
+await check('object histories follow identities across equal values and pointer changes', () => {
+  const array = [['a','b'],['a','b'],['b','a']].map(elementIds => ({ state:{ arr:[5,5], elementIds } }))
+  assert.deepEqual(objectEvents(array, { array:true, id:'b' }), [0,2])
+  const list = [2,2,1].map(next => ({ state:{ nodes:[{ id:0,next }] } }))
+  assert.deepEqual(objectEvents(list, { id:0 }), [0,2])
+})
+
+await check('keyboard selection preserves numeric id zero and clears on escape', () => {
+  const scope = effectScope()
+  const selectedIds = []
+  const nodes = ref([{ id:0 },{ id:1 }])
+  const selection = scope.run(() => useNodeSelection(nodes, (event,id) => {
+    if (event === 'select') selectedIds.push(id)
+  }, {}))
+  const press = key => selection.nodeProps(nodes.value[0],0).onKeydown({key, preventDefault(){}, stopPropagation(){}})
+  press('Enter')
+  assert(selection.incident(1,0))
+  press('Escape')
+  press(' ')
+  assert.deepEqual(selectedIds,[0,null,0])
+  scope.stop()
+})
+
 const vite = await createServer({ server: { middlewareMode: true, hmr: false, watch: null } })
 try {
+  await check('sorting comparison uses identical input and real operation counts', async () => {
+    const { compareSorts, sortCounts } = await vite.ssrLoadModule('/src/workbench/sort-comparison.js')
+    const result = compareSorts('4, 1, 4, -2')
+    assert.deepEqual(result.values, [4, 1, 4, -2])
+    for (const run of result.runs) {
+      assert.deepEqual(run.frames[0].state.arr, result.values)
+      assert.deepEqual(run.frames.at(-1).state.arr, [-2, 1, 4, 4])
+      assert.deepEqual(sortCounts(run, 0), { comparisons:0, swaps:0 })
+      assert(run.frames.every((_, index) => typeof sortCounts(run, index).comparisons === 'number'))
+    }
+    const sorted = compareSorts('1, 2, 3, 4').runs
+    assert.deepEqual(sortCounts(sorted[0], sorted[0].frames.length - 1), { comparisons:3, swaps:0 })
+    assert.deepEqual(sortCounts(sorted[1], sorted[1].frames.length - 1), { comparisons:6, swaps:0 })
+    for (const source of ['','5','3,x,1','1,2,3,4,5,6,7,8,9,10,11']) {
+      assert(compareSorts(source).error, source)
+    }
+  })
+
   await check('existing registry and Pinia store play the registered Lomuto entry without changing the legacy demo', async () => {
     const { demos, buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
     const { usePlayerStore } = await vite.ssrLoadModule('/src/stores/player.js')
@@ -603,6 +693,22 @@ try {
     assert.match(dialog, /<button type="submit" value="cancel" autofocus/)
     assert.match(dialog, /<button type="submit" value="clear"/)
     assert.match(practice, /<button[^>]+class="pv__clear"[^>]*disabled/)
+  })
+
+  await check('canvas practice overlays show only the learner’s selected prediction', async () => {
+    const { default: Canvas } = await vite.ssrLoadModule('/src/components/VisualCanvas.vue')
+    const render = props => renderToString(createSSRApp({ render: () => h(Canvas, props) }))
+    const [linked, quick] = trackQuizzes
+    const state = linked.frames[linked.reach].state
+    const source = state.pointers.find(p => p.label === 'node').id
+    const target = state.nodes.find(n => n.val === 40).id
+    assert.doesNotMatch(await render({state}), /class="proposal"/)
+    const svg = await render({state,selection:target,prediction:{source,target,choice:'节点 40'}})
+    assert.match(svg,/class="proposal"/)
+    assert.equal((svg.match(/aria-pressed="true"/g) ?? []).length,1)
+    const grid = await render({state:quick.frames[quick.reach].state,selection:0,interactive:true,prediction:{}})
+    assert.equal((grid.match(/预测基准归位到下标/g) ?? []).length,quick.options.length)
+    assert.equal((grid.match(/aria-pressed="true"/g) ?? []).length,1)
   })
 
   await check('existing VisualCanvas renders the array frame and marker labels via SSR', async () => {

@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import StepSlider from './StepSlider.vue'
 
 const props = defineProps<{
   cursor: number
   last: number
   /** 检查点上限（含）。不传或等于 last 表示不限制。 */
   reach?: number
-  action: string
+  format: (index: number) => string
+  answerReady?: boolean
   playing: boolean
   canReplay: boolean
   reducedMotion: boolean
@@ -17,7 +19,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   jump: [index: number]
-  preview: [index: number]
+  pause: []
+  answer: []
   move: [direction: -1 | 1]
   toggle: []
   replay: []
@@ -48,7 +51,8 @@ function pickMilestone(event: Event) {
 function useShortcuts(event: KeyboardEvent) {
   if (event.target !== event.currentTarget || event.altKey || event.metaKey || event.ctrlKey) return
   if (event.key === ' ') {
-    if (!atLimit.value || props.playing) emit('toggle')
+    if (atLimit.value && !props.playing) emit('answer')
+    else emit('toggle')
   } else if (event.key === 'ArrowLeft') {
     if (props.cursor > 0) emit('move', -1)
   } else if (event.key === 'ArrowRight') {
@@ -57,9 +61,6 @@ function useShortcuts(event: KeyboardEvent) {
   event.preventDefault()
 }
 
-function rangeValue(event: Event) {
-  return Number((event.target as HTMLInputElement).value)
-}
 </script>
 
 <template>
@@ -68,8 +69,8 @@ function rangeValue(event: Event) {
       <label for="step-cursor">进度</label>
       <div class="timeline-track">
         <span v-if="markerPreview" class="timeline-preview" aria-hidden="true">第 {{ markerPreview.index }} 步 · {{ markerPreview.label }}</span>
-        <input id="step-cursor" type="range" min="0" :max="max" :value="cursor" :aria-valuetext="`第 ${cursor} 步，共 ${last} 步，${action}`"
-          @input="emit('preview', rangeValue($event))" @change="emit('jump', rangeValue($event))" />
+        <StepSlider label="进度" :max="max" :cursor="cursor" :offset="0" :format="format"
+          @pause="emit('pause')" @commit="emit('jump', $event)" />
         <div class="timeline-marks" aria-label="关键步骤标记">
           <button v-for="mark in visibleMarks" :key="mark.index" class="timeline-mark" type="button"
             :style="{ '--mark': (max > 0 ? mark.index / max : 0) * 100 + '%' }"
@@ -78,14 +79,16 @@ function rangeValue(event: Event) {
             @pointerenter="hoveredMark = mark" @pointerleave="hoveredMark = undefined" @focus="focusedMark = mark" @blur="focusedMark = undefined" @click="emit('jump', mark.index)" />
         </div>
       </div>
-      <output for="step-cursor" class="mono">{{ cursor }} / {{ last }}</output>
+      <output for="step-cursor" class="mono">{{ cursor }} / {{ max }}</output>
     </div>
     <p v-if="limited" class="player-limit" role="status">
       {{ atLimit ? `已到检查点（第 ${max} 步）。提交答案后才能继续。` : `练习中：最多可前进到第 ${max} 步。` }}
     </p>
     <div class="player-controls">
       <button type="button" :disabled="cursor === 0" @click="emit('move', -1)">上一步</button>
-      <button type="button" class="primary play-button" :disabled="atLimit && !playing" @click="emit('toggle')">{{ primaryLabel }}</button>
+      <button v-if="atLimit && !playing" type="button" class="primary play-button"
+        @click="emit('answer')">{{ answerReady ? '去提交' : '选择答案' }}</button>
+      <button v-else type="button" class="primary play-button" @click="emit('toggle')">{{ primaryLabel }}</button>
       <button type="button" :disabled="cursor >= max" @click="emit('move', 1)">下一步</button>
       <button type="button" :disabled="!canReplay" @click="emit('replay')">重看本步</button>
       <details class="player-settings">

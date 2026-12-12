@@ -9,11 +9,13 @@ import { makeCodeListings } from '@/data/algo/code-listings'
 
 const props = defineProps({
   lesson: { type: String, required: true },
+  frames: { type: Array, default: () => [] },
   lines: { type: Array, default: () => [] },
   currentLine: { type: Number, default: -1 },
   visible: { type: Boolean, default: true },
 })
 
+const emit = defineEmits(['inspect', 'visit'])
 const languages = [
   { id: 'c', label: 'C' },
   { id: 'cpp', label: 'C++' },
@@ -28,6 +30,7 @@ const listings = computed(() => makeCodeListings(props.lesson, props.lines))
 const language = computed({
   get: () => selected.value === 'c' && !listings.value.c && listings.value.cpp ? 'cpp' : selected.value,
   set: (value) => {
+    emit('inspect')
     selected.value = value
     if (listings.value[value]) lastCodeLanguage.value = value
   },
@@ -99,11 +102,21 @@ function tokenize(line) {
   return out
 }
 
+const executed = computed(() => new Set(props.frames.map(frame => frame.line)))
+function visit(row) {
+  if (row.runnable) emit('visit', row.source)
+}
+defineExpose({
+  focusLine() {
+    revealCurrentLine()
+    body.value?.querySelector('.cp__line.is-on')?.focus({ preventScroll:true })
+  },
+})
 const rows = computed(() => {
   if (!listing.value) return []
   const { lines, lineOffset } = listing.value
   const highlighted = props.currentLine >= 0 ? props.currentLine + lineOffset : -1
-  return lines.map((text, i) => ({ i, on: i === highlighted, tokens: tokenize(text) }))
+  return lines.map((text, i) => ({ i, source:i-lineOffset, runnable:executed.value.has(i-lineOffset) && i >= lineOffset, on: i === highlighted, tokens: tokenize(text) }))
 })
 
 function revealCurrentLine() {
@@ -124,11 +137,13 @@ onMounted(revealCurrentLine)
 <template>
   <div class="cp">
     <div class="cp__tabs">
-      <select ref="selector" v-model="language" class="cp__lang" aria-label="选择代码语言">
+      <select ref="selector" @pointerdown="emit('inspect')" @keydown.enter="emit('inspect')" @keydown.space="emit('inspect')" v-model="language" class="cp__lang" aria-label="选择代码语言">
         <option v-for="item in languages" :key="item.id" :value="item.id" :disabled="item.id === 'c' && !listings.c">
           {{ item.id === 'c' && !listings.c ? 'C（暂无）' : item.label }}
         </option>
       </select>
+      <small v-if="listing" class="cp__tip">点行跳至下次执行</small>
+      <span v-if="listing && currentLine >= 0" class="cp__location">第 {{ currentLine + listing.lineOffset + 1 }} 行</span>
     </div>
 
     <div v-if="!listing" class="cp__placeholder">
@@ -145,7 +160,10 @@ onMounted(revealCurrentLine)
       <pre class="cp__code"><code><span
         v-for="(r, k) in rows"
         :key="r.i"
-        class="cp__line"
+        :role="r.runnable ? 'button' : undefined" :tabindex="r.runnable ? 0 : undefined"
+        :title="r.runnable ? '跳至该行下次执行，末次后回到首次' : undefined"
+        @click="visit(r)" @keydown.enter.prevent="visit(r)" @keydown.space.stop.prevent="visit(r)"
+        class="cp__line" :aria-current="r.on ? 'step' : undefined"
         :class="{ 'is-on': r.on }"
       ><span v-for="(tk, j) in r.tokens" :key="j" :class="tk.c ? `tk-${tk.c}` : ''">{{ tk.t }}</span>{{ k < rows.length - 1 ? '\n' : '' }}</span></code></pre>
     </div>
@@ -173,6 +191,7 @@ onMounted(revealCurrentLine)
   background: var(--bg1);
 }
 
+.cp__location { margin-inline-start: auto; color: var(--text2); font-size: 13px; }
 .cp__lang {
   min-width: 88px;
   min-height: 32px;
@@ -242,6 +261,9 @@ onMounted(revealCurrentLine)
   border-radius: 2px;
 }
 
+.cp__tip { color:var(--text2); margin-inline:6px; font-size:12px; }
+.cp__line[role=button] { cursor:pointer; }
+.cp__line[role=button]:hover { background:var(--primary-soft); text-decoration:underline; }
 .cp__line.is-on {
   background: var(--code-selected-bg);
   box-shadow: -3px 0 0 var(--code-selected-border);

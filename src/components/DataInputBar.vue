@@ -39,6 +39,13 @@ function apply(source = text.value) {
   return true
 }
 
+defineExpose({
+  replaceValues(source) {
+    text.value = source
+    return apply()
+  },
+})
+
 function randomize() {
   // Use the course's known valid sample length. Draw without replacement for tree keys.
   const pool = Array.from({ length: 90 }, (_, index) => index + 10)

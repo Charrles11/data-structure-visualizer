@@ -74,6 +74,8 @@
 
 :where(.bfs-lab) .eyebrow { color: var(--bfs-active); font-weight: 650; font-size: .84rem; }
 :where(.bfs-lab) .explanation h2 { margin-bottom: .45rem; }
+:where(.bfs-lab) .trace-code-nav { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:.5rem; color:var(--text2); }
+:where(.bfs-lab) .trace-code-nav button { min-height:44px; }
 :where(.bfs-lab) .current-code, :where(.bfs-lab) .queue-diff, :where(.bfs-lab) .command { display: block; background: var(--primary-soft); color: var(--text1); overflow-wrap: anywhere; font-size: .84rem; border-radius: 7px; padding: .33rem .55rem; }
 :where(.bfs-lab) .current-code, :where(.bfs-lab) .command { margin-bottom: .38rem; }
 :where(.bfs-lab) .current-code > span { display: inline-block; color: var(--bfs-active); margin-right: .48rem; font-family: var(--font-sans); }

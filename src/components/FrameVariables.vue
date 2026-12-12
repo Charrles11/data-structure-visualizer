@@ -1,0 +1,48 @@
+<script setup>
+import { computed, ref, watch } from 'vue'
+import { usePlayerStore } from '@/stores/player'
+import { variableChanges, lastChange } from '@/workbench/inspection'
+const props = defineProps({ narrow: Boolean, reduced: Boolean })
+const player = usePlayerStore()
+const list = computed(() => variableChanges(player.frames, player.cursor))
+const key = ref('')
+const expanded = ref(false)
+const change = computed(() => key.value ? lastChange(player.frames, player.cursor, key.value) : -1)
+watch(() => player.frames, () => { key.value = ''; expanded.value = false })
+function inspect(name) {
+  player.pause()
+  key.value = key.value === name ? '' : name
+}
+</script>
+<template>
+  <section v-if="list.length" class="values" :class="{ still: props.reduced }" aria-label="变量变化">
+    <button v-if="narrow" type="button" :aria-expanded="expanded" @click="expanded = !expanded">
+      {{ expanded ? '收起变量' : '查看变量' }} · {{ list.length }}
+    </button>
+    <span v-else class="caption">变量</span>
+    <template v-if="!narrow || expanded">
+      <button v-for="v in list" :key="v.k" type="button" :aria-pressed="key === v.k" @click="inspect(v.k)">
+        {{ v.k }} <span :key="player.cursor" :class="{ delta:v.changed }"><template v-if="v.changed">{{ v.before }} → </template>{{ v.v }}</span>
+      </button>
+      <div v-if="key" class="history">
+        <button v-if="change > 0" type="button" @click="player.seek(change - 1)">
+          {{ key }} 在第 {{ change + 1 }} 帧变化 · 看变化前
+        </button>
+        <span v-else>{{ key }} 暂无连续的值变化记录</span>
+      </div>
+    </template>
+    <span v-else-if="list.some(v => v.changed)" class="caption">{{ list.filter(v => v.changed).map(v => v.k).join('、') }} 有变化</span>
+  </section>
+</template>
+<style scoped>
+.values { display:flex; flex-wrap:wrap; flex:none; gap:5px; align-items:center; color:var(--text1); background:var(--bg2); padding:5px 12px; max-height:18dvh; overflow:auto; border-bottom:1px solid var(--border); font-size:13px; }
+.caption { color:var(--text2); }
+.values button { padding:5px 9px; border-radius:8px; background:var(--primary-soft); font:inherit; color:inherit; overflow-wrap:anywhere; }
+.values button[aria-pressed=true] { box-shadow:inset 0 0 0 1px var(--primary); }
+.values button span { margin-left:3px; font-family:var(--font-mono); }
+.delta { font-weight:bold; }
+.values:not(.still) .delta { animation:accent .48s ease-out; }
+@keyframes accent { from { background:var(--primary-line); } }
+.history { flex-basis:100%; }
+@media(max-width:900px){.values button { min-height: 42px; }.values{max-height:max(54px,17dvh)}}
+</style>

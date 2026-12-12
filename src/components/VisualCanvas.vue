@@ -16,10 +16,15 @@ import CvHash from './renderers/CvHash.vue'
 const props = defineProps({
   kind: { type: String, default: 'array' },
   state: { type: Object, default: null },
+  selection: { type: [String, Number, null], default: undefined },
   empty: { type: Boolean, default: false },
+  interactive: Boolean,
+  prediction: { type: Object, default: null },
   change: { type: Object, default: null },
   motion: { type: Object, default: null },
 })
+
+defineEmits(['inspect', 'select'])
 
 const MAP = {
   array: CvArray,
@@ -34,13 +39,13 @@ const MAP = {
 
 const comp = computed(() => MAP[props.state?.kind || props.kind] || CvArray)
 const effects = computed(() => (comp.value === CvArray || comp.value === CvLinked)
-  ? { change: props.change, motion: props.motion }
+  ? { change: props.change, motion: props.motion, interactive: props.interactive, prediction: props.prediction }
   : {})
 </script>
 
 <template>
   <div class="cvw">
-    <component :is="comp" :state="state" :empty="empty" v-bind="effects" />
+    <component :is="comp" :state="state" :empty="empty" v-bind="effects" :selection="selection" @select="$emit('select', $event)" @inspect="$emit('inspect')" />
   </div>
 </template>
 
@@ -50,5 +55,20 @@ const effects = computed(() => (comp.value === CvArray || comp.value === CvLinke
   height: 100%;
   display: flex;
   overflow: hidden;
+}
+.cvw :deep(.diagram-node) { cursor: pointer; touch-action: manipulation; }
+.cvw :deep(.selection-ring) {
+  fill: transparent;
+  stroke: transparent;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.cvw :deep(.diagram-node[aria-pressed=true] .selection-ring) { stroke: var(--cv-cyan); }
+.cvw :deep(.diagram-node:focus-visible) { outline: 2px dashed var(--cv-ink); outline-offset: 3px; }
+.cvw :deep(.diagram-node:hover .selection-ring) { stroke: var(--cv-ink-75); }
+.cvw :deep(.cv .is-related) {
+  stroke: var(--cv-cyan);
+  stroke-width: 2.5;
+  vector-effect: non-scaling-stroke;
 }
 </style>

@@ -5,17 +5,21 @@
  * 组成：进度条 + 播放 + 上一帧 / 下一帧 + 帧计数 + 速度
  */
 import { computed } from 'vue'
+import StepSlider from './StepSlider.vue'
+import { framePreview } from '@/workbench/inspection'
 import { Play, Pause, RotateCcw, ChevronLeft, ChevronRight } from 'lucide-vue-next'
 import { usePlayerStore } from '@/stores/player'
 
 const props = defineProps({
   docked: Boolean,
+  limited: Boolean,
+  answerReady: Boolean,
   showReplay: Boolean,
   canReplay: Boolean,
   reducedMotion: Boolean,
   systemReducedMotion: Boolean,
 })
-const emit = defineEmits(['reduce'])
+const emit = defineEmits(['reduce', 'answer'])
 const player = usePlayerStore()
 
 const speedLabel = computed(() => (player.speed === 1 ? '1×' : `${player.speed}×`))
@@ -38,9 +42,8 @@ function onSeek(e) {
 <template>
   <div class="pl" :class="{ 'pl--docked': docked }" role="group" aria-label="播放控制">
     <div v-if="docked" class="pl__timeline">
-      <input type="range" aria-label="播放进度" :max="Math.max(0, player.total - 1)" :value="player.cursor"
-        :disabled="player.total < 2" :aria-valuetext="`第 ${player.cursor + 1} 帧，共 ${player.total} 帧`"
-        @input="player.seek(Number($event.target.value))" />
+      <StepSlider label="播放进度" :cursor="player.cursor" :max="Math.max(0, player.total - 1)" :offset="1"
+        :format="i => framePreview(player.frames, i)" @pause="player.pause()" @commit="player.seek($event)" />
       <output>{{ player.cursor + 1 }} / {{ player.total }}</output>
     </div>
     <div v-else class="pl__bar" @click="onSeek">
@@ -57,7 +60,9 @@ function onSeek(e) {
         <ChevronLeft :size="17" aria-hidden="true" />
         <span v-if="docked">上一步</span>
       </button>
-      <button type="button" class="pl__btn pl__btn--play" :title="playLabel" :disabled="player.total < 2" @click="player.toggle()">
+      <button v-if="limited && player.atEnd && !player.playing" type="button" class="pl__btn pl__btn--play"
+        @click="emit('answer')">{{ answerReady ? '去提交' : '选择答案' }}</button>
+      <button v-else type="button" class="pl__btn pl__btn--play" :title="playLabel" :disabled="player.total < 2" @click="player.toggle()">
         <Pause v-if="player.playing" :size="16" aria-hidden="true" />
         <Play v-else :size="16" aria-hidden="true" />
         <span v-if="docked">{{ playLabel }}</span>
@@ -177,6 +182,7 @@ function onSeek(e) {
   cursor: default;
 }
 
+.pl--docked .pl__btn--play { white-space: nowrap; }
 .pl__btn--play {
   width: 34px;
   height: 34px;
@@ -219,6 +225,8 @@ function onSeek(e) {
 
 .pl--docked {
   position: relative;
+  flex: none;
+  z-index: 5;
   inset: auto;
   height: auto;
   min-width: 0;

@@ -22,7 +22,11 @@
  */
 import { computed } from 'vue'
 
+import { useNodeSelection } from '@/composables/useNodeSelection'
+
+const emit = defineEmits(['inspect', 'select'])
 const props = defineProps({
+  selection: { default: undefined },
   state: { type: Object, default: null },
   empty: { type: Boolean, default: false },
 })
@@ -32,6 +36,7 @@ const VB_H = 540
 const R = 22
 
 const nodes = computed(() => props.state?.nodes || [])
+const { selected, nodeProps, incident } = useNodeSelection(nodes, emit, props)
 
 const pos = computed(() => {
   const list = nodes.value
@@ -179,6 +184,7 @@ const edges = computed(() => {
         x2: b.x,
         y2: b.y,
         hot: n.hot && c.hot,
+        related: incident(n.id, cid),
       })
     })
   })
@@ -219,7 +225,7 @@ const hints = computed(() => {
 
     <text v-if="state?.note" :x="VB_W / 2" y="42" class="cv__note">{{ state.note }}</text>
 
-    <line v-for="e in edges" :key="e.key" :x1="e.x1" :y1="e.y1" :x2="e.x2" :y2="e.y2" class="cv__edge" :class="{ 'is-hot': e.hot }" />
+    <line v-for="e in edges" :key="e.key" :x1="e.x1" :y1="e.y1" :x2="e.x2" :y2="e.y2" class="cv__edge" :class="{ 'is-hot': e.hot, 'is-related': e.related }" />
 
     <line
       v-for="t in threads"
@@ -232,7 +238,10 @@ const hints = computed(() => {
       marker-end="url(#treeArrow)"
     />
 
-    <g v-for="n in items" :key="n.id">
+    <g v-for="n in items" :key="n.id" v-bind="nodeProps(n, n.keys?.join('、') ?? n.val ?? n.id)">
+      <rect v-if="n.keys" :x="n.cx - n.w / 2 - 6" :y="n.cy - n.h / 2 - 6"
+        :width="n.w + 12" :height="n.h + 12" rx="12" class="selection-ring" />
+      <circle v-else :cx="n.cx" :cy="n.cy" :r="R + 7" class="selection-ring" />
       <!-- B 树：多关键字矩形节点 -->
       <template v-if="n.keys">
         <rect

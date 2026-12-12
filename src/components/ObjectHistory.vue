@@ -1,0 +1,48 @@
+<script setup>
+import { computed, ref, watch } from 'vue'
+import { usePlayerStore } from '@/stores/player'
+import { demoMeta } from '@/data/algo'
+import { objectEvents } from '@/workbench/inspection'
+
+const props = defineProps({ target: { type:Object, required:true } })
+const emit = defineEmits(['close', 'edit', 'code'])
+const player = usePlayerStore()
+const entries = computed(() => objectEvents(player.frames, props.target))
+const original = computed(() => {
+  if (!props.target.array || !demoMeta(player.algoKey)?.parseInput) return -1
+  const state = player.frames[0]?.state
+  const i = state?.elementIds?.indexOf(props.target.id) ?? props.target.index
+  if (i < 0 || state?.arr?.length !== player.values.length || !state.arr.every((v,k) => v === player.values[k])) return -1
+  return i
+})
+const value = ref('')
+watch(() => props.target, () => { value.value = String(player.values[original.value] ?? '') }, { immediate: true })
+function apply() {
+  const draft = [...player.values]
+  draft[original.value] = value.value
+  emit('edit', draft.join(','))
+}
+</script>
+<template>
+  <section class="history" aria-label="对象历史">
+    <b>{{ target.name }}</b>
+    <select aria-label="跳转到对象变化" :value="player.cursor" @change="player.seek(Number($event.target.value))">
+      <option v-if="!entries.includes(player.cursor)" :value="player.cursor" disabled>查看 {{ entries.length }} 次变化</option>
+      <option v-for="i in entries" :key="i" :value="i">第 {{ i+1 }} 帧 · {{ player.frames[i].desc }}</option>
+    </select>
+    <button v-if="player.currentLine >= 0" type="button" @click="$emit('code')">看本步代码</button>
+    <button type="button" @click="player.seek(target.origin); $emit('close')">返回第 {{ target.origin+1 }} 帧</button>
+    <form v-if="original >= 0" @submit.prevent="apply">
+      <label>原输入 [{{ original }}] <input v-model="value" inputmode="numeric" pattern="-?[0-9]+" required /></label>
+      <button type="submit">修改并重跑</button>
+    </form>
+  </section>
+</template>
+<style scoped>
+.history,form { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
+.history { flex:none; color:var(--text1); background:var(--bg2); padding:8px 12px; font-size:13px; }
+button,input,select { padding:6px; border:1px solid var(--border); border-radius:8px; color:inherit; background:var(--bg1); font:inherit; min-height:34px; }
+input { width:7em; }
+select { flex:1 1 10rem; min-width:0; max-width:100%; }
+@media(max-width:720px){button,input,select {min-height:44px}}
+</style>

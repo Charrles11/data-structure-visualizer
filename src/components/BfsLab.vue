@@ -3,18 +3,23 @@ import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } fr
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import type { RouteLocationRaw } from 'vue-router'
 import { Link2 } from 'lucide-vue-next'
+import { nextMatch } from '../workbench/inspection'
 import { adjacencyList, createBfsSteps, parseBfsInput } from '../algorithms/bfs'
-import type { BfsInput, BfsInputErrors, NeighborOrder } from '../algorithms/bfs'
+import type { BfsInput, BfsInputErrors, NeighborOrder, BfsStep } from '../algorithms/bfs'
 import { bfsLinkQuery, hasBfsLink, readBfsLink } from '../algorithms/bfs-link'
 import type { BfsPosition } from '../algorithms/bfs-link'
+import { nodeEvents } from '../algorithms/bfs-trace'
 import { bfsPresets } from '../algorithms/bfs-presets'
 import { bfsActionLabel, bfsMilestones, bfsPacing, bfsTimelineMarks } from '../algorithms/bfs-presentation'
 import { useStepPlayback } from '../composables/useStepPlayback'
 import { loadProgress } from '../progress/learningProgress'
 import BfsQueueGraph from './BfsQueueGraph.vue'
+import BfsDraft from './BfsDraft.vue'
+import BfsTrace from './BfsTrace.vue'
 import BfsPlayer from './BfsPlayer.vue'
 import PracticeQuiz from './PracticeQuiz.vue'
 import { bfsExerciseLocation, bfsFromPractice, buildAnswerRecord, commitBfsPosition, createAttemptId, getBfsQuizQuestion } from '../practice/bfsQuiz'
+import { predictQueue } from '../practice/prediction'
 import { useAnswerStore } from '../practice/answerRecords'
 import BfsCodePanel from './BfsCodePanel.vue'
 import BfsOrderComparison from './BfsOrderComparison.vue'
@@ -37,12 +42,16 @@ const steps = computed(() => createBfsSteps(input.value))
 const question = computed(() => getBfsQuizQuestion(input.value, steps.value))
 const practiceReturn = shallowRef<BfsPosition | null>(null)
 const practicing = computed(() => practiceReturn.value !== null)
+type TrailOrigin = BfsPosition & { pane: 'graph' | 'code'; trigger: Element | null; scrollTop: number }
+const trail = shallowRef<TrailOrigin | null>(null)
+const tracked = ref('')
+const choice = ref('')
 const answer = ref<string | null>(null)
 const quizPanel = ref<InstanceType<typeof PracticeQuiz>>()
 const practiceButton = ref<HTMLButtonElement>()
 const limit = computed(() => practicing.value && answer.value === null ? question.value?.reach : undefined)
 const reducedMotion = computed(() => props.reducedMotion)
-const { cursor, step, previous, last, reach, playing, speed, motion, replaying, jump, preview, move, stop, toggle, replay, restore, onCommit } =
+const { cursor, step, previous, last, reach, playing, speed, motion, replaying, jump, move, stop, toggle, replay, restore, onCommit } =
   useStepPlayback(steps, bfsPacing, reducedMotion, { limit })
 const answerStore = useAnswerStore()
 const attemptId = ref('')
@@ -51,7 +60,21 @@ let loadingPosition = false
 const linkError = ref(false)
 const shareStatus = ref('')
 const shareUrl = ref('')
-const marks = computed(() => bfsTimelineMarks(steps.value))
+const allowedSteps = computed(() => steps.value.slice(0, reach.value + 1))
+const marks = computed(() => bfsTimelineMarks(allowedSteps.value))
+const anchors = computed(() => [...new Set(allowedSteps.value.flatMap(s => s.codeAnchors))])
+function visitAnchor(anchor: string) {
+  const i = nextMatch(allowedSteps.value, cursor.value, (s: BfsStep) => s.codeAnchors.includes(anchor))
+  if (i >= 0) jump(i)
+}
+function previewLabel(index: number) {
+  const current = allowedSteps.value[index]
+  if (!current) return ''
+  const before = allowedSteps.value[index - 1]?.snapshot.queue ?? []
+  const queue = current.snapshot.queue
+  return bfsActionLabel(current.action) + ' · 队列 [' + before.join(', ') + ']' +
+    (before.join() === queue.join() ? '' : ' → [' + queue.join(', ') + ']')
+}
 const milestones = computed(() => bfsMilestones(steps.value).filter(({ index }) => index <= reach.value))
 const canReplay = computed(() => bfsPacing(step.value).motion > 0)
 
@@ -59,7 +82,7 @@ let pendingReviewPath = ''
 const isBfsRoute = () => route.name === 'workbench' && route.params.category === 'graph' && route.params.slug === 'bfs'
 
 onCommit(({ index, reason }) => {
-  if (loadingPosition || reason === 'restore' || !isBfsRoute()) return
+  if (trail.value || loadingPosition || reason === 'restore' || !isBfsRoute()) return
   shareStatus.value = ''
   shareUrl.value = ''
   const saved = commitBfsPosition(
@@ -80,6 +103,9 @@ onCommit(({ index, reason }) => {
 })
 
 function resetPrediction() {
+  trail.value = null
+  tracked.value = ''
+  choice.value = ''
   practiceReturn.value = null
   answer.value = null
 }
@@ -118,7 +144,7 @@ function loadPosition() {
 }
 
 async function startPrediction(useDefault = false) {
-  if (practicing.value || (!question.value && !useDefault)) return
+  if (trail.value || practicing.value || (!question.value && !useDefault)) return
   stop()
   practiceReturn.value = { input: input.value, presetId: presetId.value || null, step: cursor.value }
   if (!question.value) restorePosition(defaultPosition())
@@ -168,6 +194,7 @@ async function replayAnswer() {
   jump(question.value.revealAt)
   await nextTick()
   labGrid.value?.scrollIntoView({ block: 'start' })
+  pane.value = 'graph'
   stepHeading.value?.focus({ preventScroll: true })
   replay()
 }
@@ -210,6 +237,11 @@ const errors = ref<BfsInputErrors>({})
 const adjacency = computed(() => adjacencyList(input.value))
 const previousQueue = computed(() => previous.value.snapshot.queue)
 const labGrid = ref<HTMLDivElement>()
+const labScroll = ref<HTMLDivElement>()
+const skipButton = ref<HTMLButtonElement>()
+const tracePanel = ref<InstanceType<typeof BfsTrace>>()
+const codePanel = ref<InstanceType<typeof BfsCodePanel>>()
+const graphPaneButton = ref<HTMLButtonElement>()
 const stepHeading = ref<HTMLHeadingElement>()
 const actionLabel = computed(() => bfsActionLabel(step.value.action))
 const queueDiff = computed(() => {
@@ -225,6 +257,74 @@ async function jumpFromList(index: number) {
   await nextTick()
   labGrid.value?.scrollIntoView({ block: 'start' })
   stepHeading.value?.focus({ preventScroll: true })
+}
+
+const choosing = computed(() => practicing.value && answer.value === null && cursor.value === question.value?.reach)
+const skipped = computed(() => step.value.action.kind === 'skip' ? step.value.action.node : '')
+function selectNode(node: string | null, trigger = document.activeElement) {
+  if (practicing.value) {
+    if (choosing.value && (!node || question.value?.options.includes(node))) {
+      stop()
+      choice.value = node ?? ''
+    }
+    return
+  }
+  if (!node) { endTrail(); return }
+  if (editing.value) return
+  if (!trail.value) {
+    trail.value = { input: input.value, presetId: presetId.value || null, step: cursor.value,
+      pane: pane.value, trigger, scrollTop: labScroll.value?.scrollTop ?? 0 }
+  }
+  stop()
+  tracked.value = node
+  void nextTick(() => tracePanel.value?.focus())
+}
+function visit(index: number, order: NeighborOrder) {
+  if (!trail.value) return
+  restorePosition({ input: order === input.value.order ? input.value : { ...input.value, order },
+    presetId: presetId.value || null, step: index })
+}
+function explainSkip() {
+  const node = skipped.value
+  if (!node) return
+  selectNode(node, skipButton.value ?? null)
+  const first = nodeEvents(steps.value, node)[0]
+  if (first) visit(first.index, input.value.order)
+}
+
+async function showTraceCode() {
+  stop()
+  pane.value = 'code'
+  await nextTick()
+  codePanel.value?.focusCurrent()
+}
+
+async function showTrail() {
+  stop()
+  pane.value = 'graph'
+  await nextTick()
+  tracePanel.value?.focus()
+}
+async function endTrail(event?: KeyboardEvent) {
+  const origin = trail.value
+  if (!origin) return
+  event?.preventDefault()
+  restorePosition(origin)
+  pane.value = isNarrow.value ? origin.pane : 'graph'
+  trail.value = null
+  tracked.value = ''
+  await nextTick()
+  labScroll.value?.scrollTo(0, origin.scrollTop)
+  const trigger = origin.trigger
+  if ((trigger instanceof HTMLElement || trigger instanceof SVGElement) &&
+      trigger.isConnected && trigger.getClientRects().length && trigger !== document.body) {
+    trigger.focus({ preventScroll: true })
+  } else if (showGraph.value && skipButton.value) {
+    skipButton.value.focus({ preventScroll: true })
+  } else {
+    const fallback = isNarrow.value && showGraph.value ? graphPaneButton.value : stepHeading.value
+    fallback?.focus()
+  }
 }
 
 function loadPreset(event: Event) {
@@ -287,16 +387,18 @@ watch(() => route.query, (query, previousQuery) => {
 
 onMounted(() => {
   window.addEventListener('pagehide', stop)
+  window.addEventListener('tuzhan:inspect', stop)
 })
 onUnmounted(() => {
   window.removeEventListener('pagehide', stop)
+  window.removeEventListener('tuzhan:inspect', stop)
   _mq.removeEventListener?.('change', onMq)
 })
 </script>
 
 <template>
-  <div class="bfs-lab">
-    <div class="lab-scroll">
+  <div class="bfs-lab" @keydown.esc="endTrail">
+    <div ref="labScroll" class="lab-scroll">
       <div class="lab-heading">
         <div>
           <RouterLink class="back-link" :to="backLocation">{{ fromPractice ? '返回练习' : '返回目录' }}</RouterLink>
@@ -305,28 +407,28 @@ onUnmounted(() => {
         </div>
         <div class="lab-inputs">
           <label><span class="lab-input-label">示例图</span>
-            <select :value="presetId" @change="loadPreset">
+            <select :disabled="practicing || !!trail || editing" :value="presetId" @change="loadPreset">
               <option v-if="!presetId" value="" disabled>自定义图</option>
               <option v-for="preset in bfsPresets" :key="preset.id" :value="preset.id">{{ preset.title }}</option>
             </select>
           </label>
           <label><span class="lab-input-label">邻居顺序</span>
-            <select :value="input.order" @change="updateOrder">
+            <select :disabled="practicing || !!trail || editing" :value="input.order" @change="updateOrder">
               <option value="asc">标签升序</option>
               <option value="desc">标签降序</option>
             </select>
           </label>
-          <button ref="inputButton" type="button" :aria-expanded="editing" aria-controls="bfs-input" @click="openEditor">自定义输入</button>
+          <button :disabled="practicing || !!trail" ref="inputButton" type="button" :aria-expanded="editing" aria-controls="bfs-input" @click="openEditor">自定义输入</button>
         </div>
       </div>
 
       <div class="lab-actions">
         <div v-if="isNarrow" class="bfs-seg" role="group" aria-label="切换图与代码">
-          <button type="button" :class="{ 'is-on': pane === 'graph' }" :aria-pressed="pane === 'graph'" @click="pane = 'graph'">图与队列</button>
-          <button type="button" :class="{ 'is-on': pane === 'code' }" :aria-pressed="pane === 'code'" @click="pane = 'code'">代码</button>
+          <button ref="graphPaneButton" type="button" :class="{ 'is-on': pane === 'graph' }" :aria-pressed="pane === 'graph'" @click="pane = 'graph'">图与队列</button>
+          <button type="button" :class="{ 'is-on': pane === 'code' }" :aria-pressed="pane === 'code'" @click="stop(); pane = 'code'">代码</button>
         </div>
-        <button v-if="!practicing" ref="practiceButton" type="button" class="lab-predict" :disabled="!question" @click="startPrediction()">预测下一步</button>
-        <button type="button" class="lab-share" aria-label="复制当前步骤链接" title="复制当前步骤链接" @click="copyStepLink">
+        <button v-if="!practicing" ref="practiceButton" type="button" class="lab-predict" :disabled="!question || !!trail || editing" @click="startPrediction()">预测下一步</button>
+        <button v-if="!practicing" type="button" class="lab-share" aria-label="复制当前步骤链接" title="复制当前步骤链接" @click="copyStepLink">
           <Link2 :size="17" aria-hidden="true" />
           <span>复制当前步骤链接</span>
         </button>
@@ -353,33 +455,46 @@ onUnmounted(() => {
           </label>
         </div>
         <p>用空格或逗号分隔节点和边。边可以留空，节点名区分大小写。</p>
+        <BfsDraft v-model:nodes="draftNodes" v-model:edges="draftEdges" v-model:start="draftStart" />
         <div class="form-buttons"><button type="submit" class="primary">应用输入</button><button type="button" @click="closeEditor">取消</button></div>
       </form>
 
       <div ref="labGrid" class="lab-grid" :class="isNarrow ? `is-pane-${pane}` : ''">
-        <BfsQueueGraph :input="input" :step="step" :diamond="presetId === 'diamond'" :motion="motion"
+        <BfsQueueGraph :selection="practicing ? choice : tracked" :choosing="choosing" @select="selectNode" @inspect="stop" :input="input" :step="step" :diamond="presetId === 'diamond'" :motion="motion"
           :reduced-motion="reducedMotion" :visible="showGraph">
           <p v-if="queueDiff || replaying" class="queue-diff">
             <span v-if="replaying">重看本步 · </span>{{ actionLabel }}
             <span v-if="queueDiff" class="mono">{{ queueDiff }}</span>
           </p>
+          <template v-if="!practicing && !editing">
+            <button v-if="skipped && !trail" ref="skipButton" type="button" @click="explainSkip">为什么跳过 {{ skipped }}？查看首次入队</button>
+            <small v-else-if="!trail">点节点追踪入队、出队和邻居顺序差异</small>
+            <BfsTrace v-if="trail" ref="tracePanel" :node="tracked" :input="input" :steps="steps" :origin="trail.step"
+              :cursor="cursor" :origin-order="trail.input.order" @visit="visit" @close="endTrail()" @code="showTraceCode" />
+          </template>
+          <small v-if="choosing">点队列或图中的候选节点预测出队，再提交答案。</small>
         </BfsQueueGraph>
 
         <section class="panel explanation" aria-labelledby="step-title">
+          <div v-if="trail && !showGraph" class="trace-code-nav">
+            <span>追踪 {{ tracked }}</span>
+            <button type="button" @click="showTrail">返回节点经历</button>
+          </div>
           <p class="eyebrow">本步变化</p>
           <div :aria-live="playing ? 'off' : 'polite'" aria-atomic="true">
             <h2 id="step-title" ref="stepHeading" tabindex="-1" aria-describedby="step-explanation">{{ actionLabel }}</h2>
           </div>
-          <BfsCodePanel :anchors="step.codeAnchors" :input="input" :force-open="isNarrow && pane === 'code'" @inspect="stop">
+          <BfsCodePanel ref="codePanel" :available="anchors" @visit="visitAnchor" :anchors="step.codeAnchors" :input="input" :force-open="isNarrow && pane === 'code'" @inspect="stop">
             <p id="step-explanation" class="step-explanation">{{ step.explanation }}</p>
             <p v-if="!showGraph && (queueDiff || replaying)" class="queue-diff">
               <span v-if="replaying">重看本步 · </span><span v-if="queueDiff" class="mono">{{ queueDiff }}</span>
             </p>
           </BfsCodePanel>
         </section>
-        <PracticeQuiz v-if="practicing && question" :key="attemptId" ref="quizPanel" :question="question"
+        <PracticeQuiz v-model:selected="choice" v-if="practicing && question" :key="attemptId" ref="quizPanel" :question="question"
           title="预测下一步出队" next-label="换图再做一题"
           :next-to="bfsExerciseLocation(presetId === 'transfer' ? 'diamond' : 'transfer', fromPractice)"
+          :outcome="answer ? { predicted: '剩余队列 ' + predictQueue(question.queue, answer), actual: '剩余队列 ' + predictQueue(question.queue, question.answer) } : null"
           :incorrect-feedback="`你选了 ${answer}，这一步是 ${question.answer} 出队`"
           :answer="answer" :at-checkpoint="cursor === question.reach"
           @submit="submitPrediction" @checkpoint="returnToCheckpoint" @replay="replayAnswer" @close="closePrediction" />
@@ -396,7 +511,7 @@ onUnmounted(() => {
             </li>
           </ul>
         </details>
-        <BfsOrderComparison v-if="limit === undefined" :input="input" @inspect="stop" />
+        <BfsOrderComparison v-if="!practicing && !editing" @track="selectNode($event); pane = 'graph'; labGrid?.scrollIntoView()" :input="input" @inspect="stop" />
         <details class="panel">
           <summary>节点状态与邻接顺序</summary>
           <table>
@@ -414,9 +529,9 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <BfsPlayer :cursor="cursor" :last="last" :reach="reach" :action="actionLabel" :playing="playing" :can-replay="canReplay"
-      :reduced-motion="reducedMotion" :system-reduced-motion="systemReducedMotion" :marks="marks" :milestones="milestones"
-      v-model:speed="speed" @jump="jump" @preview="preview" @move="move" @toggle="toggle"
+    <BfsPlayer :cursor="cursor" :last="last" :reach="reach" :format="previewLabel" :playing="playing" :can-replay="canReplay"
+      :reduced-motion="reducedMotion" :system-reduced-motion="systemReducedMotion" :answer-ready="!!choice" @answer="quizPanel?.focusAnswer()" :marks="marks" :milestones="milestones"
+      v-model:speed="speed" @jump="jump" @pause="stop" @move="move" @toggle="toggle"
       @replay="replay" @reduce="emit('reduce', $event)" />
   </div>
 </template>

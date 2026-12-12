@@ -14,7 +14,13 @@
  */
 import { computed, ref, useId, watch } from 'vue'
 
+import { useNodeSelection } from '@/composables/useNodeSelection'
+
+const emit = defineEmits(['inspect', 'select'])
 const props = defineProps({
+  interactive: Boolean,
+  prediction: Object,
+  selection: { default: undefined },
   state: { type: Object, default: null },
   empty: { type: Boolean, default: false },
   change: { type: Object, default: null },
@@ -28,6 +34,7 @@ const doubly = computed(() => Boolean(props.state?.doubly))
 const circular = computed(() => Boolean(props.state?.circular))
 
 const nodes = computed(() => props.state?.nodes || [])
+const { selected, nodeProps, incident } = useNodeSelection(nodes, emit, props)
 const teaching = computed(() => Number.isInteger(props.state?.slotCount))
 const svg = ref(null)
 const arrowId = useId()
@@ -92,6 +99,7 @@ const links = computed(() => {
         out.push({
           key: `n-${n.id}-${to.id}`,
           d: nextPath(n, to),
+          related: incident(n.id, to.id),
           hot: props.state?.linkFrom === n.id && props.state?.linkTo === to.id,
           changed: changed(n.id, 'next'),
           kind: 'next',
@@ -104,6 +112,7 @@ const links = computed(() => {
         out.push({
           key: `p-${n.id}-${to.id}`,
           d: arc(n.x, n.y + BOX_H / 2, to.x + to.w, to.y + BOX_H / 2, 30),
+          related: incident(n.id, to.id),
           hot: props.state?.linkFrom === n.id && props.state?.linkTo === to.id,
           changed: changed(n.id, 'prior'),
           kind: 'prior',
@@ -113,6 +122,16 @@ const links = computed(() => {
   })
   return out
 })
+
+// Draw removed links only when both endpoints still exist in this layout.
+const oldLinks = computed(() => (props.change?.links ?? []).flatMap(({ id, field, from }) => {
+  const source = byId.value.get(id)
+  const target = byId.value.get(from)
+  if (!source || !target) return []
+  const d = field === 'next' ? nextPath(source, target)
+    : arc(source.x, source.y + BOX_H / 2, target.x + target.w, target.y + BOX_H / 2, 30)
+  return [{ key: id + '-' + field, d }]
+}))
 
 function nextPath(from, to) {
   if ((circular.value && to.i <= from.i) || (teaching.value && from.id === to.id)) return loop(from, to)
@@ -136,6 +155,14 @@ function arc(x1, y1, x2, y2, bulge) {
   const mx = (x1 + x2) / 2
   return `M${x1},${y1} Q${mx},${y1 + bulge} ${x2},${y2}`
 }
+
+const proposed = computed(() => {
+  const source = byId.value.get(props.prediction?.source)
+  const target = byId.value.get(props.prediction?.target)
+  if (!source || !props.prediction?.choice) return null
+  if (target) return nextPath(source, target)
+  return 'M' + (source.x + source.w) + ',' + source.y + ' l18,-42'
+})
 
 const pointers = computed(() => {
   const list = props.state?.pointers || []
@@ -179,12 +206,17 @@ watch(() => props.motion, (motion, _previous, onCleanup) => {
 
     <!-- 连线 -->
     <g>
+      <path v-for="l in oldLinks" :key="l.key" :d="l.d" class="cv__old-link" :marker-end="`url(#${arrowId})`">
+        <title>修改前的连接</title>
+      </path>
       <path v-for="l in links" :key="l.key" :d="l.d" pathLength="1" :marker-end="`url(#${arrowId})`"
-        class="cv__link" :class="{ 'is-hot': l.hot, 'is-prior': l.kind === 'prior', 'is-changed': l.changed }" />
+        class="cv__link" :class="{ 'is-hot': l.hot, 'is-prior': l.kind === 'prior', 'is-changed': l.changed, 'is-related': l.related && !l.changed }" />
     </g>
 
+    <path v-if="proposed" :d="proposed" class="proposal" :marker-end="`url(#${arrowId})`" />
     <!-- 节点 -->
-    <g v-for="n in items" :key="n.id" :data-node-id="n.id">
+    <g v-for="n in items" :key="n.id" :data-node-id="n.id" v-bind="nodeProps(n, n.head ? '头结点' : n.val)">
+      <rect :x="n.x - 6" :y="n.y - 6" :width="n.w + 12" height="56" rx="7" class="selection-ring" />
       <rect
         :x="n.x"
         :y="n.y"
@@ -241,6 +273,7 @@ watch(() => props.motion, (motion, _previous, onCleanup) => {
 </template>
 
 <style scoped>
+.proposal { fill: none; stroke: var(--cv-cyan); stroke-width: 2; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
 .cv__box.is-detached { stroke: var(--error); stroke-dasharray: 5 3; }
 .cv__nil, .cv__detached { text-anchor: middle; font-size: 12px; }
 .cv__nil { fill: var(--cv-ink-70); }
@@ -297,6 +330,7 @@ watch(() => props.motion, (motion, _previous, onCleanup) => {
   fill: var(--cv-emph-ink);
 }
 
+.cv__old-link { fill: none; stroke: var(--cv-ink-60); stroke-width: 2; stroke-dasharray: 6 4; }
 .cv__link {
   fill: none;
   stroke: var(--cv-ink-72);

@@ -286,12 +286,12 @@ function buildBubbleSort(vals) {
 
     r.add(9, `第 ${i + 1} 趟扫完，最大值 ${arr[n - 1 - i]} 已经落位到下标 ${n - 1 - i}。后面 ${i + 1} 个元素不用再管。`, snapshot(`第 ${i + 1} 趟：${arr[n - 1 - i]} 归位`, {
       sorted: Array.from({ length: i + 1 }, (_, k) => n - 1 - k),
-    }), [{ k: '已归位', v: String(i + 1) }])
+    }), [{ k: '已归位', v: String(i + 1) }, { k: '比较', v: String(cmp) }, { k: '交换', v: String(swp) }])
 
     if (!flag) {
       r.add(10, `这一趟一次都没交换，说明序列已经有序了，提前结束——这是冒泡排序唯一的优化，让最好情况降到 O(n)。`, snapshot('无交换，提前结束', {
         sorted: arr.map((_, k) => k),
-      }), [{ k: '提前结束', v: `第 ${i + 1} 趟` }])
+      }), [{ k: '提前结束', v: `第 ${i + 1} 趟` }, { k: '比较', v: String(cmp) }, { k: '交换', v: String(swp) }])
       break
     }
   }

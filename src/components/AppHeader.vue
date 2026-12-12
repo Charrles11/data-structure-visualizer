@@ -8,6 +8,7 @@ import { computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { Moon, Sun, PanelLeft, LayoutGrid, NotebookPen, Info, Code2 } from 'lucide-vue-next'
 import { useUiStore } from '@/stores/ui'
+import CommandMenu from './CommandMenu.vue'
 import { mountBit } from '@/composables/useBits'
 import { bit } from '@/lib/bits'
 
@@ -157,6 +158,7 @@ onBeforeUnmount(() => {
       </nav>
 
       <div class="hd__right">
+        <CommandMenu />
         <button class="hd__theme" :title="ui.theme === 'dark' ? '切换浅色' : '切换深色'" :aria-label="ui.theme === 'dark' ? '切换到浅色主题' : '切换到深色主题'">
           <span data-switch class="hd__switch" />
           <Sun v-if="ui.theme === 'dark'" :size="15" :stroke-width="1.9" />

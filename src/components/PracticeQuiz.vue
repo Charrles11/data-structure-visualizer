@@ -10,16 +10,21 @@ defineProps<{
   nextTo?: RouteLocationRaw
   nextLabel?: string
   incorrectFeedback?: string
+  outcome?: { predicted: string; actual: string } | null
 }>()
 const emit = defineEmits<{ submit: [choice: string]; checkpoint: []; replay: []; close: [] }>()
-const selected = ref('')
+const selected = defineModel<string>('selected', { default: '' })
 const headingId = useId()
 const heading = ref<HTMLHeadingElement>()
 const feedback = ref<HTMLHeadingElement>()
+const form = ref<HTMLFormElement>()
 
 async function focusPrompt() {
   await nextTick()
-  heading.value?.focus()
+  heading.value?.focus({ preventScroll: true })
+  const study = heading.value?.closest('.wb__study')
+  if (study) study.scrollTo(0, 0)
+  else heading.value?.scrollIntoView({ block: 'nearest' })
 }
 
 async function focusFeedback() {
@@ -27,7 +32,16 @@ async function focusFeedback() {
   feedback.value?.focus()
 }
 
-defineExpose({ focusPrompt, focusFeedback })
+async function focusAnswer() {
+  await nextTick()
+  const control = selected.value
+    ? form.value?.querySelector<HTMLButtonElement>('button[type=submit]:enabled')
+    : form.value?.querySelector<HTMLInputElement>('input[type=radio]:enabled')
+  control?.focus({ preventScroll: true })
+  control?.scrollIntoView({ block: 'nearest' })
+}
+
+defineExpose({ focusPrompt, focusFeedback, focusAnswer })
 </script>
 
 <template>
@@ -41,6 +55,10 @@ defineExpose({ focusPrompt, focusFeedback })
       <h3 ref="feedback" tabindex="-1" class="guided-quiz__result">
         {{ answer === question.answer ? '答对了' : (incorrectFeedback || `你选了 ${answer}，正确答案是 ${question.answer}`) }}
       </h3>
+      <div v-if="answer !== question.answer && outcome" class="contrast">
+        <div><b>按你的预测</b>{{ outcome.predicted }}</div>
+        <div><b>实际执行</b>{{ outcome.actual }}</div>
+      </div>
       <p>{{ question.explanation }}</p>
       <div class="guided-quiz__links">
         <button type="button" @click="emit('replay')">重看答案动画</button>
@@ -48,7 +66,7 @@ defineExpose({ focusPrompt, focusFeedback })
         <RouterLink :to="{ name: 'practice' }">查看作答记录</RouterLink>
       </div>
     </template>
-    <form v-else @submit.prevent="emit('submit', selected)">
+    <form v-else ref="form" @submit.prevent="emit('submit', selected)">
       <fieldset :disabled="!atCheckpoint">
         <legend>{{ atCheckpoint ? question.prompt : '回到检查点后选择答案。' }}</legend>
         <div v-if="atCheckpoint" class="guided-quiz__options">
@@ -65,6 +83,15 @@ defineExpose({ focusPrompt, focusFeedback })
 </template>
 
 <style scoped>
+.guided-quiz h2 { margin:0; font-size:1.1rem; }
+.guided-quiz p { margin-block:6px; font-size:.94rem; }
+.guided-quiz .guided-quiz__head button { font-size:13px; }
+.guided-quiz form > button { min-height:44px; }
+@media(max-width:520px){.guided-quiz form > button { width:100%; }}
+.contrast { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,165px),1fr)); gap: 8px; margin: 8px 0; }
+.contrast div { display:grid; gap: 3px; padding: 7px 10px; font: .87rem/1.5 var(--font-mono); border: 1px dashed var(--text2); border-radius: 9px; overflow-wrap:anywhere; }
+.contrast div + div { background: var(--primary-soft); border: 1px solid var(--primary); }
+.contrast b { color:var(--text2); font: 600 .8rem var(--font-sans); }
 .guided-quiz { grid-column: 1 / -1; min-width: 0; padding: .75rem; background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius); }
 .guided-quiz button { min-height: 36px; padding: .3rem .65rem; border: 1px solid var(--border); border-radius: var(--radius-xs); }
 .guided-quiz button.primary { background: var(--tab-on-bg); color: var(--tab-on-fg); border-color: var(--tab-on-bg); }

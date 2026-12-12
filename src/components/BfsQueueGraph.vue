@@ -12,9 +12,13 @@ const props = defineProps<{
   motion: StepMotion<BfsStep> | null
   reducedMotion: boolean
   visible: boolean
+  selection?: string | null
+  choosing?: boolean
 }>()
+defineEmits<{ inspect: []; select: [id: string | null] }>()
 const surface = ref<HTMLElement>()
 const queue = ref<HTMLOListElement>()
+const graphKey = computed(() => JSON.stringify([props.input.nodes, props.input.edges, props.input.start]))
 const graphState = computed(() => bfsGraphFrame(props.input, props.step, {
   diamond: props.diamond, compact: true, showQueue: false,
 }))
@@ -110,18 +114,26 @@ watch([() => props.motion, () => props.reducedMotion, () => props.visible], ([mo
       <span><i class="legend-dot unseen"></i>未发现</span><span><i class="legend-dot queued"></i>已入队</span>
       <span><i class="legend-dot current"></i>处理中</span><span><i class="legend-dot processed"></i>已处理</span>
     </div>
-    <div class="graph-surface" :class="{ 'reduce-graph-motion': reducedMotion }" aria-hidden="true">
-      <VisualCanvas kind="graph" :state="graphState" />
+    <div class="graph-surface" :class="{ 'reduce-graph-motion': reducedMotion }">
+      <VisualCanvas :key="graphKey" kind="graph" :selection="selection" @select="$emit('select', $event)" @inspect="$emit('inspect')" :state="graphState" />
     </div>
     <div class="queue-line">
       <strong>队列</strong>
       <span class="queue-label" aria-hidden="true">队首</span>
       <ol ref="queue" class="queue-items" aria-label="从队首到队尾" tabindex="0">
         <li v-if="step.snapshot.queue.length === 0" class="empty-chip">空队列</li>
-        <li v-for="node in step.snapshot.queue" :key="node" class="queue-chip" :data-queue-node="node">{{ node }}</li>
+        <li v-for="node in step.snapshot.queue" :key="node" class="queue-chip" :class="{ 'queue-picked': node === selection }" :data-queue-node="node">
+          <button type="button" :aria-label="(choosing ? '预测出队 ' : '追踪 ') + node" :aria-pressed="node === selection"
+            @click="$emit('select', node === selection ? null : node)">{{ node }}</button>
+        </li>
       </ol>
       <span class="queue-label" aria-hidden="true">队尾</span>
     </div>
     <slot />
   </section>
 </template>
+
+<style scoped>
+.queue-chip button { min-height: 32px; padding: 0 .45rem; background: transparent; border: 0; color: inherit; font: inherit; }
+.queue-chip.queue-picked { outline: 2px solid var(--primary); outline-offset: -2px; }
+</style>

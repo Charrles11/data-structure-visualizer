@@ -4,7 +4,7 @@ import { createBfsSteps } from '../algorithms/bfs'
 import type { BfsInput, NeighborOrder } from '../algorithms/bfs'
 
 const props = defineProps<{ input: BfsInput }>()
-const emit = defineEmits<{ inspect: [] }>()
+const emit = defineEmits<{ inspect: []; track: [node: string] }>()
 
 function resultFor(order: NeighborOrder) {
   return createBfsSteps({ ...props.input, order }).at(-1)!.snapshot
@@ -45,7 +45,7 @@ function onToggle(event: Event) {
       <thead><tr><th scope="col">节点</th><th scope="col">最短距离</th><th scope="col">升序父节点</th><th scope="col">降序父节点</th></tr></thead>
       <tbody>
         <tr v-for="row in comparison.rows" :key="row.node" :class="{ 'parent-diff': row.ascParent !== row.descParent }">
-          <th scope="row">{{ row.node }}</th>
+          <th scope="row"><button type="button" @click="emit('track', row.node)">追踪 {{ row.node }}</button></th>
           <td>{{ row.distance }}</td><td>{{ row.ascParent }}</td><td>{{ row.descParent }}</td>
         </tr>
       </tbody>
