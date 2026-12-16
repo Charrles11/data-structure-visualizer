@@ -640,8 +640,9 @@ try {
         const links = markup.match(/<a\b[^>]*>[\s\S]*?<\/a>/g)
         for (const [slug, mode] of [
           ['graph/bfs', '引导学习'],
-          ['list/linked-list-insert', '基础演示'],
-          ['sort/quick-sort-lomuto', '基础演示'],
+          ['list/linked-list-insert', '引导学习'],
+          ['sort/quick-sort-lomuto', '引导学习'],
+          ['sort/bubble-sort', '基础演示'],
         ]) {
           assert(links.some(link => link.includes(`href="/algorithms/${slug}"`) && link.includes(mode)), slug)
         }
@@ -703,8 +704,9 @@ try {
     const source = state.pointers.find(p => p.label === 'node').id
     const target = state.nodes.find(n => n.val === 40).id
     assert.doesNotMatch(await render({state}), /class="proposal"/)
-    const svg = await render({state,selection:target,prediction:{source,target,choice:'节点 40'}})
+    const svg = await render({state,selection:target,interactive:true,prediction:{source,target,choice:'节点 40',options:linked.linkOptions}})
     assert.match(svg,/class="proposal"/)
+    assert.equal((svg.match(/预测 next 指向/g) ?? []).length,linked.linkOptions.length)
     assert.equal((svg.match(/aria-pressed="true"/g) ?? []).length,1)
     const grid = await render({state:quick.frames[quick.reach].state,selection:0,interactive:true,prediction:{}})
     assert.equal((grid.match(/预测基准归位到下标/g) ?? []).length,quick.options.length)

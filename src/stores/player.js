@@ -50,10 +50,10 @@ export const usePlayerStore = defineStore('player', {
     },
 
     /** 自定义代码：帧由解释器现算，直接灌进来 */
-    loadFrames(frames, codeLines, key = '@custom') {
+    loadFrames(frames, codeLines, key = '@custom', values = []) {
       this.pause()
       this.algoKey = key
-      this.values = []
+      this.values = values
       this.frames = Array.isArray(frames) ? frames : []
       this.code = Array.isArray(codeLines) ? codeLines : []
       this.cursor = 0

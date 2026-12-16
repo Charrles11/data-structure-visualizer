@@ -22,7 +22,10 @@ import {
   getBfsQuizQuestion,
   isAnswerCorrect,
 } from '../src/practice/bfsQuiz.ts'
-import { buildTrackAnswerRecord, readTrackQuiz, trackAnswerLocation, trackQuizPlayback, trackQuizzes } from '../src/practice/trackQuiz.ts'
+import {
+  buildTrackAnswerRecord, makeLinkedCourseQuiz, makeLomutoCourseQuiz,
+  readTrackQuiz, trackAnswerLocation, trackQuizPlayback, trackQuizzes,
+} from '../src/practice/trackQuiz.ts'
 
 const question = createBfsQuizQuestion()
 
@@ -240,6 +243,36 @@ assert.equal(tracksSurvive.records.length, 5, 'corrupt legacy records must not a
 tracksSurvive.clear()
 assert.deepEqual(JSON.parse(memory.get(TRACK_ANSWER_STORAGE_KEY)), [])
 console.log('verify:practice 通过：链表与 Lomuto 的预测检查点、答案轨迹、混合记录、回看和重试通过')
+
+const courseList = makeLinkedCourseQuiz({ values: [7, 7, 9], index: 1, value: 7 })
+assert.equal(courseList.answer, '节点 7（原下标 1）')
+assert.equal(courseList.linkOptions.find(({ option }) => option === courseList.answer).id, 'n1')
+assert.equal(new Set(courseList.options).size, courseList.options.length)
+assert.equal(courseList.frames[courseList.reach].action.kind, 'allocate')
+assert.equal(makeLinkedCourseQuiz({ values: [], index: 0, value: 7 }).answer, 'NULL')
+assert.equal(makeLinkedCourseQuiz({ values: [7], index: 1, value: 7 }).answer, 'NULL')
+assert.equal(makeLinkedCourseQuiz({ values: [7], index: 0, value: 7 }).answer, '节点 7（原下标 0）')
+
+const courseSort = makeLomutoCourseQuiz([4, 2, 2, -1, 2])
+assert.equal(courseSort.answer, '3')
+assert.deepEqual(courseSort.frames[courseSort.revealAt].state.arr, [2, 2, -1, 2, 4])
+assert.equal(makeLomutoCourseQuiz([2, 2]).answer, '1', 'equal values can leave the pivot in place')
+assert.equal(makeLomutoCourseQuiz([4, -1]).answer, '0')
+
+for (const quiz of [courseList, courseSort]) {
+  assert.equal(trackQuizPlayback(quiz, false).frames.length, quiz.reach + 1)
+  const saved = buildTrackAnswerRecord(quiz, quiz.answer, 'custom-course', 3)
+  const review = trackAnswerLocation(saved)
+  const retry = trackAnswerLocation(saved, true)
+  assert.deepEqual(readTrackQuiz(quiz.category, quiz.slug, undefined, review.query.review, review.query.input).question, quiz)
+  assert.deepEqual(readTrackQuiz(quiz.category, quiz.slug, retry.query.practice, undefined, retry.query.input).question, quiz)
+  assert.equal(readTrackQuiz(quiz.category, 'unrelated-course', retry.query.practice, undefined, retry.query.input), null)
+  assert.equal(readTrackQuiz(quiz.category, quiz.slug, retry.query.practice, undefined, 'x'.repeat(241)), null)
+  assert.equal(trackAnswerLocation({ ...saved, questionInput: 'broken' }), null)
+  assert.equal(trackAnswerLocation({ ...saved, questionInput: JSON.stringify({ ...quiz.recipe, values: ['2'] }) }), null)
+  assert.equal(trackAnswerLocation({ ...saved, step: quiz.reach }), null)
+}
+console.log('verify:practice 通过：课内预测支持自定义数据、同值节点、空表、保存回看和重做')
 
 const oldRecord = {
   id: 'legacy-demo',

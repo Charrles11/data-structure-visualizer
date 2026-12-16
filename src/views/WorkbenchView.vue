@@ -21,7 +21,11 @@ import PracticeQuiz from '@/components/PracticeQuiz.vue'
 import { predictPlacement, nextTarget } from '@/practice/prediction'
 import { createAttemptId } from '@/practice/bfsQuiz'
 import { useAnswerStore } from '@/practice/answerRecords'
-import { buildTrackAnswerRecord, readTrackQuiz, trackQuizLocation, trackQuizPlayback, trackQuizzes } from '@/practice/trackQuiz'
+import {
+  buildTrackAnswerRecord, makeLinkedCourseQuiz, makeLomutoCourseQuiz,
+  readTrackQuiz, trackQuizLocation, trackQuizPlayback, trackQuizzes,
+} from '@/practice/trackQuiz'
+import { linkedInsertSample } from '@/algorithms/linked-list-insert'
 import { findAlgorithm } from '@/data/algorithms'
 import { hasDemo } from '@/data/algo'
 import { describeFrameChange } from '@/algorithms/frame-change'
@@ -37,25 +41,35 @@ const isBfs = computed(() => route.params.category === 'graph' && route.params.s
 
 const algo = computed(() => findAlgorithm(route.params.category, route.params.slug))
 const supported = computed(() => hasDemo(route.params.slug))
-const trackPractice = computed(() => readTrackQuiz(
-  route.params.category, route.params.slug, route.query.practice, route.query.review,
+const courseSession = shallowRef(null)
+const linkedSetup = shallowRef({ mode: 'correct', input: linkedInsertSample })
+const canvasPane = ref(null)
+const predictButton = ref(null)
+const routeTrack = computed(() => readTrackQuiz(
+  route.params.category, route.params.slug, route.query.practice, route.query.review, route.query.input,
 ))
+const trackPractice = computed(() => courseSession.value
+  ? { question: courseSession.value.question, mode: 'practice' }
+  : routeTrack.value)
 const practicing = computed(() => trackPractice.value?.mode === 'practice')
-const returnTo = computed(() => trackPractice.value ? { name: 'practice' } : ui.catalogLocation)
+const returnTo = computed(() => routeTrack.value ? { name: 'practice' } : ui.catalogLocation)
+const lessonPrediction = computed(() => {
+  if (routeTrack.value || courseSession.value || !player.total || player.algoKey !== route.params.slug) return null
+  const track = { frames: player.frames, code: player.codeLines }
+  if (player.algoKey === 'linked-list-insert') {
+    const { mode, input } = linkedSetup.value
+    return mode === 'wrong-order' ? trackQuizzes[0] : makeLinkedCourseQuiz(input, track)
+  }
+  if (player.algoKey === 'quick-sort-lomuto') return makeLomutoCourseQuiz(player.values, track)
+  return null
+})
 const answerStore = useAnswerStore()
 const answer = ref(null)
 const choice = ref('')
 const choosing = computed(() => practicing.value && answer.value === null &&
   player.cursor === trackPractice.value.question.reach)
 const linkedSource = computed(() => player.canvasState?.pointers?.find(p => p.label === 'node')?.id)
-const linkChoices = computed(() => {
-  const options = trackPractice.value?.question.options ?? []
-  return (player.canvasState?.nodes ?? []).flatMap(node => {
-    const option = options.find(text => text === '节点 ' + node.val ||
-      (text.includes('自身') && node.id === linkedSource.value))
-    return option ? [{ id: node.id, option }] : []
-  })
-})
+const linkChoices = computed(() => trackPractice.value?.question.linkOptions ?? [])
 const picked = computed(() => {
   if (!choosing.value || !choice.value) return null
   return kind.value === 'array' ? Number(choice.value) : linkChoices.value.find(x => x.option === choice.value)?.id
@@ -65,8 +79,8 @@ const outcome = computed(() => {
   const q = trackPractice.value.question
   const before = q.frames[q.reach].state
   if (before.kind === 'array') return {
-    predicted: predictPlacement(before.arr, before.high, Number(answer.value)),
-    actual: '[' + q.frames[q.revealAt].state.arr.join(', ') + ']',
+    predicted: '基准 → 下标 ' + answer.value + ' · ' + predictPlacement(before.arr, before.high, Number(answer.value)),
+    actual: '基准 → 下标 ' + q.answer + ' · [' + q.frames[q.revealAt].state.arr.join(', ') + ']',
   }
   const source = before.nodes.find(n => n.id === before.pointers.find(p => p.label === 'node')?.id)?.val
   return { predicted: nextTarget(answer.value, source), actual: nextTarget(q.answer, source) }
@@ -81,7 +95,7 @@ const quizPanel = ref(null)
 const stepDetail = ref(null)
 const attemptId = ref('')
 let startedAt = 0
-const nextQuiz = computed(() => trackQuizzes.find(({ id }) => id !== trackPractice.value?.question.id))
+const nextQuiz = computed(() => trackQuizzes.find(({ slug }) => slug !== trackPractice.value?.question.slug))
 
 const kind = computed(() => player.canvasState?.kind || 'array')
 
@@ -169,7 +183,59 @@ function loadPracticeTrack(question, revealed) {
   player.seek(step)
 }
 
+function beginAttempt() {
+  choice.value = ''
+  answer.value = null
+  attemptId.value = createAttemptId(Date.now(), Math.random(), 'track-answer')
+  startedAt = Date.now()
+}
+
+function openCoursePrediction() {
+  const question = lessonPrediction.value
+  if (!question) return
+  courseSession.value = {
+    question,
+    frames: player.frames,
+    code: player.codeLines,
+    values: player.values,
+    cursor: player.cursor,
+    pane: pane.value,
+    zoomed: zoomed.value,
+    target: target.value,
+    scrollTop: canvasPane.value?.scrollTop ?? 0,
+  }
+  beginAttempt()
+  zoomed.value = false
+  pane.value = 'canvas'
+  loadPracticeTrack(question, false)
+}
+
+async function leaveCoursePrediction(continueFromAnswer = false) {
+  const origin = courseSession.value
+  if (!origin) return
+  const cursor = continueFromAnswer ? origin.question.revealAt : origin.cursor
+  player.loadFrames(origin.frames, origin.code, origin.question.slug, origin.values)
+  player.seek(cursor)
+  courseSession.value = null
+  answer.value = null
+  choice.value = ''
+  pane.value = !continueFromAnswer && narrow.value ? origin.pane : 'canvas'
+  zoomed.value = !continueFromAnswer && !narrow.value && origin.zoomed
+  await nextTick()
+  if (player.algoKey !== origin.question.slug || trackPractice.value) return
+  if (continueFromAnswer) {
+    stepDetail.value?.focus()
+  } else {
+    target.value = origin.target
+    predictButton.value?.focus({ preventScroll: true })
+    await nextTick()
+    canvasPane.value?.scrollTo(0, origin.scrollTop)
+  }
+}
+
 function boot() {
+  courseSession.value = null
+  linkedSetup.value = { mode: 'correct', input: linkedInsertSample }
   zoomed.value = false
   choice.value = ''
   answer.value = null
@@ -177,14 +243,11 @@ function boot() {
     player.pause()
     return
   }
-  const current = trackPractice.value
+  const current = routeTrack.value
   if (current) {
     pane.value = 'canvas'
     loadPracticeTrack(current.question, current.mode === 'review')
-    if (current.mode === 'practice') {
-      attemptId.value = createAttemptId(Date.now(), Math.random(), 'track-answer')
-      startedAt = Date.now()
-    }
+    if (current.mode === 'practice') beginAttempt()
     return
   }
   player.load(route.params.slug, [])
@@ -217,8 +280,9 @@ async function replayAnswer() {
   } else stepDetail.value?.focus()
 }
 
-function returnToPractice() {
-  void router.push({ name: 'practice' })
+function closePrediction() {
+  if (courseSession.value) void leaveCoursePrediction()
+  else void router.push({ name: 'practice' })
 }
 
 /* 键盘快捷键：验收要求「键盘可以完成核心播放」。
@@ -268,7 +332,10 @@ const syncNarrow = () => {
 }
 syncNarrow()
 watch(
-  [() => route.params.category, () => route.params.slug, () => route.query.practice, () => route.query.review],
+  [
+    () => route.params.category, () => route.params.slug, () => route.query.practice,
+    () => route.query.review, () => route.query.input, () => route.query.step,
+  ],
   boot,
   { immediate: true },
 )
@@ -329,10 +396,14 @@ onBeforeUnmount(() => {
     <section v-else class="wb__stage">
       <header class="wb__bar">
         <div class="wb__title-wrap">
-          <RouterLink class="wb__back" :to="returnTo">{{ trackPractice ? '返回练习' : '返回目录' }}</RouterLink>
+          <RouterLink class="wb__back" :to="returnTo">{{ routeTrack ? '返回练习' : '返回目录' }}</RouterLink>
           <div class="wb__title-line">
             <h1 class="wb__title">{{ algo?.name || '未找到该算法' }}</h1>
             <span v-if="!supported" class="wb__todo">待接入</span>
+            <button v-if="lessonPrediction" ref="predictButton" type="button" class="btn btn--primary wb__predict"
+              @click="openCoursePrediction">
+              {{ lessonPrediction.slug === 'linked-list-insert' ? '预测链表改线' : '预测基准归位' }}
+            </button>
           </div>
         </div>
 
@@ -361,14 +432,14 @@ onBeforeUnmount(() => {
         </div>
       </header>
 
-      <div class="wb__study" :key="attemptId">
+      <div class="wb__study">
       <div class="wb__workspace" :class="{ 'wb__workspace--expanded': zoomed }">
-        <div v-show="visibleCanvas" class="wb__pane">
+        <div v-show="visibleCanvas" ref="canvasPane" class="wb__pane">
           <div class="wb__canvas" :class="[`is-${palette}`, { 'is-reduced': reducedMotion, 'wb__canvas--sort': kind === 'array' }]">
             <div ref="canvasSurface" class="wb__canvas-inner">
               <VisualCanvas :key="player.algoKey" :interactive="choosing || !practicing" @select="pickCanvas"
                 :selection="selection"
-                :prediction="choosing ? { source: linkedSource, target: picked, choice } : null" @inspect="player.pause()" :kind="kind" :state="player.canvasState" :empty="!supported" :change="change" :motion="motion" />
+                :prediction="choosing ? { source: linkedSource, target: picked, choice, options: linkChoices } : null" @inspect="player.pause()" :kind="kind" :state="player.canvasState" :empty="!supported" :change="change" :motion="motion" />
             </div>
 
             <button type="button" class="wb__full" :title="zoomed ? '还原布局' : '扩大画布'"
@@ -383,7 +454,7 @@ onBeforeUnmount(() => {
           <FrameVariables v-if="supported && (!practicing || !choosing)" :narrow="narrow" :reduced="reducedMotion" />
           <div v-if="choosing" class="wb__prompt" role="status">
             <template v-if="kind === 'linked'">
-              点 40 或 30 预连新节点的 next，虚线表示预测。
+              选择 next 指向的节点，虚线显示你的预测。
               <button type="button" :aria-pressed="choice === 'NULL'" @click="choice = 'NULL'">接 NULL</button>
             </template>
             <template v-else>点柱子或下标选定基准位置，提交前可改选。</template>
@@ -399,9 +470,10 @@ onBeforeUnmount(() => {
             </p>
           </div>
           <p v-if="!supported" class="wb__hint">该算法还没有接入演示数据</p>
-          <template v-if="!trackPractice">
-            <LinkedInsertInputBar v-if="route.params.slug === 'linked-list-insert'" />
-            <DataInputBar ref="dataBar" v-else-if="supported" />
+          <template v-if="!routeTrack">
+            <LinkedInsertInputBar v-if="route.params.slug === 'linked-list-insert'" v-show="!courseSession"
+              @applied="linkedSetup = $event" />
+            <DataInputBar ref="dataBar" v-else-if="supported" v-show="!courseSession" />
           </template>
         </div>
 
@@ -411,9 +483,10 @@ onBeforeUnmount(() => {
       <PracticeQuiz v-model:selected="choice" :outcome="outcome" v-if="practicing && trackPractice" :key="attemptId" ref="quizPanel" class="wb__quiz"
         :title="trackPractice.question.title" :question="trackPractice.question" :answer="answer"
         :at-checkpoint="player.cursor === trackPractice.question.reach"
-        :next-to="nextQuiz && trackQuizLocation(nextQuiz)" next-label="换一题"
+        :next-to="!courseSession && nextQuiz ? trackQuizLocation(nextQuiz) : undefined"
+        :next-label="courseSession ? '继续演示' : '换一题'"
         @submit="submitPrediction" @checkpoint="player.seek(trackPractice.question.reach)"
-        @replay="replayAnswer" @close="returnToPractice" />
+        @replay="replayAnswer" @close="closePrediction" @next="leaveCoursePrediction(true)" />
       </div>
       <PlayerControls v-if="supported && player.total" docked :show-replay="showReplay" :can-replay="!!change"
         :limited="practicing && answer === null" :answer-ready="!!choice" @answer="quizPanel?.focusAnswer()"
@@ -429,6 +502,12 @@ onBeforeUnmount(() => {
   min-height: 0;
   background: var(--bg1);
   overflow: hidden;
+}
+
+.wb__predict {
+  white-space: nowrap;
+  min-height: 36px;
+  margin-inline-start: auto;
 }
 
 /* 画布 + 提示 + 数据条这一层：手机上可以整块收起，标题栏留在外面 */

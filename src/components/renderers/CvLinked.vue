@@ -35,6 +35,15 @@ const circular = computed(() => Boolean(props.state?.circular))
 
 const nodes = computed(() => props.state?.nodes || [])
 const { selected, nodeProps, incident } = useNodeSelection(nodes, emit, props)
+function nodeInteraction(node) {
+  if (!props.interactive) return {}
+  const option = props.prediction?.options?.find(({ id }) => id === node.id)
+  if (props.prediction && !option) return {}
+  const bindings = nodeProps(node, node.head ? '头结点' : node.val)
+  if (option) bindings['aria-label'] = '预测 next 指向 ' + option.option
+  return bindings
+}
+
 const teaching = computed(() => Number.isInteger(props.state?.slotCount))
 const svg = ref(null)
 const arrowId = useId()
@@ -215,7 +224,7 @@ watch(() => props.motion, (motion, _previous, onCleanup) => {
 
     <path v-if="proposed" :d="proposed" class="proposal" :marker-end="`url(#${arrowId})`" />
     <!-- 节点 -->
-    <g v-for="n in items" :key="n.id" :data-node-id="n.id" v-bind="nodeProps(n, n.head ? '头结点' : n.val)">
+    <g v-for="n in items" :key="n.id" :data-node-id="n.id" v-bind="nodeInteraction(n)">
       <rect :x="n.x - 6" :y="n.y - 6" :width="n.w + 12" height="56" rx="7" class="selection-ring" />
       <rect
         :x="n.x"

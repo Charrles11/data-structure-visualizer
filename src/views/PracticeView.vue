@@ -207,7 +207,7 @@ function answerLocation(record, retry = false) {
 }
 
 function exerciseKey(record) {
-  if (record.kind === 'track-answer') return record.questionId
+  if (record.kind === 'track-answer') return JSON.stringify([record.questionId, record.questionInput ?? null])
   const { order, start, nodes, edges } = record.input
   return JSON.stringify([order, start, [...nodes].sort(), edges.map((edge) => [...edge].sort().join('-')).sort()])
 }
@@ -255,7 +255,10 @@ function recordLocation(record) {
         <p v-if="!pendingRetries.length">暂无待回练的错题。答错的题会出现在这里。</p>
         <ul v-else class="pv__retries">
           <li v-for="record in pendingRetries" :key="record.id">
-            <strong>{{ record.kind === 'track-answer' ? record.algoName : record.values }}</strong>
+            <div class="pv__retry-title">
+              <strong>{{ record.kind === 'track-answer' ? record.algoName : record.values }}</strong>
+              <small v-if="record.questionInput">{{ record.values }}</small>
+            </div>
             <div class="pv__review-links">
               <RouterLink :to="answerLocation(record, true)">再做一次</RouterLink>
               <RouterLink :to="answerLocation(record)">看当时的步骤</RouterLink>
@@ -488,6 +491,8 @@ function recordLocation(record) {
 }
 .pv__exercise small { display: block; color: var(--text2); }
 .pv__exercise:hover { background: var(--hover); }
+.pv__retry-title { min-width: 0; overflow-wrap: anywhere; }
+.pv__retry-title small { display: block; margin-top: 3px; color: var(--text2); }
 .pv__retries { max-height: 220px; overflow: auto; margin: 0; padding: 0; list-style: none; }
 .pv__retries li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 14px; padding: 8px 0; border-top: 1px solid var(--border); }
 .pv__review-links { display: flex; flex-wrap: wrap; gap: 10px; }

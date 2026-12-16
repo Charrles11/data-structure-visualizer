@@ -6,6 +6,7 @@ import { buildLinkedInsertTrack } from '@/algorithms/linked-list-workbench'
 import { usePlayerStore } from '@/stores/player'
 
 const player = usePlayerStore()
+const emit = defineEmits(['applied'])
 const mode = ref('correct')
 let currentInput = linkedInsertSample
 const draft = ref({
@@ -23,6 +24,7 @@ const errors = ref({})
 function loadTrack(nextMode, input) {
   const { frames, code } = buildLinkedInsertTrack(nextMode, input)
   player.loadFrames(frames, code, player.algoKey)
+  emit('applied', { mode: nextMode, input: input ?? linkedInsertSample })
 }
 
 function loadCorrect() {
