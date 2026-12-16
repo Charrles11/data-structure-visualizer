@@ -477,7 +477,7 @@ onBeforeUnmount(() => {
           </template>
         </div>
 
-        <CodePanel ref="listing" :frames="player.frames" @visit="visitLine" @inspect="player.pause()" v-show="visibleCode" class="wb__code" :visible="visibleCode"
+        <CodePanel ref="listing" :cursor="player.cursor" :frames="player.frames" @visit="visitLine" @inspect="player.pause()" v-show="visibleCode" class="wb__code" :visible="visibleCode"
           :lesson="String(route.params.slug)" :lines="player.codeLines" :current-line="supported ? player.currentLine : -1" />
       </div>
       <PracticeQuiz v-model:selected="choice" :outcome="outcome" v-if="practicing && trackPractice" :key="attemptId" ref="quizPanel" class="wb__quiz"

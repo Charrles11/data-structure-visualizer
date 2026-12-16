@@ -40,7 +40,7 @@ const textCells = computed(() => {
     i,
     ch,
     x: x0 + i * CW,
-    on: i === ti.value,
+    on: i === ti.value && pi.value >= 0 && pi.value < pattern.value.length,
     inRange: i >= offset.value && i < offset.value + pattern.value.length,
   }))
 })
@@ -54,7 +54,7 @@ const patCells = computed(() => {
     x: x0 + (start + i) * CW,
     on: i === pi.value,
     ok: matched.value.has(i),
-    bad: fail.value && fail.value.pi === i,
+    bad: fail.value?.pi === i && fail.value.ti === start + i,
   }))
 })
 
@@ -121,7 +121,7 @@ const nextArr = computed(() => props.state?.next || [])
     <!-- 失配说明 -->
     <g v-if="fail">
       <text :x="VB_W / 2" y="472" class="cv__fail">
-        失配：主串第 {{ fail.ti }} 位 '{{ text[fail.ti] }}' ≠ 模式第 {{ fail.pi }} 位 '{{ pattern[fail.pi] }}'
+        失配：S[{{ fail.ti }}] = '{{ text[fail.ti] }}' ≠ T[{{ fail.pi }}] = '{{ pattern[fail.pi] }}'
       </text>
     </g>
   </svg>

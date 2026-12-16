@@ -490,6 +490,64 @@ try {
     assert.deepEqual(player.values, [12, 34])
   })
 
+  await check('KMP and binary search keyframes agree with the executed C and C++ statements', async () => {
+    const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
+    function lesson(slug, statements) {
+      const { frames, code } = buildSteps(slug, [])
+      const listings = makeCodeListings(slug, code)
+      assert.equal(frames.length, statements.length)
+      for (const { lines, lineOffset } of [listings.c, listings.cpp]) {
+        frames.forEach(({ line }, i) => {
+          assert(lines[line + lineOffset].includes(statements[i]), slug + ' frame ' + (i + 1))
+        })
+      }
+      return frames
+    }
+    const advance = 'i++; j++;'
+    const kmp = lesson('string-kmp', [
+      'void GetNext', 'int i = 0, j = 0', advance, advance, advance, advance,
+      'else j = next[j]', advance, advance, advance, 'return i - m;',
+    ])
+    assert.deepEqual(kmp[0].state.next, [-1, 0, 0, 1, 2])
+    for (const index of [2, 3, 4, 5, 7, 8, 9]) {
+      const { ti, pi, text, pattern } = kmp[index - 1].state
+      const { state, desc } = kmp[index]
+      assert.equal(text[ti], pattern[pi])
+      assert.match(desc, /相等/)
+      assert.deepEqual([state.ti, state.pi, state.matched.length], [ti + 1, pi + 1, pi + 1])
+      assert.equal(state.nextOn, undefined)
+    }
+    const fallback = kmp[6].state
+    assert(kmp[6].line > kmp[5].line, 'fallback belongs to Index_KMP, not GetNext')
+    assert.deepEqual(fallback.fail, { ti: 4, pi: 4 })
+    assert.deepEqual([fallback.ti, fallback.pi, fallback.nextOn], [4, 2, 4])
+    assert.deepEqual(fallback.matched, [0, 1])
+    assert.match(kmp[6].desc, /i 保持 4，j 从 4 退到 next\[4\] = 2/)
+    const values = frame => Object.fromEntries(frame.vars.map(({ k, v }) => [k, v]))
+    assert.deepEqual(values(kmp[10]), { i: '7', j: '5', 比较次数: '8', 起点: '2' })
+
+    const mid = 'mid = (low + high) / 2'
+    const search = lesson('binary-search', [
+      'int low = 0', mid, 'low = mid + 1', mid, 'high = mid - 1', mid, 'return mid;', 'return mid;',
+    ])
+    for (const [index, low, high, removed] of [[2, 5, 9, 5], [4, 5, 6, 3]]) {
+      const { state, desc } = search[index]
+      const prev = search[index - 1].state
+      assert.deepEqual(prev.highlight, [Math.floor((prev.low + prev.high) / 2)])
+      assert.deepEqual([state.low, state.high], [low, high])
+      assert.equal(state.excluded.length - prev.excluded.length, removed)
+      assert(state.excluded.includes(prev.mid))
+      assert.deepEqual(state.highlight, [])
+      assert(desc.includes('排除 ' + removed + ' 个元素'))
+    }
+    for (const frame of search.slice(6)) {
+      assert.deepEqual(frame.state.highlight, [5])
+      assert.equal(frame.state.arr[frame.state.mid], 41)
+      assert.equal(values(frame).结果, '5')
+      assert.equal(values(frame).比较次数, '3')
+    }
+  })
+
   await check('catalog default frames map to valid code lines and repaired anchors describe the active operation', async () => {
     const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
     const { allAlgorithms } = await vite.ssrLoadModule('/src/data/algorithms.js')

@@ -151,7 +151,7 @@ const frame = computed(() => {
 
     <!-- 柱状图模式 -->
     <g v-if="bars" ref="itemLayer">
-      <g v-for="c in cells" :key="c.id ?? `slot-${c.i}`" :data-sort-item="c.id">
+      <g v-for="c in cells" :key="c.id ?? `slot-${c.i}`" :data-sort-item="c.id" :class="{ 'is-excluded': state?.excluded?.includes(c.i) }">
         <rect v-if="!c.blank" :x="c.x" :y="c.baseY - barHeight(c)" :width="c.boxW" :height="barHeight(c)"
           rx="3" class="cv__bar" :class="{ 'is-on': c.on, 'is-hot': c.hot, 'is-done': c.done, 'is-moved': c.moving }" />
         <text v-if="!c.blank" :x="c.cx" :y="c.baseY - barHeight(c) - 10" class="cv__barnum"
@@ -166,7 +166,7 @@ const frame = computed(() => {
 
     <!-- 方格模式 -->
     <g v-else ref="itemLayer">
-      <g v-for="c in cells" :key="c.id ?? `slot-${c.i}`" :data-sort-item="c.id">
+      <g v-for="c in cells" :key="c.id ?? `slot-${c.i}`" :data-sort-item="c.id" :class="{ 'is-excluded': state?.excluded?.includes(c.i) }">
         <rect
           :x="c.x"
           :y="c.baseY - c.boxH / 2"
@@ -243,6 +243,8 @@ const frame = computed(() => {
   font-size: 15px;
   text-anchor: middle;
 }
+
+.is-excluded { opacity: 0.45; }
 
 .cv__cell {
   fill: var(--cv-fill-09);

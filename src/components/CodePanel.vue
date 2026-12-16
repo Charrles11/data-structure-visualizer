@@ -4,13 +4,14 @@
  * 实测样式：atom-one-light 配色（浅色）/ atom-one-dark（深色）
  * 当前行高亮用左侧色条 + 浅底，不整行反白，避免抢画布
  */
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { makeCodeListings } from '@/data/algo/code-listings'
 
 const props = defineProps({
   lesson: { type: String, required: true },
   frames: { type: Array, default: () => [] },
   lines: { type: Array, default: () => [] },
+  cursor: { type: Number, default: 0 },
   currentLine: { type: Number, default: -1 },
   visible: { type: Boolean, default: true },
 })
@@ -125,13 +126,19 @@ function revealCurrentLine() {
   if (!line) return
   const viewport = body.value.getBoundingClientRect()
   const active = line.getBoundingClientRect()
-  if (active.top < viewport.top || active.bottom > viewport.bottom) {
+  if (active.top < viewport.top || active.bottom > viewport.top + body.value.clientHeight) {
     body.value.scrollTop += active.top - viewport.top - body.value.clientHeight / 3
   }
 }
 
-watch([() => props.currentLine, () => props.visible, listing], revealCurrentLine, { flush: 'post' })
-onMounted(revealCurrentLine)
+watch([() => props.cursor, () => props.currentLine, () => props.visible, listing], revealCurrentLine, { flush: 'post' })
+// 手机从画布切到代码时，面板可能在更新后才获得实际高度。
+watch(body, (element, _, onCleanup) => {
+  if (!element) return
+  const observer = new ResizeObserver(revealCurrentLine)
+  observer.observe(element)
+  onCleanup(() => observer.disconnect())
+}, { flush: 'post' })
 </script>
 
 <template>

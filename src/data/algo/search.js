@@ -125,56 +125,48 @@ function buildBinarySearch() {
   const key = 41
   let low = 0
   let high = arr.length - 1
-  let cnt = 0
-
-  const st = (note, extra = {}) =>
-    arrState(arr, {
-      note,
-      markers: [mk(low, 'low', 'pri'), mk(high, 'high', 'gold')],
-      highlight: extra.mid !== undefined && extra.mid >= 0 ? [extra.mid] : [],
-      ...extra,
-    })
-
-  r.add(2, `有序表 ${arr.length} 个元素，找 ${key}。折半查找的前提是「有序 + 顺序存储」——链表不行，因为没法 O(1) 定位中间。`, st(
-    `low = 0，high = ${high}，区间长度 ${arr.length}`
-  ), [{ k: 'low', v: '0' }, { k: 'high', v: String(high) }])
-
-  let guard = 0
-  while (low <= high && guard++ < 10) {
-    const mid = Math.floor((low + high) / 2)
-    cnt += 1
-    r.add(4, `第 ${cnt} 次：mid = (${low}+${high})/2 = ${mid}，取中间元素 ${arr[mid]} 比较。`, st(
-      `mid = ${mid}，比较 ${arr[mid]} 与 ${key}`,
-      { mid }
-    ), [{ k: 'mid', v: String(mid) }, { k: '比较次数', v: String(cnt) }])
-
-    if (arr[mid] === key) {
-      r.add(5, `${arr[mid]} == ${key}，找到了，下标 ${mid}。只用了 ${cnt} 次比较——顺序查找要找 6 次。`, st(
-        `命中！下标 ${mid}`,
-        { mid }
-      ), [{ k: '结果', v: `下标 ${mid}` }, { k: '比较次数', v: String(cnt) }])
-      break
-    }
-
-    if (arr[mid] > key) {
-      high = mid - 1
-      r.add(7, `${arr[mid]} > ${key}，目标只可能在左半区。high 收到 ${high}，右半边 ${arr.length - mid - 1} 个元素一次性排除。`, st(
-        `去左半区：[${low}, ${high}]`,
-        { mid }
-      ), [{ k: 'high', v: String(high) }])
-    } else {
-      low = mid + 1
-      r.add(9, `${arr[mid]} < ${key}，目标只可能在右半区。low 移到 ${low}，左半边 ${mid - low + 2} 个元素全部排除。`, st(
-        `去右半区：[${low}, ${high}]`,
-        { mid }
-      ), [{ k: 'low', v: String(low) }])
-    }
+  let count = 0
+  const range = () => `[${low}, ${high}]`
+  const record = (line, desc, note, mid, result) => {
+    const active = mid !== undefined && low <= mid && mid <= high
+    r.add(line, desc, arrState(arr, {
+      low, high, mid, note,
+      excluded: arr.map((_, i) => i).filter(i => i < low || i > high),
+      markers: low <= high ? [mk(low, 'low', 'pri'), mk(high, 'high', 'gold')] : [],
+      highlight: active ? [mid] : [],
+    }), [
+      { k: 'low', v: String(low) }, { k: 'high', v: String(high) },
+      ...(mid === undefined ? [] : [{ k: 'mid', v: String(mid) }]),
+      { k: '比较次数', v: String(count) },
+      ...(result === undefined ? [] : [{ k: '结果', v: String(result) }]),
+    ])
   }
 
-  r.add(11, `查找结束，共比较 ${cnt} 次。折半查找的判定树高度是 ⌈log₂(n+1)⌉ ≈ ${Math.ceil(Math.log2(arr.length + 1))}，所以最坏也就这么多次。`, st(
-    '折半查找完成'
-  ), [{ k: '比较次数', v: String(cnt) }, { k: '最坏', v: `${Math.ceil(Math.log2(arr.length + 1))} 次` }])
+  record(2, `在升序数组中查找 ${key}。初始闭区间为 ${range()}，两端都参与查找。`, `查找 ${key}，区间 ${range()}`)
+  while (low <= high) {
+    const mid = Math.floor((low + high) / 2)
+    count += 1
+    record(4, `第 ${count} 次比较，mid = ⌊(${low} + ${high}) / 2⌋ = ${mid}，取出 ${arr[mid]} 与 ${key} 比较。`,
+      `mid = ${mid}，比较 ${arr[mid]} 与 ${key}`, mid)
+    if (arr[mid] === key) {
+      record(5, `${arr[mid]} == ${key}，命中下标 ${mid}，返回 mid。`, `命中下标 ${mid}`, mid, mid)
+      record(5, `查找成功，共比较 ${count} 次，返回下标 ${mid}。长度为 ${arr.length} 的有序数组最多需要比较 ${Math.ceil(Math.log2(arr.length + 1))} 次。`,
+        `返回下标 ${mid}，共比较 ${count} 次`, mid, mid)
+      return r.frames
+    }
 
+    const before = range()
+    const size = high - low + 1
+    const smaller = arr[mid] < key
+    if (smaller) low = mid + 1
+    else high = mid - 1
+    const removed = size - (high - low + 1)
+    const update = smaller ? `low = mid + 1 = ${low}` : `high = mid - 1 = ${high}`
+    record(smaller ? 9 : 7, `${arr[mid]} ${smaller ? '<' : '>'} ${key}，${update}。区间 ${before} → ${range()}，含中点共排除 ${removed} 个元素。`,
+      `${before} → ${range()}，排除 ${removed} 个`, mid)
+  }
+
+  record(11, '区间为空，查找失败，返回 -1。', '返回 -1', undefined, -1)
   return r.frames
 }
 
