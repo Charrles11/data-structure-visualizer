@@ -10,15 +10,16 @@ const mkCells = (rows, cols, fn) =>
 /* ==================== 数组-存储结构 ==================== */
 const storeCode = [
   '// 二维数组按行优先映射到一维',
-  '#define n 4        // 每行 4 个元素',
-  '// LOC(i, j) = LOC(0, 0) + (i * n + j) * L',
+  '#define n 4        // 列数',
+  '#define m 3        // 行数',
   '',
   'int Loc(int i, int j, int base, int L) {',
   '    return base + (i * n + j) * L;',
   '}',
   '',
-  '// 按列优先则是：',
-  '// LOC(i, j) = LOC(0, 0) + (j * m + i) * L   // m 是行数',
+  'int LocColumn(int i, int j, int base, int L) {',
+  '    return base + (j * m + i) * L;',
+  '}',
 ]
 
 function buildStore() {
@@ -27,93 +28,56 @@ function buildStore() {
   const cols = 4
   const L = 4
   const base = 1000
+  const value = (i, j) => i * cols + j
+  const labels = length => Array.from({ length }, (_, i) => String(i))
 
-  const cells = (hr, hc) =>
-    mkCells(rows, cols, (i, j) => ({
-      v: i * cols + j,
-      state: i === hr && j === hc ? 'on' : hr !== null && (i < hr || (i === hr && j < hc)) ? 'hi' : '',
-    }))
-
-  const linear = (upto) =>
-    Array.from({ length: rows * cols }, (_, k) => ({ i: k, v: k, on: k === upto }))
-
-  r.add(2, `一个 ${rows}×${cols} 的二维数组，每个元素占 ${L} 字节，起始地址 base = ${base}。内存是一维的，所以要先定一个映射规则。`, {
-    kind: 'matrix',
-    rows,
-    cols,
-    cells: cells(null, null),
-    rowLabels: ['0', '1', '2'],
-    colLabels: ['0', '1', '2', '3'],
-    note: '行优先：先排完第 0 行，再排第 1 行',
-    linear: linear(-1),
-  }, [{ k: 'base', v: String(base) }, { k: 'L', v: String(L) }, { k: 'n', v: String(cols) }])
-
-  r.add(5, '行优先映射：第 i 行第 j 列前面有 i 整行（每行 4 个）+ 本行 j 个，共 i*4 + j 个元素。', {
-    kind: 'matrix',
-    rows,
-    cols,
-    cells: cells(0, 0),
-    rowLabels: ['0', '1', '2'],
-    colLabels: ['0', '1', '2', '3'],
-    note: 'a[0][0] → 一维下标 0*4+0 = 0',
-    linear: linear(0),
-  }, [{ k: '公式', v: 'i*n + j' }, { k: 'a[0][0]', v: '下标 0' }])
-
-  ;[[1, 2], [2, 3]].forEach(([i, j]) => {
-    const k = i * cols + j
-    r.add(6, `a[${i}][${j}]：${i}*${cols} + ${j} = ${k}，地址 = ${base} + ${k}*${L} = ${base + k * L}。前面 ${k} 个元素全部跳过。`, {
-      kind: 'matrix',
-      rows,
-      cols,
-      cells: cells(i, j),
-      rowLabels: ['0', '1', '2'],
-      colLabels: ['0', '1', '2', '3'],
-      note: `a[${i}][${j}] → 一维下标 ${k}`,
-      linear: linear(k),
-    }, [{ k: 'i,j', v: `${i},${j}` }, { k: '一维下标', v: String(k) }, { k: '地址', v: String(base + k * L) }])
-  })
-
-  r.add(9, `如果换成按列优先，公式变成 j*m + i（m 是行数）——同样一个元素，在一维里的位置完全不同。这是考题常换的坑。`, {
-    kind: 'matrix',
-    rows,
-    cols,
-    cells: cells(1, 2),
-    rowLabels: ['0', '1', '2'],
-    colLabels: ['0', '1', '2', '3'],
-    note: '按列优先：j*3 + i = 2*3 + 1 = 7',
-    linear: linear(7),
-  }, [{ k: '列优先', v: '2*3+1 = 7' }, { k: '行优先', v: '1*4+2 = 6' }])
-
-  /* ---------- 逐行累加：一行一行铺满一维空间 ---------- */
-  for (let i = 0; i < rows; i += 1) {
-    const start = i * cols
-    r.add(5, `铺第 ${i} 行：这一行占用一维的 [${start}, ${start + cols - 1}] 共 ${cols} 个格子。所以到达第 ${i} 行时，前面已经排满 ${start} 个元素，这就是公式里 i*n 的来源。`, {
-      kind: 'matrix',
-      rows,
-      cols,
-      cells: mkCells(rows, cols, (ri, cj) => ({
-        v: ri * cols + cj,
-        state: ri === i ? 'on' : ri < i ? 'hi' : '',
-      })),
-      rowLabels: ['0', '1', '2'],
-      colLabels: ['0', '1', '2', '3'],
-      note: `第 ${i} 行 → 一维 [${start} … ${start + cols - 1}]`,
-      linear: linear(start),
-    }, [{ k: '当前行', v: String(i) }, { k: '已有元素', v: String(start) }])
+  function snapshot(note, start = -1, length = 1, column = false) {
+    const index = (i, j) => column ? j * rows + i : i * cols + j
+    const selected = k => k >= start && k < start + length
+    const linear = []
+    const cells = mkCells(rows, cols, (i, j) => {
+      const k = index(i, j)
+      const v = value(i, j)
+      linear[k] = { i: k, v, on: selected(k) }
+      return { v, state: selected(k) ? 'on' : k < start ? 'hi' : '' }
+    })
+    return {
+      kind: 'matrix', rows, cols, cells, linear, note,
+      rowLabels: labels(rows), colLabels: labels(cols),
+      linearTitle: column ? '列优先' : '行优先',
+    }
   }
 
-  /* ---------- 两种映射的完整对照 ---------- */
-  r.add(9, `两种映射的完整对照：行优先是"一行一行填"，列优先是"一列一列填"。同一张 ${rows}×${cols} 的表，行优先算 i*${cols}+j，列优先算 j*${rows}+i。做题先看题目说的是哪种，再套公式——公式套错，地址全错。`, {
-    kind: 'matrix',
-    rows,
-    cols,
-    cells: mkCells(rows, cols, (i, j) => ({ v: i * cols + j, state: '' })),
-    rowLabels: ['0', '1', '2'],
-    colLabels: ['0', '1', '2', '3'],
-    note: `行优先 i*${cols}+j ｜ 列优先 j*${rows}+i`,
-    linear: linear(-1),
-  }, [{ k: '行优先', v: `i*${cols}+j` }, { k: '列优先', v: `j*${rows}+i` }])
+  r.add(1, `数组有 ${rows} 行 ${cols} 列，每个元素占 ${L} 字节，起始地址为 ${base}。行优先存储时，每行连续存放 n 个元素。`,
+    snapshot('行优先，先排第 0 行，再排第 1 行'),
+    [{ k: 'base', v: String(base) }, { k: 'L', v: String(L) }, { k: 'n', v: String(cols) }])
 
+  function locate(i, j, column = false) {
+    const k = column ? j * rows + i : i * cols + j
+    const formula = column ? `${j} × ${rows} + ${i}` : `${i} × ${cols} + ${j}`
+    const address = base + k * L
+    const name = `a[${i}][${j}]`
+    const order = column ? '列优先' : '行优先'
+    r.add(column ? 9 : 5, `${order}存储时，${name} 的一维下标为 ${formula} = ${k}，地址 = ${base} + ${k} × ${L} = ${address}。`,
+      snapshot(`${name} → 下标 ${k} → 地址 ${address}`, k, 1, column),
+      [{ k: 'i,j', v: `${i},${j}` }, { k: '一维下标', v: String(k) }, { k: '地址', v: String(address) }])
+  }
+  locate(0, 0)
+  locate(1, 2)
+  locate(2, 3)
+  locate(1, 2, true)
+
+  for (let i = 0; i < rows; i += 1) {
+    const start = i * cols
+    const end = start + cols - 1
+    r.add(5, `按行优先，第 ${i} 行之前已有 ${start} 个元素。本行 j 从 0 到 ${cols - 1}，对应一维下标 ${start} 到 ${end}。`,
+      snapshot(`第 ${i} 行 → 一维 [${start} … ${end}]`, start, cols),
+      [{ k: '当前行', v: String(i) }, { k: '已有元素', v: String(start) }])
+  }
+
+  r.add(9, '两种映射的完整对照。a[1][2] 的值始终是 6，行优先下标为 6、地址为 1024，列优先下标为 7、地址为 1028。',
+    snapshot('行优先 i × n + j ｜ 列优先 j × m + i', 7, 1, true),
+    [{ k: '行优先', v: '1×4+2 = 6' }, { k: '列优先', v: '2×3+1 = 7' }])
   return r.frames
 }
 

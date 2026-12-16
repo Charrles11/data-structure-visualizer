@@ -32,46 +32,34 @@ function buildSeqStack(vals) {
   const max = 8
   const arr = new Array(max).fill(null)
   let top = -1
-
-  const snap = (extra = {}) =>
-    arrState(arr, {
-      note: `top = ${top}　　MAXSIZE = ${max}`,
-      stackTop: top >= 0 ? top : null,
-      empty: arr.map((v, i) => (v === null ? i : -1)).filter((i) => i >= 0),
-      ...extra,
-    })
-
-  r.add(3, '空栈：top = −1，没有元素。top 永远指向栈顶元素的下标，不是栈顶的下一个位置。', snap(), [
-    { k: 'top', v: '-1' },
-    { k: '判空', v: 'top == -1' },
-  ])
-
-  vals.forEach((v, i) => {
-    top += 1
-    arr[top] = v
-    r.add(8, `Push(${v})：先 top++ 变成 ${top}，再写 data[${top}] = ${v}。顺序反了会把旧的栈顶覆盖。`, snap({
-      highlight: [top],
-      markers: [mk(top, 'top', 'gold')],
-    }), [{ k: 'top', v: String(top) }, { k: '栈顶', v: String(v) }])
+  const snap = (note) => arrState(arr, {
+    note,
+    stackTop: top >= 0 ? top : null,
+    highlight: top >= 0 ? [top] : [],
+    empty: arr.flatMap((v, i) => v === null ? [i] : []),
+    // Pop 只移动边界，淡化仍留在底层数组中的值。
+    excluded: arr.flatMap((v, i) => i > top && v !== null ? [i] : []),
   })
+  const vars = (...extra) => [
+    { k: 'top', v: String(top) }, { k: '元素个数', v: String(top + 1) }, ...extra,
+  ]
 
-  r.add(7, `继续压栈会把 top 推到 MAXSIZE−1 = ${max - 1}，此时 top == MAXSIZE−1 判定栈满，再 Push 直接返回 false。`, snap({
-    markers: [mk(top, 'top', 'gold')],
-  }), [{ k: 'top', v: String(top) }, { k: '栈满', v: '否' }])
+  r.add(3, '空栈的 top 为 -1。非空时 top 指向栈顶元素的下标。', snap('top = -1，容量 8'), vars())
+  for (const v of vals) {
+    arr[++top] = v
+    r.add(8, `Push(${v}) 先把 top 增加到 ${top}，再写入 data[${top}] = ${v}。`,
+      snap(`top = ${top}，栈顶为 ${v}`), vars({ k: '栈顶', v: String(v) }))
+  }
 
-  // 出栈一次
-  const popped = arr[top]
-  arr[top] = null
-  r.add(14, `Pop()：先取出 data[${top}] = ${popped}，再 top-- 变成 ${top - 1}。`, snap({
-    highlight: [top],
-    markers: [mk(top, 'top', 'gold')],
-  }), [{ k: 'x', v: String(popped) }, { k: 'top', v: String(top - 1) }])
-  top -= 1
-
-  r.add(13, `出栈后 top = ${top}，原来 ${popped} 位置上还留着数据，但它已经不在栈里了——栈只看 top，不看那里有什么。`, snap({
-    markers: [mk(Math.max(top, 0), 'top', 'gold')],
-  }), [{ k: 'top', v: String(top) }, { k: '元素个数', v: String(top + 1) }])
-
+  r.add(13, `Pop 先判空。top = ${top}，不等于 -1，可以读取栈顶。`,
+    snap(`准备弹出 data[${top}] = ${arr[top]}`), vars())
+  const old = top
+  const popped = arr[top--]
+  const result = vars({ k: 'x', v: String(popped) })
+  const note = `x = ${popped}，top = ${top}，淡色格已出栈`
+  r.add(14, `先读出 data[${old}] = ${popped} 赋给 x，再将 top 减为 ${top}。原槽位的值未被擦除。`, snap(note), result)
+  r.add(15, `Pop 返回 true，x = ${popped}，top = ${top}。${top < 0 ? '栈已空' : '新栈顶是 ' + arr[top]}。淡色的 data[${old}] 已不属于栈。`,
+    snap(note), result)
   return r.frames
 }
 

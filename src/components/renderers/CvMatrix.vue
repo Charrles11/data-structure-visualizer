@@ -106,7 +106,7 @@ const linear = computed(() => props.state?.linear || [])
 
     <!-- 一维压缩展示 -->
     <g v-if="linear.length" :transform="`translate(60, ${VB_H - 76})`">
-      <text x="0" y="14" class="cv__linearTitle">压缩到一维：</text>
+      <text x="0" y="14" class="cv__linearTitle">{{ state.linearTitle || '压缩到一维' }}：</text>
       <g v-for="(it, k) in linear" :key="'ln' + k">
         <rect :x="90 + k * 50" y="0" width="44" height="30" rx="3" class="cv__cell" :class="{ 'is-on': it.on }" />
         <text :x="112 + k * 50" y="20" class="cv__val" :class="{ 'is-on': it.on }">{{ it.v }}</text>

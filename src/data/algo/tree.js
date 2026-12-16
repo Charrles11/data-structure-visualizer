@@ -323,6 +323,7 @@ const avlCode = [
   '    BiTree B = A->rchild;',
   '    A->rchild = B->lchild;',
   '    B->lchild = A;',
+  '    UpdateHeight(A); UpdateHeight(B);',
   '    return B;',
   '}',
   '',
@@ -336,6 +337,14 @@ const avlCode = [
   'BiTree RotateRL(BiTree T) {',
   '    T->rchild = RotateLL(T->rchild);',
   '    return RotateRR(T);',
+  '}',
+  '',
+  'BiTree Rebalance(BiTree T) {',
+  '    if (BF(T) > 1)',
+  '        return BF(T->lchild) >= 0 ? RotateLL(T) : RotateLR(T);',
+  '    if (BF(T) < -1)',
+  '        return BF(T->rchild) <= 0 ? RotateRR(T) : RotateRL(T);',
+  '    return T;',
   '}',
 ]
 
@@ -355,45 +364,25 @@ function buildAvl(vals) {
     n.h = 1 + Math.max(H(n.left), H(n.right))
   }
 
-  const collect = (opts = {}) => {
+  // 递归回溯尚未更新祖先的缓存高度，画面按当前连线重新计算。
+  const height = n => n ? 1 + Math.max(height(n.left), height(n.right)) : 0
+  const collect = ({ active = null, note }) => {
     const nodes = []
-    const walk = (n) => {
+    const hint = []
+    const walk = n => {
       if (!n) return
-      nodes.push({
-        id: n.id,
-        val: String(n.val),
-        left: n.left ? n.left.id : null,
-        right: n.right ? n.right.id : null,
-      })
+      nodes.push({ id: n.id, val: String(n.val), left: n.left?.id ?? null, right: n.right?.id ?? null })
+      hint.push({ id: n.id, text: `BF=${height(n.left) - height(n.right)}` })
       walk(n.left)
       walk(n.right)
     }
     walk(root)
-    const hints = []
-    nodes.forEach((nd) => {
-      const src = findById(root, nd.id)
-      if (src) hints.push({ id: nd.id, text: `BF=${BF(src)}` })
-    })
-    return {
-      kind: 'tree',
-      nodes,
-      root: root ? root.id : null,
-      active: opts.active ?? null,
-      path: opts.path || [],
-      hint: opts.allBf === false ? opts.hint || [] : hints,
-      note: opts.note || '',
-    }
-  }
-
-  function findById(n, id) {
-    if (!n) return null
-    if (n.id === id) return n
-    return findById(n.left, id) || findById(n.right, id)
+    return { kind: 'tree', nodes, root: root?.id ?? null, active, path: [], hint, note }
   }
 
   const vv = (extra) => [
     { k: '节点数', v: String(seq) },
-    { k: '树高', v: String(H(root)) },
+    { k: '树高', v: String(height(root)) },
     { k: '根', v: root ? String(root.val) : '—' },
     ...(extra || []),
   ]
@@ -415,101 +404,60 @@ function buildAvl(vals) {
     return B
   }
 
-  const insert = (T, val, depth) => {
+  // attach 在记录前接回整棵树，根旋转和内部子树旋转都不能丢节点。
+  const insert = (T, val, depth, attach) => {
     if (!T) {
       const fresh = node(val)
-      r.add(5, `走到空位，建新节点 ${val}（高度 1）。AVL 的插入和普通 BST 一样先按大小往下找位置，区别在回溯的路上要顺手修平衡。`, collect({
-        active: fresh.id,
-        note: `插入 ${val}`,
-        allBf: false,
-        hint: [{ id: fresh.id, text: `BF=0` }],
-      }), vv([{ k: '插入', v: String(val) }, { k: '深度', v: String(depth) }]))
-      return fresh
+      attach(fresh)
+      r.add(4, `走到空位，建新节点 ${val}，高度为 1，平衡因子为 0。`,
+        collect({ active: fresh.id, note: `插入 ${val}` }),
+        vv([{ k: '插入', v: String(val) }, { k: '深度', v: String(depth) }]))
+      return
     }
 
-    if (val < T.val) T.left = insert(T.left, val, depth + 1)
-    else T.right = insert(T.right, val, depth + 1)
-
+    const side = val < T.val ? 'left' : 'right'
+    insert(T[side], val, depth + 1, child => { T[side] = child })
     upd(T)
-    r.add(8, `回溯到 ${T.val}，更新它的高度为 ${T.h}（取左右孩子高度的较大值 +1）。现在算平衡因子 BF = 左高 ${H(T.left)} − 右高 ${H(T.right)} = ${BF(T)}。`, collect({
-      active: T.id,
-      note: `${T.val} 的高度 = ${T.h}，BF = ${BF(T)}`,
-      allBf: false,
-      hint: [{ id: T.id, text: `BF=${BF(T)}` }],
-    }), vv([{ k: '当前节点', v: String(T.val) }, { k: 'BF', v: String(BF(T)) }]))
-
     const bf = BF(T)
-    if (Math.abs(bf) <= 1) return T
+    r.add(7, `回溯到 ${T.val}，更新高度为 ${T.h}。平衡因子 BF = 左高 ${H(T.left)} − 右高 ${H(T.right)} = ${bf}。`,
+      collect({ active: T.id, note: `${T.val} 的高度 = ${T.h}，BF = ${bf}` }),
+      vv([{ k: '当前节点', v: String(T.val) }, { k: 'BF', v: String(bf) }]))
+    if (Math.abs(bf) <= 1) return
 
-    /* 失衡：判断类型并旋转 */
-    const kind = bf > 1 ? (val < T.left.val ? 'LL' : 'LR') : val > T.right.val ? 'RR' : 'RL'
+    const leftHeavy = bf > 1
+    const child = leftHeavy ? T.left : T.right
+    const kind = leftHeavy ? (BF(child) >= 0 ? 'LL' : 'LR') : (BF(child) <= 0 ? 'RR' : 'RL')
+    const double = kind[0] !== kind[1]
+    r.add(8, `${T.val} 的 BF = ${bf}，绝对值超过 1。${leftHeavy ? '左' : '右'}孩子 ${child.val} 的 BF = ${BF(child)}，判定为 ${kind} 型失衡，需${double ? '先转孩子，再转失衡节点' : '单旋'}。`,
+      collect({ active: T.id, note: `${kind} 型失衡，${T.val} 的 BF = ${bf}` }),
+      vv([{ k: '类型', v: kind }, { k: '旋转次数', v: double ? '2' : '1' }]))
 
-    r.add(9, `${T.val} 的 |BF| = ${Math.abs(bf)} > 1，失衡。新节点插在${bf > 1 ? '左' : '右'}子树的${kind === 'LL' ? '左' : kind === 'RR' ? '右' : kind === 'LR' ? '右' : '左'}边，所以是 ${kind} 型。${kind.length === 2 && kind[0] !== kind[1] ? '两边方向不一致，要先转孩子再转自己。' : '方向一致，一次旋转就够。'}`, collect({
-      active: T.id,
-      note: `${kind} 型失衡：${T.val} 的 BF = ${bf}`,
-    }), vv([{ k: '类型', v: kind }, { k: '旋转次数', v: kind === 'LL' || kind === 'RR' ? '1' : '2' }]))
+    if (double) {
+      const pivot = leftHeavy ? rotLeft(child) : rotRight(child)
+      if (leftHeavy) T.left = pivot
+      else T.right = pivot
+      const move = leftHeavy ? '左旋' : '右旋'
+      r.add(leftHeavy ? 30 : 35, `${kind} 型第一步，先对${leftHeavy ? '左' : '右'}孩子 ${child.val} ${move}，${pivot.val} 接替它成为 ${T.val} 的${leftHeavy ? '左' : '右'}孩子。`,
+        collect({ active: pivot.id, note: `${kind} 第一步，${child.val} ${move}` }),
+        vv([{ k: '步骤', v: '1 / 2' }]))
+    }
 
-    if (kind === 'LL') {
-      const nb = rotRight(T)
-      r.add(12, `LL 型：对 ${T.val} 右旋。${nb.val} 上位，${T.val} 降为它的右孩子，${nb.val} 原来的右子树挂到 ${T.val} 的左边。一次旋转，高度回到 ${nb.h}。`, collect({
-        active: nb.id,
-        note: `LL 右旋：${nb.val} 上位`,
-      }), vv([{ k: '新根', v: String(nb.val) }]))
-      return nb
-    }
-    if (kind === 'RR') {
-      const nb = rotLeft(T)
-      r.add(20, `RR 型：对 ${T.val} 左旋。${nb.val} 上位，${T.val} 降为它的左孩子。这是 LL 的镜像，代码只差方向。`, collect({
-        active: nb.id,
-        note: `RR 左旋：${nb.val} 上位`,
-      }), vv([{ k: '新根', v: String(nb.val) }]))
-      return nb
-    }
-    if (kind === 'LR') {
-      T.left = rotLeft(T.left)
-      r.add(29, `LR 型第一步：先对左孩子 ${T.left ? T.left.val : ''} 左旋，把「><」掰成「//」，形态统一成 LL。`, collect({
-        active: T.id,
-        note: 'LR 第一步：先转孩子',
-      }), vv([{ k: '步骤', v: '1 / 2' }]))
-      const nb = rotRight(T)
-      r.add(30, `LR 型第二步：再对 ${T.val} 右旋。两次旋转后 ${nb.val} 上位，两边高度都回到 ${nb.h - 1}，平衡恢复。`, collect({
-        active: nb.id,
-        note: `LR 两次旋转完成：${nb.val} 上位`,
-      }), vv([{ k: '新根', v: String(nb.val) }]))
-      return nb
-    }
-    /* RL */
-    T.right = rotRight(T.right)
-    r.add(34, `RL 型第一步：先对右孩子 ${T.right ? T.right.val : ''} 右旋，把「<>」掰成「\\\\」，形态统一成 RR。`, collect({
-      active: T.id,
-      note: 'RL 第一步：先转孩子',
-    }), vv([{ k: '步骤', v: '1 / 2' }]))
-    const nb = rotLeft(T)
-    r.add(35, `RL 型第二步：再对 ${T.val} 左旋。两次旋转完成，${nb.val} 上位。四种情况处理完，AVL 的任何插入都逃不出这四类。`, collect({
-      active: nb.id,
-      note: `RL 两次旋转完成：${nb.val} 上位`,
-    }), vv([{ k: '新根', v: String(nb.val) }]))
-    return nb
+    const next = leftHeavy ? rotRight(T) : rotLeft(T)
+    attach(next)
+    const line = { LL: 16, RR: 24, LR: 31, RL: 36 }[kind]
+    const direction = leftHeavy ? '右旋' : '左旋'
+    r.add(line, `${kind} 型${double ? '第二步' : '单旋'}，对 ${T.val} ${direction}。${next.val} 成为该子树的新根，${T.val} 成为它的${leftHeavy ? '右' : '左'}孩子。`,
+      collect({ active: next.id, note: `${kind} ${direction}完成，子树根为 ${next.val}` }),
+      vv([{ k: '子树新根', v: String(next.val) }]))
   }
 
-  r.add(1, `AVL 的规则只有一条：任一节点的平衡因子（左高 − 右高）绝对值不超过 1。超过就旋转，而失衡只有 LL / RR / LR / RL 四种。依次插入 ${seqVals.join('、')}，看它怎么一路自我修复。`, collect({
-    note: '空树开始',
-    allBf: false,
-    hint: [],
-  }), vv([{ k: '待插入', v: seqVals.join(',') }]))
-
-  seqVals.forEach((key) => {
-    root = insert(root, key, 0)
-    root.h = 1 + Math.max(H(root.left), H(root.right))
-  })
-
-  r.add(1, `结束：${seq} 个节点，树高 ${H(root)}，每个节点的 |BF| 都不超过 1。这就是 AVL 的代价与收益——插入时多花旋转的成本，换来查找永远 O(log n)，最坏情况不会退化成链表。`, collect({
-    note: `完成：树高 ${H(root)}，所有节点 |BF| ≤ 1`,
-  }), vv([{ k: '结论', v: '严格平衡' }]))
-
+  r.add(1, `平衡因子为左高减右高。依次插入 ${seqVals.join('、')}，每次插入完成后，各节点的平衡因子绝对值都应不超过 1。`,
+    collect({ note: '空树开始' }), vv([{ k: '待插入', v: seqVals.join(',') }]))
+  for (const key of seqVals) insert(root, key, 0, next => { root = next })
+  r.add(1, `完成插入，共 ${seq} 个节点，树高 ${H(root)}。检查各节点的平衡因子，绝对值均不超过 1。`,
+    collect({ note: `完成，树高 ${H(root)}，所有节点 |BF| ≤ 1` }), vv([{ k: '结论', v: '满足 AVL 平衡条件' }]))
   return r.frames
 }
-
 
 export const treeDemos = {
   'tree-binary-link': {

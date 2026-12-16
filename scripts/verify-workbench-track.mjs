@@ -490,6 +490,100 @@ try {
     assert.deepEqual(player.values, [12, 34])
   })
 
+  await check('array storage maps the actual value to each computed address in both layouts', async () => {
+    const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
+    const { frames, code } = buildSteps('array-store', [])
+    for (const [i, j, k, address] of [[0, 0, 0, 1000], [1, 2, 6, 1024], [2, 3, 11, 1044], [1, 2, 7, 1028]]) {
+      const frame = frames.find(f => f.vars.some(v => v.k === '地址' && v.v === String(address)))
+      assert(frame.desc.includes(String(address)))
+      const { cells, linear } = frame.state
+      assert.equal(cells[i][j].state, 'on')
+      assert.deepEqual(linear.filter(v => v.on), [{ i: k, v: cells[i][j].v, on: true }])
+      const term = k === 7 ? 'j * m + i' : 'i * n + j'
+      for (const listing of Object.values(makeCodeListings('array-store', code))) {
+        assert.equal(listing.lines[frame.line + listing.lineOffset].trim(), 'return base + (' + term + ') * L;')
+      }
+    }
+    assert.deepEqual(frames[4].state.linear.map(x => x.v), [0, 4, 8, 1, 5, 9, 2, 6, 10, 3, 7, 11])
+    frames.slice(5, 8).forEach(({ state }, i) => {
+      assert.deepEqual(state.linear.filter(x => x.on).map(x => x.i), [0, 1, 2, 3].map(j => 4 * i + j))
+    })
+  })
+
+  await check('stack Pop checks, decrements once and returns without erasing the backing slot', async () => {
+    const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
+    for (const input of [[10, 20, 30, 40], [0], [-1, -1]]) {
+      const { frames, code } = buildSteps('stack-array', input)
+      const [before, pop, done] = frames.slice(-3)
+      assert.match(code[before.line], /if \(S.top == -1\)/)
+      assert.match(code[pop.line], /x = S.data\[S.top--\]/)
+      assert.equal(done.line, pop.line + 1)
+      assert.match(code[done.line], /return true;/)
+      assert.equal(before.state.stackTop, input.length - 1)
+      assert.deepEqual(before.state.excluded, [])
+      for (const { state, vars } of [pop, done]) {
+        assert.deepEqual(state.arr.slice(0, input.length), input)
+        assert.deepEqual(state.excluded, [input.length - 1])
+        assert.equal(state.stackTop, input.length === 1 ? null : input.length - 2)
+        assert.deepEqual(state.highlight, input.length === 1 ? [] : [input.length - 2])
+        assert.equal(vars.find(v => v.k === 'x').v, String(input.at(-1)))
+        assert.equal(vars.find(v => v.k === 'top').v, String(input.length - 2))
+      }
+    }
+  })
+
+  await check('AVL snapshots preserve the BST, live root, heights and BF across all rotations', async () => {
+    const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
+    const cases = [
+      ['LL', [30, 20, 10]], ['RR', [10, 20, 30]], ['LR', [30, 10, 20]], ['RL', [10, 30, 20]],
+      ['RR', [30, 20, 10, 50, 70, 25, 5]], ['LR', [50, 30, 70, 10, 20]],
+    ]
+    for (const [kind, input] of cases) {
+      const { frames, code } = buildSteps('tree-avl', input)
+      assert(frames.some(f => f.desc.includes(kind + ' 型失衡')))
+      let count = 0
+      for (const frame of frames) {
+        const { nodes, root, active, hint } = frame.state
+        const line = code[frame.line]
+        const vars = Object.fromEntries(frame.vars.map(({ k, v }) => [k, v]))
+        const map = new Map(nodes.map(n => [n.id, n]))
+        if (vars.插入) {
+          assert.match(line, /return NewNode/)
+          assert.equal(Number(map.get(active).val), input[count++])
+        }
+        if (vars.BF) assert.match(line, /UpdateHeight\(T\)/)
+        if (vars.类型) assert.match(line, /return Rebalance/)
+        if (vars.步骤) assert.match(line, frame.desc.startsWith('LR') ? /lchild = RotateRR/ : /rchild = RotateLL/)
+        if (vars.子树新根) {
+          const starts = { LL: 'RotateLL', RR: 'RotateRR', LR: 'RotateLR', RL: 'RotateRL' }
+          const type = frame.desc.slice(0, 2)
+          assert(code.slice(0, frame.line).findLast(s => s.startsWith('BiTree ')).includes(starts[type]))
+          assert.match(line, /return (B|RotateLL\(T\)|RotateRR\(T\));/)
+          assert.equal(map.get(active).val, vars.子树新根)
+        }
+        assert.equal(nodes.length, count)
+        assert.equal(vars.根, map.get(root)?.val ?? '—')
+        const ordered = []
+        const seen = new Set()
+        function visit(id) {
+          if (id === null) return 0
+          assert(!seen.has(id))
+          seen.add(id)
+          const n = map.get(id)
+          const left = visit(n.left)
+          ordered.push(Number(n.val))
+          const right = visit(n.right)
+          assert.equal(hint.find(h => h.id === id).text, 'BF=' + (left - right))
+          if (frame === frames.at(-1)) assert(Math.abs(left - right) <= 1)
+          return 1 + Math.max(left, right)
+        }
+        assert.equal(visit(root), Number(vars.树高))
+        assert.deepEqual(ordered, input.slice(0, count).sort((a, b) => a - b))
+      }
+      assert.equal(count, input.length)
+    }
+  })
+
   await check('KMP and binary search keyframes agree with the executed C and C++ statements', async () => {
     const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
     function lesson(slug, statements) {
