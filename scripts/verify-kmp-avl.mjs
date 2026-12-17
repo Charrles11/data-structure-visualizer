@@ -48,6 +48,7 @@ import {
 } from '../src/practice/avlQuiz.ts'
 
 import { makeCodeListings } from '../src/data/algo/code-listings.js'
+import { trackQuizPlayback } from '../src/practice/trackQuiz.ts'
 
 /* ==================== 独立参考实现：KMP ==================== */
 
@@ -543,11 +544,151 @@ await check('KMP and AVL frame lines match primary anchors, C++ line offsets, an
   assert.equal(new Set(avlFrames.map((frame) => frame.state)).size, avlFrames.length)
 })
 
-/* ==================== 5. 预测题检查点、反馈与恢复 ==================== */
+/* ==================== 5. 预测题检查点、防剧透、反馈与恢复 ==================== */
 
-function verifyQuizContract(quiz, restoreFn) {
+function varValue(frame, key) {
+  return frame.vars.find((entry) => entry.k === key)?.v
+}
+
+/**
+ * 校验作答前一帧（reachFrame）不提前剧透答案。
+ *
+ * 合理信息与剧透的区分标准：
+ * - kmp-mismatch-fallback-v1：允许且必须展示已求出的 next 表（state.next / nextValues）及当前失配位 nextOn，
+ *   因为查 next[j] 本身就是题目要求学生完成的推理；但不得提前执行回退，也不得在 desc/note/vars 中出现回退目标或答案文本。
+ * - kmp-next-value-v1：答案是单个整数（如 "2" / "3"），一般输入下当前指针 i 或累计比较次数偶尔可能与待写值巧合同号
+ *   （如 AAAABA 在 i=3, j=2 时写入 next[4]=3），属于合理上下文；防剧透标准是目标槽位 next[index] 仍为占位符 '—'/null、
+ *   指针尚未自增到 ++i/++j，且 desc/note 未写出 next[index] 或写入结果。默认样例额外断言所有文本字段均不含答案数字。
+ * - avl-rotation-type-v1：允许展示失衡节点与孩子的 BF 供学生判断；但 desc/note/vars/state 均不得出现任何旋转类型字样。
+ * - avl-new-root-v1：停在 detectImbalance 判定帧，允许展示已判定的旋转类型与当前插入键（三节点 LR/RL 样例中当前插入键
+ *   恰好也是孙节点）；防剧透标准是本次旋转在 reach 及之前零次 rewritePointer、desc/note/vars 不含答案文本与指针改写描述、
+ *   state.root / state.active / vars['根'] 不等于新根，且树中父子指针尚未改写。
+ */
+function verifyQuizNoSpoiler(quiz, { strictSingleDigitTextCheck = false } = {}) {
+  const reachFrame = quiz.frames[quiz.reach]
+  const revealFrame = quiz.frames[quiz.revealAt]
+  assert(reachFrame && revealFrame, `${quiz.id}: missing reach/reveal frame`)
+
+  const visibleTexts = [
+    ['desc', reachFrame.desc],
+    ['state.note', reachFrame.state.note],
+    ...reachFrame.vars.map((entry) => [`vars.${entry.k}`, String(entry.v)]),
+  ]
+
+  if (quiz.id !== 'kmp-next-value-v1' || strictSingleDigitTextCheck) {
+    for (const [field, text] of visibleTexts) {
+      assert(
+        !String(text).includes(quiz.answer),
+        `${quiz.id}: reachFrame.${field} ("${text}") must not contain answer "${quiz.answer}"`,
+      )
+    }
+  }
+
+  if (quiz.id === 'kmp-mismatch-fallback-v1') {
+    const { i, fromJ, toJ } = revealFrame.action
+    assert.equal(reachFrame.action.kind, 'matchCompare')
+    assert.equal(reachFrame.action.equal, false)
+    // 合理信息：next 表已完整展示供学生查表
+    assert(Array.isArray(reachFrame.state.next) && reachFrame.state.next.length > fromJ)
+    // 防剧透：指针与对齐尚未回退，desc/note 未写出回退目标
+    assert.equal(reachFrame.state.ti, i)
+    assert.equal(reachFrame.state.pi, fromJ)
+    assert.equal(reachFrame.state.alignment, i - fromJ)
+    assert.equal(varValue(reachFrame, 'j'), fromJ)
+    assert.notEqual(varValue(reachFrame, 'j'), toJ)
+    assert(!reachFrame.desc.includes(`退到 ${toJ}`), `${quiz.id}: desc leaks fallback target`)
+    assert(!reachFrame.desc.includes(`next[${fromJ}] = ${toJ}`), `${quiz.id}: desc leaks next value`)
+    assert(!reachFrame.state.note.includes(`退到 ${toJ}`), `${quiz.id}: note leaks fallback target`)
+    return
+  }
+
+  if (quiz.id === 'kmp-next-value-v1') {
+    const { index, value, prevI, prevJ } = revealFrame.action
+    // 目标槽位尚未写入，i/j 尚未自增
+    assert.equal(reachFrame.state.next[index], '—', `${quiz.id}: state.next[${index}] already populated`)
+    assert.equal(reachFrame.state.nextValues[index], null, `${quiz.id}: state.nextValues[${index}] already populated`)
+    assert.equal(reachFrame.state.nextI, prevI)
+    assert.equal(reachFrame.state.nextJ, prevJ)
+    assert.equal(varValue(reachFrame, 'i'), prevI)
+    assert.equal(varValue(reachFrame, 'j'), prevJ)
+    assert.notEqual(reachFrame.state.nextJ, value)
+    assert(!reachFrame.desc.includes(`next[${index}]`), `${quiz.id}: desc mentions target next[${index}]`)
+    assert(!reachFrame.desc.includes('写入'), `${quiz.id}: desc mentions write`)
+    assert(!reachFrame.state.note.includes(`next[${index}]`), `${quiz.id}: note mentions target next[${index}]`)
+    assert(!reachFrame.state.note.includes('写入'), `${quiz.id}: note mentions write`)
+    return
+  }
+
+  if (quiz.id === 'avl-rotation-type-v1') {
+    assert.equal(reachFrame.action.kind, 'calcBalance')
+    assert.equal(reachFrame.action.balanced, false)
+    assert.equal(reachFrame.state.rotationType, null)
+    assert.equal(reachFrame.state.unbalancedNodeId, null)
+    assert.equal(reachFrame.state.changedPointers.length, 0)
+    assert.equal(varValue(reachFrame, '旋转类型'), '—')
+    for (const [field, text] of visibleTexts) {
+      assert(!/\b(LL|RR|LR|RL)\b/.test(String(text)), `${quiz.id}: reachFrame.${field} ("${text}") leaks rotation type`)
+    }
+    return
+  }
+
+  if (quiz.id === 'avl-new-root-v1') {
+    const { unbalancedId, newSubtreeRootId, newSubtreeRootValue, rotationType } = revealFrame.action
+    assert.equal(reachFrame.action.kind, 'detectImbalance', `${quiz.id}: reach must be detectImbalance`)
+    assert.equal(reachFrame.action.unbalancedId, unbalancedId)
+    assert.equal(reachFrame.action.rotationType, rotationType)
+
+    // 关键约束：本次旋转在 reach 帧及之前不得出现任何 rewritePointer（也不得已出现 rotateDone）
+    let segmentStart = 0
+    for (let idx = quiz.reach - 1; idx >= 0; idx -= 1) {
+      const kind = quiz.frames[idx].action.kind
+      if (kind === 'startInsert' || (kind === 'rotateDone' && quiz.frames[idx].action.isFinal)) {
+        segmentStart = idx + 1
+        break
+      }
+    }
+    for (let idx = segmentStart; idx <= quiz.reach; idx += 1) {
+      const kind = quiz.frames[idx].action.kind
+      assert.notEqual(kind, 'rewritePointer', `${quiz.id}: found rewritePointer at step ${idx} <= reach (${quiz.reach})`)
+      assert.notEqual(kind, 'rotateDone', `${quiz.id}: found rotateDone at step ${idx} <= reach (${quiz.reach})`)
+    }
+    assert.equal(quiz.frames[quiz.reach + 1]?.action.kind, 'rewritePointer', `${quiz.id}: rotation should start right after reach`)
+    assert.equal(reachFrame.state.changedPointers.length, 0, `${quiz.id}: reachFrame must have no changedPointers`)
+    assert.equal(varValue(reachFrame, '改写指针'), undefined, `${quiz.id}: reachFrame vars must not show 改写指针`)
+
+    // 说明与提示不得剧透新根或指针改写
+    for (const forbidden of ['新根', '上位', '指向', '改写']) {
+      assert(!reachFrame.desc.includes(forbidden), `${quiz.id}: desc must not include "${forbidden}"`)
+    }
+    for (const forbidden of ['新根', '改写']) {
+      assert(!reachFrame.state.note.includes(forbidden), `${quiz.id}: note must not include "${forbidden}"`)
+    }
+
+    // 树根、焦点、变量面板的「根」以及树拓扑均未透露新根
+    assert.notEqual(reachFrame.state.root, newSubtreeRootId, `${quiz.id}: state.root already equals newSubtreeRootId`)
+    assert.notEqual(reachFrame.state.active, newSubtreeRootId, `${quiz.id}: state.active already equals newSubtreeRootId`)
+    assert.notEqual(varValue(reachFrame, '根'), newSubtreeRootValue, `${quiz.id}: vars.根 already equals newSubtreeRootValue`)
+    const reachNewRootNode = reachFrame.state.nodes.find((n) => n.id === newSubtreeRootId)
+    assert(reachNewRootNode, `${quiz.id}: missing new root node in reachFrame`)
+    assert(
+      reachNewRootNode.left !== unbalancedId && reachNewRootNode.right !== unbalancedId,
+      `${quiz.id}: new root node is already parent of unbalanced node at reach`,
+    )
+    const revealNewRootNode = revealFrame.state.nodes.find((n) => n.id === newSubtreeRootId)
+    assert(
+      revealNewRootNode && (revealNewRootNode.left === unbalancedId || revealNewRootNode.right === unbalancedId),
+      `${quiz.id}: revealFrame should show new root as parent of unbalanced node`,
+    )
+  }
+}
+
+function verifyQuizContract(quiz, restoreFn, { allowMultiStepGap = false, strictSingleDigitTextCheck = false } = {}) {
   assert(quiz, 'quiz should not be null')
-  assert.equal(quiz.reach + 1, quiz.revealAt, `${quiz.id}: reach + 1 === revealAt`)
+  if (allowMultiStepGap) {
+    assert(quiz.reach < quiz.revealAt, `${quiz.id}: reach < revealAt`)
+  } else {
+    assert.equal(quiz.reach + 1, quiz.revealAt, `${quiz.id}: reach + 1 === revealAt`)
+  }
   assert(quiz.reach >= 0 && quiz.revealAt < quiz.frames.length, `${quiz.id}: bounds`)
   assert(quiz.options.includes(quiz.answer), `${quiz.id}: answer must be in options`)
   assert.equal(new Set(quiz.options).size, quiz.options.length, `${quiz.id}: options must be unique`)
@@ -560,6 +701,16 @@ function verifyQuizContract(quiz, restoreFn) {
     )
   }
   assert(typeof quiz.explanation === 'string' && quiz.explanation.length > 0)
+
+  // 验证与现有 trackQuizPlayback 兼容：作答前截断到 reach，揭示后跳到 revealAt
+  const beforePlayback = trackQuizPlayback(quiz, false)
+  assert.equal(beforePlayback.frames.length, quiz.reach + 1)
+  assert.equal(beforePlayback.step, quiz.reach)
+  const afterPlayback = trackQuizPlayback(quiz, true)
+  assert.equal(afterPlayback.frames.length, quiz.frames.length)
+  assert.equal(afterPlayback.step, quiz.revealAt)
+
+  verifyQuizNoSpoiler(quiz, { strictSingleDigitTextCheck })
 
   const serialized = JSON.stringify(quiz.recipe)
   const restored = restoreFn(serialized)
@@ -574,9 +725,9 @@ function verifyQuizContract(quiz, restoreFn) {
   assert.deepEqual(restored.recipe, quiz.recipe)
 }
 
-await check('KMP prediction quizzes satisfy reach/revealAt, optionFeedback, restore, and null on non-triggering input', () => {
+await check('KMP prediction quizzes satisfy reach/revealAt, no-spoiler, optionFeedback, restore, and null on non-triggering input', () => {
   verifyQuizContract(kmpQuizzes[0], restoreKmpFallbackQuiz)
-  verifyQuizContract(kmpQuizzes[1], restoreKmpNextQuiz)
+  verifyQuizContract(kmpQuizzes[1], restoreKmpNextQuiz, { strictSingleDigitTextCheck: true })
   assert.equal(kmpQuizzes[0].answer, 'i 保持 4，j 退到 2')
   assert.equal(kmpQuizzes[1].answer, '2')
 
@@ -615,31 +766,43 @@ await check('KMP prediction quizzes satisfy reach/revealAt, optionFeedback, rest
   }
 })
 
-await check('AVL prediction quizzes satisfy reach/revealAt, optionFeedback, restore, all 4 rotation types, and null on balanced input', () => {
+await check('AVL prediction quizzes satisfy reach/revealAt, no-spoiler, optionFeedback, restore, all 4 rotation types, and null on balanced input', () => {
   verifyQuizContract(avlQuizzes[0], restoreAvlRotationTypeQuiz)
-  verifyQuizContract(avlQuizzes[1], restoreAvlNewRootQuiz)
+  verifyQuizContract(avlQuizzes[1], restoreAvlNewRootQuiz, { allowMultiStepGap: true })
   assert.equal(avlQuizzes[0].answer, 'LL')
   assert.equal(avlQuizzes[1].answer, '节点 20')
+  assert.equal(avlQuizzes[1].reach, 16)
+  assert.equal(avlQuizzes[1].revealAt, 19)
 
   verifyQuizContract(avlLrQuizzes[0], restoreAvlRotationTypeQuiz)
-  verifyQuizContract(avlLrQuizzes[1], restoreAvlNewRootQuiz)
+  verifyQuizContract(avlLrQuizzes[1], restoreAvlNewRootQuiz, { allowMultiStepGap: true })
   assert.equal(avlLrQuizzes[0].answer, 'LR')
   assert.equal(avlLrQuizzes[1].answer, '节点 20')
+  assert.equal(avlLrQuizzes[1].reach, 16)
+  assert.equal(avlLrQuizzes[1].revealAt, 22)
 
-  // 默认样例的第 2 次（RR）与第 3 次（RL）旋转同样可生成预测题并恢复
+  // 默认样例的第 2 次（RR）与第 3 次（RL）旋转同样可生成预测题并满足防剧透与恢复
   const rrType = makeAvlRotationTypeQuiz(avlDefaultSample, undefined, 1)
   const rrRoot = makeAvlNewRootQuiz(avlDefaultSample, undefined, 1)
   verifyQuizContract(rrType, restoreAvlRotationTypeQuiz)
-  verifyQuizContract(rrRoot, restoreAvlNewRootQuiz)
+  verifyQuizContract(rrRoot, restoreAvlNewRootQuiz, { allowMultiStepGap: true })
   assert.equal(rrType.answer, 'RR')
   assert.equal(rrRoot.answer, '节点 50')
 
   const rlType = makeAvlRotationTypeQuiz(avlDefaultSample, undefined, 2)
   const rlRoot = makeAvlNewRootQuiz(avlDefaultSample, undefined, 2)
   verifyQuizContract(rlType, restoreAvlRotationTypeQuiz)
-  verifyQuizContract(rlRoot, restoreAvlNewRootQuiz)
+  verifyQuizContract(rlRoot, restoreAvlNewRootQuiz, { allowMultiStepGap: true })
   assert.equal(rlType.answer, 'RL')
   assert.equal(rlRoot.answer, '节点 30')
+
+  // 非根子树内的 LR 双旋也满足防剧透
+  const lrSubtreeType = makeAvlRotationTypeQuiz(avlPresets[2].values)
+  const lrSubtreeRoot = makeAvlNewRootQuiz(avlPresets[2].values)
+  verifyQuizContract(lrSubtreeType, restoreAvlRotationTypeQuiz)
+  verifyQuizContract(lrSubtreeRoot, restoreAvlNewRootQuiz, { allowMultiStepGap: true })
+  assert.equal(lrSubtreeType.answer, 'LR')
+  assert.equal(lrSubtreeRoot.answer, '节点 20')
 
   // 不触发任何旋转的输入返回 null
   assert.equal(makeAvlRotationTypeQuiz([20, 10, 30]), null)

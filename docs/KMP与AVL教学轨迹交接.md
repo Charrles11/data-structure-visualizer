@@ -139,14 +139,14 @@ AVL `action.kind` 取值：`init`、`startInsert`、`compare`、`createNode`、`
 
 ## 四、预测题检查点汇总
 
-每道题满足 `reach + 1 === revealAt`、`answer` 与 `explanation` 均由揭示帧的 `action` 动态推导、除答案外每个选项均提供 `optionFeedback`，且支持 `restore(recipe)` 恢复（不触发检查点或非法 recipe 返回 `null`）。
+KMP 两题与 AVL 旋转类型题满足 `reach + 1 === revealAt`；AVL 新根题（`avl-new-root-v1`）为防止旋转指针改写提前剧透答案，将 `reach` 停在对应旋转的 `detectImbalance` 判定帧（本次旋转尚未出现任何 `rewritePointer`），`revealAt` 仍指向 `rotateDone(isFinal: true)`（现有 `trackQuizPlayback` 直接支持 `reach < revealAt - 1`）。所有题目均由揭示帧 `action` 动态推导 `answer` 与 `explanation`、除答案外每项提供 `optionFeedback`，并支持 `restore(recipe)` 恢复（恢复后 `reach`/`revealAt` 一致；不触发检查点或非法 recipe 返回 `null`）。
 
-| 题目 ID | 样例输入 | `reach` | `revealAt` | 揭示动作 | 默认答案 | 触发失败条件（返回 `null`） |
+| 题目 ID | 样例输入 | `reach` | `revealAt` | 停点 / 揭示动作 | 默认答案 | 触发失败条件（返回 `null`） |
 | --- | --- | ---: | ---: | --- | --- | --- |
-| `kmp-mismatch-fallback-v1` | `ABABABCABAB` / `ABABC` | 19 | 20 | `matchFallback`（首次失配） | `i 保持 4，j 退到 2` | 匹配过程零失配 |
-| `kmp-next-value-v1` | `ABABABCABAB` / `ABABC` | 8 | 9 | `nextWrite`（`k >= 2` 优先非零） | `2` | 模式串长度 < 3 |
-| `avl-rotation-type-v1` | `30,20,10,50,70,25,5` | 15 | 16 | `detectImbalance`（默认第 1 次） | `LL`（LR 预设为 `LR`） | 插入全程无旋转 |
-| `avl-new-root-v1` | `30,20,10,50,70,25,5` | 18 | 19 | `rotateDone`（`isFinal: true`） | `节点 20`（LR 预设为 `节点 20`） | 插入全程无旋转 |
+| `kmp-mismatch-fallback-v1` | `ABABABCABAB` / `ABABC` | 19 | 20 | `matchCompare` → `matchFallback`（首次失配） | `i 保持 4，j 退到 2` | 匹配过程零失配 |
+| `kmp-next-value-v1` | `ABABABCABAB` / `ABABC` | 8 | 9 | `nextCompare` → `nextWrite`（`k >= 2` 优先非零） | `2` | 模式串长度 < 3 |
+| `avl-rotation-type-v1` | `30,20,10,50,70,25,5` | 15 | 16 | `calcBalance` → `detectImbalance`（默认第 1 次） | `LL`（LR 预设为 `LR`） | 插入全程无旋转 |
+| `avl-new-root-v1` | `30,20,10,50,70,25,5`（默认 LL） / `30,10,20`（LR 预设） | 16 / 16 | 19 / 22 | `detectImbalance` → `rotateDone`（`isFinal: true`） | `节点 20`（LR 预设为 `节点 20`） | 插入全程无旋转 |
 
 其中 AVL 两道题均支持可选的 `rotationIndex`（默认 `0`），并随 `recipe` 序列化，便于后续按需出第 2 次（如 `RR`）或第 3 次（如 `RL`）旋转题。
 

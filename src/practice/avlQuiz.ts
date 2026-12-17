@@ -132,7 +132,8 @@ export function makeAvlRotationTypeQuiz(
 }
 
 /**
- * 检查点 2：旋转完成后，预测该失衡子树的新根。
+ * 检查点 2：旋转前（detectImbalance 判定帧）预测该失衡子树的新根，揭示帧仍为 rotateDone(isFinal)。
+ * 将 reach 停在任何 rewritePointer 之前，确保画布、说明与变量面板均不提前剧透新根；
  * 干扰项来自本次失衡涉及的三元组 { 失衡节点 A, 孩子节点 B, 孙节点 C }，
  * 针对「误选失衡节点 A 本身」与「孩子节点和孙节点弄反」提供定向反馈。
  */
@@ -146,15 +147,28 @@ export function makeAvlNewRootQuiz(
   if (!resolved) return null
   const { parsed, track } = resolved
 
+  const detects: number[] = []
   const finals: number[] = []
   for (let idx = 0; idx < track.frames.length; idx += 1) {
     const action = track.frames[idx].action
-    if (action.kind === 'rotateDone' && action.isFinal) finals.push(idx)
+    if (action.kind === 'detectImbalance') detects.push(idx)
+    else if (action.kind === 'rotateDone' && action.isFinal) finals.push(idx)
   }
+  const reach = detects[rotationIndex]
   const revealAt = finals[rotationIndex]
-  const before = revealAt !== undefined ? track.frames[revealAt - 1] : undefined
+  const before = reach !== undefined ? track.frames[reach] : undefined
   const reveal = revealAt !== undefined ? track.frames[revealAt] : undefined
-  if (revealAt === undefined || revealAt <= 0 || !before || reveal?.action.kind !== 'rotateDone' || !reveal.action.isFinal) {
+  if (
+    reach === undefined ||
+    revealAt === undefined ||
+    reach < 0 ||
+    reach >= revealAt ||
+    before?.action.kind !== 'detectImbalance' ||
+    reveal?.action.kind !== 'rotateDone' ||
+    !reveal.action.isFinal ||
+    before.action.unbalancedId !== reveal.action.unbalancedId ||
+    before.action.rotationType !== reveal.action.rotationType
+  ) {
     return null
   }
 
@@ -215,14 +229,14 @@ export function makeAvlNewRootQuiz(
     categoryName: '树结构',
     slug: 'tree-avl',
     title: 'AVL · 预测旋转后的子树新根',
-    description: '观察失衡节点 A、孩子 B 与孙节点 C 的相对位置，预测旋转结束后谁上位成为子树新根。',
+    description: '刚判定旋转类型，尚未改写任何指针。观察失衡节点 A、孩子 B 与孙节点 C 的相对位置，预测旋转完成后谁上位成为子树新根。',
     values: `[${parsed.join(', ')}]，${rotationType} 旋转（失衡节点 ${aVal}）`,
-    prompt: `对失衡节点 ${aVal} 完成 ${rotationType} 旋转后，这棵子树的新根会是哪个节点？`,
+    prompt: `即将对失衡节点 ${aVal} 做 ${rotationType} 旋转，完成后这棵子树的新根是哪个节点？`,
     options,
     answer,
     explanation: reveal.desc,
     optionFeedback,
-    reach: revealAt - 1,
+    reach,
     revealAt,
     frames: track.frames,
     code: track.code,
