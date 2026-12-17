@@ -307,6 +307,10 @@ function buildDoubly(vals, headNode, insertVal = 25, afterIdx = 1) {
     note: 's->next = p->next',
   }, [{ k: 'p', v: String(pNode.val) }, { k: 's', v: String(insertVal) }])
 
+  /* ① s->next = p->next：先接住 p 原来的后继。
+   * 必须写回 sNode 本体——此处只改 s，链表其余指针还没动。 */
+  sNode.next = pNode.next
+
   r.add(4, `s 的后继已经确定。注意此时 p->next 还指着原来的后继，两个指针指向同一个节点，这是中间状态。`, {
     kind: 'linked',
     doubly: true,
