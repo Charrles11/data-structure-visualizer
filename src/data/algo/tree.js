@@ -248,6 +248,11 @@ const threadCode = [
   '    pre = p;',
   '    InThread(p->rchild, pre);           // 右',
   '}',
+  'void ThreadTree(BiThrTree root) {',
+  '    BiThrTree pre = NULL;',
+  '    InThread(root, pre);',
+  '    if (pre) pre->rtag = 1;',
+  '}',
 ]
 
 function buildThread() {
@@ -260,41 +265,43 @@ function buildThread() {
     { id: 5, val: 5, left: null, right: null },
     { id: 6, val: 6, left: null, right: null },
   ]
-  const inorder = [4, 2, 5, 1, 3, 6]
+  const empty = nodes.reduce((sum, n) => sum + Number(n.left === null) + Number(n.right === null), 0)
+  const byId = new Map(nodes.map(n => [n.id, n]))
+  const visited = []
+  let pre = null
+  const snapshot = (note, active) => mkTree(nodes, 1, { note, active, visited: visited.slice() })
+  r.add(1, `${nodes.length} 个节点有 ${2 * nodes.length} 个孩子指针，减去 ${nodes.length - 1} 条孩子边，剩余 ${empty} 个空指针。`,
+    snapshot(`中序线索化前，空指针 ${empty} 个`, null), [{ k: '空指针', v: String(empty) }])
 
-  const st = (note, active, threads = {}) =>
-    mkTree(
-      nodes.map((n) => ({ ...n, thread: threads[n.id] ?? null })),
-      1,
-      { active, note, visited: [] }
-    )
-
-  r.add(1, '这棵树有 5 个空指针（4、5、6 的左右孩子，3 的左孩子）。线索化就是把这些浪费的空指针改指向前驱或后继。', st(
-    '线索化之前：空指针全浪费了', null
-  ), [{ k: '节点数', v: '6' }, { k: '空指针', v: '5' }])
-
-  const threads = {}
-  inorder.forEach((id, k) => {
-    const n = nodes.find((x) => x.id === id)
-    if (k > 0) {
-      const preId = inorder[k - 1]
-      const pre = nodes.find((x) => x.id === preId)
-      const preHasRight = pre.right != null
-      if (!preHasRight) threads[preId] = id
-      r.add(9, `处理 ${n.val}：它的中序前驱是 ${pre.val}。${preHasRight ? `${pre.val} 有右孩子，不用线索化。` : `把 ${pre.val} 的空右指针改成指向 ${n.val}——这就是后继线索。`}`, st(
-        `${pre.val} 的右线索 → ${n.val}`, id, threads
-      ), [{ k: '当前', v: String(n.val) }, { k: '前驱', v: String(pre.val) }])
-    } else {
-      r.add(4, `中序遍历第一个节点是 ${n.val}，它没有前驱，所以左指针保持空。`, st(
-        `${n.val} 是第一个，无前驱`, id, threads
-      ), [{ k: '第一个', v: String(n.val) }])
+  function visit(id) {
+    if (id === null) return
+    const node = byId.get(id)
+    visit(node.left)
+    visited.push(id)
+    const notes = []
+    if (node.left === null) {
+      node.leftThread = pre?.id ?? null
+      notes.push(`${id} 的左线索 → ${pre?.id ?? 'NULL'}`)
     }
-  })
-
-  r.add(14, `线索化完成。现在顺着右线索走就能中序遍历，不需要栈也不需要递归——这就是线索二叉树省掉的那个 O(n) 空间。`, st(
-    '顺着线索可线性遍历，无需栈', null, threads
-  ), [{ k: '线索数', v: String(Object.keys(threads).length) }])
-
+    let line = node.left === null ? 5 : 8
+    if (pre && pre.right === null) {
+      pre.thread = id
+      notes.push(`${pre.id} 的右线索 → ${id}`)
+      line = 9
+    } else if (pre) {
+      notes.push(`保留 ${pre.id} 的右孩子 ${pre.right}`)
+    }
+    const note = notes.join('，')
+    r.add(line, `中序访问 ${id}。${note}。`, snapshot(note, id),
+      [{ k: 'p', v: String(id) }, { k: 'pre', v: String(pre?.id ?? 'NULL') }])
+    pre = node
+    visit(node.right)
+  }
+  visit(1)
+  pre.thread = null
+  r.add(18, `末节点 ${pre.id} 的后继为空。遍历时结合孩子边和线索，中序为 ${visited.join(' → ')}。`,
+    snapshot('首节点无前驱，末节点无后继', pre.id),
+    [{ k: '非空线索', v: String(nodes.filter(n => n.leftThread != null).length + nodes.filter(n => n.thread != null).length) }])
   return r.frames
 }
 

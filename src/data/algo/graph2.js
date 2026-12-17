@@ -179,96 +179,73 @@ function buildKruskal() {
 
 /* ==================== Dijkstra ==================== */
 const dijCode = [
-  '// Dijkstra：每次确定一个最近的顶点，再松弛它的邻居',
-  'void Dijkstra(MGraph G, int v0) {',
-  '    for (int i = 0; i < G.vexnum; i++) {',
-  '        dist[i] = G.edge[v0][i];       // 初始：直达距离',
-  '        path[i] = (dist[i] < INF) ? v0 : -1;',
-  '        final[i] = 0;',
+  '// 从源点求非负权图的最短距离',
+  'void Dijkstra(MGraph G, int start) {',
+  '    for (int i = 0; i < G.vexnum; ++i) {',
+  '        dist[i] = G.edge[start][i];',
+  '        done[i] = false;',
   '    }',
-  '    dist[v0] = 0; final[v0] = 1;',
-  '    for (int i = 1; i < G.vexnum; i++) {',
-  '        int u = MinDist(dist, final);  // 未确定的里最近的',
-  '        final[u] = 1;                  // 它的最短距离定死了',
-  '        for (int j = 0; j < G.vexnum; j++)',
-  '            if (!final[j] && dist[u] + G.edge[u][j] < dist[j])',
-  '                dist[j] = dist[u] + G.edge[u][j];  // 松弛',
+  '    dist[start] = 0; done[start] = true;',
+  '    for (int i = 1; i < G.vexnum; ++i) {',
+  '        int u = MinDist(dist, done);',
+  '        if (u < 0 || dist[u] == INF) break;',
+  '        done[u] = true;',
+  '        for (int v = 0; v < G.vexnum; ++v) {',
+  '            if (done[v] || G.edge[u][v] == INF) continue;',
+  '            int candidate = dist[u] + G.edge[u][v];',
+  '            if (candidate >= dist[v]) continue;',
+  '            dist[v] = candidate;',
+  '        }',
   '    }',
+  '    return;',
   '}',
 ]
 
 function buildDijkstra() {
   const r = recorder()
-  const vs = NODES.map((n) => n.id)
-  const INF = 999
-  const w = {}
-  vs.forEach((a) => {
-    w[a] = {}
-    vs.forEach((b) => (w[a][b] = a === b ? 0 : INF))
-  })
-  EDGES.forEach(([u, v, ww]) => {
-    w[u][v] = ww
-    w[v][u] = ww
-  })
-
-  const dist = {}
-  const final = {}
-  vs.forEach((v) => {
-    dist[v] = v === 'A' ? 0 : w.A[v]
-    final[v] = v === 'A'
-  })
-
-  const st = (note, extra = {}) => ({
-    kind: 'graph',
-    nodes: NODES.map((n) => ({ ...n })),
-    edges: EDGES.map(([u, v, ww]) => ({
-      u, v, w: ww,
-      state: (final[u] && final[v]) || extra.hotEdge === `${u}-${v}` ? (extra.hotEdge === `${u}-${v}` ? 'hot' : 'tree') : '',
-    })),
-    visited: vs.filter((v) => final[v]),
-    labels: vs.map((v) => ({ id: v, text: dist[v] >= INF ? '∞' : String(dist[v]), tone: final[v] ? 'gold' : 'cyan' })),
-    note,
-    ...extra,
-  })
-
-  r.add(2, '从 A 出发求单源最短路。dist 数组初始装的是「直达距离」：到 B 是 6，到 C 是 1，到 D 是 5，其余走不到记 ∞。', st(
-    'dist 初始 = 直达距离'
-  ), [{ k: 'dist', v: vs.map((v) => `${v}:${dist[v] >= INF ? '∞' : dist[v]}`).join(' ') }])
-
-  let guard = 0
-  while (guard++ < 8) {
-    const rest = vs.filter((v) => !final[v])
-    if (!rest.length) break
-    const u = rest.reduce((a, b) => (dist[a] <= dist[b] ? a : b))
-    final[u] = true
-    r.add(9, `未确定的顶点里 ${u} 的 dist 最小（${dist[u]}），所以 ${u} 的最短距离可以定下来了——这是 Dijkstra 的核心保证：边权非负时，绕远路不可能更短。`, st(
-      `${u} 的最短路确定 = ${dist[u]}`,
-      { current: u }
-    ), [{ k: '确定', v: u }, { k: 'dist', v: String(dist[u]) }])
-
-    const nbrs = vs.filter((v) => !final[v] && w[u][v] < INF)
-    nbrs.forEach((v) => {
-      const nd = dist[u] + w[u][v]
-      if (nd < dist[v]) {
-        const old = dist[v]
-        dist[v] = nd
-        r.add(12, `松弛：${u}→${v} 的边 ${w[u][v]}，${dist[u]}+${w[u][v]} = ${nd}，比原来的 ${old >= INF ? '∞' : old} 更小，更新 dist[${v}] = ${nd}。`, st(
-          `松弛 ${u}→${v}：${old >= INF ? '∞' : old} → ${nd}`,
-          { current: u, hotEdge: `${u}-${v}` }
-        ), [{ k: 'dist[v]', v: `${old >= INF ? '∞' : old} → ${nd}` }])
-      } else {
-        r.add(12, `检查 ${u}→${v}：${dist[u]}+${w[u][v]} = ${nd}，不比现有的 ${dist[v]} 更好，不动。`, st(
-          `不更新 ${u}→${v}`,
-          { current: u }
-        ), [{ k: '比较', v: `${nd} ≥ ${dist[v]}` }])
-      }
-    })
+  const vs = NODES.map(n => n.id)
+  const weights = Object.fromEntries(vs.map(v => [v, {}]))
+  for (const [u, v, weight] of EDGES) {
+    weights[u][v] = weights[v][u] = weight
+  }
+  const dist = { ...weights.A, A: 0 }
+  const done = new Set(['A'])
+  const display = v => String(dist[v] ?? '∞')
+  function record(line, desc, note, current, target) {
+    r.add(line, desc, {
+      kind: 'graph', nodes: NODES, current, visited: [...done], note,
+      edges: EDGES.map(([u, v, w]) => ({
+        u, v, w,
+        state: (u === current && v === target) || (v === current && u === target) ? 'hot' : '',
+      })),
+      labels: vs.map(v => ({ id: v, text: display(v), tone: done.has(v) ? 'gold' : 'cyan' })),
+    }, vs.map(v => ({ k: `dist[${v}]`, v: display(v) })))
   }
 
-  r.add(2, `全部确定。最终 dist：${vs.map((v) => `${v}=${dist[v]}`).join('，')}。注意 Dijkstra 有个前提：不能有负权边，否则「已确定」的结论会被推翻。`, st(
-    '单源最短路完成'
-  ), vs.map((v) => ({ k: `dist[${v}]`, v: String(dist[v]) })))
-
+  record(6, '从 A 出发，A 的距离为 0。其余顶点先取直达边权，没有直达边记为 ∞。', '初始化直达距离', 'A')
+  while (done.size < vs.length) {
+    const candidates = vs.filter(v => !done.has(v) && dist[v] !== undefined)
+    if (!candidates.length) break
+    const u = candidates.reduce((a, b) => dist[a] <= dist[b] ? a : b)
+    done.add(u)
+    record(10, `未确定的顶点中，${u} 的距离最小。边权非负，确定 dist[${u}] = ${dist[u]}。`,
+      `确定 ${u} 的最短距离为 ${dist[u]}`, u)
+    for (const v of vs) {
+      const weight = weights[u][v]
+      if (done.has(v) || weight === undefined) continue
+      const candidate = dist[u] + weight
+      const sum = `${dist[u]} + ${weight} = ${candidate}`
+      if (candidate >= (dist[v] ?? Infinity)) {
+        record(14, `检查 ${u}→${v}，${sum}，不小于 ${dist[v]}，保持原距离。`, `不更新 ${u}→${v}`, u, v)
+      } else {
+        const old = display(v)
+        dist[v] = candidate
+        record(15, `松弛 ${u}→${v}，${sum}，dist[${v}] 从 ${old} 更新为 ${candidate}。`,
+          `松弛 ${u}→${v}，${old} → ${candidate}`, u, v)
+      }
+    }
+  }
+  record(18, `从 A 出发的最短距离为 ${vs.map(v => v + '=' + display(v)).join('，')}。`, '单源最短路完成')
   return r.frames
 }
 
@@ -428,20 +405,22 @@ function buildBellman() {
 
 /* ==================== 关键路径 ==================== */
 const critCode = [
-  '// 关键路径：在 AOE 网上算 ve / vl',
-  '// ① 拓扑序求最早开始 ve',
-  'for (每个顶点 v 按拓扑序) {',
-  '    for (v 的每条出边 <v, w>) {',
-  '        if (ve[v] + weight < ve[w]) continue;',
-  '        ve[w] = ve[v] + weight;          // 取所有前驱的最大值',
-  '    }',
+  '// 已知拓扑序，源点为 0，汇点为 n-1',
+  'int ve[N] = {}, vl[N];',
+  'for (int v : topo) {',
+  '    for (auto e : incoming[v])',
+  '        ve[v] = max(ve[v], ve[e.from] + e.weight);',
   '}',
-  '// ② 逆拓扑序求最迟开始 vl',
-  'for (每个顶点 v 按逆拓扑序) {',
-  '    for (v 的每条出边 <v, w>)',
-  '        vl[v] = min(vl[v], vl[w] - weight);',
+  'int total = ve[n - 1];',
+  'for (int v : topo) vl[v] = total;',
+  'for (int v : reverseTopo) {',
+  '    for (auto e : outgoing[v])',
+  '        vl[v] = min(vl[v], vl[e.to] - e.weight);',
   '}',
-  '// ③ 时间余量 d = vl - ve，d == 0 的活动就是关键活动',
+  'for (auto e : activities) {',
+  '    int d = vl[e.to] - e.weight - ve[e.from];',
+  '    if (d == 0) MarkCritical(e);',
+  '}',
 ]
 
 function buildCritical() {
@@ -465,6 +444,7 @@ function buildCritical() {
   const st = (note, extra = {}) => ({
     kind: 'graph',
     directed: true,
+    current: extra.current,
     nodes: nodes.map((n) => ({ ...n })),
     edges: arcs.map(([u, v, w]) => ({
       u, v, w,
@@ -479,50 +459,46 @@ function buildCritical() {
   })
 
   r.add(1, 'AOE 网：顶点是事件，有向边是活动，边权是持续时间。关键路径就是「总工期最长的那条路」，它决定了整个工程最早什么时候完工。', st(
-    'AOE 网：7 个活动，6 个事件'
+    'AOE 网：7 个活动，6 个事件', { phase: 've' }
   ), [{ k: '事件', v: '6' }, { k: '活动', v: '7' }])
 
-  // 正向求 ve
-  const topo = ['v1', 'v2', 'v3', 'v4', 'v5', 'v6']
-  topo.forEach((v) => {
-    r.add(6, `按拓扑序处理 ${v}：ve(${v}) = 所有前驱「ve + 边权」的最大值 = ${ve[v]}。为什么取最大？因为要等所有前置活动都干完。`, st(
-      `正向：ve(${v}) = ${ve[v]}`,
-      { phase: 've' }
-    ), [{ k: 've', v: `${v}=${ve[v]}` }])
-    arcs.filter(([a]) => a === v).forEach(([a, b, w]) => {
-      ve[b] = Math.max(ve[b], ve[a] + w)
-    })
-  })
+  const topo = nodes.map(n => n.id)
+  for (const v of topo) {
+    const incoming = arcs.filter(([, to]) => to === v)
+    for (const [from, , weight] of incoming) {
+      ve[v] = Math.max(ve[v], ve[from] + weight)
+    }
+    const terms = incoming.map(([from, , w]) => `${ve[from]} + ${w}`)
+    const rule = terms.length ? `max(${terms.join(', ')})` : '源点初值'
+    recordTime(incoming.length ? 4 : 1, 've', v, ve[v], rule, incoming)
+  }
 
   const total = ve.v6
-  r.add(6, `终点 v6 的 ve = ${total}，这就是整个工程的最短工期——不管怎么排，都不可能比 ${total} 更快。`, st(
-    `工期 = ${total}`,
-    { phase: 've' }
-  ), [{ k: '总工期', v: String(total) }])
+  r.add(6, `汇点 v6 的最早发生时间为 ${total}，即最短工期。`, st(`工期 = ${total}`, { phase: 've' }),
+    [{ k: '总工期', v: String(total) }])
 
-  // 反向求 vl
-  nodes.forEach((n) => (vl[n.id] = total))
-  ;['v6', 'v5', 'v4', 'v3', 'v2', 'v1'].forEach((v) => {
-    r.add(11, `逆拓扑求 vl(${v})：vl(${v}) = 所有后继「vl − 边权」的最小值 = ${vl[v]}。vl 是「最晚可以什么时候开始，还不能耽误总工期」。`, st(
-      `反向：vl(${v}) = ${vl[v]}`,
-      { phase: 'vl' }
-    ), [{ k: 'vl', v: `${v}=${vl[v]}` }])
-    arcs.filter(([a]) => a === v).forEach(([a, b, w]) => {
-      vl[a] = Math.min(vl[a], vl[b] - w)
-    })
-  })
+  for (const v of topo) vl[v] = total
+  for (const v of topo.slice().reverse()) {
+    const outgoing = arcs.filter(([from]) => from === v)
+    for (const [, to, weight] of outgoing) {
+      vl[v] = Math.min(vl[v], vl[to] - weight)
+    }
+    const terms = outgoing.map(([, to, w]) => `${vl[to]} − ${w}`)
+    const rule = terms.length ? `min(${terms.join(', ')})` : '汇点取总工期'
+    recordTime(outgoing.length ? 10 : 7, 'vl', v, vl[v], rule, outgoing)
+  }
 
-  const crit = arcs.filter(([u, v, w]) => {
-    const e = ve[u]
-    const l = vl[v] - w
-    return e === l
-  })
+  function recordTime(line, phase, v, time, rule, edges) {
+    const label = `${phase}(${v})`
+    const direction = phase === 've' ? '正向求最早发生时间' : '逆向求最迟发生时间'
+    r.add(line, `${direction}，${label} = ${rule} = ${time}。`,
+      st(`${label} = ${time}`, { phase, crit: edges, current: v }), [{ k: label, v: String(time) }])
+  }
 
-  r.add(13, `关键活动的最早和最迟开始时间相等，也就是一点余量都没有：${crit.map(([u, v]) => `${u}→${v}`).join('、')}。这条路上的任何一天延误，总工期都会跟着延。`, st(
-    `关键路径：${crit.map(([u, v]) => `${u}→${v}`).join('、')}`,
-    { crit }
-  ), [{ k: '关键活动', v: String(crit.length) }, { k: '总工期', v: String(total) }])
-
+  const crit = arcs.filter(([u, v, w]) => vl[v] - w - ve[u] === 0)
+  r.add(14, `关键活动的最早和最迟开始时间相等，余量为 0。共 ${crit.length} 条关键活动，工期为 ${total}。`,
+    st('高亮关键活动，顶点显示最早 / 最迟发生时间', { crit }),
+    [{ k: '关键活动', v: String(crit.length) }, { k: '总工期', v: String(total) }])
   return r.frames
 }
 

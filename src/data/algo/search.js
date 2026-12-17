@@ -5,100 +5,57 @@ import { withIntegerInput, recorder, arrState, mk } from './_util'
 
 /* ==================== 顺序查找-乱序表 ==================== */
 const unsortedCode = [
-  '// 顺序查找：从头到尾逐个比对',
-  'int Search_Seq(SSTable ST, ElemType key) {',
-  '    ST.elem[0] = key;               // 哨兵：省掉 i >= 0 的判断',
-  '    int i;',
-  '    for (i = ST.length; ST.elem[i] != key; --i);',
-  '    return i;                       // 返回 0 表示没找到',
-  '}',
-  '',
-  '// 平均查找长度 ASL = (n + 1) / 2',
-]
-
-function buildSeqUnsorted() {
-  const r = recorder()
-  const arr = [38, 12, 65, 27, 90, 5, 43]
-  const key = 27
-
-  const st = (i, done = [], extra = {}) =>
-    arrState(arr, {
-      note: `查找 ${key}　　已比较 ${i + 1} 次`,
-      highlight: i >= 0 && i < arr.length ? [i] : [],
-      sorted: done,
-      markers: i >= 0 && i < arr.length ? [mk(i, 'i', 'gold')] : [],
-      ...extra,
-    })
-
-  r.add(2, `在乱序表 ${arr.join(', ')} 里找 ${key}。乱序意味着没有任何规律可用，只能一个一个看。`, st(-1), [
-    { k: 'key', v: String(key) },
-    { k: '表长', v: String(arr.length) },
-  ])
-
-  for (let i = 0; i < arr.length; i += 1) {
-    const hit = arr[i] === key
-    r.add(4, `比对第 ${i + 1} 个元素 ${arr[i]}：${hit ? `就是它，返回下标 ${i}。` : '不是，继续往后。'}`, st(i, Array.from({ length: i }, (_, k) => k)), [
-      { k: 'i', v: String(i) },
-      { k: '比较次数', v: String(i + 1) },
-    ])
-    if (hit) {
-      r.add(5, `找到了，下标 ${i}。总共比了 ${i + 1} 次。顺序查找的平均查找长度是 (n+1)/2 = ${((arr.length + 1) / 2).toFixed(1)}，也就是平均要翻一半表。`, st(i), [
-        { k: '结果', v: `下标 ${i}` },
-        { k: 'ASL', v: `${((arr.length + 1) / 2).toFixed(1)}` },
-      ])
-      break
-    }
-  }
-
-  return r.frames
-}
-
-/* ==================== 顺序查找-有序表 ==================== */
-const sortedCode = [
-  '// 有序表的顺序查找：遇到更大的就可以提前结束',
-  'int Search_Ordered(SSTable ST, ElemType key) {',
-  '    for (int i = 1; i <= ST.length; i++) {',
-  '        if (ST.elem[i] == key) return i;       // 找到',
-  '        if (ST.elem[i] > key) return 0;        // 已经更大，后面不可能有',
+  '// 顺序查找从下标 0 开始，未命中返回 -1',
+  'int Search_Seq(const int a[], int n, int key) {',
+  '    for (int i = 0; i < n; ++i) {',
+  '        if (a[i] == key) return i;',
   '    }',
-  '    return 0;',
+  '    return -1;',
   '}',
 ]
 
-function buildSeqSorted() {
+const sortedCode = [
+  '// 升序表可以在首次超过目标值时结束',
+  'int Search_Ordered(const int a[], int n, int key) {',
+  '    for (int i = 0; i < n; ++i) {',
+  '        if (a[i] == key) return i;',
+  '        if (a[i] > key) return -1;',
+  '    }',
+  '    return -1;',
+  '}',
+]
+
+function buildSequential(arr, key, ordered) {
   const r = recorder()
-  const arr = [5, 12, 27, 38, 43, 65, 90]
-  const key = 30
-
-  const st = (i, done = []) =>
-    arrState(arr, {
-      note: `查找 ${key}　　已比较 ${i + 1} 次`,
-      highlight: i >= 0 && i < arr.length ? [i] : [],
-      sorted: done,
-      markers: i >= 0 && i < arr.length ? [mk(i, 'i', 'gold')] : [],
-    })
-
-  r.add(1, `在有序表 ${arr.join(', ')} 里找 ${key}。表有序就多了一个信息：一旦遇到比 key 大的元素，后面的全部更大，可以直接停。`, st(-1), [
-    { k: 'key', v: String(key) },
-    { k: '有序', v: '是' },
-  ])
-
-  for (let i = 0; i < arr.length; i += 1) {
-    if (arr[i] === key) {
-      r.add(3, `第 ${i + 1} 个就是 ${key}，返回下标 ${i}。`, st(i, Array.from({ length: i }, (_, k) => k)))
-      break
-    }
-    if (arr[i] > key) {
-      r.add(4, `${arr[i]} > ${key}，查找失败。关键点：只比了 ${i + 1} 次就停了，后面 3 个元素根本不用看。`, st(i, Array.from({ length: i }, (_, k) => k)))
-      r.add(6, `失败情况下，有序表平均只要比 (n+1)/2 次就能判定不存在，比乱序表的 n 次少一半。这点优势在数据量大时很明显。`, st(-1, arr.map((_, k) => k)), [
-        { k: '比较次数', v: String(i + 1) },
-        { k: '省下', v: `${arr.length - i - 1} 次` },
-      ])
-      break
-    }
-    r.add(3, `${arr[i]} < ${key}，还没到，继续。`, st(i, Array.from({ length: i }, (_, k) => k)))
+  const record = (line, desc, i, result) => {
+    const count = i + 1
+    r.add(line, desc, arrState(arr, {
+      note: `查找 ${key}，已比较 ${count} 次${result === undefined ? '' : '，返回 ' + result}`,
+      highlight: i < 0 ? [] : [i],
+      markers: i < 0 ? [] : [mk(i, 'i', 'gold')],
+      excluded: Array.from({ length: Math.max(0, i) }, (_, k) => k),
+    }), [
+      { k: 'key', v: String(key) },
+      ...(i < 0 ? [] : [{ k: 'i', v: String(i) }, { k: 'a[i]', v: String(arr[i]) }]),
+      { k: '比较次数', v: String(count) },
+      ...(result === undefined ? [] : [{ k: '返回值', v: String(result) }]),
+    ])
   }
-
+  record(1, `在${ordered ? '升序' : '乱序'}表中查找 ${key}。从下标 0 向右扫描，每检查一个元素计一次比较。`, -1)
+  for (const [i, value] of arr.entries()) {
+    if (value === key) {
+      record(3, `a[${i}] = ${key}，命中目标。`, i)
+      record(3, `共比较 ${i + 1} 次，返回零基下标 ${i}。`, i, i)
+      return r.frames
+    }
+    if (ordered && value > key) {
+      record(4, `a[${i}] = ${value} > ${key}，后续元素也大于目标，提前停止。`, i)
+      record(4, `比较 ${i + 1} 次后返回 -1，剩余 ${arr.length - i - 1} 个元素无需检查。`, i, -1)
+      return r.frames
+    }
+    record(ordered ? 4 : 3, `a[${i}] = ${value} ${ordered ? '<' : '≠'} ${key}，继续向右扫描。`, i)
+  }
+  record(ordered ? 6 : 5, '扫描结束，未命中，返回 -1。', arr.length - 1, -1)
   return r.frames
 }
 
@@ -172,29 +129,32 @@ function buildBinarySearch() {
 
 /* ==================== 红黑树 ==================== */
 const rbCode = [
-  '// 红黑树：用颜色约束代替严格高度平衡',
-  '// 性质：根黑、红节点的孩子必黑、各路径黑高相同',
-  '// 结果：最长路径 ≤ 最短路径的 2 倍',
-  '',
+  '// 空叶视为黑色，插入后恢复红黑性质',
   'void Insert(RBTree &T, int key) {',
-  '    RBNode *z = NewNode(key);        // 新节点默认染红',
-  '    BSTInsert(T, z);                 // 先按 BST 规则挂到叶子',
-  '    InsertFixup(T, z);               // 红红相连再修',
-  '}',
-  '',
-  'void InsertFixup(RBTree &T, RBNode *z) {',
-  '    while (z->parent->color == RED) {',
-  '        if (uncle->color == RED) {        // 叔叔红：只变色',
-  '            parent->color = BLACK;',
-  '            uncle->color = BLACK;',
-  '            grandparent->color = RED;     // 冲突上移两层',
-  '            z = grandparent;',
-  '        } else {                          // 叔叔黑：旋转',
-  '            Rotate(T, z);                 // LL/RR/LR/RL 四种',
-  '            break;',
-  '        }',
+  '    Node *p = NULL, *cur = T.root;',
+  '    while (cur) {',
+  '        p = cur;',
+  '        cur = key < p->key ? p->left : p->right;',
   '    }',
-  '    T->root->color = BLACK;               // 根永远黑',
+  '    Node *z = AttachRed(T, p, key);',
+  '    while (z->parent && IsRed(z->parent)) {',
+  '        Node *dad = z->parent, *g = dad->parent;',
+  '        Node *u = Uncle(z);',
+  '        if (IsRed(u)) {',
+  '            dad->color = u->color = BLACK; g->color = RED; z = g;',
+  '            continue;',
+  '        }',
+  '        if (dad == g->left && z == dad->right) {',
+  '            RotateLeft(T, dad); dad = z;',
+  '        } else if (dad == g->right && z == dad->left) {',
+  '            RotateRight(T, dad); dad = z;',
+  '        }',
+  '        dad->color = BLACK; g->color = RED;',
+  '        if (dad == g->left) RotateRight(T, g);',
+  '        else RotateLeft(T, g);',
+  '        break;',
+  '    }',
+  '    T.root->color = BLACK;',
   '}',
 ]
 
@@ -209,13 +169,12 @@ function buildRb(vals) {
 
   const newNode = (val) => ({ id: (seq += 1), val, color: RR, left: null, right: null, parent: null })
 
-  /* 把实时结构拍成帧 state：颜色 → tone，旋转中的节点染 rot */
+  /* 保留真实颜色，用 active 和 path 标出当前操作。 */
   const snap = (note, opts = {}) => {
     const nodes = []
     const walk = (n) => {
       if (!n) return
-      let tone = n.color === RR ? 'red' : 'black'
-      if (opts.toneOf && opts.toneOf[n.id]) tone = opts.toneOf[n.id]
+      const tone = n.color === RR ? 'red' : 'black'
       nodes.push({
         id: n.id,
         val: String(n.val),
@@ -251,12 +210,12 @@ function buildRb(vals) {
   const v = (extra) => [
     { k: '节点数', v: String(seq) },
     { k: '根', v: root ? `${root.val}(${root.color})` : '—' },
-    { k: '黑高', v: String(blackH()) },
+    { k: '最左路径黑节点数', v: String(blackH()) },
     ...(extra || []),
   ]
 
   const isRed = (n) => !!n && n.color === RR
-  const isBlack = (n) => !n || n.color === BB
+
 
   const rotateLeft = (x) => {
     const y = x.right
@@ -281,7 +240,7 @@ function buildRb(vals) {
     x.parent = y
   }
 
-  r.add(2, '红黑树不追求严格高度平衡，只要求「最长路径 ≤ 最短路径的 2 倍」。代价是查询略慢于 AVL，收益是插入删除的旋转次数少得多。空树开场，依次插入 ' + seqVals.join('、') + '。', snap(
+  r.add(0, '红黑树要求根为黑色，红节点没有红孩子，各条根到空叶的路径上黑节点数相同。依次插入 ' + seqVals.join('、') + '。', snap(
     '空树开始，依次插入 ' + seqVals.join('、')
   ), v([{ k: '待插入', v: seqVals.join(',') }]))
 
@@ -290,16 +249,19 @@ function buildRb(vals) {
     let p = null
     let cur = root
     const trail = []
+    if (!root) r.add(2, `树为空，${key} 将成为根。`, snap('空树，准备插入根'), v([{ k: '插入值', v: String(key) }]))
     while (cur) {
       trail.push(cur.id)
       p = cur
-      if (key < cur.val) cur = cur.left
-      else cur = cur.right
+      const left = key < p.val
+      cur = left ? p.left : p.right
+      const direction = left ? '左' : '右'
+      const next = cur ? String(cur.val) : 'NULL'
+      const compare = `${key} ${left ? '<' : '>'} ${p.val}`
+      r.add(5, `插入 ${key}，${compare}，向${direction}走到 ${next}。${cur ? '' : '找到插入位置。'}`,
+        snap(`${compare}，向${direction} → ${next}`, { path: trail, active: p.id }),
+        v([{ k: '插入值', v: String(key) }, { k: 'p', v: String(p.val) }, { k: 'cur', v: next }]))
     }
-    r.add(6, `插入 ${key}：从根开始比，${key} ${p ? (key < p.val ? '<' : '>') + ' ' + p.val + '，往' + (key < p.val ? '左' : '右') + '走' : '树还是空的，直接当根'}。BST 的落点一定是叶子。`, snap(
-      `沿 BST 下探到叶子：${trail.length ? trail.length + ' 步' : '空树'}`,
-      { path: trail }
-    ), v([{ k: '插入值', v: String(key) }, { k: '下探步数', v: String(trail.length) }]))
 
     const z = newNode(key)
     if (!p) root = z
@@ -307,9 +269,9 @@ function buildRb(vals) {
     else p.right = z
     z.parent = p
 
-    r.add(5, `${key} 挂到${p ? ' ' + p.val + ' 的' + (key < p.val ? '左' : '右') + '孩子' : '根位置'}上，颜色默认是红。为什么默认红？染红不改变黑高，只可能违反「红红相连」这一条，修起来只有一种冲突。`, snap(
+    r.add(7, `${key} 挂到${p ? ' ' + p.val + ' 的' + (key < p.val ? '左' : '右') + '孩子' : '根位置'}上，颜色默认是红。为什么默认红？染红不改变黑高，只可能违反「红红相连」这一条，修起来只有一种冲突。`, snap(
       `插入 ${key}（红色）`,
-      { toneOf: { [z.id]: 'new' }, active: z.id, path: trail }
+      { active: z.id, path: trail }
     ), v([{ k: '插入值', v: String(key) }, { k: '新节点色', v: '红' }]))
 
     /* ---------- 阶段二：fixup ---------- */
@@ -323,7 +285,7 @@ function buildRb(vals) {
 
       r.add(11, `父节点 ${dad.val} 也是红的 —— 出现「红红相连」，违反性质 4。现在看叔叔（${grand ? grand.val : '无'}的另一个孩子）：${uncle ? uncle.val + ' 是' + (uncle.color === RR ? '红' : '黑') : '不存在，算黑'}。`, snap(
         `冲突：父 ${dad.val} 红，叔叔 ${uncle ? uncle.val + uncle.color : '空（黑）'}`,
-        { path: [dad.id, grand ? grand.id : dad.id], active: n.id, toneOf: { [n.id]: 'new' } }
+        { path: [dad.id, grand ? grand.id : dad.id], active: n.id }
       ), v([{ k: '当前节点', v: String(n.val) }, { k: '冲突', v: '红红相连' }]))
 
       if (isRed(uncle)) {
@@ -332,58 +294,37 @@ function buildRb(vals) {
         uncle.color = BB
         grand.color = RR
         n = grand
-        r.add(13, `叔叔是红的：不用旋转。把父 ${dad.val} 和叔叔 ${uncle.val} 都刷黑，祖父 ${grand.val} 刷红。这样这一层的黑高不变，但冲突被推到了祖父身上，继续往上查。`, snap(
+        r.add(12, `叔叔是红的：不用旋转。把父 ${dad.val} 和叔叔 ${uncle.val} 都刷黑，祖父 ${grand.val} 刷红。这样这一层的黑高不变，但冲突被推到了祖父身上，继续往上查。`, snap(
           '变色：父叔变黑、祖父变红，冲突上移',
           { active: n.id, path: [n.id] }
         ), v([{ k: '处理后', v: '冲突上移到 ' + n.val }]))
       } else {
         /* 情况二：叔叔黑 → 旋转 */
-        let y = n
+        let pivot = dad
         if (dad === grand.left && n === dad.right) {
-          r.add(17, `叔叔是黑的，且 ${n.val} 是父的右孩子 —— 这是 LR 型。先对父 ${dad.val} 左旋，把它掰成 LL 型，再统一处理。`, snap(
-            'LR 型：先对父左旋',
-            { active: dad.id, path: [dad.id, n.id], toneOf: { [dad.id]: 'rot' } }
-          ), v([{ k: '形态', v: 'LR' }]))
           rotateLeft(dad)
-          y = dad
-          r.add(17, `左旋后 ${n.val} 顶到父的位置，${dad.val} 变成它的左孩子，形态变成 LL 型。`, snap(
-            'LR → LL，形态统一了',
-            { active: n.id, path: [n.id], toneOf: { [n.id]: 'rot' } }
-          ), v([{ k: '形态', v: 'LL' }]))
+          pivot = n
+          r.add(16, `LR 型，先对父节点 ${dad.val} 左旋，${n.val} 上移，转为 LL 型。`,
+            snap('LR → LL，父节点左旋', { active: n.id }), v([{ k: '形态', v: 'LL' }]))
         } else if (dad === grand.right && n === dad.left) {
-          r.add(17, `叔叔是黑的，且 ${n.val} 是父的左孩子 —— 这是 RL 型。先对父 ${dad.val} 右旋，掰成 RR 型。`, snap(
-            'RL 型：先对父右旋',
-            { active: dad.id, path: [dad.id, n.id], toneOf: { [dad.id]: 'rot' } }
-          ), v([{ k: '形态', v: 'RL' }]))
           rotateRight(dad)
-          y = dad
-          r.add(17, `右旋后 ${n.val} 顶上来，${dad.val} 变成右孩子，形态变成 RR 型。`, snap(
-            'RL → RR，形态统一了',
-            { active: n.id, path: [n.id], toneOf: { [n.id]: 'rot' } }
-          ), v([{ k: '形态', v: 'RR' }]))
+          pivot = n
+          r.add(18, `RL 型，先对父节点 ${dad.val} 右旋，${n.val} 上移，转为 RR 型。`,
+            snap('RL → RR，父节点右旋', { active: n.id }), v([{ k: '形态', v: 'RR' }]))
         }
+        pivot.color = BB
+        grand.color = RR
+        const right = pivot === grand.left
+        const direction = right ? '右旋' : '左旋'
+        r.add(20, `将 ${pivot.val} 染黑、${grand.val} 染红，准备对 ${grand.val} ${direction}。`,
+          snap(`换色，准备${direction}`, { active: pivot.id, path: [pivot.id, grand.id] }),
+          v([{ k: '待旋转', v: String(grand.val) }]))
+        if (right) rotateRight(grand)
+        else rotateLeft(grand)
+        r.add(right ? 21 : 22, `对 ${grand.val} ${direction}，${pivot.val} 成为子树根，${grand.val} 成为它的${right ? '右' : '左'}孩子。`,
+          snap(`${direction}完成，子树根为 ${pivot.val}`, { active: pivot.id }),
+          v([{ k: '子树根', v: String(pivot.val) }]))
 
-        const g = y.parent
-        const gp = g.parent
-        g.color = BB
-        gp.color = RR
-        r.add(13, `先换色：祖父 ${gp.val} 刷红、父 ${g.val} 刷黑，保证旋转后黑高不变。`, snap(
-          `换色：${gp.val} 红、${g.val} 黑`,
-          { active: g.id, path: [g.id, gp.id] }
-        ), v([{ k: '待旋转', v: String(gp.val) }]))
-
-        r.add(17, `再旋转：对祖父 ${gp.val} ${g === gp.left ? '右旋' : '左旋'}。${g.val} 升上去当这一段的根，${gp.val} 降为它的${g === gp.left ? '右' : '左'}孩子。红红相连消除，且各路径黑高不变。`, snap(
-          `对 ${gp.val} ${g === gp.left ? '右' : '左'}旋`,
-          { active: gp.id, toneOf: { [gp.id]: 'rot' } }
-        ), v([{ k: '形态', v: g === gp.left ? 'LL' : 'RR' }]))
-
-        if (g === gp.left) rotateRight(gp)
-        else rotateLeft(gp)
-        n = g
-        r.add(17, `旋转完成。整棵子树的黑高没变，红红冲突已消除，fixup 结束。`, snap(
-          `旋转完成，冲突消除`,
-          { active: g.id }
-        ), v([{ k: '节点数', v: String(seq) }]))
         break
       }
     }
@@ -391,18 +332,18 @@ function buildRb(vals) {
     /* 根必须黑 */
     if (root && root.color === RR) {
       root.color = BB
-      r.add(21, `收尾：根节点 ${root.val} 是红的，刷黑。根红只影响性质 2，刷黑同时让整棵树的黑高 +1，不会破坏其他性质。`, snap(
+      r.add(25, `收尾：根节点 ${root.val} 是红的，刷黑。根红只影响性质 2，刷黑同时让整棵树的黑高 +1，不会破坏其他性质。`, snap(
         '根刷黑，性质 2 满足',
         { active: root.id }
-      ), v([{ k: '根', v: root.val + '(B)' }]))
+      ), v())
     } else {
-      r.add(21, `检查完毕：父节点是黑的，没有红红相连；根也是黑的。插入 ${key} 不用再调整。`, snap(
+      r.add(25, `插入 ${key} 后确认根为黑色，红黑性质恢复。`, snap(
         `插入 ${key} 完成，无需调整`
-      ), v([{ k: '节点数', v: String(seq) }]))
+      ), v())
     }
   })
 
-  r.add(2, `最终这棵树有 ${seq} 个节点，黑高 ${blackH()}。任何一条从根到空叶子的路径，黑节点数都是 ${blackH()}，最长路径不超过最短的 2 倍——这就是红黑树「近似平衡」的全部含义。`, snap(
+  r.add(0, `最终这棵树有 ${seq} 个节点，黑高 ${blackH()}。任何一条从根到空叶子的路径，黑节点数都是 ${blackH()}，最长路径不超过最短的 2 倍——这就是红黑树「近似平衡」的全部含义。`, snap(
     `完成：${seq} 个节点，黑高 ${blackH()}`
   ), v([{ k: '性质', v: '全部满足' }]))
 
@@ -726,8 +667,8 @@ function buildHashOpen() {
 }
 
 export const searchDemos = {
-  'search-unsorted': { code: unsortedCode, def: [], input: '', noInput: true, build: () => buildSeqUnsorted() },
-  'search-sorted': { code: sortedCode, def: [], input: '', noInput: true, build: () => buildSeqSorted() },
+  'search-unsorted': { code: unsortedCode, def: [], input: '', noInput: true, build: () => buildSequential([38, 12, 65, 27, 90, 5, 43], 27, false) },
+  'search-sorted': { code: sortedCode, def: [], input: '', noInput: true, build: () => buildSequential([5, 12, 27, 38, 43, 65, 90], 30, true) },
   'binary-search': { code: binCode, def: [], input: '', noInput: true, build: () => buildBinarySearch() },
   'red-black-tree': {
     code: rbCode,

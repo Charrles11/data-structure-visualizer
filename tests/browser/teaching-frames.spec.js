@@ -201,3 +201,51 @@ test('AVL records the first node, LL imbalance and reattached root', async ({ pa
   await step('上一步')
   await code('return Rebalance(T);')
 })
+
+for (const [path, frame, statement, selector, text, variable] of [
+  ['tree/tree-threaded', 4, 'p->lchild = pre;', '.cv__note', '保留 2 的右孩子 5', 'pre 4 → 2'],
+  ['graph/dijkstra', 6, 'dist[v] = candidate;', '.cv__note', '松弛 C→F', 'dist[F] ∞ → 5'],
+  ['graph/critical-path', 10, 'vl[v] = min', '.cv__note', 'vl(v5) = 6', 'vl(v5) 6'],
+  ['search/search-unsorted', 6, 'return i;', '.cv__note', '返回 3', '比较次数 4'],
+  ['search/search-sorted', 6, 'return -1;', '.cv__note', '返回 -1', '比较次数 4'],
+  ['search/red-black-tree', 15, 'key < p->key', '.cv__note', '15 < 20', 'cur 10'],
+  ['sort/merge-sort', 10, 'A[i] <= A[j]', '.merge-buffer', '原 0', 'k 1 → 2'],
+]) {
+  test('P1 frame sync ' + path, async ({ page, isMobile }) => {
+    await page.goto('/algorithms/' + path)
+    const { step, tab, code } = lesson(page, isMobile)
+    if (path === 'sort/merge-sort') {
+      await page.getByLabel('输入演示数据').fill('2,1,2')
+      await page.getByRole('button', { name: '创建', exact: true }).click()
+    }
+    for (let i = 1; i < frame; i++) await step()
+    await expect(page.locator(selector)).toContainText(text)
+    if (path === 'search/red-black-tree') {
+      await expect(page.locator('.cv__focus-ring')).toBeVisible()
+      await expect(page.locator('.cv__node.is-on + .cv__val')).toHaveText('20')
+    }
+    if (path === 'tree/tree-threaded') await expect(page.locator('.cv__thread')).toHaveCount(2)
+    if (path === 'graph/critical-path') await expect(page.locator('.cv__label').filter({ hasText: 'vl6' })).toHaveCount(1)
+    if (isMobile) await page.getByRole('button', { name: /查看变量/ }).tap()
+    await expect(page.locator('.values')).toContainText(variable)
+    await tab('代码')
+    await code(statement)
+    await step('上一步')
+    await step()
+    await code(statement)
+    await tab('画布')
+    await expect(page.locator(selector)).toContainText(text)
+  })
+}
+
+test('P1 left rotation shows the new black root at the rotation statement', async ({ page, isMobile }) => {
+  await page.goto('/algorithms/search/red-black-tree')
+  const { step, tab, code } = lesson(page, isMobile)
+  await page.getByLabel('输入演示数据').fill('10,20,30')
+  await page.getByRole('button', { name: '创建', exact: true }).click()
+  for (let i = 1; i < 13; i++) await step()
+  await expect(page.locator('.cv__note')).toContainText('左旋完成，子树根为 20')
+  await expect(page.locator('.cv__node.tone-black.is-on + .cv__val')).toHaveText('20')
+  await tab('代码')
+  await code('RotateLeft(T, g);')
+})

@@ -194,12 +194,22 @@ const edges = computed(() => {
 /* 线索箭头：虚线指向前驱/后继 */
 const threads = computed(() => {
   const out = []
-  items.value.forEach((n) => {
-    if (n.thread == null) return
-    const t = byId.value.get(n.thread)
-    if (!t) return
-    out.push({ key: `t-${n.id}`, x1: n.cx, y1: n.cy, x2: t.cx, y2: t.cy })
-  })
+  for (const node of items.value) {
+    for (const [side, id] of [['前驱', node.leftThread], ['后继', node.thread]]) {
+      const target = byId.value.get(id)
+      if (!target) continue
+      const dx = target.cx - node.cx
+      const dy = target.cy - node.cy
+      const length = Math.hypot(dx, dy)
+      const x = (node.cx + target.cx) / 2 - dy / length * 65
+      const y = (node.cy + target.cy) / 2 + dx / length * 65
+      const endAngle = Math.atan2(target.cy - y, target.cx - x)
+      const endX = target.cx - (R + 3) * Math.cos(endAngle)
+      const endY = target.cy - (R + 3) * Math.sin(endAngle)
+      out.push({ key: side + node.id, label: `${node.val} 的${side}为 ${target.val}`,
+        d: `M${node.cx},${node.cy} Q${x},${y} ${endX},${endY}` })
+    }
+  }
   return out
 })
 
@@ -227,16 +237,10 @@ const hints = computed(() => {
 
     <line v-for="e in edges" :key="e.key" :x1="e.x1" :y1="e.y1" :x2="e.x2" :y2="e.y2" class="cv__edge" :class="{ 'is-hot': e.hot, 'is-related': e.related }" />
 
-    <line
-      v-for="t in threads"
-      :key="t.key"
-      :x1="t.x1"
-      :y1="t.y1"
-      :x2="t.x2"
-      :y2="t.y2"
-      class="cv__thread"
-      marker-end="url(#treeArrow)"
-    />
+    <path v-for="t in threads" :key="t.key" :d="t.d" fill="none"
+      class="cv__thread" marker-end="url(#treeArrow)">
+      <title>{{ t.label }}</title>
+    </path>
 
     <g v-for="n in items" :key="n.id" v-bind="nodeProps(n, n.keys?.join('、') ?? n.val ?? n.id)">
       <rect v-if="n.keys" :x="n.cx - n.w / 2 - 6" :y="n.cy - n.h / 2 - 6"
@@ -273,6 +277,9 @@ const hints = computed(() => {
 
       <!-- 普通二叉树节点 -->
       <template v-else>
+        <circle v-if="n.on && (n.tone === 'black' || n.tone === 'red')"
+          :cx="n.cx" :cy="n.cy" :r="R + 5" class="cv__focus-ring"
+          fill="none" stroke="var(--cv-amber)" stroke-width="3" />
         <circle
           :cx="n.cx"
           :cy="n.cy"

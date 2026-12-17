@@ -164,8 +164,20 @@ const frame = computed(() => {
       <line :x1="60" :x2="VB_W - 60" :y1="layout.baseY" :y2="layout.baseY" class="cv__axis" />
     </g>
 
+    <g v-if="state.buffer" class="merge-buffer">
+      <text :x="layout.startX - 14" y="476" class="cv__val">B</text>
+      <g v-for="cell in cells" :key="cell.i">
+        <rect :x="cell.x" y="442" :width="cell.boxW" height="78" rx="8" class="cv__cell"
+          :class="{ 'is-on': state.bufferSlot === cell.i }" />
+        <template v-if="state.buffer[cell.i]">
+          <text :x="cell.cx" y="474" class="cv__val">{{ state.buffer[cell.i].value }}</text>
+          <text :x="cell.cx" y="501" class="cv__idx">原 {{ state.buffer[cell.i].origin }}</text>
+        </template>
+      </g>
+    </g>
+
     <!-- 方格模式 -->
-    <g v-else ref="itemLayer">
+    <g v-if="!bars" ref="itemLayer">
       <g v-for="c in cells" :key="c.id ?? `slot-${c.i}`" :data-sort-item="c.id" :class="{ 'is-excluded': state?.excluded?.includes(c.i) }">
         <rect
           :x="c.x"

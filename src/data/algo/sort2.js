@@ -218,92 +218,78 @@ function buildHeapSort(vals) {
 
 /* ==================== 归并排序 ==================== */
 const mergeCode = [
-  '// 归并排序：先二分到单元素，再两两合并',
-  'void Merge(int A[], int low, int mid, int high) {',
-  '    int *B = (int *)malloc((high - low + 1) * sizeof(int));',
-  '    int i = low, j = mid + 1, k = 0;',
-  '    while (i <= mid && j <= high) {',
-  '        if (A[i] <= A[j]) B[k++] = A[i++];   // 谁小先放谁',
-  '        else B[k++] = A[j++];',
+  '// 自底向上归并，B 由调用方提供，容量至少为 n',
+  'void MergeSort(int A[], int B[], int n) {',
+  '    for (int width = 1; width < n; width *= 2) {',
+  '        for (int lo = 0; lo + width < n; lo += 2 * width) {',
+  '            int mid = lo + width, end = lo + 2 * width;',
+  '            if (end > n) end = n;',
+  '            int i = lo, j = mid, k = lo;',
+  '            while (i < mid && j < end) {',
+  '                if (A[i] <= A[j]) B[k++] = A[i++];',
+  '                else B[k++] = A[j++];',
+  '            }',
+  '            while (i < mid) B[k++] = A[i++];',
+  '            while (j < end) B[k++] = A[j++];',
+  '            for (k = lo; k < end; ++k) A[k] = B[k];',
+  '        }',
   '    }',
-  '    while (i <= mid) B[k++] = A[i++];',
-  '    while (j <= high) B[k++] = A[j++];',
-  '    for (k = 0, i = low; i <= high; i++, k++) A[i] = B[k];',
-  '}',
-  '',
-  'void MergeSort(int A[], int low, int high) {',
-  '    if (low < high) {',
-  '        int mid = (low + high) / 2;',
-  '        MergeSort(A, low, mid);          // 排左半',
-  '        MergeSort(A, mid + 1, high);     // 排右半',
-  '        Merge(A, low, mid, high);        // 合并',
-  '    }',
+  '    return;',
   '}',
 ]
 
 function buildMergeSort(vals) {
   const arr = vals.slice()
   const n = arr.length
+  const ids = arr.map((_, index) => index)
   const r = recorder()
+  const snapshot = (note, extra) => bars(arr, note, { elementIds: ids, ...extra })
+  r.add(1, `从 ${n} 个单元素段开始，逐轮将相邻有序段合并。原下标用于区分相等的元素。`,
+    snapshot('自底向上归并'), [{ k: 'n', v: String(n) }])
 
-  const st = (note, extra = {}) => bars(arr, note, extra)
-
-  r.add(15, `序列 ${arr.join(', ')}。归并排序完全不管元素大小，只管「先分成单个，再两两合并」。合并两个有序段是它的核心动作。`, st(
-    '8 个元素，先分成 8 个单元素段'
-  ), [{ k: '段长', v: '1' }])
-
-  // 迭代式自底向上，便于演示
   for (let width = 1; width < n; width *= 2) {
-    for (let low = 0; low < n; low += 2 * width) {
-      const mid = Math.min(low + width - 1, n - 1)
-      const high = Math.min(low + 2 * width - 1, n - 1)
-      if (mid >= high) continue
+    r.add(2, `本轮每段最多 ${width} 个元素，末尾没有配对的段保留到下一轮。`,
+      snapshot(`段宽 ${width}`), [{ k: 'width', v: String(width) }])
+    for (let lo = 0; lo + width < n; lo += 2 * width) {
+      const mid = lo + width
+      const end = Math.min(lo + 2 * width, n)
+      const range = Array.from({ length: end - lo }, (_, i) => lo + i)
+      const buffer = Array(n).fill(null)
+      let i = lo
+      let j = mid
+      let k = lo
+      const vars = () => Object.entries({ width, i, j, k }).map(([key, value]) => ({ k: key, v: String(value) }))
+      const segments = `[${lo}, ${mid}) 和 [${mid}, ${end})`
+      r.add(6, `合并 ${segments}，区间含左端、不含右端。i 和 j 指向两段首元素，k 指向 B 的写入位置。`,
+        snapshot(`合并 ${segments}`, { highlight: range, buffer }), vars())
 
-      r.add(4, `合并区间 [${low}, ${mid}] 和 [${mid + 1}, ${high}]：两段内部都已经有序，现在比着头合并。`, st(
-        `合并 [${low},${mid}] + [${mid + 1},${high}]`,
-        { highlight: Array.from({ length: high - low + 1 }, (_, k) => low + k) }
-      ), [{ k: '左段', v: `${low}~${mid}` }, { k: '右段', v: `${mid + 1}~${high}` }])
-
-      const left = arr.slice(low, mid + 1)
-      const right = arr.slice(mid + 1, high + 1)
-      let i = 0
-      let j = 0
-      let k = low
-      while (i < left.length && j < right.length) {
-        if (left[i] <= right[j]) {
-          arr[k] = left[i]
-          i += 1
-        } else {
-          arr[k] = right[j]
-          j += 1
-        }
-        k += 1
+      while (i < mid || j < end) {
+        const both = i < mid && j < end
+        const equal = both && arr[i] === arr[j]
+        const left = j === end || (i < mid && arr[i] <= arr[j])
+        const line = both ? (left ? 8 : 9) : (left ? 11 : 12)
+        const compare = both ? [i, j] : []
+        const reason = equal ? `两侧都是 ${arr[i]}，相等时先取左侧，保持原有顺序`
+          : both ? `${arr[i]} ${left ? '<' : '>'} ${arr[j]}，取${left ? '左' : '右'}侧`
+            : `${left ? '右' : '左'}段已用完，复制另一段的剩余元素`
+        const source = left ? i++ : j++
+        const slot = k++
+        buffer[slot] = { value: arr[source], origin: ids[source] }
+        const note = `A[${source}] → B[${slot}]，值 ${arr[source]}`
+        r.add(line, `${reason}。${note}，原下标 ${ids[source]}。`,
+          snapshot(note, { compare, highlight: [source], buffer, bufferSlot: slot }), vars())
       }
-      while (i < left.length) {
-        arr[k] = left[i]
-        i += 1
-        k += 1
+      for (k = lo; k < end; k++) {
+        arr[k] = buffer[k].value
+        ids[k] = buffer[k].origin
       }
-      while (j < right.length) {
-        arr[k] = right[j]
-        j += 1
-        k += 1
-      }
-
-      r.add(10, `合并完成：[${low}, ${high}] 现在是 ${arr.slice(low, high + 1).join(', ')}，有序。`, st(
-        `[${low},${high}] 已有序`,
-        { highlight: Array.from({ length: high - low + 1 }, (_, k2) => low + k2) }
-      ), [{ k: '段长', v: String(high - low + 1) }])
+      r.add(13, `将 B 的 [${lo}, ${end}) 整段写回 A，得到 ${arr.slice(lo, end).join(', ')}。`,
+        snapshot('写回 A，本段已有序', { highlight: range, buffer }), vars())
     }
-    r.add(16, `宽度 ${width} 的所有合并做完，现在每 ${width * 2} 个元素一段，段内有序。`, st(
-      `第 ${Math.log2(width * 2)} 层完成`
-    ), [{ k: '段长', v: String(width * 2) }])
   }
 
-  r.add(16, `排序完成：${arr.join(', ')}。归并排序需要 O(n) 的辅助空间——就是那个临时数组 B。但它是稳定的，而且不管数据长什么样都是 O(n log n)。`, st(
-    '全部有序', { sorted: arr.map((_, k) => k) }
-  ), [{ k: '空间', v: 'O(n)' }, { k: '稳定性', v: '稳定' }])
-
+  r.add(16, `排序完成，结果为 ${arr.join(', ')}。相等元素保留原顺序，辅助空间为 O(n)。`,
+    snapshot('全部有序', { sorted: arr.map((_, i) => i) }), [{ k: '稳定性', v: '稳定' }])
   return r.frames
 }
 

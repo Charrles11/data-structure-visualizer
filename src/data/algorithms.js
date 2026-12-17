@@ -108,7 +108,7 @@ export const categories = [
       { slug: 'quick-sort-lomuto', name: 'Lomuto 快排', ready: true, learningMode: 'guided', desc: '以区间末元素为基准，逐步比较、交换并观察基准归位。' },
       { slug: 'select-sort', name: '简单选择排序', ready: true, desc: '每轮选最小值和当前位置交换，交换次数最少。' },
       { slug: 'heap-sort', name: '堆排序', ready: true, desc: '建大根堆后反复取堆顶，取完再向下调整，O(n log n) 原地。' },
-      { slug: 'merge-sort', name: '归并排序', ready: true, desc: '不断二分再合并两个有序段，稳定且最坏也是 O(n log n)。' },
+      { slug: 'merge-sort', name: '归并排序', ready: true, desc: '从单元素段开始逐轮归并，稳定且最坏也是 O(n log n)。' },
       { slug: 'radix-sort', name: '基数排序', ready: true, desc: '按位分配收集，不比较关键字，适合位数固定的整数。' },
     ],
   },
