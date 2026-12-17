@@ -136,6 +136,7 @@ function describe(step, prevVars, lines, maxSteps) {
   if (step.phase === 'start') return '开始执行'
   if (step.phase === 'done') return '执行结束'
   if (step.phase === 'limit') return `执行步数到上限（${maxSteps} 步），演示在此截断`
+  if (step.phase === 'fn-block-publish') return `将块内函数 ${fnLabel(step, lines)} 的当前值写入外层绑定`
   if (step.phase === 'fn-declare') return `函数 ${fnLabel(step, lines)} 在进入作用域时已绑定`
   if (step.phase === 'fn-call') return `调用 ${fnLabel(step, lines)}`
   if (step.phase === 'fn-return') return '函数返回，回到上一层'

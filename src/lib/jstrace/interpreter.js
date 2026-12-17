@@ -58,6 +58,7 @@ import {
   evalNode, evalCall, createClassFromNode,
   detectClosureVarNames, isConsoleLog, detectPhase,
   nodeLine, findNextLine, setGlobalTrackClosures, seedTDZ, initializeStatementList,
+  initializeVariableScope, publishBlockFunction,
   bindVariable, bindPattern, copyScope, mergeScope, collectLexicalNames, enterFunctionScope, enterCatchScope,
   evalAssign, evalUpdate, resolveWriteTarget, writeLoopTarget
 } from './evaluator.js';
@@ -203,6 +204,7 @@ export function interpret(code, options = {}) {
 
   const steps = [];
   const vars = {};
+  initializeVariableScope(ast.body, vars);
   initializeStatementList(ast.body, vars);
   const output = [];
   const state = { memOps: 0, comps: 0, extra: {}, _stepCount: 0, _maxSteps: options.maxSteps ?? MAX_STEPS };
@@ -820,8 +822,7 @@ function walkIfStatement(stmt, nextLi, vars, output, lines, steps, state, option
     if (block.type === 'BlockStatement') {
       walkBlockBody(block.body, null, vars, output, lines, steps, state, options, depth + 1);
     } else {
-      if (block.type === 'FunctionDeclaration') initializeStatementList([block], vars);
-      walkStatement(block, null, vars, output, lines, steps, state, options, depth + 1);
+      walkBlockBody([block], null, vars, output, lines, steps, state, options, depth + 1);
     }
     // Skip else
     if (stmt.alternate) {
@@ -857,8 +858,7 @@ function walkIfStatement(stmt, nextLi, vars, output, lines, steps, state, option
         if (stmt.alternate.type === 'BlockStatement') {
           walkBlockBody(stmt.alternate.body, null, vars, output, lines, steps, state, options, depth + 1);
         } else {
-          if (stmt.alternate.type === 'FunctionDeclaration') initializeStatementList([stmt.alternate], vars);
-          walkStatement(stmt.alternate, null, vars, output, lines, steps, state, options, depth + 1);
+          walkBlockBody([stmt.alternate], null, vars, output, lines, steps, state, options, depth + 1);
         }
       }
     }
@@ -1009,12 +1009,13 @@ function walkWhileStatement(stmt, nextLi, vars, output, lines, steps, state, opt
 function walkFunctionDeclaration(stmt, nextLi, vars, output, lines, steps, state, options) {
   const li = nodeLine(stmt);
   const name = stmt.id.name;
-  // The binding was initialized when the enclosing statement list was entered.
+  const published = publishBlockFunction(stmt, vars);
+  if (published) state.memOps++;
   if (options.trackCalls) {
     state.extra.calls = state.extra.calls || 0;
   }
 
-  let fnPhase = 'fn-declare';
+  let fnPhase = published ? 'fn-block-publish' : 'fn-declare';
   // trackClosures: check if this function itself closes over outer vars
   if (options.trackClosures) {
     const fn = vars[name];

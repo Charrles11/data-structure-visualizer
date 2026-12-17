@@ -76,6 +76,31 @@ test('在声明前调用普通函数也能运行并显示更新后的数组', as
   await expectOutput(page, '[5]')
 })
 
+test('非严格块声明运行后，编辑器能在块外调用该函数', async ({ page, isMobile }) => {
+  await page.goto('/editor')
+  await runSource(page, [
+    'if (true) {',
+    '  function f() { return 7; }',
+    '}',
+    'console.log(f());',
+  ].join('\n'), isMobile)
+  await expectOutput(page, '7')
+})
+
+test('严格模式在块内仍可提前调用，块外没有函数绑定', async ({ page, isMobile }) => {
+  await page.goto('/editor')
+  await runSource(page, [
+    '"use strict";',
+    'const values = [];',
+    '{',
+    '  values.push(f());',
+    '  function f() { return 7; }',
+    '}',
+    'console.log(values, typeof f);',
+  ].join('\n'), isMobile)
+  await expectOutput(page, '[7] undefined')
+})
+
 test('const 解构写入报对应行并保留此前帧及成功草稿', async ({ page, isMobile }) => {
   await page.goto('/editor')
   const good = 'let x = 1;\n[x] = [2];\nconsole.log(x);'

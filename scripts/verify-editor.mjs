@@ -431,4 +431,75 @@ test('遇到声明语句时不会重绑已提升或后来被修改的函数', ()
   assert.deepEqual(result.output, ['[2,1,3]'])
 })
 
+test('非严格块在进入时可以调用，执行声明后才更新外层绑定', () => {
+  const source = [
+    'const read = () => f;',
+    'const arr = [];',
+    'console.log(f);',
+    'if (true) {',
+    '  arr.push(f());',
+    '  console.log(read());',
+    '  function f() { return 7; }',
+    '}',
+    'const published = read();',
+    'console.log(arr, published());',
+  ].join('\n')
+  const result = runCode(source)
+  assert.equal(result.error, null)
+  assert.deepEqual(result.output, ['undefined', 'undefined', '[7] 7'])
+  const publication = result.frames.find(frame => frame.line === 6)
+  assert.match(publication?.desc, /写入外层绑定/)
+})
+
+test('未执行的声明保持外层 undefined，已跳过的声明不覆盖现有值', () => {
+  const cases = [
+    ['if (false) { function f() { return 7; } } console.log(f);', ['undefined']],
+    ['try { throw 1; function f() { return 7; } } catch (err) {} console.log(f);', ['undefined']],
+    ['var f = 3; if (false) { function f() { return 7; } } console.log(f);', ['3']],
+    ['switch (1) { case 1: console.log(f()); break; case 2: function f() { return 7; } } console.log(f);', ['7', 'undefined']],
+    ['if (true) function f() { return 7; } else function g() { return 8; } console.log(f(), g);', ['7 undefined']],
+  ]
+  for (const [source, expected] of cases) {
+    const result = runCode(source)
+    assert.equal(result.error, null, source)
+    assert.deepEqual(result.output, expected, source)
+  }
+})
+
+test('非严格块的外层绑定留在所属函数，参数与词法绑定不会被覆盖', () => {
+  const cases = [
+    ['const a = [0].map(() => { if (true) { function f() { return 7; } } return f(); }); console.log(a, typeof f);', ['[7] undefined']],
+    ['function g() { let n = 3; var f = 1; { function f() { return n + 4; } } return f(); } const v = g(); console.log(v, typeof f);', ['7 undefined']],
+    ['function g(f) { { function f() { return 7; } } return f; } console.log(g(5));', ['5']],
+    ['const f = 3; { function f() { return 7; } console.log(f()); } console.log(f);', ['7', '3']],
+    ['{ let f = 3; { function f() { return 7; } } console.log(f); } console.log(typeof f);', ['3', 'undefined']],
+    ['for (let f of [3]) { { function f() { return 7; } } console.log(f); } console.log(typeof f);', ['3', 'undefined']],
+    ['try { throw 3; } catch (f) { { function f() { return 7; } } console.log(f); } console.log(f());', ['3', '7']],
+    ['try { throw {f: 3}; } catch ({f}) { { function f() { return 7; } } console.log(f); } console.log(typeof f);', ['3', 'undefined']],
+    ['{ f = () => 9; function f() { return 7; } } console.log(f());', ['9']],
+  ]
+  for (const [source, expected] of cases) {
+    const result = runCode(source)
+    assert.equal(result.error, null, source)
+    assert.deepEqual(result.output, expected, source)
+  }
+})
+
+test('严格脚本、带指令的函数和继承严格模式的回调均保留块级作用域', () => {
+  const cases = [
+    ['"use strict"; { console.log(f()); function f() { return 7; } } console.log(typeof f);', ['7', 'undefined']],
+    ['function g() { "use strict"; { function f() { return 7; } } return typeof f; } console.log(g());', ['undefined']],
+    ['"use strict"; const a = [0].map(() => { { function f() { return 7; } } return typeof f; }); console.log(a);', ['["undefined"]']],
+    ['class Demo { run() { { function f() { return 7; } } return typeof f; } } const d = new Demo(); console.log(d.run());', ['undefined']],
+  ]
+  for (const [source, expected] of cases) {
+    const result = runCode(source)
+    assert.equal(result.error, null, source)
+    assert.deepEqual(result.output, expected, source)
+  }
+  const outside = runCode('"use strict";\n{ function f() { return 7; } }\nf();')
+  assert.match(outside.error, /ReferenceError.*f is not defined/)
+  assert.equal(outside.diagnostic.line, 3)
+})
+
 console.log(`\n${passed} cases passed`)
