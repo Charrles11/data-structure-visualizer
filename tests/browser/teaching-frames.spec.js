@@ -129,6 +129,54 @@ test('stack Pop retains the old slot outside the live stack and steps back clean
   await expect(page.locator('.is-excluded')).toHaveCount(0)
 })
 
+for (const [slug, values] of [
+  ['link-double-no-head', ['30', '20', '25', '10']],
+  ['link-double-head', ['Ø', '30', '25', '20', '10']],
+]) {
+  test(slug + ' 双链表改线、语言切换、回退和尾插', async ({ page, isMobile }) => {
+    await page.goto('/algorithms/list/' + slug)
+    const { step, tab, code } = lesson(page, isMobile)
+    const language = page.getByLabel('选择代码语言')
+    const assignment = 's->next = p->next;'
+    await step()
+    await tab('代码')
+    await code(assignment)
+    await language.selectOption('cpp')
+    await code(assignment)
+    await step()
+    await code(assignment)
+    await tab('画布')
+    await expect(page.locator('.cv__link.is-hot:not(.is-prior)')).toHaveCount(1)
+    await step('上一步')
+    await expect(page.locator('.cv__link.is-hot')).toHaveCount(0)
+    await step()
+    await tab('代码')
+    await language.selectOption('c')
+    for (const statement of ['p->next->prior = s;', 's->prior = p;', 'p->next = s;']) {
+      await step()
+      await code(statement)
+    }
+    await tab('画布')
+    await expect(page.locator('[data-node-id] .cv__val')).toHaveText(values)
+    await expect(page.locator('.cv__link.is-prior')).toHaveCount(values.length - 1)
+    await expect(page.locator('.cv__link:not(.is-prior)')).toHaveCount(values.length - 1)
+
+    await page.getByLabel('输入演示数据').fill('7')
+    await page.getByRole('button', { name: '创建', exact: true }).click()
+    await step()
+    await step()
+    await expect(page.locator('.wb__desc')).toContainText('跳过')
+    await tab('代码')
+    await code(assignment)
+    await step()
+    await code('s->prior = p;')
+    await step()
+    await code('p->next = s;')
+    await tab('画布')
+    await expect(page.locator('[data-node-id] .cv__val')).toHaveText([...values.filter(v => v === 'Ø'), '7', '25'])
+  })
+}
+
 test('AVL records the first node, LL imbalance and reattached root', async ({ page, isMobile }) => {
   await page.goto('/algorithms/tree/tree-avl')
   const { step, tab, code } = lesson(page, isMobile)

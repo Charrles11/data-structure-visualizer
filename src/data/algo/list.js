@@ -273,7 +273,8 @@ function buildDoubly(vals, headNode, insertVal = 25, afterIdx = 1) {
   })
   if (!headNode && nodes.length) nodes[0].prior = null
 
-  const headId = headNode ? 0 : nodes[0]?.id
+  const position = Math.min(afterIdx, nodes.length - 1)
+  const pNode = nodes[position]
 
   r.add(2, headNode
     ? '双链表带一个头结点。每个节点有两个指针：prior 指前驱，next 指后继，所以可以双向走。'
@@ -281,7 +282,7 @@ function buildDoubly(vals, headNode, insertVal = 25, afterIdx = 1) {
     kind: 'linked',
     doubly: true,
     nodes: nodes.slice(),
-    pointers: [{ id: headId, label: 'p', tone: 'pri' }],
+    pointers: [{ id: pNode.id, label: 'p', tone: 'pri' }],
     active: null,
     newId: null,
     linkFrom: null,
@@ -290,12 +291,13 @@ function buildDoubly(vals, headNode, insertVal = 25, afterIdx = 1) {
   }, [{ k: '结点数', v: String(vals.length) }])
 
   // 演示插入
-  const pNode = nodes[Math.min(afterIdx, nodes.length - 1)] || nodes[0]
   const sId = nextId++
   const sNode = { id: sId, val: insertVal, head: false, next: null, prior: null }
-  const freeNodes = [...nodes.slice(), sNode]
+  // 按插入位置预留画布槽位，实际可达性由 next 和 prior 决定。
+  const freeNodes = nodes.slice()
+  freeNodes.splice(position + 1, 0, sNode)
 
-  r.add(4, `在节点 ${pNode.val} 之后插入新节点 ${insertVal}。先让 s->next 接住 p 原来的后继，这一步只改 s，不动链表。`, {
+  r.add(3, `准备在节点 ${pNode.val} 之后插入 ${insertVal}。先把 p 的原后继保存到 s->next。`, {
     kind: 'linked',
     doubly: true,
     nodes: freeNodes,
@@ -311,7 +313,9 @@ function buildDoubly(vals, headNode, insertVal = 25, afterIdx = 1) {
    * 必须写回 sNode 本体——此处只改 s，链表其余指针还没动。 */
   sNode.next = pNode.next
 
-  r.add(4, `s 的后继已经确定。注意此时 p->next 还指着原来的后继，两个指针指向同一个节点，这是中间状态。`, {
+  r.add(3, sNode.next === null
+    ? '① p 已是尾节点，s->next 也设为 NULL。没有后继，跳过后继的 prior 更新。'
+    : '① s->next 已指向 p 原来的后继。此时 p->next 仍指向同一节点。', {
     kind: 'linked',
     doubly: true,
     nodes: freeNodes,
@@ -329,7 +333,7 @@ function buildDoubly(vals, headNode, insertVal = 25, afterIdx = 1) {
     r.add(5, `② 原来的后继 ${succ.val} 回头把 prior 指向 s。这一步改的是别人的指针，所以要判空。`, {
       kind: 'linked',
       doubly: true,
-      nodes: [...nodes.slice(), sNode],
+      nodes: freeNodes,
       pointers: [{ id: pNode.id, label: 'p', tone: 'pri' }, { id: sId, label: 's', tone: 'gold' }],
       active: sId,
       newId: sId,
@@ -343,7 +347,7 @@ function buildDoubly(vals, headNode, insertVal = 25, afterIdx = 1) {
   r.add(6, `③ s 的 prior 指向 p。到这里 s 的两个指针都接好了，但它还没被 p 指到。`, {
     kind: 'linked',
     doubly: true,
-    nodes: [...nodes.slice(), sNode],
+    nodes: freeNodes,
     pointers: [{ id: pNode.id, label: 'p', tone: 'pri' }, { id: sId, label: 's', tone: 'gold' }],
     active: sId,
     newId: sId,
@@ -353,19 +357,17 @@ function buildDoubly(vals, headNode, insertVal = 25, afterIdx = 1) {
   }, [{ k: 's->prior', v: String(pNode.val) }])
 
   pNode.next = sId
-  const all = [...nodes.slice(), sNode]
-  all.sort((a, b) => a.id - b.id)
-  r.add(7, `④ 最后改 p->next 指向 s，插入完成。这四步的顺序不能乱：先接 s 的后继，再改后继的 prior，最后才改 p->next。`, {
+  r.add(7, '④ 最后将 p->next 指向 s，插入完成。现在可以沿 next 和 prior 双向遍历。', {
     kind: 'linked',
     doubly: true,
-    nodes: all,
+    nodes: freeNodes,
     pointers: [{ id: pNode.id, label: 'p', tone: 'pri' }, { id: sId, label: 's', tone: 'gold' }],
     active: null,
     newId: null,
     linkFrom: pNode.id,
     linkTo: sId,
     note: '插入完成，双向都能走通',
-  }, [{ k: '结点数', v: String(all.length) }])
+  }, [{ k: '结点数', v: String(vals.length + 1) }])
 
   return r.frames
 }

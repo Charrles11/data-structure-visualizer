@@ -40,6 +40,8 @@ jobs:
         run: npm run verify:editor
       - name: Verify linked-list insertion
         run: npm run verify:linked-list
+      - name: Verify doubly linked list insertion
+        run: npm run verify:doubly-list
       - name: Verify workbench track integration
         run: npm run verify:workbench-track
 

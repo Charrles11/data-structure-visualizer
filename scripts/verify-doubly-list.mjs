@@ -7,6 +7,7 @@
  */
 import assert from 'node:assert/strict'
 import { createServer } from 'vite'
+import { makeCodeListings } from '../src/data/algo/code-listings.js'
 
 const vite = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'error' })
 const { demos, buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
@@ -45,7 +46,54 @@ function backward(state) {
   return out
 }
 
+function checkFrames(key, frames, code) {
+  const [initial, before, after] = frames
+  const p = initial.state.nodes[Math.min(1, initial.state.nodes.length - 1)]
+  const s = before.state.newId
+  const successor = p.next
+  const statements = [
+    'if (p == NULL || s == NULL)',
+    's->next = p->next;',
+    's->next = p->next;',
+    ...(successor === null ? [] : ['p->next->prior = s;']),
+    's->prior = p;',
+    'p->next = s;',
+  ]
+  assert.equal(frames.length, statements.length)
+  const { c, cpp } = makeCodeListings(key, code)
+  for (const listing of [c, cpp]) {
+    frames.forEach((frame, index) => {
+      const actual = listing.lines[frame.line + listing.lineOffset].trim()
+      const expected = listing === cpp ? statements[index].replaceAll('NULL', 'nullptr') : statements[index]
+      assert(actual.startsWith(expected), key + ' 第 ' + (index + 1) + ' 帧高亮错误 ' + actual)
+    })
+  }
+
+  assert.equal(byId(before.state).get(s).next, null)
+  assert.equal(after.state.linkFrom, s)
+  assert.equal(after.state.linkTo, successor)
+  if (successor === null) assert.match(after.desc, /跳过/)
+  frames.slice(1).forEach((frame, i) => {
+    const nodes = byId(frame.state)
+    assert.equal(nodes.get(s).next, i === 0 ? null : successor)
+    assert.equal(nodes.get(s).prior, frame === frames.at(-2) || frame === frames.at(-1) ? p.id : null)
+    assert.equal(nodes.get(p.id).next, frame === frames.at(-1) ? s : successor)
+    if (successor !== null) assert.equal(nodes.get(successor).prior, i >= 2 ? s : p.id)
+  })
+
+  const expected = initial.state.nodes.map(node => node.id)
+  expected.splice(expected.indexOf(p.id) + 1, 0, s)
+  const finalNodes = frames.at(-1).state.nodes
+  assert.deepEqual(finalNodes.map(node => node.id), expected)
+  finalNodes.forEach((node, i) => {
+    assert.equal(node.next, expected[i + 1] ?? null)
+    assert.equal(node.prior, expected[i - 1] ?? null)
+  })
+}
+
 const cases = [
+  { key: 'link-double-no-head', input: [25, 25, 9], expect: [25, 25, 25, 9], back: [9, 25, 25, 25] },
+  { key: 'link-double-head', input: [25, 25, 9], expect: [25, 25, 25, 9], back: [9, 25, 25, 25] },
   { key: 'link-double-no-head', input: [30, 20, 10], expect: [30, 20, 25, 10], back: [10, 25, 20, 30] },
   { key: 'link-double-head', input: [30, 20, 10], expect: [30, 25, 20, 10], back: [10, 20, 25, 30] },
   { key: 'link-double-no-head', input: [7], expect: [7, 25], back: [25, 7] },
@@ -55,30 +103,14 @@ const cases = [
 let passed = 0
 for (const c of cases) {
   assert(demos[c.key], '缺少演示 ' + c.key)
-  const { frames } = buildSteps(c.key, c.input)
+  const { frames, code } = buildSteps(c.key, c.input)
   assert(frames.length > 0, c.key + ' 未产出帧')
   const last = frames.at(-1).state
 
   assert.deepEqual(forward(last), c.expect, `${c.key} ${JSON.stringify(c.input)} 正向链`)
   assert.deepEqual(backward(last), c.back, `${c.key} ${JSON.stringify(c.input)} 反向链`)
 
-  const sNode = last.nodes.find((n) => n.val === 25 && !n.head)
-  assert(sNode, c.key + ' 找不到插入的 25')
-  // 有后继时：步骤 ① 之后那帧 s.next 必须已指向 p 原后继（不是 null）
-  const idx = c.expect.indexOf(25)
-  const hasSucc = idx >= 0 && idx < c.expect.length - 1
-  if (hasSucc) {
-    assert.notEqual(sNode.next, null, c.key + ' 25 有后继但 next 为空')
-    const firstSeen = frames.find((f) => {
-      const node = f.state.nodes.find((n) => n.id === sNode.id)
-      return node && node.next !== null
-    })
-    assert(firstSeen, c.key + ' 25 的 next 从未被赋值')
-    const note = firstSeen.state.note || ''
-    assert(/s\s*->\s*/.test(note), `${c.key} 25.next 应在 s->next 步赋值，实际帧 note=${note}`)
-  } else {
-    assert.equal(sNode.next, null, c.key + ' 25 无后继时 next 应为空')
-  }
+  checkFrames(c.key, frames, code)
 
   passed += 1
   console.log(`ok - ${c.key} ${JSON.stringify(c.input)} 正向 ${c.expect.join('→')} 反向 ${c.back.join('→')}`)
