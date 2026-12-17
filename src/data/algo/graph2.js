@@ -108,16 +108,15 @@ function buildPrim() {
 const kruskalCode = [
   '// Kruskal：按边权从小到大加边，并查集判环',
   'void Kruskal(Edge edges[], int n, int e) {',
-  '    Sort(edges, e);                     // ① 边按权值排序',
-  '    InitUFSet(n);                       // ② 每个顶点各自一个集合',
-  '    int count = 0;',
+  '    StableSort(edges, e);               // 等权边按输入顺序',
+  '    InitUFSet(n);                       // 每个顶点各自一个集合',
+  '    int count = 0, total = 0;',
   '    for (int i = 0; i < e; i++) {',
   '        int u = edges[i].u, v = edges[i].v;',
   '        int ru = Find(u), rv = Find(v);',
-  '        if (ru != rv) {                 // ③ 不在同一集合，不会成环',
-  '            Union(ru, rv);',
-  '            printf("选边 %d-%d\\n", u, v);',
-  '            if (++count == n - 1) break;',
+  '        if (ru != rv) {                 // 不在同一集合，不会成环',
+  '            Union(ru, rv); ++count; total += edges[i].w;',
+  '            if (count == n - 1) break;',
   '        }                               // 同一集合说明会成环，丢掉',
   '    }',
   '}',
@@ -136,6 +135,7 @@ function buildKruskal() {
   const st = (note, extra = {}) => ({
     kind: 'graph',
     nodes: NODES.map((n) => ({ ...n })),
+    directed: false,
     edges: EDGES.map(([u, v, w]) => {
       const isChosen = chosen.some(([a, b]) => (a === u && b === v) || (a === v && b === u))
       const isDrop = dropped.some(([a, b]) => (a === u && b === v) || (a === v && b === u))
@@ -153,24 +153,28 @@ function buildKruskal() {
     if (chosen.length >= NODES.length - 1) break
     const ru = find(u)
     const rv = find(v)
+    const vars = () => [
+      { k: 'ru', v: ru }, { k: 'rv', v: rv },
+      { k: '已选', v: String(chosen.length) }, { k: '总权', v: String(total) },
+    ]
     if (ru !== rv) {
       parent[ru] = rv
       chosen.push([u, v])
       total += w
-      r.add(10, `边 ${u}—${v}（${w}）：两端不在同一集合，加上它不会成环，选入。累计 ${total}。`, st(
+      r.add(9, `边 ${u}—${v}（${w}）：集合代表 ${ru} 和 ${rv} 不同，合并并选入。累计 ${total}。`, st(
         `选 ${u}—${v}（${w}）`,
         { hot: [u, v] }
-      ), [{ k: '已选', v: String(chosen.length) }, { k: '总权', v: String(total) }])
+      ), vars())
     } else {
       dropped.push([u, v])
-      r.add(13, `边 ${u}—${v}（${w}）：两端已经在同一集合里了，加上它会成环，丢掉。`, st(
+      r.add(8, `边 ${u}—${v}（${w}）：两端集合代表都是 ${ru}，加上它会成环，丢掉。`, st(
         `丢 ${u}—${v}（${w}）：会成环`,
         { hot: [u, v] }
-      ), [{ k: '丢弃', v: String(dropped.length) }])
+      ), [...vars(), { k: '丢弃', v: String(dropped.length) }])
     }
   }
 
-  r.add(14, `选够 5 条就停，总权值 ${total}。Kruskal 适合稀疏图：边少，排序代价小；边多的话排序就成了瓶颈。`, st(
+  r.add(10, `选够 5 条就停，总权值 ${total}。Kruskal 适合稀疏图：边少，排序代价小；边多的话排序就成了瓶颈。`, st(
     `MST 总权值 = ${total}`
   ), [{ k: '总权值', v: String(total) }, { k: '丢掉', v: String(dropped.length) }])
 

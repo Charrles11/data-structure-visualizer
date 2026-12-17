@@ -354,23 +354,24 @@ function buildRb(vals) {
 const btreeCode = [
   '// m 阶 B 树：每个节点最多 m-1 个关键字、m 棵子树',
   '// 所有叶子在同一层，树高被压到很小 —— 为磁盘设计',
-  '',
   'void InsertBTree(BTree &T, int k) {',
+  '    if (!T) { T = NewLeaf(k); return; }',
   '    BTNode *p = T;',
   '    while (!p->leaf)                          // 一路下探到叶子',
-  '        p = p->ptr[SearchInNode(p, k) + 1];',
+  '        p = p->ptr[LowerBound(p, k)];',
   '    InsertKey(p, k);                          // 塞进叶子并保持有序',
   '    while (p->keynum > m - 1) {               // 关键字超限',
-  '        int mid = (m + 1) / 2;',
+  '        int mid = p->keynum / 2, upKey = p->key[mid];',
   '        BTNode *q = Split(p, mid);            // 右半搬进新节点',
   '        if (!p->parent) {                     // 分裂的是根',
-  '            T = NewRoot(p->key[mid], p, q);   // 树长高一层',
+  '            T = NewRoot(upKey, p, q);   // 树长高一层',
   '            break;',
   '        }',
-  '        InsertKey(p->parent, p->key[mid]);    // 中间关键字上移',
-  '        p->parent->ptr[..] = q;               // 新节点挂成右兄弟',
-  '        p = p->parent;                        // 继续往上查',
+  '        BTNode *parent = p->parent;',
+  '        InsertChild(parent, upKey, q);        // 插入关键字和右孩子',
+  '        p = parent;',
   '    }',
+  '    return;',
   '}',
 ]
 
@@ -440,7 +441,7 @@ function buildBTree(vals) {
     const trail = []
     if (!p) {
       root = mkNode([key])
-      r.add(13, `树是空的，${key} 直接成为根节点。根是唯一允许只有 1 个关键字的节点。`, snap(
+      r.add(3, `树是空的，建立只含 ${key} 的根节点，它同时也是叶子。`, snap(
         `${key} 成为根`,
         { active: root.id, toneOf: { [root.id]: 'new' } }
       ), vv())
@@ -464,20 +465,20 @@ function buildBTree(vals) {
     let i = 0
     while (i < p.keys.length && key > p.keys[i]) i += 1
     p.keys.splice(i, 0, key)
-    r.add(8, `落到叶子 [${p.keys.filter((x) => x !== key).join(' | ') || '空'}]，把 ${key} 按序插进去，现在是 [${p.keys.join(' | ')}]。叶子之间不互连，靠父节点的指针串起来。`, snap(
+    r.add(7, `落到叶子 [${p.keys.filter((x) => x !== key).join(' | ') || '空'}]，把 ${key} 按序插进去，现在是 [${p.keys.join(' | ')}]。叶子之间不互连，靠父节点的指针串起来。`, snap(
       `${key} 插入叶子 → [${p.keys.join('|')}]`,
       { path: [...trail, p.id], active: p.id, toneOf: { [p.id]: 'new' } }
     ), vv([{ k: '关键字数', v: String(p.keys.length) }]))
 
     /* ---------- 超限分裂 ---------- */
     while (p && p.keys.length > M - 1) {
-      const mid = Math.floor((M - 1) / 2) /* 中间关键字下标 */
+      const mid = Math.floor(p.keys.length / 2) /* 中间关键字下标 */
       const upKey = p.keys[mid]
 
       r.add(9, `[${p.keys.join(' | ')}] 有 ${p.keys.length} 个关键字，超过上限 ${M - 1}，必须分裂。取中间关键字 ${upKey} 作为分裂点（下标 ${mid}）。`, snap(
         `超限：${p.keys.length} > ${M - 1}，中间关键字 ${upKey}`,
         { active: p.id, toneOf: { [p.id]: 'split' } }
-      ), vv([{ k: '超限', v: `${p.keys.length}/${M - 1}` }]))
+      ), vv([{ k: 'mid', v: String(mid) }, { k: 'upKey', v: String(upKey) }]))
 
       const leftKeys = p.keys.slice(0, mid)
       const rightKeys = p.keys.slice(mid + 1)
@@ -503,10 +504,10 @@ function buildBTree(vals) {
           k.parent = p
         })
         root = newRoot
-        r.add(13, `分裂的是根：${upKey} 提上去做新的根，左半 [${leftKeys.join(' | ')}] 和右半 [${rightKeys.join(' | ')}] 变成它的两个孩子。整棵树高度 +1 —— B 树只在根分裂时长高，所以所有叶子永远在同一层。`, snap(
+        r.add(12, `分裂的是根：${upKey} 提上去做新的根，左半 [${leftKeys.join(' | ')}] 和右半 [${rightKeys.join(' | ')}] 变成它的两个孩子。整棵树高度 +1 —— B 树只在根分裂时长高，所以所有叶子永远在同一层。`, snap(
           `根分裂：${upKey} 升为根，树高 ${height()}`,
           { active: newRoot.id, toneOf: { [newRoot.id]: 'new' } }
-        ), vv([{ k: '事件', v: '根分裂' }]))
+        ), vv([{ k: '上移', v: String(upKey) }]))
         p = newRoot
         break
       } else {
@@ -535,15 +536,15 @@ function buildBTree(vals) {
       }
     }
 
-    r.add(8, `插入 ${key} 结束。`, snap(
+    r.add(19, `插入 ${key} 结束。`, snap(
       `插入 ${key} 完成`,
       { path: trail }
     ), vv())
   })
 
-  r.add(1, `最终 ${totalKeys()} 个关键字、树高 ${height()}。同样数量的关键字，二叉搜索树要 ${Math.ceil(Math.log2(totalKeys() + 1))} 层，B 树只要 ${height()} 层——每层一次磁盘读，这就是数据库索引用 B 树不用二叉树的原因。`, snap(
+  r.add(19, `最终 ${totalKeys()} 个关键字、树高 ${height()}。同样数量的关键字，二叉搜索树至少要 ${Math.ceil(Math.log2(totalKeys() + 1))} 层。B 树通过多路分支降低大规模索引的高度。`, snap(
     `完成：${totalKeys()} 个关键字，树高 ${height()}`
-  ), vv([{ k: '对比 BST', v: `${Math.ceil(Math.log2(totalKeys() + 1))} 层` }]))
+  ), vv([{ k: 'BST 最少层数', v: `${Math.ceil(Math.log2(totalKeys() + 1))} 层` }]))
 
   return r.frames
 }

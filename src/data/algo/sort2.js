@@ -140,6 +140,7 @@ const heapCode = [
   '        swap(A[0], A[i]);              // 堆顶换到末尾',
   '        HeapAdjust(A, 0, i);            // 剩下部分重新调堆',
   '    }',
+  '    return;',
   '}',
 ]
 
@@ -162,11 +163,12 @@ function buildHeapSort(vals) {
       ...extra,
     })
 
-  r.add(12, `序列 ${arr.join(', ')}，当成一棵完全二叉树看：下标 i 的左孩子是 2i+1，右孩子是 2i+2。先从最后一个非叶节点 ${Math.floor(n / 2) - 1} 开始往前调，建成大根堆。`, st(
+  if (n > 1) r.add(12, `序列 ${arr.join(', ')}，当成一棵完全二叉树看：下标 i 的左孩子是 2i+1，右孩子是 2i+2。先从最后一个非叶节点 ${Math.floor(n / 2) - 1} 开始往前调，建成大根堆。`, st(
     '建堆：从 n/2−1 往上调'
   ), [{ k: '节点数', v: String(n) }, { k: '起点', v: String(Math.floor(n / 2) - 1) }])
 
   function adjust(k, size, tag) {
+    const sorted = Array.from({ length: n - size }, (_, j) => size + j)
     const temp = arr[k]
     const tempId = elementIds[k]
     let i = 2 * k + 1
@@ -176,40 +178,40 @@ function buildHeapSort(vals) {
       arr[k] = arr[i]
       elementIds[k] = elementIds[i]
       elementIds[i] = null
-      r.add(7, `${tag}：A[${k}] 的孩子 A[${i}] = ${arr[i]} 更大，孩子上移到 ${k} 位。继续往下看。`, st(
+      r.add(6, `${tag}：较大的孩子 A[${i}] = ${arr[i]} 大于暂存值 ${temp}，上移至 ${k}，空位移到 ${i}。`, st(
         `调整：${arr[i]} 上移到 ${k}`,
-        { highlight: [k, i], ghostText: `暂存值 ${temp}` }
-      ), [{ k: 'k', v: String(k) }, { k: '孩子', v: String(i) }])
+        { highlight: [k, i], sorted, ghostText: `暂存值 ${temp}` }
+      ), [{ k: '堆大小', v: String(size) }, { k: 'temp', v: String(temp) }, { k: 'k', v: String(i) }, { k: '上移到', v: String(k) }])
       k = i
       i = 2 * k + 1
     }
     arr[k] = temp
     elementIds[k] = tempId
-    r.add(9, `${tag}：${temp} 落到位置 ${k}。这条路径上父节点都不小于孩子了。`, st(
+    r.add(8, `${tag}：${temp} 落到位置 ${k}。这条路径上父节点都不小于孩子了。`, st(
       `${temp} 落到 ${k}`,
-      { highlight: [k] }
-    ), [{ k: '落点', v: String(k) }])
+      { highlight: [k], sorted }
+    ), [{ k: '堆大小', v: String(size) }, { k: 'temp', v: String(temp) }, { k: 'k', v: String(k) }])
   }
 
   for (let i = Math.floor(n / 2) - 1; i >= 0; i -= 1) {
     adjust(i, n, `建堆：处理 ${i}`)
   }
 
-  r.add(12, `大根堆建好了，堆顶 ${arr[0]} 是最大值。接下来反复「把堆顶换到末尾，剩下部分重新调堆」，每轮确定一个最大值。`, st(
+  if (n > 1) r.add(13, `大根堆建好了，堆顶 ${arr[0]} 是最大值。接下来反复「把堆顶换到末尾，剩下部分重新调堆」，每轮确定一个最大值。`, st(
     `堆顶 = ${arr[0]}，最大值`
   ), [{ k: '堆顶', v: String(arr[0]) }])
 
   for (let i = n - 1; i > 0; i -= 1) {
     swapArrayEntries(arr, elementIds, 0, i)
-    r.add(15, `堆顶 ${arr[i]} 换到末尾下标 ${i}。它已经就位，以后不参与调堆。`, st(
+    r.add(14, `堆顶 ${arr[i]} 换到末尾下标 ${i}。它已经就位，以后不参与调堆。`, st(
       `交换堆顶与末尾：${arr[i]} 归位`,
       { highlight: [0, i], sorted: Array.from({ length: n - i }, (_, k) => n - 1 - k) }
-    ), [{ k: '已归位', v: String(n - i) }])
+    ), [{ k: 'i', v: String(i) }, { k: '已归位', v: String(n - i) }])
 
     adjust(0, i, `重建：区间 [0, ${i - 1}]`)
   }
 
-  r.add(16, `排序完成：${arr.join(', ')}。堆排序是在原数组上做的，不需要额外空间，最坏也是 O(n log n)——这是它比快排稳的地方。`, st(
+  r.add(17, `排序完成：${arr.join(', ')}。原地堆排序只用常数辅助空间，最坏时间复杂度为 O(n log n)，相等元素的相对顺序可能改变。`, st(
     '全部有序', { sorted: arr.map((_, k) => k) }
   ), [{ k: '空间', v: 'O(1)' }, { k: '稳定性', v: '不稳定' }])
 

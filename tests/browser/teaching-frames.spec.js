@@ -249,3 +249,56 @@ test('P1 left rotation shows the new black root at the rotation statement', asyn
   await tab('代码')
   await code('RotateLeft(T, g);')
 })
+
+for (const [path, frame, checks] of [
+  ['graph/graph-matrix', 2, [
+    ['A — B', '已加边 0 → 1', 'G.edge[i][j] = G.edge[j][i] = 1;', '.cv__val.is-on', ['1', '1']],
+  ]],
+  ['graph/graph-link', 11, [
+    ['C ≠ F', '比较次数 0 → 1', 'p->adjvex == target', '.cv__node.is-scan + .cv__val', ['C']],
+    ['B ≠ F', '比较次数 1 → 2', 'p->adjvex == target', '.cv__node.is-scan + .cv__val', ['B']],
+    ['A 与 F 不相邻', '返回值 false', 'return false;', '.cv__edge.is-hot', []],
+  ]],
+  ['graph/dfs', 11, [
+    ['待入栈 E', '深度 5', 'DFS(G, w);', '.cv__barVal', [...'ABCDF']],
+    ['访问 E', '深度 5 → 6', 'visited[v] = 1;', '.cv__barVal', [...'ABCDFE']],
+    ['回溯到 F', '深度 6 → 5', 'return;', '.cv__barVal', [...'ABCDF']],
+  ]],
+  ['graph/kruskal', 6, [
+    ['丢 A—D', '总权 10', 'if (ru != rv)', '.cv__w.is-drop', ['5']],
+    ['选 B—C', '总权 10 → 15', 'Union(ru, rv);', '.cv__w.is-tree', ['1', '5', '3', '4', '2']],
+  ]],
+  ['search/b-tree', 7, [
+    ['20 升为根', '树高 1 → 2', 'NewRoot(upKey, p, q)', '.cv__val', ['20', '10', '30']],
+  ]],
+  ['sort/heap-sort', 11, [
+    ['97 归位', '已归位 1', 'swap(A[0], A[i])', '.cv__bar.is-done + .cv__barnum', ['97']],
+    ['76 上移到 0', 'temp 38', 'A[k] = A[i]; k = i;', '.cv__ghostText', ['暂存值 38']],
+  ]],
+]) {
+  test('P2 teaching frames ' + path, async ({ page, isMobile }) => {
+    await page.goto('/algorithms/' + path)
+    const { step, tab, code } = lesson(page, isMobile)
+    if (path === 'search/b-tree') {
+      await page.getByLabel('输入演示数据').fill('10,20,30')
+      await page.getByRole('button', { name: '创建', exact: true }).click()
+    }
+    for (let i = 1; i < frame; i++) await step()
+    for (const [index, [note, variable, statement, selector, expected]] of checks.entries()) {
+      if (index) await step()
+      await expect(page.locator('.cv__note')).toContainText(note)
+      await expect(page.locator(selector)).toHaveText(expected)
+      if (isMobile) await page.getByRole('button', { name: /查看变量/ }).tap()
+      await expect(page.locator('.values')).toContainText(variable)
+      if (isMobile) await page.getByRole('button', { name: /收起变量/ }).tap()
+      await tab('代码')
+      await code(statement)
+      await tab('画布')
+    }
+    await step('上一步')
+    await step()
+    await expect(page.locator('.cv__note')).toContainText(checks.at(-1)[0])
+    await tab('代码')
+    await code(checks.at(-1)[2])
+  })
+}

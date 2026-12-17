@@ -759,6 +759,129 @@ try {
     }
   })
 
+  const frameVars = frame => Object.fromEntries(frame.vars.map(({ k, v }) => [k, v]))
+
+  await check('undirected matrix writes exactly two symmetric cells for each edge', async () => {
+    const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
+    const { frames, code } = buildSteps('graph-matrix', [])
+    assert.match(code[frames[0].line], /G.edge\[i\]\[j\] = 0/)
+    assert.deepEqual(frameVars(frames[1]), { 已加边: '1', i: '0', j: '1' })
+    for (const [index, f] of frames.slice(1, 9).entries()) {
+      const { i, j } = frameVars(f)
+      const cells = f.state.cells
+      assert.equal(cells[i][j].state, 'on')
+      assert.equal(cells[j][i].state, 'on')
+      assert.equal(cells.flat().filter(c => c.v === 1).length, 2 * (index + 1))
+      cells.forEach((row, x) => row.forEach((cell, y) => assert.equal(cell.v, cells[y][x].v)))
+      assert.ok(code[f.line].includes('G.edge[i][j] = G.edge[j][i] = 1;'))
+    }
+  })
+
+  await check('adjacency list scans A in head insertion order and fails only at the end', async () => {
+    const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
+    const { frames, code } = buildSteps('graph-link', [])
+    assert.deepEqual(frames.slice(0, 9).map(f => f.state.edges.length), [0, 1, 2, 3, 4, 5, 6, 7, 8])
+    assert.equal(frames[9].state.labels.find(l => l.id === 'A').text, 'C→B')
+    assert.match(code[frames[9].line], /vertices\[i\].first/)
+    for (const [index, neighbor] of ['C', 'B'].entries()) {
+      const f = frames[10 + index]
+      assert.equal(frameVars(f).p, neighbor)
+      assert.equal(frameVars(f).比较次数, String(index + 1))
+      assert.ok(f.desc.includes(neighbor + ' ≠ F'))
+      assert.deepEqual(f.state.edges.filter(e => e.state === 'hot').map(e => e.u + e.v), ['A' + neighbor])
+      assert.match(code[f.line], /p->adjvex == target/)
+    }
+    const end = frames.at(-1)
+    assert.equal(frameVars(end).返回值, 'false')
+    assert.equal(frameVars(end).p, '空')
+    assert.equal(frameVars(end).比较次数, '2')
+    assert.match(code[end.line], /return false/)
+  })
+
+  await check('DFS call, entry and return always display the actual stack depth', async () => {
+    const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
+    const { frames, code } = buildSteps('dfs', [])
+    for (const f of frames) assert.equal(Number(frameVars(f).深度), f.state.stack.length)
+    assert.deepEqual(frames.slice(10, 13).map(f => f.state.stack.join('')), ['ABCDF', 'ABCDFE', 'ABCDF'])
+    assert.equal(frameVars(frames[10]).待入栈, 'E')
+    assert.ok(!frames[10].state.visited.includes('E'))
+    assert.equal(frames[11].state.current, 'E')
+    assert.match(code[frames[10].line], /DFS\(G, w\)/)
+    assert.match(code[frames[11].line], /visited\[v\] = 1/)
+    assert.match(code[frames[12].line], /return;/)
+    assert.deepEqual(frames.at(-1).state.stack, [])
+  })
+
+  await check('Kruskal rejects A-D without changing the total, then unions B-C', async () => {
+    const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
+    const { frames, code } = buildSteps('kruskal', [])
+    const drop = frames[5]
+    const take = frames[6]
+    assert.equal(frameVars(drop).ru, frameVars(drop).rv)
+    assert.notEqual(frameVars(take).ru, frameVars(take).rv)
+    assert.match(code[drop.line], /if \(ru != rv\)/)
+    assert.match(code[take.line], /Union\(ru, rv\)/)
+    assert.ok(drop.state.edges.some(e => e.u === 'A' && e.v === 'D' && e.state === 'drop'))
+    assert.ok(take.state.edges.some(e => e.u === 'B' && e.v === 'C' && e.state === 'tree'))
+    assert.deepEqual(frames.slice(4, 7).map(f => frameVars(f).总权), ['10', '10', '15'])
+    for (const f of frames.slice(1, -1)) {
+      const tree = f.state.edges.filter(e => e.state === 'tree')
+      assert.equal(tree.length, Number(frameVars(f).已选))
+      assert.equal(tree.reduce((sum, e) => sum + e.w, 0), Number(frameVars(f).总权))
+    }
+  })
+
+  await check('B-tree promotes the saved median at NewRoot and keeps the original two leaves', async () => {
+    const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
+    const { frames, code } = buildSteps('b-tree', [10, 20, 30])
+    assert.match(code[frames[1].line], /NewLeaf/)
+    assert.match(code[frames[4].line], /InsertKey/)
+    assert.equal(frameVars(frames[5]).mid, '1')
+    assert.equal(frameVars(frames[5]).upKey, '20')
+    const split = frames[6]
+    assert.match(code[split.line], /NewRoot\(upKey, p, q\)/)
+    assert.equal(frameVars(split).上移, '20')
+    assert.equal(frameVars(split).树高, '2')
+    const nodes = new Map(split.state.nodes.map(n => [n.id, n]))
+    const root = nodes.get(split.state.root)
+    assert.deepEqual(root.keys, [20])
+    assert.deepEqual(root.kids.map(id => nodes.get(id).keys), [[10], [30]])
+    assert.deepEqual(frames[5].state.nodes[0].keys, [10, 20, 30])
+    const nested = buildSteps('b-tree', [10, 20, 30, 40, 50, 60, 70]).frames
+    assert.ok(nested.some(f => f.desc.includes('上移到父节点') && code[f.line].includes('InsertChild')))
+  })
+
+  await check('heap extraction preserves the sorted suffix and tracks the hole through each sift', async () => {
+    const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
+    const { frames, code } = buildSteps('heap-sort', [])
+    const [swap, sift] = frames.slice(10, 12)
+    assert.ok(code[swap.line].includes('swap(A[0], A[i])'))
+    assert.equal(swap.state.arr[7], 97)
+    assert.deepEqual(swap.state.sorted, [7])
+    assert.ok(code[sift.line].includes('A[k] = A[i]; k = i;'))
+    assert.equal(sift.state.arr[0], 76)
+    assert.deepEqual(sift.state.empty, [1])
+    assert.deepEqual(frameVars(sift), { 堆大小: '7', temp: '38', k: '1', 上移到: '0' })
+    assert.deepEqual(sift.state.sorted, [7])
+    assert.ok(code[frames[13].line].includes('A[k] = temp;'))
+    assert.equal(frames[13].state.arr[3], 38)
+    for (const input of [[], [1], [-3, 5, -3, 0, 5], [2, 1]]) {
+      const trace = buildSteps('heap-sort', input).frames
+      const sorted = [...trace[0].state.arr].sort((a, b) => a - b)
+      for (const f of trace) {
+        const { arr, empty, sorted: fixed } = f.state
+        const live = arr.filter((_, i) => !empty.includes(i))
+        if (empty.length) {
+          assert.deepEqual(empty, [Number(frameVars(f).k)])
+          live.push(Number(frameVars(f).temp))
+        }
+        assert.deepEqual(live.sort((a, b) => a - b), sorted)
+        for (const i of fixed) assert.equal(arr[i], sorted[i])
+      }
+      assert.deepEqual(trace.at(-1).state.arr, sorted)
+    }
+  })
+
   await check('catalog default frames map to valid code lines and repaired anchors describe the active operation', async () => {
     const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
     const { allAlgorithms } = await vite.ssrLoadModule('/src/data/algorithms.js')
