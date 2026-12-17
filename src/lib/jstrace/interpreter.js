@@ -55,9 +55,9 @@ export { evalNode, createFuncFromNode, createClassFromNode, detectClosureVarName
 // ── Internal imports from split modules ──
 import { parseCode, friendlyError } from './parser.js';
 import {
-  evalNode, evalCall, createFuncFromNode, createClassFromNode,
+  evalNode, evalCall, createClassFromNode,
   detectClosureVarNames, isConsoleLog, detectPhase,
-  nodeLine, findNextLine, setGlobalTrackClosures, seedTDZ,
+  nodeLine, findNextLine, setGlobalTrackClosures, seedTDZ, initializeStatementList,
   bindVariable, bindPattern, copyScope, mergeScope, collectLexicalNames, enterFunctionScope, enterCatchScope,
   evalAssign, evalUpdate, resolveWriteTarget, writeLoopTarget
 } from './evaluator.js';
@@ -159,7 +159,7 @@ function walkUserCall(fn, expr, vars, output, lines, steps, state, options, dept
 
 // ═══════════════════════════════════════════════════════
 // BLOCK SCOPING
-// let/const (and class) declarations are scoped to the block
+// let/const, class and function declarations are scoped to the block
 // they appear in. A block containing lexical declarations runs
 // against a copied scope; on exit every binding EXCEPT the
 // block-locals is merged back into the outer scope. `var`
@@ -176,7 +176,7 @@ function walkUserCall(fn, expr, vars, output, lines, steps, state, options, dept
 function walkBlockBody(stmts, fallbackNext, vars, output, lines, steps, state, options, depth) {
   const scopedNames = collectLexicalNames(stmts);
   const scope = scopedNames.length ? copyScope(vars) : vars;
-  if (scope !== vars) seedTDZ(stmts, scope);
+  initializeStatementList(stmts, scope);
   try {
     for (let i = 0; i < stmts.length; i++) {
       walkStatement(stmts[i], stmts[i + 1] || fallbackNext, scope, output, lines, steps, state, options, depth);
@@ -203,7 +203,7 @@ export function interpret(code, options = {}) {
 
   const steps = [];
   const vars = {};
-  seedTDZ(ast.body, vars);
+  initializeStatementList(ast.body, vars);
   const output = [];
   const state = { memOps: 0, comps: 0, extra: {}, _stepCount: 0, _maxSteps: options.maxSteps ?? MAX_STEPS };
 
@@ -411,6 +411,7 @@ function walkVarDeclaration(stmt, nextLi, vars, output, lines, steps, state, opt
 
     if (decl.id.type === 'Identifier') {
       const name = decl.id.name;
+      if (stmt.kind === 'var' && !decl.init && Object.hasOwn(vars, name)) continue;
       const val = decl.init ? evalMaybe(decl.init, vars, output, lines, steps, state, options, 0) : undefined;
       bindVariable(vars, name, val, stmt.kind);
       state.memOps++;
@@ -819,6 +820,7 @@ function walkIfStatement(stmt, nextLi, vars, output, lines, steps, state, option
     if (block.type === 'BlockStatement') {
       walkBlockBody(block.body, null, vars, output, lines, steps, state, options, depth + 1);
     } else {
+      if (block.type === 'FunctionDeclaration') initializeStatementList([block], vars);
       walkStatement(block, null, vars, output, lines, steps, state, options, depth + 1);
     }
     // Skip else
@@ -855,6 +857,7 @@ function walkIfStatement(stmt, nextLi, vars, output, lines, steps, state, option
         if (stmt.alternate.type === 'BlockStatement') {
           walkBlockBody(stmt.alternate.body, null, vars, output, lines, steps, state, options, depth + 1);
         } else {
+          if (stmt.alternate.type === 'FunctionDeclaration') initializeStatementList([stmt.alternate], vars);
           walkStatement(stmt.alternate, null, vars, output, lines, steps, state, options, depth + 1);
         }
       }
@@ -1006,8 +1009,7 @@ function walkWhileStatement(stmt, nextLi, vars, output, lines, steps, state, opt
 function walkFunctionDeclaration(stmt, nextLi, vars, output, lines, steps, state, options) {
   const li = nodeLine(stmt);
   const name = stmt.id.name;
-  bindVariable(vars, name, createFuncFromNode(stmt, vars));
-  state.memOps++;
+  // The binding was initialized when the enclosing statement list was entered.
   if (options.trackCalls) {
     state.extra.calls = state.extra.calls || 0;
   }
@@ -1016,7 +1018,7 @@ function walkFunctionDeclaration(stmt, nextLi, vars, output, lines, steps, state
   // trackClosures: check if this function itself closes over outer vars
   if (options.trackClosures) {
     const fn = vars[name];
-    if (fn && fn._astNode && fn._closureOuterVars) {
+    if (fn?._astNode === stmt && fn._closureOuterVars) {
       const outerNames = new Set(Object.keys(fn._closureOuterVars).filter(k => k !== name));
       const captured = detectClosureVarNames(fn._astNode, outerNames);
       if (captured.size > 0) {
@@ -1038,7 +1040,7 @@ function walkFunctionDeclaration(stmt, nextLi, vars, output, lines, steps, state
   } else if (options.trackCalls) {
     fnBrain = buildFnCallFnDeclareBrain(name, params);
   } else {
-    fnBrain = `FUNCTION DECLARATION: ${name}(${params})\n\nThe function is stored as a value in memory. It is NOT executed yet — it will run when called.\n\nParameters: ${params || '(none)'}` +
+    fnBrain = `FUNCTION DECLARATION: ${name}(${params})\n\nThe function binding was initialized on entering this scope. The body runs when called.\n\nParameters: ${params || '(none)'}` +
       `\n\nV8 Internal — Lazy Compilation:\n` +
       `V8 uses "lazy parsing" — it only fully parses and compiles a function when it's first CALLED, not when it's declared. Right now, V8 does a quick "pre-parse" to check for syntax errors and find the function boundaries, but doesn't generate bytecode yet.\n\n` +
       `When ${name}() is called:\n` +
@@ -1087,7 +1089,7 @@ function walkSwitchStatement(stmt, nextLi, vars, output, lines, steps, state, op
   for (const c of stmt.cases) allCaseStmts.push(...c.consequent);
   const swLexicals = collectLexicalNames(allCaseStmts);
   const swScope = swLexicals.length ? copyScope(vars) : vars;
-  if (swScope !== vars) seedTDZ(allCaseStmts, swScope);
+  initializeStatementList(allCaseStmts, swScope);
 
   let matched = false;
   let fell = false;

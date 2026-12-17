@@ -351,4 +351,84 @@ test('const 的数组、对象与嵌套解构写入会报错，合法解构仍�
   assert.deepEqual(legal.output, ['[1,1] 1 3 [5,6]'])
 })
 
+test('catch 保留显式抛出的 undefined，逐帧和回调使用同一语义', () => {
+  const source = [
+    'const arr = [0, 0, 0];',
+    'try { throw undefined; } catch (e) { arr[0] = e === undefined ? 1 : 2; }',
+    '[0].forEach(() => {',
+    '  try { throw undefined; } catch (e) { arr[1] = e === undefined ? 1 : 2; }',
+    '});',
+    'try { throw null; } catch (e) { arr[2] = e === null ? 1 : 2; }',
+    'console.log(arr);',
+  ].join('\n')
+  const result = runCode(source)
+  assert.equal(result.error, null)
+  assert.deepEqual(result.output, ['[1,1,1]'])
+  assert.ok(result.frames.some(({ line, state }) => line === 1 && state.arr?.join(',') === '1,0,0'))
+})
+
+test('普通函数在声明行之前可调用，仍逐帧进入函数体', () => {
+  const code = [
+    'const arr = [0];',
+    'set();',
+    'function set() {',
+    '  arr[0] = 5;',
+    '}',
+    'console.log(arr);',
+  ].join('\n')
+  const result = runCode(code)
+  assert.equal(result.error, null)
+  assert.deepEqual(result.output, ['[5]'])
+  const call = result.frames.findIndex(({ line }) => line === 1)
+  const write = result.frames.findIndex(({ line, state }) => line === 3 && state.arr?.[0] === 5)
+  const declaration = result.frames.findIndex(({ line }) => line === 2)
+  assert.ok(call >= 0 && call < write && write < declaration)
+})
+
+test('函数提升适用于每次函数调用、回调和块，遵守遮蔽和初始化边界', () => {
+  const result = runCode([
+    '"use strict";',
+    'const arr = [];',
+    'function outer(value) {',
+    '  arr.push(inner());',
+    '  function inner() { return value + 1; }',
+    '}',
+    'outer(1);',
+    'outer(2);',
+    'const mapped = [3].map(value => {',
+    '  return inner();',
+    '  function inner() { return value + 1; }',
+    '});',
+    'arr.push(mapped[0]);',
+    '{ arr.push(inner()); function inner() { return 5; } }',
+    'console.log(arr, typeof inner);',
+  ].join('\n'))
+  assert.equal(result.error, null)
+  assert.deepEqual(result.output, ['[2,3,4,5] undefined'])
+
+  const earlyExpression = runCode('f();\nconst f = () => 1;')
+  assert.match(earlyExpression.error, /ReferenceError.*before initialization/)
+  assert.equal(earlyExpression.diagnostic.line, 1)
+
+  const realMissing = runCode('missing();')
+  assert.match(realMissing.error, /ReferenceError.*missing is not defined/)
+})
+
+test('遇到声明语句时不会重绑已提升或后来被修改的函数', () => {
+  const result = runCode([
+    'const arr = [];',
+    'var f;',
+    'const first = f;',
+    'arr.push(f());',
+    'function f() { return 1; }',
+    'arr.push(first === f ? 1 : 0);',
+    'f = () => 3;',
+    'function f() { return 2; }',
+    'arr.push(f());',
+    'console.log(arr);',
+  ].join('\n'))
+  assert.equal(result.error, null)
+  assert.deepEqual(result.output, ['[2,1,3]'])
+})
+
 console.log(`\n${passed} cases passed`)

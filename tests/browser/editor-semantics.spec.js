@@ -52,6 +52,30 @@ test('回调里的 catch 参数可赋值，外层 const 保持原值', async ({ 
   await expectOutput(page, '[3] 1')
 })
 
+test('捕获 throw undefined 时保留真实值和后续数组结果', async ({ page, isMobile }) => {
+  await page.goto('/editor')
+  await runSource(page, [
+    'let a = [0];',
+    'try { throw undefined; } catch (e) { a[0] = e === undefined ? 1 : 2; }',
+    'console.log(a);',
+  ].join('\n'), isMobile)
+  await expectOutput(page, '[1]')
+  await expect(page.locator('.ed__console')).not.toContainText('[2]')
+})
+
+test('在声明前调用普通函数也能运行并显示更新后的数组', async ({ page, isMobile }) => {
+  await page.goto('/editor')
+  await runSource(page, [
+    'let a = [0];',
+    'fill();',
+    'function fill() {',
+    '  a[0] = 5;',
+    '}',
+    'console.log(a);',
+  ].join('\n'), isMobile)
+  await expectOutput(page, '[5]')
+})
+
 test('const 解构写入报对应行并保留此前帧及成功草稿', async ({ page, isMobile }) => {
   await page.goto('/editor')
   const good = 'let x = 1;\n[x] = [2];\nconsole.log(x);'

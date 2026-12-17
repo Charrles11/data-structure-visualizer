@@ -361,7 +361,8 @@ function writePattern(pattern, read, vars, declarationKind) {
 }
 
 export function enterCatchScope(handler, error, vars) {
-  const value = error?._thrownValue !== undefined ? error._thrownValue : (error?.message ?? 'error');
+  const value = error != null && Object.hasOwn(error, '_thrownValue')
+    ? error._thrownValue : (error?.message ?? 'error');
   const names = bindingNames(handler.param);
   const scope = handler.param ? copyScope(vars) : vars;
   if (handler.param) writePattern(handler.param, () => value, scope, 'let');
@@ -638,7 +639,18 @@ export function seedTDZ(stmts, vars) {
   }
 }
 
-// ── Collect let/const/class names declared directly in a statement list ──
+// Function declarations bind before the first statement, in source order so
+// the last declaration with the same name wins in a script or function body.
+export function initializeStatementList(statements, vars) {
+  seedTDZ(statements, vars);
+  for (const statement of statements) {
+    if (statement.type === 'FunctionDeclaration') {
+      bindVariable(vars, statement.id.name, createFuncFromNode(statement, vars));
+    }
+  }
+}
+
+// ── Collect names scoped to a block ──
 function bindingNames(pattern) {
   switch (pattern?.type) {
     case 'Identifier': return [pattern.name];
@@ -655,7 +667,7 @@ export function collectLexicalNames(stmts) {
     if (stmt?.type === 'VariableDeclaration' && (stmt.kind === 'let' || stmt.kind === 'const')) {
       return stmt.declarations.flatMap(({ id }) => bindingNames(id));
     }
-    return stmt?.type === 'ClassDeclaration' ? bindingNames(stmt.id) : [];
+    return stmt?.type === 'ClassDeclaration' || stmt?.type === 'FunctionDeclaration' ? bindingNames(stmt.id) : [];
   });
 }
 
@@ -704,9 +716,7 @@ export function createClassFromNode(stmt, outerVars, parentClass) {
         const name = p.type === 'Identifier' ? p.name : (p.type === 'AssignmentPattern' ? p.left.name : '_');
         bindVariable(localVars, name, i < args.length ? args[i] : (p.type === 'AssignmentPattern' ? evalNode(p.right, outerVars) : undefined));
       });
-      for (const s of ctorNode.body.body) {
-        execStmtSimple(s, localVars);
-      }
+      execStmtSimple(ctorNode.body, localVars);
       // Copy this.* assignments back
       for (const [k, v] of Object.entries(localVars.this || {})) {
         instance[k] = v;
@@ -742,6 +752,7 @@ export function execStmtSimple(stmt, vars) {
   switch (stmt.type) {
     case 'VariableDeclaration':
       for (const { id, init } of stmt.declarations) {
+        if (stmt.kind === 'var' && !init && id.type === 'Identifier' && Object.hasOwn(vars, id.name)) continue;
         bindPattern(id, evalNode(init, vars), vars, stmt.kind);
       }
       return null;
@@ -772,30 +783,18 @@ export function execStmtSimple(stmt, vars) {
       let guard = 0;
       while (guard++ < 10000) {
         if (!evalNode(stmt.test, vars)) break;
-        const body = stmt.body.type === 'BlockStatement' ? stmt.body.body : [stmt.body];
-        let brk = false;
-        for (const s of body) {
-          if (s.type === 'BreakStatement') { brk = true; break; }
-          if (s.type === 'ContinueStatement') break;
-          const r = execStmtSimple(s, vars);
-          if (r && r.__return__) return r;
-        }
-        if (brk) break;
+        const result = execSimpleLoopBody(stmt.body, vars);
+        if (result?.__break__) break;
+        if (result?.__return__) return result;
       }
       return null;
     }
     case 'DoWhileStatement': {
       let guard = 0;
       while (guard++ < 10000) {
-        const body = stmt.body.type === 'BlockStatement' ? stmt.body.body : [stmt.body];
-        let brk = false;
-        for (const s of body) {
-          if (s.type === 'BreakStatement') { brk = true; break; }
-          if (s.type === 'ContinueStatement') break;
-          const r = execStmtSimple(s, vars);
-          if (r && r.__return__) return r;
-        }
-        if (brk) break;
+        const result = execSimpleLoopBody(stmt.body, vars);
+        if (result?.__break__) break;
+        if (result?.__return__) return result;
         if (!evalNode(stmt.test, vars)) break;
       }
       return null;
@@ -822,28 +821,26 @@ export function execStmtSimple(stmt, vars) {
     }
     case 'SwitchStatement': {
       const disc = evalNode(stmt.discriminant, vars);
+      const statements = stmt.cases.flatMap((branch) => branch.consequent);
+      const names = collectLexicalNames(statements);
+      const scope = names.length ? copyScope(vars) : vars;
+      initializeStatementList(statements, scope);
       let matched = false;
-      let fell = false;
-      for (const c of stmt.cases) {
-        if (c.test) {
-          const caseVal = evalNode(c.test, vars);
-          if (!matched && !fell && disc !== caseVal) continue;
+      try {
+        for (const branch of stmt.cases) {
+          if (!matched && branch.test && evalNode(branch.test, scope) !== disc) continue;
           matched = true;
-        } else {
-          if (!matched) matched = true;
-        }
-        if (matched) {
-          let hitBreak = false;
-          for (const s of c.consequent) {
-            if (s.type === 'BreakStatement') { hitBreak = true; break; }
-            const r = execStmtSimple(s, vars);
-            if (r && r.__return__) return r;
+          for (const statement of branch.consequent) {
+            if (statement.type === 'BreakStatement') return null;
+            if (statement.type === 'FunctionDeclaration') continue;
+            const result = execStmtSimple(statement, scope);
+            if (result?.__return__) return result;
           }
-          if (hitBreak) break;
-          fell = true;
         }
+        return null;
+      } finally {
+        if (scope !== vars) mergeScope(scope, vars, names);
       }
-      return null;
     }
     case 'TryStatement': {
       try {
@@ -893,11 +890,12 @@ function execSimpleLoopBody(stmt, vars) {
   const statements = stmt.type === 'BlockStatement' ? stmt.body : [stmt];
   const names = collectLexicalNames(statements);
   const scope = names.length ? copyScope(vars) : vars;
-  if (scope !== vars) seedTDZ(statements, scope);
+  initializeStatementList(statements, scope);
   try {
     for (const statement of statements) {
       if (statement.type === 'BreakStatement') return { __break__: true };
       if (statement.type === 'ContinueStatement') return null;
+      if (statement.type === 'FunctionDeclaration') continue;
       const result = execStmtSimple(statement, scope);
       if (result?.__return__) return result;
     }
