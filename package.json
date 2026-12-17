@@ -16,6 +16,7 @@
     "verify:quicksort": "node --experimental-strip-types scripts/verify-quicksort.mjs",
     "verify:linked-list": "node --experimental-strip-types scripts/verify-linked-list.mjs",
     "verify:workbench-track": "node --experimental-strip-types scripts/verify-workbench-track.mjs",
+    "verify:kmp-avl": "node --experimental-strip-types scripts/verify-kmp-avl.mjs",
     "verify:browser": "playwright test"
   },
   "dependencies": {
