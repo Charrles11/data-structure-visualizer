@@ -12,7 +12,6 @@ import type {
   SeqStackAnchor,
   SeqStackInput,
   SeqStackOp,
-  SeqStackSnapshot,
   SeqStackStep,
 } from './seq-stack.ts'
 
@@ -113,15 +112,24 @@ function toState(step: SeqStackStep) {
   }
 }
 
-function toVars(snapshot: SeqStackSnapshot) {
+const RESULT_ACTIONS: ReadonlySet<SeqStackStep['action']['kind']> = new Set([
+  'pushOk',
+  'pushFail',
+  'popOk',
+  'popFail',
+])
+
+function toVars(step: SeqStackStep) {
+  const { action, snapshot } = step
   const topValue = snapshot.top >= 0 ? snapshot.slots[snapshot.top].value : '—'
+  const showReturn = RESULT_ACTIONS.has(action.kind) && snapshot.lastOk !== null
   return [
     { k: 'top', v: snapshot.top },
     { k: '元素个数', v: snapshot.size },
     { k: '容量', v: snapshot.capacity },
     { k: '栈顶', v: topValue ?? '—' },
     { k: 'x (读出)', v: snapshot.readValue ?? '—' },
-    { k: '返回值', v: snapshot.lastOk === null ? '—' : String(snapshot.lastOk) },
+    { k: '返回值', v: showReturn ? String(snapshot.lastOk) : '—' },
   ]
 }
 
@@ -154,7 +162,7 @@ export function buildSeqStackTrack(
   const frames = toPlayerFrames(createSeqStackSteps(resolved), {
     anchorLines: seqStackAnchorLines,
     toState,
-    toVars: (step) => toVars(step.snapshot),
+    toVars,
   })
   return { code: listing, frames, input: resolved }
 }

@@ -211,7 +211,7 @@ export interface SeqStackSnapshot {
   readonly size: number
   /** 本步读出的元素值（仅 Pop 成功时有值，其余步为 null）。 */
   readonly readValue: number | null
-  /** 最近一次操作的返回值；初始化为 null。 */
+  /** 本步操作的返回值（仅 pushOk / pushFail / popOk / popFail 为 true/false，init 与判定帧为 null）。 */
   readonly lastOk: boolean | null
   readonly completedOps: number
 }
@@ -326,6 +326,7 @@ export function createSeqStackSteps(input: SeqStackInput = seqStackDefaultSample
   for (let opIndex = 0; opIndex < ops.length; opIndex += 1) {
     const item = ops[opIndex]
     readValue = null
+    lastOk = null
 
     if (item.op === 'push') {
       const x = item.value + 0

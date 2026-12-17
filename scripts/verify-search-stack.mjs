@@ -259,10 +259,24 @@ for (const [label, input] of stackCases) {
     assert.equal(steps[0].action.kind, 'init')
     assert.equal(steps[0].snapshot.top, -1)
     assert.equal(steps[0].snapshot.size, 0)
+    assert.equal(steps[0].snapshot.lastOk, null)
+    assert.equal(frames[0].state.lastOk, null)
+    assert.equal(frames[0].vars.find((entry) => entry.k === '返回值')?.v, '—')
     assert(steps[0].snapshot.slots.every((slot) => slot.value === null && !slot.inStack))
 
-    // 每条操作完成后（步骤 2, 4, 6...）与参考实现逐一对齐
+    // 每条操作的判定帧（步骤 1, 3, 5...）不得显示上一次操作的返回值；完成帧（步骤 2, 4, 6...）与参考实现逐一对齐
     for (let opIndex = 0; opIndex < input.ops.length; opIndex += 1) {
+      const checkStep = steps[1 + opIndex * 2]
+      const checkFrame = frames[1 + opIndex * 2]
+      assert(checkStep.action.kind === 'pushCheck' || checkStep.action.kind === 'popCheck')
+      assert.equal(checkStep.snapshot.lastOk, null, `check step ${1 + opIndex * 2} must clear lastOk`)
+      assert.equal(checkFrame.state.lastOk, null, `check frame ${1 + opIndex * 2} must clear state.lastOk`)
+      assert.equal(
+        checkFrame.vars.find((entry) => entry.k === '返回值')?.v,
+        '—',
+        `check frame ${1 + opIndex * 2} must display "—" for 返回值`,
+      )
+
       const resultStep = steps[2 + opIndex * 2]
       const expected = ref.outcomes[opIndex]
       assert.equal(resultStep.snapshot.top, expected.top)
@@ -276,6 +290,8 @@ for (const [label, input] of stackCases) {
       )
 
       const frame = frames[2 + opIndex * 2]
+      assert.equal(frame.state.lastOk, expected.ok)
+      assert.equal(frame.vars.find((entry) => entry.k === '返回值')?.v, String(expected.ok))
       assert.equal(frame.state.stackTop, expected.top >= 0 ? expected.top : null)
       const expectedExcluded = expected.data
         .map((v, idx) => (idx > expected.top && v !== null ? idx : -1))
@@ -408,7 +424,103 @@ await check('seq-stack parser accepts valid sequences and rejects invalid inputs
   assert.throws(() => seqStackWorkbenchDemo.build({ capacity: 9, ops: [{ op: 'pop' }] }), /栈容量/)
 })
 
-// ==================== 4. 预测题、错误反馈与 recipe 恢复 ====================
+// ==================== 4. 预测题、防剧透、错误反馈与 recipe 恢复 ====================
+
+function varValue(frame, key) {
+  return frame.vars.find((entry) => entry.k === key)?.v
+}
+
+/**
+ * 校验作答前一帧（frames[reach]）不提前泄露答案，也不展示误导性的上一次操作返回值。
+ *
+ * 合理信息与剧透的区分标准：
+ * - binary-next-range-v1 / binary-miss-stop-v1：作答前一帧（compare）的 desc 与 state.note 中出现
+ *   「33 < 41」「52 < 55」这类比较条件，以及当前 low/high/mid，是学生推导边界更新与退出条件的必要前提，
+ *   属于合理信息而非剧透；真正的防剧透标准是 desc/note/vars 均不含答案文本，且下一轮缩减后的边界、
+ *   循环退出状态（low > high）、失败结果与插入位尚未生效。
+ * - stack-pop-retention-v1 / stack-push-full-v1：作答前一帧（popCheck / pushCheck）展示当前 top、
+ *   容量与栈顶元素供学生判断边界；防剧透与防误导标准是 desc/note/vars 均不含答案文本，出栈/栈满结果
+ *   尚未发生，且 state.lastOk 为 null、变量面板「返回值」为 '—'（不残留上一次操作的 true，也不提前显示 false）。
+ */
+function verifyQuizNoSpoiler(quiz) {
+  const before = quiz.frames[quiz.reach]
+  const reveal = quiz.frames[quiz.revealAt]
+  assert(before && reveal, `${quiz.id}: missing before/reveal frame`)
+
+  const visibleTexts = [
+    ['desc', before.desc],
+    ['state.note', before.state.note],
+    ...before.vars.map((entry) => [`vars.${entry.k}`, String(entry.v)]),
+  ]
+  for (const [field, text] of visibleTexts) {
+    assert(
+      !String(text).includes(quiz.answer),
+      `${quiz.id}: beforeFrame.${field} ("${text}") must not contain answer "${quiz.answer}"`,
+    )
+  }
+
+  if (quiz.id === 'binary-next-range-v1') {
+    assert.equal(before.action.kind, 'compare')
+    // 合理前提：比较结果已展示；防剧透：边界尚未缩减到下一轮区间，中点尚未进入 excluded
+    assert(
+      !(before.state.low === reveal.action.nextLow && before.state.high === reveal.action.nextHigh),
+      `${quiz.id}: beforeFrame range already shrunk to answer`,
+    )
+    assert(
+      !(varValue(before, 'low') === reveal.action.nextLow && varValue(before, 'high') === reveal.action.nextHigh),
+      `${quiz.id}: vars low/high already shrunk to answer`,
+    )
+    assert(!before.state.excluded.includes(before.action.mid), `${quiz.id}: mid already excluded before reveal`)
+    return
+  }
+
+  if (quiz.id === 'binary-miss-stop-v1') {
+    assert.equal(before.action.kind, 'compare')
+    // 合理前提：如 "52 < 55" 属于推理条件；防剧透：循环尚未退出，失败结果与最终越界边界均未暴露
+    assert(before.state.low <= before.state.high, `${quiz.id}: loop already exited in beforeFrame`)
+    assert.equal(before.state.result, null)
+    assert.equal(before.state.insertIndex, null)
+    assert.equal(varValue(before, '结果'), '查找中')
+    if (reveal.action.kind === 'shrinkRight') {
+      assert.notEqual(before.state.low, reveal.action.nextLow)
+    } else {
+      assert.notEqual(before.state.high, reveal.action.nextHigh)
+    }
+    for (const forbidden of ['low > high', '未找到', '返回 -1', '插入位置']) {
+      assert(!before.desc.includes(forbidden), `${quiz.id}: desc must not contain "${forbidden}"`)
+      assert(!before.state.note.includes(forbidden), `${quiz.id}: note must not contain "${forbidden}"`)
+    }
+    return
+  }
+
+  if (quiz.id === 'stack-pop-retention-v1') {
+    const { previousTop, top: nextTop } = reveal.action
+    assert.equal(before.action.kind, 'popCheck')
+    assert.equal(before.state.top, previousTop)
+    assert.notEqual(before.state.top, nextTop)
+    assert.equal(before.state.readValue, null)
+    assert.equal(before.state.lastOk, null)
+    assert(!before.state.excluded.includes(previousTop), `${quiz.id}: slot already excluded before pop`)
+    assert.equal(before.state.inStack[previousTop], true)
+    assert.equal(varValue(before, 'x (读出)'), '—')
+    assert.equal(varValue(before, '返回值'), '—')
+    for (const forbidden of ['已出栈', `top = ${nextTop}`]) {
+      assert(!before.desc.includes(forbidden), `${quiz.id}: desc must not contain "${forbidden}"`)
+      assert(!before.state.note.includes(forbidden), `${quiz.id}: note must not contain "${forbidden}"`)
+    }
+    return
+  }
+
+  if (quiz.id === 'stack-push-full-v1') {
+    assert.equal(before.action.kind, 'pushCheck')
+    assert.equal(before.state.lastOk, null)
+    assert.deepEqual(before.state.compare, [])
+    assert.equal(varValue(before, '返回值'), '—')
+    for (const [field, text] of visibleTexts) {
+      assert(!/\b(true|false)\b/i.test(String(text)), `${quiz.id}: beforeFrame.${field} ("${text}") must not expose boolean return value`)
+    }
+  }
+}
 
 function verifyQuizContract(quiz, restoreFn, expectedRevealMatcher) {
   assert(quiz, 'quiz should be constructed')
@@ -427,6 +539,8 @@ function verifyQuizContract(quiz, restoreFn, expectedRevealMatcher) {
   }
   assert(typeof quiz.explanation === 'string' && quiz.explanation.length > 0)
   assert(quiz.code.length > 0)
+
+  verifyQuizNoSpoiler(quiz)
 
   const raw = JSON.stringify(quiz.recipe)
   assert(raw.length <= 240, `${quiz.id}: recipe length ${raw.length} > 240`)
