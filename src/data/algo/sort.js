@@ -94,10 +94,30 @@ const binInsertCode = [
   '}',
 ]
 
+/** 同一组数据下直接插入排序的比较次数，用作折半插入结论的对照基准。 */
+function directInsertComparisons(original) {
+  const a = original.slice()
+  let cmp = 0
+  for (let i = 1; i < a.length; i += 1) {
+    cmp += 1
+    if (a[i] >= a[i - 1]) continue // 已就位，只比一次
+    const temp = a[i]
+    let j = i - 1
+    while (j >= 0 && a[j] > temp) {
+      a[j + 1] = a[j]
+      j -= 1
+      cmp += 1
+    }
+    a[j + 1] = temp
+  }
+  return cmp
+}
+
 function buildBinInsert(vals) {
   const arr = vals.slice()
   const n = arr.length
   const r = recorder()
+  const directCmp = directInsertComparisons(vals)
   let cmp = 0
 
   r.add(2, `序列 ${arr.join(', ')}。折半插入和直接插入的唯一区别：找插入位置时用折半查找，比较次数从 O(n) 降到 O(log n)。但移动次数一点没少。`, bars(arr, '折半找位置，减少比较', {
@@ -144,19 +164,23 @@ function buildBinInsert(vals) {
       }
     }
 
+    const moves = i - low // 需要后移的元素个数；low === i 时无需移动
     for (let j = i - 1; j >= low; j -= 1) {
       arr[j + 1] = arr[j]
     }
     arr[low] = temp
-    r.add(12, `位置找到了：low = ${low}。把 [${low}, ${i - 1}] 整体后移一格，${temp} 放进 ${low}。移动次数和直接插入一样。`, bars(arr, `${temp} → 位置 ${low}`, {
+    r.add(12, moves > 0
+      ? `位置找到了：low = ${low}。把 [${low}, ${i - 1}] 整体后移 ${moves} 格，${temp} 放进 ${low}。移动次数和直接插入一样。`
+      : `位置找到了：low = ${low}，正好就是 i，temp 本来就在末尾，一步都不用移——这里没有反向区间。`, bars(arr, `${temp} → 位置 ${low}`, {
       sorted: Array.from({ length: i + 1 }, (_, k) => k),
       highlight: [low],
-    }), [{ k: '比较', v: String(cmp) }, { k: '结论', v: '只省比较，不省移动' }])
+    }), [{ k: '比较', v: String(cmp) }, { k: '移动', v: String(moves) }, { k: '结论', v: moves > 0 ? '只省比较，不省移动' : '本轮无需移动' }])
   }
 
-  r.add(2, `完成：${arr.join(', ')}。总共只比较了 ${cmp} 次，比直接插入少；但移动次数仍是 O(n²)，所以总时间复杂度还是 O(n²)。`, bars(arr, '全部有序', {
+  const relation = cmp < directCmp ? `比直接插入的 ${directCmp} 次少` : cmp > directCmp ? `比直接插入的 ${directCmp} 次多` : `和直接插入的 ${directCmp} 次一样`
+  r.add(2, `完成：${arr.join(', ')}。折半查找共比较 ${cmp} 次，${relation}——有序输入时折半反而更吃亏，结论按实测比较次数给，不能一概说「更少」。移动次数一点没少，总时间复杂度仍是 O(n²)。`, bars(arr, '全部有序', {
     sorted: arr.map((_, k) => k),
-  }), [{ k: '比较', v: String(cmp) }, { k: '复杂度', v: 'O(n²)' }])
+  }), [{ k: '折半比较', v: String(cmp) }, { k: '直接比较', v: String(directCmp) }, { k: '复杂度', v: 'O(n²)' }])
 
   return r.frames
 }
@@ -219,9 +243,10 @@ function buildShellSort(vals) {
           j -= d
         }
         arr[j + d] = temp
-        r.add(9, `插到 ${j + d}。这一组现在是 ${idxs.map((x) => arr[x]).join(', ')}，有序。`, bars(arr, `d = ${d}，组内有序`, {
-          highlight: idxs,
-        }), [{ k: '组', v: String(idxs[0]) }])
+        const processed = idxs.slice(0, k + 1)
+        r.add(9, `插到 ${j + d}。这组已处理的前 ${processed.length} 个 ${processed.map((x) => arr[x]).join(', ')} 有序；后面的还没处理，先只标这一段，等整组做完再说整组有序。`, bars(arr, `d = ${d}，已处理前缀有序`, {
+          highlight: processed,
+        }), [{ k: '组', v: String(idxs[0]) }, { k: '已处理', v: `${processed.length}/${idxs.length}` }])
       }
     }
 
