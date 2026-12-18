@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict'
+import { test, after } from 'node:test'
+import { createServer } from 'vite'
+
+const server = await createServer({ configFile: false, server: { middlewareMode: true, hmr: false } })
+after(() => server.close())
+const { graphDemos2: demos, buildBellman } = await server.ssrLoadModule('/src/data/algo/graph2.js')
+const distances = frame => frame.state.labels.map(label => label.text)
+const values = frame => frame.vars.map(item => item.v)
+const edge = (frame, u, v) => frame.state.edges.find(e => e.u === u && e.v === v)
+
+test('Prim traverses D–F from F, ending with five edges of weight 15', () => {
+  const frames = demos.prim.build()
+  assert.ok(frames.every(f => f.state.directed === false))
+  assert.ok(frames[5].state.visited.includes('F') && !frames[5].state.visited.includes('D'))
+  assert.equal(edge(frames[5], 'D', 'F').state, 'hot')
+  assert.equal(edge(frames[6], 'D', 'F').state, 'tree')
+  const tree = frames.at(-1).state.edges.filter(e => e.state === 'tree')
+  assert.equal(tree.length, 5)
+  assert.equal(tree.reduce((sum, e) => sum + e.w, 0), 15)
+  assert.deepEqual(values(frames.at(-1)), ['15', '5'])
+})
+
+test('Dijkstra checks reverse edges and changes only F at C→F', () => {
+  const frames = demos.dijkstra.build()
+  assert.ok(frames.every(f => f.state.directed === false))
+  for (const [i, u, v] of [[2, 'C', 'B'], [9, 'F', 'E']]) {
+    assert.equal(edge(frames[i], v, u).state, 'hot')
+    assert.ok(frames[i].desc.includes(u + '→' + v))
+  }
+  assert.deepEqual(frames[5].vars.filter((item, i) => item.v !== frames[4].vars[i].v), [{ k: 'dist[F]', v: '5' }])
+  assert.deepEqual(distances(frames.at(-1)), ['0', '6', '1', '5', '7', '5'])
+  console.log('Dijkstra frames', frames.length)
+})
+
+test('Bellman-Ford early exit matches code and final labels', () => {
+  const frames = demos.bellman.build()
+  const code = demos.bellman.code
+  assert.ok(frames.every(f => f.state.directed))
+  assert.equal(code[frames[6].line].trim(), 'if (!changed) break;')
+  assert.equal(code.filter(line => line.includes('dist[u] == INF')).length, 2)
+  assert.deepEqual(values(frames[6]), ['2'])
+  assert.deepEqual(distances(frames.at(-1)), ['0', '4', '1', '3', '6'])
+  assert.match(code[frames.at(-1).line], /return true/)
+})
+
+const cases = [
+  ['unreachable negative edge', [['C','D',-2]], ['0','∞','∞','∞','∞']],
+  ['unreachable negative cycle', [['A','B',2],['C','D',-2],['D','C',1]], ['0','2','∞','∞','∞']],
+  ['reachable negative cycle', [['A','B',1],['B','C',-2],['C','B',1]], null],
+  ['early convergence', [['A','B',1000],['B','C',-3]], ['0','1000','997','∞','∞']],
+]
+for (const [name, edges, expected] of cases) {
+  test(name, () => {
+    const frames = buildBellman(edges)
+    const last = frames.at(-1)
+    if (expected) {
+      assert.deepEqual(distances(last), expected)
+      assert.match(demos.bellman.code[last.line], /return true/)
+      assert.equal(values(frames.at(-2))[0], edges.length === 1 ? '1' : '2')
+    } else {
+      assert.match(demos.bellman.code[last.line], /return false/)
+      assert.match(last.desc, /可达负环/)
+      assert.equal(last.state.edges.filter(e => e.state === 'hot').length, 1)
+      assert.ok(!frames.some(f => f.desc.includes('提前结束')))
+    }
+  })
+}
