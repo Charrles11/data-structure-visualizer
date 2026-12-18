@@ -46,3 +46,9 @@ npm run build
 - [项目流程、五人分工与验收](docs/项目流程与分工.md)
 - [图栈工作台说明](docs/图栈工作台说明.md)
 - [BFS 阶段验收与交接](docs/BFS阶段验收与交接.md)
+
+## 代码规范
+
+使用 Node.js 24，在仓库根目录运行 `npm ci`。提交前运行 `npm run lint` 和 `npm run format:check`。前者检查 JavaScript、TypeScript 与 Vue 模板中的代码问题，后者检查源码、样式、测试和工程配置的排版。两项检查均在 GitHub Actions 中执行。
+
+可用 `npm run lint:fix` 自动修复支持的规则，或用 `npx prettier --write 文件路径` 整理本次修改的文件。`npm run format` 会格式化全部受检文件。统一使用两个空格缩进、单引号、LF 换行，普通语句省略分号。依赖、构建与测试产物、锁文件（由 npm 生成）、第三方打包代码及自动转换的 React Bits 资源不参与格式化。

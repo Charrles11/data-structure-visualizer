@@ -26,6 +26,10 @@ jobs:
 
       - name: Install locked dependencies
         run: npm ci
+      - name: Lint project code
+        run: npm run lint
+      - name: Check formatting
+        run: npm run format:check
       - name: Type-check and build
         run: npm run build
       - name: Verify BFS and C++17 trace
