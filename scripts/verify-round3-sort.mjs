@@ -28,21 +28,41 @@ for (const f of moveFrames) {
 // 逆序输入要保证结论随数据变化，不能写死
 const binDesc = buildSteps('binary-insert-sort', [4, 3, 2, 1]).frames.at(-1)
 assert.match(binDesc.desc, /折半查找共比较/, '52 结论随实测比较次数生成')
+// B 复核第 4 条：逆序 4,3,2,1 第 11 帧要说清「N 个元素各右移 1 格」，不能说「整体后移 N 格」
+const binMove11 = buildSteps('binary-insert-sort', [4, 3, 2, 1]).frames[10]
+assert.match(binMove11.desc, /3 个元素各右移 1 格/, '52 应区分位移(1 格)与移动次数(3 次)')
+assert.match(binMove11.desc, /合计移动 3 次/, '52 应给出合计移动次数')
+assert(!/整体后移 3 格/.test(binMove11.desc), '52 不能再写「整体后移 3 格」')
 passed += 1
 console.log('ok - 52 折半 5 次 vs 直接 3 次结论按实测、无反向区间')
 
 // ---- 53 希尔排序 ----
 const shell = buildSteps('shell-sort', [49, 38, 65, 97, 76, 13, 27, 49]).frames
 const frame12 = shell[11] // 原第 12 帧
-assert.match(frame12.desc, /已处理的前 2 个 27, 49 有序/, '53 第 12 帧只能声明已处理前缀有序')
+assert.match(frame12.desc, /已处理的前 2\/4 个 27, 49 有序/, '53 第 12 帧只能声明已处理前缀有序')
 assert(!/27, 49, 76, 65.*有序/.test(frame12.desc), '53 第 12 帧不能宣称整组有序')
-// 所有组内插入帧都必须限定为「已处理前缀」，不能宣称整组
-for (const f of shell.filter((x) => x.line + 1 === 10)) {
-  assert.match(f.desc, /已处理的前/, '53 组内帧应限定已处理前缀')
+// 组内插入帧：未到组内总数时限定「已处理前缀」；到总数时必须改口「整组有序」
+const groupFrames = shell.filter((x) => x.line + 1 === 10)
+for (const f of groupFrames) {
   assert(f.vars.some((v) => v.k === '已处理'), '53 组内帧应标注已处理数量')
+  const done = f.vars.find((v) => v.k === '已处理').v
+  const [a, b] = done.split('/').map(Number)
+  const conclusion = f.vars.find((v) => v.k === '结论')?.v
+  if (a < b) {
+    assert.match(f.desc, /已处理的前/, '53 未处理完应限定已处理前缀')
+    assert.equal(conclusion, '仅前缀有序', '53 未处理完结论应为仅前缀有序')
+    assert(!/全部处理完/.test(f.desc), '53 未处理完不能宣称整组做完')
+  } else {
+    assert.match(f.desc, /整组有序/, '53 处理到组内总数应改口整组有序')
+    assert.equal(conclusion, '整组有序', '53 整组完成结论应为整组有序')
+    assert(!/后面的还没处理/.test(f.desc), '53 整组完成后不能再提示后面没处理')
+  }
 }
+// B 复核第 5 条：2/2 与 4/4 帧的旧文案「后面的还没处理」必须消失
+assert(shell.some((f) => /2\/2 个全部处理完.*整组有序/.test(f.desc)), '53 2/2 帧应声明整组有序')
+assert(shell.some((f) => /4\/4 个全部处理完.*整组有序/.test(f.desc)), '53 4/4 帧应声明整组有序')
 passed += 1
-console.log('ok - 53 希尔第 12 帧只标已处理前缀、整组结论后移')
+console.log('ok - 53 希尔前缀/整组结论按已处理数量生成，末帧不再误报')
 
 // ---- 55 首元素快排 ----
 const cases = [
@@ -67,6 +87,11 @@ for (const [vals, label] of cases) {
 // 等值描述不能与「严格小于」矛盾
 const eq = buildSteps('quick-sort', [2, 2]).frames
 assert(eq.some((f) => f.desc.includes('等值也留在')), '55 等值分区说明应明确允许等值')
+// B 复核第 6 条：2,2 末帧 low/high 应沿用末次划分相遇位置(0/0)，不再跳回 high=1
+const eqEnd = eq.at(-1)
+assert.equal(eqEnd.vars.find((v) => v.k === 'low').v, '0', '55 末帧 low 应为末次划分相遇位置 0')
+assert.equal(eqEnd.vars.find((v) => v.k === 'high').v, '0', '55 末帧 high 应为 0，不再跳成 n-1=1')
+assert.equal(eq.at(-2).vars.find((v) => v.k === 'high').v, '0', '55 归位帧 high 应为 0')
 passed += 1
 console.log('ok - 55 快排 low/high/p 每帧可见、末帧不取枢轴、有序/逆序/全等/重复值/等值')
 

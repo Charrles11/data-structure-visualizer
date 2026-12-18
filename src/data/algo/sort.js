@@ -170,7 +170,7 @@ function buildBinInsert(vals) {
     }
     arr[low] = temp
     r.add(12, moves > 0
-      ? `位置找到了：low = ${low}。把 [${low}, ${i - 1}] 整体后移 ${moves} 格，${temp} 放进 ${low}。移动次数和直接插入一样。`
+      ? `位置找到了：low = ${low}。把 [${low}, ${i - 1}] 这 ${moves} 个元素各右移 1 格（合计移动 ${moves} 次，不是整体移动 ${moves} 格），空出 ${low} 放进 ${temp}。移动次数和直接插入一样。`
       : `位置找到了：low = ${low}，正好就是 i，temp 本来就在末尾，一步都不用移——这里没有反向区间。`, bars(arr, `${temp} → 位置 ${low}`, {
       sorted: Array.from({ length: i + 1 }, (_, k) => k),
       highlight: [low],
@@ -244,9 +244,12 @@ function buildShellSort(vals) {
         }
         arr[j + d] = temp
         const processed = idxs.slice(0, k + 1)
-        r.add(9, `插到 ${j + d}。这组已处理的前 ${processed.length} 个 ${processed.map((x) => arr[x]).join(', ')} 有序；后面的还没处理，先只标这一段，等整组做完再说整组有序。`, bars(arr, `d = ${d}，已处理前缀有序`, {
+        const wholeGroup = processed.length === idxs.length
+        r.add(9, wholeGroup
+          ? `插到 ${j + d}。这组 ${processed.length}/${idxs.length} 个全部处理完，${processed.map((x) => arr[x]).join(', ')} 整组有序。`
+          : `插到 ${j + d}。这组已处理的前 ${processed.length}/${idxs.length} 个 ${processed.map((x) => arr[x]).join(', ')} 有序；后面的还没处理，先只标这一段，等整组做完再说整组有序。`, bars(arr, `d = ${d}，${wholeGroup ? '整组有序' : '已处理前缀有序'}`, {
           highlight: processed,
-        }), [{ k: '组', v: String(idxs[0]) }, { k: '已处理', v: `${processed.length}/${idxs.length}` }])
+        }), [{ k: '组', v: String(idxs[0]) }, { k: '已处理', v: `${processed.length}/${idxs.length}` }, { k: '结论', v: wholeGroup ? '整组有序' : '仅前缀有序' }])
       }
     }
 

@@ -79,17 +79,17 @@ const exprCode = [
   '// 中缀直接求值：运算符栈 OPTR（栈底哨兵 #）/ 操作数栈 OPND',
   'double Evaluate(char expr[]) {',
   '    InitStack(OPTR); Push(OPTR, \'#\');',
-  '    InitStack(OPND);',
+  '    InitStack(OPND); int i = 0;      // 输入指针从 0 开始',
   '    while (expr[i] != \'#\' || GetTop(OPTR) != \'#\') {',
   '        if (isdigit(expr[i])) {',
-  '            Push(OPND, ReadNumber());      // 数字直接进操作数栈',
+  '            Push(OPND, ReadNumber());      // 读完数字，i 推进到下一字符',
   '        } else {',
   '            int cmp = Precede(GetTop(OPTR), expr[i]);',
-  '            if (cmp < 0) Push(OPTR, expr[i]);       // 优先级高，入栈',
+  '            if (cmp < 0) { Push(OPTR, expr[i]); i++; }  // 入栈后 i 推进',
   '            else if (cmp > 0) {                     // 栈顶优先级高，先算',
   '                Pop(OPTR, theta); Pop(OPND, b); Pop(OPND, a);',
-  '                Push(OPND, Operate(a, theta, b));',
-  '            } else { Pop(OPTR, theta); }            // 括号配对，弹出',
+  '                Push(OPND, Operate(a, theta, b));  // 归约时 i 不动',
+  '            } else { Pop(OPTR, theta); i++; }      // 括号配对后 i 推进',
   '        }',
   '    }',
   '    return GetTop(OPND);',
@@ -125,7 +125,7 @@ function buildExpr() {
     { k: 'OPND', v: nums.join(' ') },
   ]
 
-  r.add(1, `计算 ${expr}。两个栈：OPTR 先压哨兵 #，OPND 存数字。规则是「右边优先级更高就入栈，否则拿栈顶先算」。输入末尾也补一个 #。`, state(0, '初始化：OPTR 压入哨兵 #，i 从 0 开始。'), [
+  r.add(1, `计算 ${expr}。两个栈：OPTR 先压哨兵 #，OPND 存数字。输入指针 i 从 0 开始。规则是「右边优先级更高就入栈，否则拿栈顶先算」。数字由 ReadNumber 一次读完，读完 i 指向下一字符；运算符入栈后 i 推进，归约时 i 不动，继续拿同一字符和新栈顶比。输入末尾补一个 #。`, state(0, '初始化：OPTR 压入哨兵 #，i = 0，输入指针指向第一个字符。'), [
     { k: '表达式', v: expr + '#' },
     { k: 'OPTR', v: '#' },
     { k: 'i（下标）', v: '0' },
@@ -159,7 +159,7 @@ function buildExpr() {
       const val = theta === '+' ? a + b : theta === '-' ? a - b : theta === '*' ? a * b : a / b
       r.add(11, `i = ${p}，读到「${ch}」。OPTR 栈顶 '${theta}' 优先级更高，弹出 '${theta}' 与操作数 ${a}、${b}。`, state(p, `Precede('${theta}', '${ch}') = '>'，先算栈顶。`), [...vars(p), { k: '弹出', v: `${a} ${theta} ${b}` }])
       nums.push(val)
-      r.add(12, `算 ${a} ${theta} ${b} = ${val}，结果压回 OPND；指针 i 不动，继续拿「${ch}」和新的栈顶比。`, state(p, `${a} ${theta} ${b} = ${val} 入 OPND。`), [...vars(p), { k: '计算', v: `${a} ${theta} ${b} = ${val}` }, { k: '归约', v: '5×2 在此进入归约' }])
+      r.add(12, `算 ${a} ${theta} ${b} = ${val}，结果压回 OPND；指针 i 不动，继续拿「${ch}」和新的栈顶比。`, state(p, `${a} ${theta} ${b} = ${val} 入 OPND。`), [...vars(p), { k: '计算', v: `${a} ${theta} ${b} = ${val}` }, { k: '归约', v: `${a}${theta}${b} 在此进入归约` }])
     } else {
       // 同级/括号配对 → 弹栈（对应代码第 13 行）
       const theta = ops.pop()

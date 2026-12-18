@@ -6,9 +6,13 @@ import { chromium } from 'playwright'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
-const OUT = 'C:/Users/19818/WorkBuddy/2026-09-11-11-55-29/deliverables/round3-shots'
-const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
-const BASE = 'http://127.0.0.1:5180'
+// 可移植：优先读环境变量，落不到就用脚本所在工程内的相对路径 / 系统默认 Edge。
+// CAPTURE_OUT=截图目录  EDGE_PATH=Edge 可执行文件  LAB_BASE=服务地址
+const OUT = process.env.CAPTURE_OUT
+  ? path.resolve(process.env.CAPTURE_OUT)
+  : path.resolve('deliverables/round3-shots')
+const EDGE = process.env.EDGE_PATH || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
+const BASE = process.env.LAB_BASE || 'http://127.0.0.1:5180'
 await fs.mkdir(OUT, { recursive: true })
 
 const courses = [
@@ -69,10 +73,17 @@ for (const vp of viewports) {
     await pg.screenshot({ path: path.join(OUT, `${course.key}-${vp.name}-back.png`) })
     shots += 1
 
-    // 代码切换：桌面直接切语言；手机端代码面板折叠，跳过并注明
+    // 代码切换：手机端先点「代码」按钮展开面板，再切语言（B 复核要求触屏端主动展开）
     let codeSwitch = 'done'
     try {
       const lang = pg.getByLabel('选择代码语言')
+      if (vp.touch && !(await lang.first().isVisible().catch(() => false))) {
+        const codeBtn = pg.getByRole('button', { name: '代码', exact: true })
+        if (await codeBtn.count()) {
+          await codeBtn.first().click()
+          await pg.waitForTimeout(250)
+        }
+      }
       if (await lang.count() && await lang.first().isVisible()) {
         const opts = await lang.first().locator('option').allTextContents()
         if (opts.length >= 2) {
@@ -87,7 +98,7 @@ for (const vp of viewports) {
     }
     await pg.screenshot({ path: path.join(OUT, `${course.key}-${vp.name}-code.png`) })
     shots += 1
-    if (vp.touch) console.log(`  note - ${course.key} 手机端代码面板折叠，代码切换以桌面截图为准 (${codeSwitch})`)
+    if (codeSwitch !== 'done') console.log(`  note - ${course.key} ${vp.name} 代码切换未生效 (${codeSwitch})`)
 
     await ctx.close()
     console.log(`ok - ${vp.name} ${course.key}`)

@@ -223,7 +223,7 @@ function buildSingly(vals, headNode) {
   })
 
   const tailId = nodes.length ? nodes[nodes.length - 1].id : null
-  r.add(headNode ? 10 : 16, '③ 把尾节点的 next 置空。建表完成，从头顺着 next 走一遍就是输入顺序。', {
+  const tailSnapshot = {
     kind: 'linked',
     nodes: nodes.slice(),
     pointers: headNode ? ptrs(0, tailId) : ptrs(nodes[0]?.id ?? null, tailId),
@@ -232,7 +232,15 @@ function buildSingly(vals, headNode) {
     linkFrom: null,
     linkTo: null,
     note: 'pTail->next = NULL',
-  }, [{ k: '长度', v: String(vals.length) }, { k: 'pTail', v: '尾节点' }])
+  }
+  // 封口与返回拆成两帧：画布说封口时代码就必须亮封口行，不再错位到 return
+  r.add(headNode ? 10 : 15, '③ 把尾节点的 next 置空。', tailSnapshot, [
+    { k: '长度', v: String(vals.length) }, { k: 'pTail', v: '尾节点' },
+  ])
+  r.add(headNode ? 11 : 16, '建表完成，返回头指针。从头顺着 next 走一遍就是输入顺序。', {
+    ...tailSnapshot,
+    note: headNode ? 'return pHead' : 'return L',
+  }, [{ k: '长度', v: String(vals.length) }, { k: '结果', v: headNode ? 'pHead' : 'L' }])
 
   return r.frames
 }

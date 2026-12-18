@@ -54,6 +54,7 @@ function buildQuickSort(vals) {
   }, [{ k: 'low', v: '0' }, { k: 'high', v: String(n - 1) }, { k: 'p', v: '待取' }])
 
   let currentPivot = null
+  let lastMeet = null // 最后一次划分的 low/high 相遇位置，供全局完成帧沿用
   function partition(low, high) {
     const p = arr[low]
     currentPivot = p
@@ -98,6 +99,7 @@ function buildQuickSort(vals) {
     arr[low] = p
     elementIds[low] = pivotId
     sorted.add(low)
+    lastMeet = low
     push(9, `low 与 high 在 ${low} 相遇，枢轴 ${p} 归位。它左边都不大于 ${p}，右边都不小于 ${p}（允许等值），这个位置定死了。`, {
       low, high: low, note: `枢轴 ${p} 归位到 ${low}`, highlight: [low], pivot: p,
     }, [{ k: 'low', v: String(low) }, { k: 'high', v: String(high) }, { k: 'p', v: String(p) }, { k: '枢轴归位', v: `${p} @ ${low}` }])
@@ -118,10 +120,12 @@ function buildQuickSort(vals) {
   }
 
   for (let i = 0; i < n; i += 1) sorted.add(i)
-  // 结束帧定位到 return low（划分返回），不再定位取枢轴的那一行。
+  // 结束帧沿用最后一次划分的相遇位置，不再把 high 拉回 n-1：
+  // 这样 2,2 末帧 low=high=0，和上一帧归位位置一致，不会在 return low 处跳成 high=1。
+  const meet = lastMeet ?? 0
   push(10, `全部子区间长度都 ≤ 1，递归结束。序列 ${arr.join(', ')} 有序（等值允许落在任意一侧）。快排平均 O(n log n)，但已经有序时每次划分都只砍掉一个元素，退化成 O(n²)。`, {
-    low: 0, high: n - 1, note: '排序完成',
-  }, [{ k: 'low', v: '0' }, { k: 'high', v: String(n - 1) }, { k: 'p', v: '已归位' }, { k: '平均', v: 'O(n log n)' }, { k: '最坏', v: 'O(n²)' }])
+    low: meet, high: meet, note: `排序完成（末次划分 low=high=${meet}）`,
+  }, [{ k: 'low', v: String(meet) }, { k: 'high', v: String(meet) }, { k: 'p', v: String(currentPivot ?? '已归位') }, { k: '平均', v: 'O(n log n)' }, { k: '最坏', v: 'O(n²)' }])
 
   return r.frames
 }

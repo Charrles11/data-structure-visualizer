@@ -55,6 +55,15 @@ function check(key, vals, expect) {
   for (const frame of frames) {
     assert(frame.line >= 0 && frame.line < code.length, key + ' 高亮行越界')
   }
+  // B 复核第 3 条：封口帧与返回帧拆开，画布说封口时代码必须亮封口行，不能错位到 return
+  const tailFrame = frames.find((f) => f.desc.includes('把尾节点的 next 置空'))
+  const returnFrame = frames.at(-1)
+  assert(tailFrame, key + ' 应有独立的封口帧')
+  assert.match(returnFrame.desc, /返回头指针/, key + ' 应有独立的返回帧')
+  const sealLine = source.split('\n').findIndex((l) => /pTail->next = NULL/.test(l))
+  const retLine = source.split('\n').findIndex((l) => /return (pHead|L);/.test(l))
+  assert.equal(tailFrame.line, sealLine, key + ' 封口帧应高亮封口行，不是 return')
+  assert.equal(returnFrame.line, retLine, key + ' 返回帧才高亮 return 行')
   passed += 1
   console.log(`ok - ${key} ${JSON.stringify(vals)} → ${expect.join('→')}`)
 }

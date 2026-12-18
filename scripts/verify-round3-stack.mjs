@@ -34,7 +34,12 @@ console.log('ok - 17 括号匹配下标/序号分离、4 次配对、栈空判�
 // ---- 18 表达式求值 ----
 const expr = build('stack-expression').frames
 assert.equal(expr[0].vars.find((v) => v.k === 'OPTR').v, '#', '18 OPTR 栈底应有哨兵 #')
-assert.match(expr[0].desc, /输入的末尾也补一个 #|输入末尾也补一个 #/)
+assert.match(expr[0].desc, /输入末尾补一个 #/, '18 首帧应说明末尾哨兵 #')
+// B 复核第 1 条：首帧必须显式给出 i 初始化与数字消费/入栈推进/归约不动的规则
+assert.match(expr[0].desc, /i 从 0 开始/, '18 首帧应说明 i 从 0 开始')
+assert.match(expr[0].desc, /ReadNumber/, '18 首帧应说明数字由 ReadNumber 消费')
+assert.match(expr[0].desc, /入栈后 i 推进/, '18 首帧应说明入栈后推进 i')
+assert.match(expr[0].desc, /归约时 i 不动/, '18 首帧应说明归约时保留 i')
 const final = expr.at(-1).vars.find((v) => v.k === '结果')
 assert.equal(final?.v, '9', '18 表达式 3+5*2-4 结果应为 9')
 
@@ -50,6 +55,16 @@ assert.equal(reduceFrame.line + 1, 12, '18 归约弹栈帧应高亮 Pop 三连�
 const reduceResult = expr.find((f) => f.vars?.some((v) => v.k === '计算' && v.v === '5 * 2 = 10'))
 assert(reduceResult, '18 应算出 5 * 2 = 10')
 assert.equal(reduceResult.line + 1, 13, '18 归约结果帧应高亮 Operate 压回行 L13')
+
+// B 复核第 1 条：读入 + 之后下一帧必须是读 5 且 i 推进到 2，不能重复读 +
+const idxPlus = expr.findIndex((f) => f.vars?.some((v) => v.k === '当前字符' && v.v === '+' && v.k === '当前字符'))
+const afterPlus = expr[idxPlus + 1]
+assert.equal(afterPlus.vars.find((v) => v.k === 'i（下标）').v, '2', '18 读入 + 后 i 应推进到 2')
+assert.equal(afterPlus.vars.find((v) => v.k === '当前字符').v, '5', '18 读 + 后下一帧应读 5，不重复读 +')
+// B 复核第 2 条：归约提示按当前操作数和运算符生成，不能每帧都写死 5×2
+const reduceNotes = expr.filter((f) => f.vars?.some((v) => v.k === '归约')).map((f) => f.vars.find((v) => v.k === '归约').v)
+assert.deepEqual(reduceNotes, ['5*2 在此进入归约', '3+10 在此进入归约', '13-4 在此进入归约'], '18 归约提示应按当前操作数生成')
+assert(!reduceNotes.some((n) => n.includes('5×2')), '18 归约提示不应再写死 5×2')
 
 // 首帧的表达式/OPTR/i 单独核对；其余每帧都有 i（下标）与当前字符，体现输入指针推进
 assert(expr[0].vars.some((v) => v.k === '表达式'), '18 首帧应给出表达式')
