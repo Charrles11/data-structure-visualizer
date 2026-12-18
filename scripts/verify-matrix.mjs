@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict'
+import { createServer } from 'vite'
+
+const server = await createServer({ configFile: false, server: { middlewareMode: true, hmr: false } })
+try {
+  const { arrayDemos } = await server.ssrLoadModule('/src/data/algo/arrayx.js')
+  for (const slug of ['symmetric', 'triangle', 'tridiagonal']) {
+    const { build, code } = arrayDemos['matrix-' + slug]
+    const frames = build()
+    const sym = slug === 'symmetric'
+    const upper = slug === 'triangle'
+    const n = upper || sym ? 4 : 5
+    // Independent row-major oracle. The constant slot has several preimages.
+    const packed = []
+    for (let i = 1; i <= n; i++) {
+      for (let j = 1; j <= n; j++) {
+        if (sym ? i >= j : upper ? i <= j : Math.abs(i - j) <= 1) packed.push(i * 10 + j)
+      }
+    }
+    if (upper) packed.push(0)
+    for (const { state, vars, line, desc } of frames) {
+      assert.deepEqual(state.linear.map(x => x.v), packed)
+      assert.deepEqual(state.linear.map(x => x.i), packed.map((_, k) => upper ? k : k + 1))
+      const selected = []
+      for (let i = 1; i <= n; i++) {
+        for (let j = 1; j <= n; j++) {
+          const cell = state.cells[i - 1][j - 1]
+          const value = sym && i < j ? 10 * j + i : 10 * i + j
+          const expected = packed.includes(value) ? value : 0
+          assert.equal(cell.v, expected, slug + ' ' + i + ',' + j)
+          if (cell.state === 'on' && packed.includes(expected)) selected.push(expected)
+        }
+      }
+      const slots = state.linear.filter(x => x.on)
+      assert.deepEqual(slots.map(x => x.v), [...new Set(selected)])
+      const k = vars.find(x => x.k === 'k')
+      if (k) assert.equal(slots[0].i, Number(k.v))
+      if (slots.length) assert.match(code[line], /return B\[/)
+      if (desc.includes('带外')) assert.match(code[line], /return 0/)
+    }
+    console.log(slug, frames.length, 'frames passed')
+  }
+} finally {
+  await server.close()
+}
