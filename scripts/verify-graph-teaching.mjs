@@ -1,4 +1,9 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { makeCodeListings } from '../src/data/algo/code-listings.js'
 import { test, after } from 'node:test'
 import { createServer } from 'vite'
 
@@ -30,7 +35,7 @@ test('Dijkstra checks reverse edges and changes only F at C→F', () => {
   }
   assert.deepEqual(frames[5].vars.filter((item, i) => item.v !== frames[4].vars[i].v), [{ k: 'dist[F]', v: '5' }])
   assert.deepEqual(distances(frames.at(-1)), ['0', '6', '1', '5', '7', '5'])
-  console.log('Dijkstra frames', frames.length)
+  assert.deepEqual(values(frames.at(-1)), distances(frames.at(-1)))
 })
 
 test('Bellman-Ford early exit matches code and final labels', () => {
@@ -66,3 +71,31 @@ for (const [name, edges, expected] of cases) {
     }
   })
 }
+
+test('displayed Bellman-Ford C++17 handles the same edge cases', () => {
+  const source = makeCodeListings('bellman', demos.bellman.code).cpp.lines
+  const program = [
+    '#include <cassert>',
+    'constexpr int n = 5, INF = 1000000;',
+    'int e, dist[n];',
+    'struct Edge { int u, v, w; } edges[10];',
+    ...source,
+    'int main() {',
+  ]
+  const index = vertex => 'ABCDE'.indexOf(vertex)
+  for (const [, edges, expected] of cases) {
+    program.push(`e = ${edges.length};`)
+    edges.forEach(([u, v, w], k) => program.push(`edges[${k}] = {${index(u)}, ${index(v)}, ${w}};`))
+    program.push(`assert(BellmanFord(0) == ${Boolean(expected)});`)
+    expected?.forEach((value, i) => program.push(`assert(dist[${i}] == ${value === '∞' ? 'INF' : value});`))
+  }
+  program.push('}')
+  const temp = mkdtempSync(join(tmpdir(), 'bellman-test-'))
+  try {
+    const binary = join(temp, 'bellman')
+    execFileSync(process.env.CXX || 'c++', ['-std=c++17', '-x', 'c++', '-', '-o', binary], { input: program.join('\n') })
+    execFileSync(binary)
+  } finally {
+    rmSync(temp, { recursive: true, force: true })
+  }
+})

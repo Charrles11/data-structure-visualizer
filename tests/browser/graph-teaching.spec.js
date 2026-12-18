@@ -53,7 +53,8 @@ for (const [slug, frame, statement, operation] of examples) {
       await expect(desc).toContainText('F→E')
       await expect(page.locator('.cv__w.is-hot')).toHaveText('6')
       await capture('reverse')
-      for (let i = 0; i < 3; i++) await step()
+      for (let i = 0; i < 4; i++) await step()
+      await expect(desc).toContainText('最短距离为')
       await expect(page.locator('.cv__label')).toHaveText(['0', '6', '1', '5', '7', '5'])
     } else {
       await step()
