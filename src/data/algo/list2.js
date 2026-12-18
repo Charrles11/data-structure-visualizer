@@ -135,7 +135,7 @@ const circDCode = [
   '// 循环双链表：首尾互指，两个方向都是环',
   'void MakeCircularD(DNode *pHead) {',
   '    if (pHead == NULL) return;',
-  '    DNode *pTail = pHead->prior;   // 双链表找尾：直接看 prior',
+  '    DNode *pTail = pHead; while (pTail->next) pTail = pTail->next;',
   '    pTail->next = pHead;           // 尾的 next 指回头',
   '    pHead->prior = pTail;          // 头的 prior 指向尾',
   '}',
@@ -155,7 +155,7 @@ const circDCode = [
   '}',
   '',
   '// 判空：只有一个头结点时',
-  'if (pHead->next == pHead) return true;',
+  'bool Empty(DNode *pHead) { return pHead->next == pHead; }',
 ]
 
 function buildCircularDouble(vals) {
@@ -173,11 +173,11 @@ function buildCircularDouble(vals) {
     kind: 'linked',
     doubly: true,
     nodes: nodes.map((n) => ({ ...n })),
-    pointers: [{ id: 0, label: 'pHead', tone: 'pri' }, { id: tailId, label: 'pTail', tone: 'gold' }],
+    pointers: [{ id: 0, label: 'pHead', tone: 'pri' }],
     note: '两个方向都还没成环',
   }, [{ k: '表长', v: String(vals.length) }])
 
-  r.add(4, '双链表找尾不用遍历：头结点的 prior 本来就应该指向尾。这里先按普通遍历找到尾。', {
+  r.add(3, '成环前头结点的 prior 为空。从头沿 next 走到最后一个节点，记为 pTail。', {
     kind: 'linked',
     doubly: true,
     nodes: nodes.map((n) => ({ ...n })),
@@ -187,7 +187,7 @@ function buildCircularDouble(vals) {
 
   const a = nodes.map((n) => ({ ...n }))
   a[a.length - 1].next = 0
-  r.add(5, '① 尾的 next 指回头结点。现在从尾往后走能回到头部。', {
+  r.add(4, '① 尾的 next 指回头结点。现在从尾往后走能回到头部。', {
     kind: 'linked',
     doubly: true,
     circular: true,
@@ -197,7 +197,7 @@ function buildCircularDouble(vals) {
   }, [{ k: '成环', v: '单方向' }])
 
   a[0].prior = tailId
-  r.add(6, '② 头的 prior 指向尾。两个方向都成环了，这就是循环双链表——从任一节点往前或往后都能走遍全表。', {
+  r.add(5, '② 头的 prior 指向尾。两个方向都成环了，这就是循环双链表——从任一节点往前或往后都能走遍全表。', {
     kind: 'linked',
     doubly: true,
     circular: true,
@@ -211,13 +211,15 @@ function buildCircularDouble(vals) {
   const b = a.map((n) => ({ ...n }))
   b.push({ id: insId, val: 'X', head: false, next: null, prior: null })
   const p = 1 /* 首元节点 */
+  // 按链上位置绘制，保留原 ID，避免把 X 误画成尾节点。
+  const display = [b[0], b[p], b[insId], ...b.slice(2, insId)]
 
   b[insId].prior = p
   r.add(10, `在 ${vals[0]} 之后插入 X。循环双链表插入是四个指针，顺序错了链就断。① 先设 s->prior = p，确定新节点的前驱。`, {
     kind: 'linked',
     doubly: true,
     circular: true,
-    nodes: b.map((n) => ({ ...n })),
+    nodes: display,
     pointers: [{ id: p, label: 'p', tone: 'gold' }, { id: insId, label: 's', tone: 'cyan' }],
     note: '① s->prior = p',
     active: insId,
@@ -228,7 +230,7 @@ function buildCircularDouble(vals) {
     kind: 'linked',
     doubly: true,
     circular: true,
-    nodes: b.map((n) => ({ ...n })),
+    nodes: display,
     pointers: [{ id: p, label: 'p', tone: 'gold' }, { id: insId, label: 's', tone: 'cyan' }],
     note: '② s->next = p->next',
     active: insId,
@@ -239,7 +241,7 @@ function buildCircularDouble(vals) {
     kind: 'linked',
     doubly: true,
     circular: true,
-    nodes: b.map((n) => ({ ...n })),
+    nodes: display,
     pointers: [{ id: p, label: 'p', tone: 'gold' }, { id: insId, label: 's', tone: 'cyan' }],
     note: '③ 后继->prior = s',
     active: b[p].next,
@@ -250,209 +252,127 @@ function buildCircularDouble(vals) {
     kind: 'linked',
     doubly: true,
     circular: true,
-    nodes: b.map((n) => ({ ...n })),
+    nodes: display,
     pointers: [{ id: insId, label: 's', tone: 'cyan' }],
     note: '④ p->next = s，四步完成',
     active: insId,
   }, [{ k: '表长', v: String(b.length - 1) }])
 
-  /* ---------- 删除这个节点 ---------- */
-  b[insId - 1].next = b[insId].next
-  b[b[insId].next].prior = insId - 1
-  const c = b.filter((n) => n.id !== insId)
+  // 节点编号不代表链上的位置。先改正向边，反向边改好后再移除 X。
+  const x = b[insId]
+  const before = b[x.prior]
+  const after = b[x.next]
+  const adjacent = [
+    { k: '前驱 ID', v: String(before.id) },
+    { k: '后继 ID', v: String(after.id) },
+  ]
+  before.next = after.id
+  r.add(18, '删除 X 的第一步。前驱的 next 跳过 X，后继的 prior 此时仍指向 X。', {
+    kind: 'linked', doubly: true, circular: true, nodes: display,
+    pointers: [{ id: x.id, label: 'p', tone: 'gold' }],
+    active: before.id, note: '前驱.next 已绕过 X，反向连接待更新',
+  }, adjacent)
 
-  r.add(17, `删除 X：p->prior->next = p->next，p->next->prior = p->prior，两句话就完事。循环双链表删除最舒服的地方是——不用判「删的是不是尾节点」，因为尾的 next 不是 NULL 而是头结点，两个判断能合成一个。`, {
-    kind: 'linked',
-    doubly: true,
-    circular: true,
-    nodes: c.map((n) => ({ ...n })),
+  after.prior = before.id
+  r.add(19, '后继的 prior 改指 X 的前驱。X 已脱链，沿 next 或 prior 都能回到头结点。', {
+    kind: 'linked', doubly: true, circular: true, nodes: b.filter(n => n.id !== x.id),
     pointers: [{ id: 0, label: 'pHead', tone: 'pri' }],
-    note: '删除完成，双向环保持闭合',
-  }, [{ k: '表长', v: String(c.length - 1) }, { k: '特例', v: '无（不用判尾）' }])
-
+    active: after.id, note: '删除 X 完成，双向环恢复',
+  }, [...adjacent, { k: '表长', v: String(vals.length) }])
   return r.frames
 }
 
-/* ---------- 静态链表：数组模拟指针 ---------- */
+/* ==================== 静态链表 ==================== */
 const staticCode = [
-  '// 静态链表：用数组存节点，next 存下一个节点的下标',
-  '#define MAXSIZE 10',
-  'typedef struct { ElemType data; int next; } SLinkList[MAXSIZE];',
-  '',
-  '// 0 号是头结点；1 号起把所有空闲节点串成一条"备用链"',
-  'void InitList(SLinkList &L) {',
-  '    for (int i = 1; i < MAXSIZE - 1; i++) L[i].next = i + 1;',
-  '    L[MAXSIZE - 1].next = -1;',
-  '    L[0].next = -1;                  // 头结点 next = -1，空表',
+  'struct Node { int data, next; };',
+  'Node L[10];  // 0 是逻辑链头，1 到 9 为数据槽',
+  'int avail;',
+  'void InitList() {',
+  '    L[0].next = -1;',
+  '    for (int i = 1; i < 9; ++i) L[i].next = i + 1;',
+  '    L[9].next = -1; avail = 1;',
   '}',
-  '',
-  '// 从备用链摘一个节点，相当于 malloc',
-  'int MallocNode(SLinkList &L) {',
-  '    int i = L[0].next;               // 备用链的头',
-  '    if (i != -1) L[0].next = L[i].next;',
-  '    return i;',
-  '}',
-  '',
-  '// 把节点还给备用链，相当于 free',
-  'void FreeNode(SLinkList &L, int i) {',
-  '    L[i].next = L[0].next;',
-  '    L[0].next = i;',
-  '}',
-  '',
-  '// 第 pos 个位置插入 e：先找前驱，再摘节点接上',
-  'bool ListInsert(SLinkList &L, int pos, ElemType e) {',
-  '    int p = 0;                                    // 从头结点出发',
-  '    for (int j = 0; j < pos - 1; j++) p = L[p].next;',
-  '    int s = MallocNode(L);                        // 摘一个空闲节点',
-  '    if (s == -1) return false;                    // 空间耗尽',
-  '    L[s].data = e;',
-  '    L[s].next = L[p].next;                        // 先接后',
-  '    L[p].next = s;                                // 再断前',
+  'bool PushFront(int value) {',
+  '    int s = avail;',
+  '    if (s == -1) return false;',
+  '    avail = L[s].next;',
+  '    L[s].data = value; L[s].next = L[0].next;',
+  '    L[0].next = s;',
   '    return true;',
+  '}',
+  'void Traverse() {',
+  '    for (int i = L[0].next; i != -1; i = L[i].next) visit(L[i].data);',
+  '}',
+  'void PopFront() {',
+  '    int s = L[0].next;',
+  '    if (s == -1) return;',
+  '    L[0].next = L[s].next;',
+  '    L[s].next = avail;',
+  '    avail = s;',
   '}',
 ]
 
 function buildStatic(seed) {
   const r = recorder()
-  const CAP = 10
-
-  /* 0 号头结点；data[0] 画成 Ø。avail 是备用链头，独立于 next[0] */
-  const data = new Array(CAP).fill('·')
-  const next = new Array(CAP).fill(-1)
-  let avail = -1
+  const data = Array(10).fill('·')
   data[0] = 'Ø'
-
-  const cells = (hot = [], tones = {}) => {
-    const rowData = data.map((v, i) => ({ v: i === 0 ? 'Ø' : v, state: tones[i] || (hot.includes(i) ? 'hi' : i === 0 ? 'dim' : '') }))
-    const rowNext = next.map((v, i) => ({ v: v === -1 ? '−1' : String(v), state: hot.includes(i) ? 'hi' : '' }))
-    return [rowData, rowNext]
-  }
-
-  const snap = (note, hot = [], tones = {}) => ({
-    kind: 'matrix',
-    rows: 2,
-    cols: CAP,
-    cells: cells(hot, tones),
-    rowLabels: ['data', 'next'],
-    colLabels: data.map((_, i) => String(i)),
-    note,
-  })
-
-  /* 逻辑链表当前内容（顺着 next 走） */
-  const chain = () => {
-    const out = []
-    let i = next[0]
-    const guard = new Set()
-    while (i !== -1 && !guard.has(i)) {
-      guard.add(i)
-      out.push(i)
-      i = next[i]
+  const next = Array.from({ length: 10 }, (_, i) => i === 0 || i === 9 ? -1 : i + 1)
+  let avail = 1
+  const chain = start => {
+    const ids = []
+    for (let i = start; i !== -1; i = next[i]) {
+      if (ids.includes(i)) throw new Error('静态链表出现环')
+      ids.push(i)
     }
-    return out
+    return ids
   }
-  const chainText = () => {
-    const c = chain()
-    return c.length ? c.map((i) => data[i]).join(' → ') + ' → −1' : '空表'
+  function record(line, desc, note, hot, s = null) {
+    const live = chain(next[0])
+    const free = chain(avail)
+    const row = values => values.map((v, i) => ({
+      v, state: hot.includes(i) ? 'on' : free.includes(i) ? 'dim' : '',
+    }))
+    r.add(line, desc, {
+      kind: 'matrix', rows: 2, cols: 10, rowLabels: ['data', 'next'],
+      colLabels: next.map((_, i) => String(i)), cells: [row(data), row(next)],
+      avail, note,
+    }, [
+      { k: 'next[0]', v: String(next[0]) }, { k: 'avail', v: String(avail) },
+      { k: '表长', v: String(live.length) }, { k: '空闲', v: String(free.length) },
+      ...(s === null ? [] : [{ k: 's', v: String(s) }]),
+    ])
   }
-  const used = () => chain().length
-  const freeCount = () => CAP - 1 - used()
-  const vv = (extra) => [
-    { k: '容量', v: String(CAP) },
-    { k: '已用', v: String(used()) },
-    { k: '备用链头', v: avail === -1 ? '−1' : String(avail) },
-    ...(extra || []),
-  ]
-
-  /* ---------- 1. 初始化：搭备用链 ---------- */
-  for (let i = 1; i < CAP - 1; i += 1) next[i] = i + 1
-  next[CAP - 1] = -1
-  next[0] = -1
-  avail = 1
-
-  r.add(6, `初始化：0 号是头结点，next = −1 表示空表。1~${CAP - 1} 号全部空闲，用 next 把它们串成一条"备用链" 1→2→…→−1，备用链的头记在 avail 里。这条链就是静态链表的"内存池"，摘节点和还节点都在它上面做。`, snap(
-    '备用链 1 → 2 → … → 8 → −1，avail = 1；头结点 next = −1 空表',
-    [0]
-  ), vv())
-
-  /* ---------- 2. 依次插入 ---------- */
-  seed.forEach((val) => {
-    const pos = 1 /* 每次都插在第 1 个位置，方便看清"头插" */
-
-    /* 找前驱 */
-    let p = 0
-    const trail = [0]
-    for (let j = 0; j < pos - 1; j += 1) {
-      p = next[p]
-      trail.push(p)
-    }
-    r.add(28, `插入 ${val} 到第 ${pos} 个位置：从头结点出发走 ${pos - 1} 步找前驱，前驱是 ${p} 号${p === 0 ? '（头结点）' : '（' + data[p] + '）'}。这一步和真链表一样，只是"指针"换成了下标。`, snap(
-      `找前驱：第 ${pos - 1} 步落在 ${p} 号`,
-      trail
-    ), vv([{ k: '插入值', v: String(val) }, { k: '前驱', v: String(p) }]))
-
-    /* MallocNode：从备用链摘一个 */
-    if (avail === -1) return
+  record(6, '0 号槽只作头结点。next[0] 是逻辑链入口，avail 是备用链入口，-1 表示链尾。',
+    '空表，备用链 1 → 2 → … → 9 → -1', [0, 1])
+  for (const value of seed) {
     const s = avail
+    record(9, `准备头插 ${value}，读取备用链头 ${s}。若为 -1 则没有可用槽。`, `候选槽 s = ${s}`, [s], s)
+    if (s === -1) {
+      record(10, '备用链为空，插入失败。', '无可用槽', [])
+      break
+    }
     avail = next[s]
-    r.add(14, `MallocNode：从备用链摘下 ${s} 号节点（相当于 malloc）。做法是让 avail 直接跳到 ${avail === -1 ? '−1' : avail}——摘链只要改一个变量，不真的分配内存，这也是静态链表能用在无指针语言里的原因。`, snap(
-      `摘节点：${s} 号取出，备用链头 avail = ${avail === -1 ? '−1' : avail}`,
-      [0, s],
-      { [s]: 'dim' }
-    ), vv([{ k: '摘到节点', v: s + ' 号' }]))
-
-    /* 填数据 + 接链 */
-    data[s] = val
-    const oldNext = next[p]
-    next[s] = oldNext
-    r.add(31, `把 ${val} 填进 ${s} 号节点的 data，再让它的 next 指向原来的后继 ${oldNext === -1 ? '−1' : oldNext}。注意顺序：先接后，再断前，否则后半条链就丢了。`, snap(
-      `${s} 号：data = ${val}，next = ${oldNext === -1 ? '−1' : oldNext}`,
-      [s, p]
-    ), vv([{ k: '节点', v: s + ' 号' }]))
-
-    next[p] = s
-    r.add(32, `最后让前驱 ${p} 号的 next 指向 ${s}，链接建立。现在逻辑顺序是 ${chainText()}，但它们在数组里可能完全不相邻——物理位置由下标决定，逻辑顺序由 next 决定，这是静态链表的全部精髓。`, snap(
-      `${p} 号 next 改成 ${s}，链接建立`,
-      [p, s]
-    ), vv([{ k: '链表现状', v: chainText() }]))
-  })
-
-  /* ---------- 3. 遍历 ---------- */
-  const c0 = chain()
-  r.add(28, `遍历：从 next[0] 出发，每次 i = next[i]，走到 −1 停。访问顺序 ${['0', ...c0.map(String), '−1'].join(' → ')}，得到 ${chainText()}。整个遍历只看 next 数组，data 数组完全不用顺序访问。`, snap(
-    `遍历路径：0 → ${c0.join(' → ')}${c0.length ? ' → ' : ''}−1`,
-    [0, ...c0]
-  ), vv([{ k: '长度', v: String(c0.length) }]))
-
-  /* ---------- 4. 删除第 1 个元素 ---------- */
-  if (c0.length) {
-    const del = c0[0]
-    const nxt = next[del]
-    r.add(20, `删除第 1 个元素（${del} 号，值 ${data[del]}）：先找前驱——这里是头结点 0，再让 next[0] 跳过 ${del} 指向 ${nxt === -1 ? '−1' : nxt}。`, snap(
-      `跳过 ${del} 号：next[0] = ${nxt === -1 ? '−1' : nxt}`,
-      [0, del]
-    ), vv([{ k: '待删', v: data[del] }]))
-
-    next[0] = nxt
-    r.add(20, `节点从逻辑链上摘下来了，但它还占着数组空间。静态链表里"删除"的第二步必须紧跟——把节点还给备用链，否则这片空间永远要不回来。`, snap(
-      `${del} 号已脱离逻辑链，等待回收`,
-      [del],
-      { [del]: 'dim' }
-    ), vv([{ k: '链表现状', v: chainText() }]))
-
-    /* FreeNode：头插回备用链 */
-    next[del] = avail
-    avail = del
-    r.add(22, `FreeNode：让 ${del} 号的 next 指向备用链原来的头 ${next[del] === -1 ? '−1' : next[del]}，再把 avail 指向 ${del}，头插回备用链。这一步和 MallocNode 正好互为逆操作，一摘一还，空间就循环用起来了。`, snap(
-      `回收：${del} 号头插回备用链，avail = ${del}`,
-      [0, del]
-    ), vv())
-
-    r.add(22, `回收完成：逻辑链是 ${chainText()}，备用链头是 ${del}，空闲 ${CAP - 1 - chain().length} 个。这就是静态链表能用一块固定数组反复增删的原因——不用 free，只是把下标串回池子。`, snap(
-      `完成：逻辑链 ${chainText()}，avail = ${avail}`,
-      [0]
-    ), vv())
+    record(11, `${s} 号槽脱离备用链，尚未加入逻辑链。备用链头变为 ${avail}。`,
+      `取出 ${s} 号槽，avail = ${avail}`, [s, avail], s)
+    data[s] = value
+    next[s] = next[0]
+    record(12, `写入 ${value}，让新槽指向原首元下标 ${next[s]}。`,
+      `data[${s}] = ${value}，next[${s}] = ${next[s]}`, [s], s)
+    next[0] = s
+    record(13, '更新头结点的 next，完成头插。备用链入口不变。', `头插完成，next[0] = ${s}`, [0, s], s)
   }
-
+  const order = chain(next[0])
+  record(17, `从 next[0] 开始沿下标遍历，依次得到 ${order.map(i => data[i]).join(' → ')}。`,
+    `逻辑链下标 0 → ${order.join(' → ')} → -1`, order)
+  const s = next[0]
+  record(20, `准备删除首元，记录槽号 ${s}，值为 ${data[s]}。`, `待删除 s = ${s}`, [s], s)
+  next[0] = next[s]
+  record(22, '头结点跳过首元。被摘下的槽暂时不属于任何一条链。', `摘下 ${s}，next[0] = ${next[0]}`, [0, s], s)
+  next[s] = avail
+  record(23, '先让待回收槽指向原备用链头，此时 avail 未改变。', `next[${s}] = ${avail}`, [s], s)
+  avail = s
+  record(24, '最后更新 avail。空闲槽中残留的旧值不属于逻辑链，下次分配时会被覆盖。',
+    `回收完成，avail = ${avail}`, [s], s)
   return r.frames
 }
 

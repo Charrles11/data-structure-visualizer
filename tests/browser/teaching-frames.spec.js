@@ -302,3 +302,78 @@ for (const [path, frame, checks] of [
     await code(checks.at(-1)[2])
   })
 }
+
+for (const [path, start, checks] of [
+  ['list/link-circular-double', 9, [
+    ['反向连接待更新', '前驱 ID 1', 'p->prior->next = p->next;', '.cv__val', ['Ø', '30', 'X', '20', '10']],
+    ['双向环恢复', '表长 3', 'p->next->prior = p->prior;', '.cv__val', ['Ø', '30', '20', '10']],
+  ]],
+  ['list/link-static', 3, [
+    ['取出 1 号槽', 'avail 1 → 2', 'avail = L[s].next;', '.cv__val.is-on', ['·', '·', '2', '3']],
+    ['data[1] = 12', 'next[0] -1', 'L[s].next = L[0].next;', '.cv__val.is-on', ['12', '-1']],
+    ['头插完成', 'next[0] -1 → 1', 'L[0].next = s;', '.cv__val.is-on', ['Ø', '12', '1', '-1']],
+  ]],
+  ['stack/queue-array', 5, [
+    ['front = 1，rear = 3', 'front 0 → 1', 'x = Q.data[Q.front++];', '.cv__val', ['20', '30']],
+    ['尾部可写 5', '前端闲置 1', 'return MAXSIZE - Q.rear;', '.cv__val', ['20', '30']],
+  ]],
+  ['stack/queue-link-head', 1, [
+    ['front = rear = 头结点', 'rear 头结点', 'Q.front = Q.rear = new LNode{};', '.cv__ptr', ['front / rear']],
+    ['入队 10', 'rear 头结点 → #1', 'Q.rear = p;', '.cv__ptr', ['front', 'rear']],
+  ]],
+  ['stack/queue-link-no-head', 2, [
+    ['入队 10', 'rear NULL → #1', 'Q.front = p; Q.rear = p;', '.cv__ptr', ['front / rear']],
+    ['入队 20', 'rear #1 → #2', 'Q.rear = p;', '.cv__ptr', ['front', 'rear']],
+  ]],
+  ['stack/queue-circular', 10, [
+    ['front = 1，rear = 0', 'rear 7 → 0', 'Q.rear = (Q.rear + 1) % MAXSIZE;', '.cv__badge', ['front', 'rear']],
+    ['已满', '判满 true', 'return (Q.rear + 1) % MAXSIZE == Q.front;', '.cv__badge', ['front', 'rear']],
+  ]],
+]) {
+  test('结构复核 ' + path, async ({ page, isMobile }) => {
+    await page.goto('/algorithms/' + path)
+    const { step, tab, code } = lesson(page, isMobile)
+    for (let i = 1; i < start; i++) await step()
+    for (const [i, [note, variable, line, selector, values]] of checks.entries()) {
+      if (i) await step()
+      await expect(page.locator('.cv__note')).toContainText(note)
+      await expect(page.locator(selector)).toHaveText(values)
+      if (path === 'list/link-circular-double' && i === 1) {
+        await expect(page.locator('.cv__link.is-prior')).toHaveCount(4)
+        await expect(page.locator('.cv__link:not(.is-prior)')).toHaveCount(4)
+      }
+      if (isMobile) await page.getByRole('button', { name: /查看变量/ }).tap()
+      await expect(page.locator('.values')).toContainText(variable)
+      if (isMobile) await page.getByRole('button', { name: /收起变量/ }).tap()
+      await tab('代码')
+      await code(line)
+      await tab('画布')
+    }
+    await step('上一步')
+    await expect(page.locator('.cv__note')).toContainText(checks.at(-2)[0])
+    await step()
+    await expect(page.locator('.cv__note')).toContainText(checks.at(-1)[0])
+  })
+}
+
+test('结构复核 单个输入只入队一次，顺序队列写满后区分前端闲置和尾部空间', async ({ page, isMobile }) => {
+  for (const [slug, data, end] of [['queue-circular', '7', 2], ['queue-array', '1,2,3,4,5,6,7,8', 10]]) {
+    await page.goto('/algorithms/stack/' + slug)
+    await page.getByLabel('输入演示数据').fill(data)
+    await page.getByRole('button', { name: '创建', exact: true }).click()
+    const slider = page.locator('.slider input')
+    await expect(slider).toHaveAttribute('max', String(end))
+    await slider.press('End')
+    await expect(slider).toHaveValue(String(end))
+    if (slug === 'queue-circular') {
+      await expect(page.locator('.cv__val')).toHaveText(['7'])
+      await expect(page.locator('.cv__note')).toContainText('未满 · front = 0，rear = 1')
+    } else {
+      await expect(page.locator('.cv__val')).toHaveText(['2', '3', '4', '5', '6', '7', '8'])
+      await expect(page.locator('.cv__badge')).toHaveText(['front', 'rear=8'])
+      await expect(page.locator('.wb__desc')).toContainText('发生假溢出')
+    }
+    await lesson(page, isMobile).tab('代码')
+    await lesson(page, isMobile).code(slug === 'queue-circular' ? 'return (Q.rear + 1)' : 'return MAXSIZE - Q.rear')
+  }
+})

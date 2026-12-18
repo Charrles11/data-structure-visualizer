@@ -120,7 +120,7 @@ const links = computed(() => {
       if (to) {
         out.push({
           key: `p-${n.id}-${to.id}`,
-          d: arc(n.x, n.y + BOX_H / 2, to.x + to.w, to.y + BOX_H / 2, 30),
+          d: priorPath(n, to),
           related: incident(n.id, to.id),
           hot: props.state?.linkFrom === n.id && props.state?.linkTo === to.id,
           changed: changed(n.id, 'prior'),
@@ -138,13 +138,24 @@ const oldLinks = computed(() => (props.change?.links ?? []).flatMap(({ id, field
   const target = byId.value.get(from)
   if (!source || !target) return []
   const d = field === 'next' ? nextPath(source, target)
-    : arc(source.x, source.y + BOX_H / 2, target.x + target.w, target.y + BOX_H / 2, 30)
+    : priorPath(source, target)
   return [{ key: id + '-' + field, d }]
 }))
 
+function priorPath(from, to) {
+  if (circular.value && to.i > from.i) {
+    const start = from.x + from.w * .25
+    const end = to.x + to.w * .75
+    const y = from.y + BOX_H
+    return `M${start},${y} C${start - 25},${y + 126} ${end + 16},${y + 126} ${end},${y}`
+  }
+  const bend = circular.value && from.i - to.i > 1 ? 82 : 30
+  return arc(from.x, from.y + BOX_H / 2, to.x + to.w, to.y + BOX_H / 2, bend)
+}
+
 function nextPath(from, to) {
   if ((circular.value && to.i <= from.i) || (teaching.value && from.id === to.id)) return loop(from, to)
-  if (teaching.value && Math.abs(from.i - to.i) > 1) {
+  if ((teaching.value || circular.value) && Math.abs(from.i - to.i) > 1) {
     const startX = from.x + from.w
     const endX = to.x
     const y = from.y + BOX_H / 2
@@ -277,7 +288,7 @@ watch(() => props.motion, (motion, _previous, onCleanup) => {
   </svg>
 
   <div v-else class="cv__blank">
-    <p>{{ empty ? '这个算法还没有接入演示' : '当前帧没有节点' }}</p>
+    <p>{{ empty ? '这个算法还没有接入演示' : (state?.note || '当前帧没有节点') }}</p>
   </div>
 </template>
 

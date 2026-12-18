@@ -882,6 +882,144 @@ try {
     }
   })
 
+  await check('circular doubly linked insertion and deletion preserve both traversal orders', async () => {
+    const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
+    function verifyRing(state, expected) {
+      const nodes = new Map(state.nodes.map(n => [n.id, n]))
+      assert.equal(nodes.size, expected.length)
+      for (const key of ['next', 'prior']) {
+        const order = key === 'next' ? expected : [0, ...expected.slice(1).reverse()]
+        let id = 0
+        for (const want of order) {
+          assert.equal(id, want)
+          id = nodes.get(id)[key]
+        }
+        assert.equal(id, 0)
+      }
+    }
+    for (let length = 1; length <= 16; length++) {
+      const values = Array.from({ length }, (_, i) => (i % 3) - 1)
+      const { frames, code } = buildSteps('link-circular-double', values)
+      const ids = [0, ...values.map((_, i) => i + 1)]
+      assert.match(code[frames[1].line], /while \(pTail->next\)/)
+      assert.equal(frames[2].state.nodes[0].prior, null)
+      verifyRing(frames[3].state, ids)
+      const x = length + 1
+      verifyRing(frames[7].state, [0, 1, x, ...ids.slice(2)])
+      const bypass = new Map(frames[8].state.nodes.map(n => [n.id, n]))
+      const successor = length === 1 ? 0 : 2
+      assert.equal(bypass.get(1).next, successor)
+      assert.equal(bypass.get(successor).prior, x)
+      assert.match(code[frames[8].line], /p->prior->next = p->next/)
+      assert.match(code[frames[9].line], /p->next->prior = p->prior/)
+      verifyRing(frames[9].state, ids)
+      assert.deepEqual(frames[9].state.nodes, frames[3].state.nodes)
+    }
+  })
+
+  await check('static list partitions slots between live, free and in-transit nodes', async () => {
+    const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
+    for (const seed of [[7], [12, 7, 25, 18], [0, -1, 0, 2, 3, 4, 5, 6, 7]]) {
+      const { frames, code } = buildSteps('link-static', seed)
+      for (const f of frames) {
+        const next = f.state.cells[1].map(c => c.v)
+        const occupied = new Set()
+        function count(start) {
+          const before = occupied.size
+          for (let i = start; i !== -1; i = next[i]) {
+            assert(i >= 1 && i <= 9 && !occupied.has(i), 'overlap, cycle or invalid index')
+            occupied.add(i)
+          }
+          return occupied.size - before
+        }
+        const vars = frameVars(f)
+        assert.equal(next[0], Number(vars['next[0]']))
+        assert.equal(f.state.avail, Number(vars.avail))
+        assert.equal(count(next[0]), Number(vars.表长))
+        assert.equal(count(f.state.avail), Number(vars.空闲))
+        const detached = [11, 12, 22, 23].includes(f.line)
+        assert.equal(occupied.size, detached ? 8 : 9)
+        if (detached) assert(!occupied.has(Number(vars.s)))
+      }
+      assert.match(code[frames[2].line], /avail = L\[s\].next/)
+      const full = frames.at(-5).state
+      assert.equal(full.avail, seed.length === 9 ? -1 : seed.length + 1)
+      assert.deepEqual(full.cells[0].slice(1, seed.length + 1).map(c => c.v), seed)
+      for (let i = 1; i <= seed.length; i++) assert.equal(full.cells[1][i].v, i === 1 ? -1 : i - 1)
+      assert.match(code[frames.at(-2).line], /L\[s\].next = avail/)
+      assert.match(code[frames.at(-1).line], /avail = s;/)
+      assert.equal(frames.at(-1).state.avail, seed.length)
+      assert.equal(frames.at(-1).state.cells[1][0].v, seed.length === 1 ? -1 : seed.length - 1)
+    }
+  })
+
+  await check('array queues compare every snapshot to FIFO, including full and wrap-around', async () => {
+    const { buildSteps, demoMeta } = await vite.ssrLoadModule('/src/data/algo/index.js')
+    for (const slug of ['queue-array', 'queue-circular']) {
+      const circular = slug === 'queue-circular'
+      assert.ok(demoMeta(slug).parseInput('1,2,3,4,5,6,7,8,9').error)
+      for (let n = 1; n <= 8; n++) {
+        const input = Array.from({ length: n }, (_, i) => i % 3 - 1)
+        const { frames, code } = buildSteps(slug, input)
+        const fifo = []
+        let writes = 0
+        let reads = 0
+        for (const f of frames) {
+          const vars = frameVars(f)
+          if ('队尾元素' in vars) {
+            const value = input[writes++]
+            assert.equal(Number(vars.队尾元素), value)
+            assert.match(code[f.line], /Q.data\[Q.rear/)
+            fifo.push(value)
+          }
+          if ('出队元素' in vars) {
+            assert.equal(Number(vars.出队元素), fifo.shift())
+            assert.match(code[f.line], /x = Q.data\[Q.front/)
+            reads++
+          }
+          const rear = circular ? writes % 8 : writes
+          assert.equal(f.state.queueFront, reads)
+          assert.equal(f.state.queueRear, rear)
+          assert.equal(Number(vars.front), reads)
+          assert.equal(Number(vars.rear), rear)
+          assert.equal(Number(vars.元素个数), fifo.length)
+          assert.equal(Number(vars.可写), circular ? 7 - fifo.length : 8 - writes)
+          assert.deepEqual(f.state.arr.filter(v => v !== null), fifo)
+          assert.ok(f.state.note.includes('front = ' + reads + '，rear = ' + rear))
+        }
+        assert.equal(writes, n)
+        assert.equal(reads, circular && n < 3 ? 0 : 1)
+        if (circular) assert.equal(frameVars(frames.at(-1)).判满, String(n === 8))
+      }
+    }
+  })
+
+  await check('linked queues keep real head and tail pointers even for one item and duplicate values', async () => {
+    const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
+    for (const head of [true, false]) {
+      for (const input of [[7], [7, 7], [-1, 0, -1]]) {
+        const { code, frames } = buildSteps(head ? 'queue-link-head' : 'queue-link-no-head', input)
+        const live = head ? [0] : []
+        for (const [index, f] of frames.entries()) {
+          if (index === input.length + 1) live.splice(head ? 1 : 0, 1)
+          else if (index) {
+            live.push(index)
+            assert.match(code[f.line], /Q.rear = p;/)
+          }
+          const { nodes, pointers } = f.state
+          assert.deepEqual(nodes.map(n => n.id), live)
+          assert.deepEqual(nodes.map(n => n.next), live.map((_, j) => live[j + 1] ?? null))
+          assert.deepEqual(nodes.map(n => n.val), live.map(id => id ? input[id - 1] : 'Ø'))
+          for (const [name, id] of [['front', live[0]], ['rear', live.at(-1)]]) {
+            assert.equal(pointers.find(p => p.label.includes(name))?.id, id)
+            assert.equal(frameVars(f)[name], id === undefined ? 'NULL' : id === 0 ? '头结点' : '#' + id)
+          }
+          assert.equal(Number(frameVars(f).元素个数), live.length - Number(head))
+        }
+      }
+    }
+  })
+
   await check('catalog default frames map to valid code lines and repaired anchors describe the active operation', async () => {
     const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
     const { allAlgorithms } = await vite.ssrLoadModule('/src/data/algorithms.js')

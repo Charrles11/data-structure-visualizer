@@ -180,150 +180,105 @@ function buildLinkStack(vals, headNode) {
 
 /* ============================ 队列-顺序表 ============================ */
 const seqQueueCode = [
-  '#define MAXSIZE 8',
-  'typedef struct {',
-  '    ElemType data[MAXSIZE];',
-  '    int front, rear;         // front 队头，rear 队尾的下一位',
-  '} SqQueue;',
-  '',
-  'bool EnQueue(SqQueue &Q, ElemType x) {',
-  '    if (Q.rear == MAXSIZE) return false;      // 判满',
+  'const int MAXSIZE = 8;',
+  'struct SqQueue { int data[MAXSIZE], front, rear; };',
+  'SqQueue Q = {};  // front = rear = 0',
+  'bool EnQueue(SqQueue &Q, int x) {',
+  '    if (Q.rear == MAXSIZE) return false;',
   '    Q.data[Q.rear++] = x;',
   '    return true;',
   '}',
-  '',
-  'bool DeQueue(SqQueue &Q, ElemType &x) {',
-  '    if (Q.front == Q.rear) return false;      // 判空',
+  'bool DeQueue(SqQueue &Q, int &x) {',
+  '    if (Q.front == Q.rear) return false;',
   '    x = Q.data[Q.front++];',
   '    return true;',
   '}',
+  'int Writable(const SqQueue &Q) {',
+  '    return MAXSIZE - Q.rear;',
+  '}',
 ]
 
-function buildSeqQueue(vals) {
-  const r = recorder()
-  const max = 8
-  const arr = new Array(max).fill(null)
-  let front = 0
-  let rear = 0
-
-  const snap = (extra = {}) =>
-    arrState(arr, {
-      note: `front = ${front}　　rear = ${rear}`,
-      queueFront: front,
-      queueRear: Math.min(rear, max - 1),
-      empty: arr.map((v, i) => (v === null ? i : -1)).filter((i) => i >= 0),
-      ...extra,
-    })
-
-  r.add(4, '空队列：front == rear == 0。注意 rear 指的是「队尾元素的下一位」，不是队尾本身。', snap(), [
-    { k: 'front', v: '0' },
-    { k: 'rear', v: '0' },
-  ])
-
-  vals.forEach((v) => {
-    arr[rear] = v
-    r.add(8, `EnQueue(${v})：放进 data[${rear}]，然后 rear++ 变成 ${rear + 1}。`, snap({ highlight: [rear] }), [
-      { k: 'rear', v: String(rear + 1) },
-      { k: '队尾元素', v: String(v) },
-    ])
-    rear += 1
-  })
-
-  arr[front] = null
-  r.add(14, `DeQueue()：取走 data[${front}] = ${vals[0]}，front++ 变成 ${front + 1}。队头位置空出来但没人回收。`, snap({ highlight: [front] }), [
-    { k: 'front', v: String(front + 1) },
-    { k: '出队元素', v: String(vals[0]) },
-  ])
-  front += 1
-
-  r.add(7, `问题来了：rear 一路往后走，到 MAXSIZE 就判满，可前面明明还有空位。这叫「假溢出」——正是循环队列要解决的。`, snap(), [
-    { k: 'front', v: String(front) },
-    { k: 'rear', v: String(rear) },
-    { k: '可用空间', v: String(front) },
-  ])
-
-  return r.frames
-}
-
-/* ============================ 循环队列 ============================ */
 const circQueueCode = [
-  '#define MAXSIZE 8',
-  'typedef struct {',
-  '    ElemType data[MAXSIZE];',
-  '    int front, rear;',
-  '} SqQueue;',
-  '',
-  'bool EnQueue(SqQueue &Q, ElemType x) {',
-  '    if ((Q.rear + 1) % MAXSIZE == Q.front) return false;  // 判满',
-  '    Q.data[Q.rear] = x;',
-  '    Q.rear = (Q.rear + 1) % MAXSIZE;                      // 取模绕回',
+  'const int MAXSIZE = 8;',
+  'struct SqQueue { int data[MAXSIZE], front, rear; };',
+  'SqQueue Q = {};  // front = rear = 0',
+  'bool EnQueue(SqQueue &Q, int x) {',
+  '    if ((Q.rear + 1) % MAXSIZE == Q.front) return false;',
+  '    Q.data[Q.rear] = x; Q.rear = (Q.rear + 1) % MAXSIZE;',
   '    return true;',
   '}',
-  '',
-  'bool DeQueue(SqQueue &Q, ElemType &x) {',
-  '    if (Q.front == Q.rear) return false;                  // 判空',
-  '    x = Q.data[Q.front];',
-  '    Q.front = (Q.front + 1) % MAXSIZE;',
+  'bool DeQueue(SqQueue &Q, int &x) {',
+  '    if (Q.front == Q.rear) return false;',
+  '    x = Q.data[Q.front]; Q.front = (Q.front + 1) % MAXSIZE;',
   '    return true;',
+  '}',
+  'bool Full(const SqQueue &Q) {',
+  '    return (Q.rear + 1) % MAXSIZE == Q.front;',
   '}',
 ]
 
-function buildCircQueue(vals) {
+function buildArrayQueue(vals, circular) {
   const r = recorder()
-  const max = 8
-  const arr = new Array(max).fill(null)
+  const size = 8
+  const arr = Array(size).fill(null)
   let front = 0
   let rear = 0
-
-  const snap = (extra = {}) =>
-    arrState(arr, {
-      note: `front = ${front}　　rear = ${rear}　　(rear+1)%${max} ${(rear + 1) % max === front ? '==' : '!='} front`,
-      queueFront: front,
-      queueRear: rear,
-      empty: arr.map((v, i) => (v === null ? i : -1)).filter((i) => i >= 0),
+  const advance = index => circular ? (index + 1) % size : index + 1
+  const length = () => circular ? (rear - front + size) % size : rear - front
+  const writable = () => circular ? size - 1 - length() : size - rear
+  function record(line, desc, action, slot, extra = []) {
+    const note = `${action} · front = ${front}，rear = ${rear}`
+    r.add(line, desc, arrState(arr, {
+      note, queueFront: front, queueRear: rear,
+      empty: arr.flatMap((v, i) => v === null ? [i] : []),
+      highlight: slot == null ? [] : [slot],
+    }), [
+      { k: 'front', v: String(front) }, { k: 'rear', v: String(rear) },
+      { k: '元素个数', v: String(length()) }, { k: '可写', v: String(writable()) },
       ...extra,
-    })
-
-  r.add(4, '循环队列把数组看成首尾相接的环。判空还是 front == rear，但判满改成 (rear+1)%MAXSIZE == front，代价是牺牲一个单元。', snap(), [
-    { k: 'front', v: '0' },
-    { k: 'rear', v: '0' },
-    { k: '判满', v: '(rear+1)%8 == front' },
-  ])
-
-  const seq = [...vals, ...vals.slice(0, 3)]
-  seq.forEach((v, i) => {
-    const wrap = rear === max - 1
-    arr[rear] = v
-    r.add(9, wrap
-      ? `EnQueue(${v})：rear 已经在 ${max - 1}，取模后绕回 0。这就是「循环」的全部含义。`
-      : `EnQueue(${v})：放进 data[${rear}]，rear = (${rear}+1) % ${max} = ${(rear + 1) % max}。`, snap({ highlight: [rear] }), [
-      { k: 'rear', v: String((rear + 1) % max) },
-      { k: '元素个数', v: String((rear - front + max) % max + 1) },
     ])
-    rear = (rear + 1) % max
+  }
+  record(2, circular
+    ? '8 个槽保留一个空位，最多存 7 项。输入至少 3 项时，第 3 次入队后先出队一次，再继续读入。'
+    : 'front 指向队头，rear 指向下一写入位置。按输入顺序入队后，取出一次队头。', '空队列')
 
-    if (i === 2) {
-      arr[front] = null
-      r.add(16, `DeQueue()：取走 data[${front}]，front 也取模后移。前面腾出的位置，后面还能绕回来用。`, snap({ highlight: [front] }), [
-        { k: 'front', v: String((front + 1) % max) },
-        { k: '元素个数', v: String((rear - ((front + 1) % max) + max) % max) },
-      ])
-      front = (front + 1) % max
-    }
+  function dequeue() {
+    const slot = front
+    const value = arr[slot]
+    front = advance(front)
+    arr[slot] = null // 画布仅呈现有效元素，底层存储不必擦除
+    record(10, `取走 data[${slot}] 中的 ${value}，front 移到 ${front}。原槽不再计入队列。`,
+      `出队 ${value}`, slot, [{ k: '出队元素', v: String(value) }])
+  }
+
+  vals.forEach((value, i) => {
+    if (!writable()) throw new RangeError('队列已满')
+    const slot = rear
+    arr[slot] = value
+    rear = advance(rear)
+    const move = circular && rear === 0 ? '按 (7+1) % 8 回绕到 0' : `移到 ${rear}`
+    record(5, `将 ${value} 写入 data[${slot}]，rear ${move}。`, `入队 ${value}`, slot,
+      [{ k: '队尾元素', v: String(value) }])
+    if (circular && i === 2) dequeue()
   })
+  if (!circular) dequeue()
 
-  r.add(8, '判满公式的代价：永远空着一个格子，因为如果存满，rear 会和 front 相等，就分不清是空是满了。', snap(), [
-    { k: 'front', v: String(front) },
-    { k: 'rear', v: String(rear) },
-    { k: '实际容量', v: String(max - 1) },
-  ])
-
+  if (circular) {
+    const full = advance(rear) === front
+    record(14, `(rear + 1) % 8 = ${advance(rear)}，${full ? '等于' : '不等于'} front，队列${full ? '已满' : '未满'}。`,
+      full ? '已满' : '未满', null, [{ k: '判满', v: String(full) }])
+  } else {
+    record(14, `前端闲置 ${front} 格，尾部可写 8 − ${rear} = ${writable()} 格。` +
+      (writable() ? '只有当 rear 到达 8 且前端仍有闲置槽时，才会发生假溢出。' : '尾部已无写入位置，前端仍有空格，发生假溢出。'),
+      `尾部可写 ${writable()}`, null, [{ k: '前端闲置', v: String(front) }])
+  }
   return r.frames
 }
 
 /* ============================ 队列-链表 ============================ */
+
 const linkQueueHeadCode = [
-  '// 带头结点：front 指向头结点，rear 指向队尾',
+  'void InitQueue(LinkQueue &Q) { Q.front = Q.rear = new LNode{}; }',
   'void EnQueue(LinkQueue &Q, ElemType x) {',
   '    LNode *p = (LNode *)malloc(sizeof(LNode));',
   '    p->data = x; p->next = NULL;',
@@ -335,15 +290,14 @@ const linkQueueHeadCode = [
   '    if (Q.front == Q.rear) return false;   // 队空',
   '    LNode *p = Q.front->next;',
   '    x = p->data;',
-  '    Q.front->next = p->next;  // 头结点跳过 p',
-  '    if (Q.rear == p) Q.rear = Q.front;  // 只剩一个元素时',
+  '    Q.front->next = p->next; if (Q.rear == p) Q.rear = Q.front;',
   '    free(p);',
   '    return true;',
   '}',
 ]
 
 const linkQueueNoHeadCode = [
-  '// 不带头结点：空队列时 front == rear == NULL',
+  'void InitQueue(LinkQueue &Q) { Q.front = Q.rear = NULL; }',
   'void EnQueue(LinkQueue &Q, ElemType x) {',
   '    LNode *p = (LNode *)malloc(sizeof(LNode));',
   '    p->data = x; p->next = NULL;',
@@ -359,8 +313,7 @@ const linkQueueNoHeadCode = [
   '    if (Q.front == NULL) return false;',
   '    LNode *p = Q.front;',
   '    x = p->data;',
-  '    Q.front = p->next;',
-  '    if (Q.front == NULL) Q.rear = NULL;',
+  '    Q.front = p->next; if (Q.front == NULL) Q.rear = NULL;',
   '    free(p);',
   '    return true;',
   '}',
@@ -368,70 +321,47 @@ const linkQueueNoHeadCode = [
 
 function buildLinkQueue(vals, headNode) {
   const r = recorder()
-  const nodes = []
+  const nodes = headNode ? [{ id: 0, val: 'Ø', head: true, next: null }] : []
+  let front = headNode ? 0 : null
+  let rear = front
 
-  r.add(2, headNode
-    ? '带头结点的链队列：front 指向头结点，rear 指向队尾元素。空队列时 front == rear，都指着头结点。'
-    : '不带头结点的链队列：空队列时 front == rear == NULL。入队第一个元素要同时改两个指针，这是它最容易出错的地方。', {
-    kind: 'linked',
-    nodes: [],
-    pointers: [],
-    note: headNode ? 'front == rear == 头结点' : 'front == rear == NULL',
-  }, [{ k: '队空', v: '是' }])
-
-  let frontId = headNode ? 0 : null
-  let rearId = headNode ? 0 : null
-  if (headNode) nodes.push({ id: 0, val: 'Ø', head: true, next: null })
-
-  const ptrs = () => {
-    const out = []
-    if (frontId !== null) out.push({ id: frontId, label: rearId === frontId ? 'front / rear' : 'front', tone: 'pri' })
-    if (rearId !== null && rearId !== frontId) out.push({ id: rearId, label: 'rear', tone: 'gold' })
-    return out
+  function record(line, desc, note, extra = {}, vars = []) {
+    const pointers = []
+    if (front !== null) pointers.push({ id: front, label: rear === front ? 'front / rear' : 'front', tone: 'pri' })
+    if (rear !== null && rear !== front) pointers.push({ id: rear, label: 'rear', tone: 'gold' })
+    const address = id => id === null ? 'NULL' : id === 0 ? '头结点' : '#' + id
+    r.add(line, desc, { kind: 'linked', nodes, pointers, note, ...extra }, [
+      { k: 'front', v: address(front) }, { k: 'rear', v: address(rear) },
+      { k: '元素个数', v: String(nodes.length - Number(headNode)) }, ...vars,
+    ])
   }
+
+  record(0, headNode ? '空队列保留一个头结点。front 和 rear 都指向它，头结点不计入队长。'
+    : '不带头结点，空队列的两个指针都为空。', headNode ? 'front = rear = 头结点' : 'front = rear = NULL')
 
   vals.forEach((v, i) => {
     const id = i + 1
-    const n = { id, val: v, head: false, next: null }
-    nodes.push(n)
-    if (rearId !== null) nodes.find((x) => x.id === rearId).next = id
-    const first = i === 0 && !headNode
-    if (first) frontId = id
-    r.add(headNode ? 5 : first ? 6 : 9, headNode
-      ? `EnQueue(${v})：新节点挂在 rear 后面，然后 rear 后移。front 一直不动，它只负责出队。`
-      : first
-        ? `EnQueue(${v})：队列本来是空的，front 和 rear 必须同时指向这一个节点，只改一个就错了。`
-        : `EnQueue(${v})：挂到 rear 后面，rear 后移。`, {
-      kind: 'linked',
-      nodes: nodes.slice(),
-      pointers: ptrs(),
-      active: id,
-      newId: id,
-      linkFrom: rearId,
-      linkTo: id,
-      note: `入队 ${v}`,
-    }, [{ k: '队尾', v: String(v) }, { k: '元素个数', v: String(i + 1) }])
-    rearId = id
+    const oldRear = rear
+    if (oldRear === null) front = id
+    else nodes.at(-1).next = id
+    nodes.push({ id, val: v, head: false, next: null })
+    rear = id
+    record(headNode || oldRear === null ? 5 : 8,
+      oldRear === null ? `入队 ${v}，front 和 rear 同时指向首个节点 #${id}。`
+        : `入队 ${v}，原队尾的 next 接上新节点 #${id}，rear 移到新节点。front 保持不变。`,
+      `入队 ${v}`, { active: id, newId: id, linkFrom: oldRear, linkTo: id },
+      [{ k: '队尾', v: String(v) }])
   })
 
-  // 出队
-  const outId = headNode ? nodes[1].id : frontId
-  const outNode = nodes.find((n) => n.id === outId)
-  const remain = nodes.filter((n) => n.id !== outId).map((n) => ({ ...n }))
-  if (headNode) {
-    const h = remain.find((n) => n.id === 0)
-    if (h) h.next = outNode.next
-  }
-  frontId = headNode ? 0 : remain[0]?.id ?? null
-  if (rearId === outId) rearId = frontId
-
-  r.add(headNode ? 14 : 16, `DeQueue()：取走队头 ${outNode.val}，让 front 跳过它。${headNode ? '注意如果它是唯一元素，rear 要退回 front，否则 rear 就成了野指针。' : ''}`, {
-    kind: 'linked',
-    nodes: remain,
-    pointers: frontId !== null ? [{ id: frontId, label: frontId === rearId ? 'front / rear' : 'front', tone: 'pri' }].concat(rearId !== frontId ? [{ id: rearId, label: 'rear', tone: 'gold' }] : []) : [],
-    note: `出队 ${outNode.val}`,
-  }, [{ k: '出队元素', v: String(outNode.val) }])
-
+  const [removed] = nodes.splice(headNode ? 1 : 0, 1)
+  if (headNode) nodes[0].next = removed.next
+  else front = removed.next
+  const emptied = removed.id === rear
+  if (emptied) rear = front
+  const move = headNode ? '让头结点的 next 跳过原队头' : '让 front 指向原队头的后继'
+  const reset = headNode ? '，rear 退回头结点' : '，front 和 rear 都为空'
+  record(headNode ? 12 : 16, `取走队头 ${removed.val}，${move}${emptied ? reset : '，rear 不变'}。`,
+    emptied ? '出队后为空队列' : `出队 ${removed.val}`, {}, [{ k: '出队元素', v: String(removed.val) }])
   return r.frames
 }
 
@@ -529,7 +459,7 @@ export const stackQueueDemos = {
     code: seqQueueCode,
     def: [10, 20, 30],
     input: '10,20,30',
-    ...withIntegerInput(buildSeqQueue, 3),
+    ...withIntegerInput(vals => buildArrayQueue(vals, false), 8),
   },
   'queue-link-head': {
     code: linkQueueHeadCode,
@@ -545,9 +475,9 @@ export const stackQueueDemos = {
   },
   'queue-circular': {
     code: circQueueCode,
-    def: [10, 20, 30, 40, 50],
-    input: '10,20,30,40,50',
-    ...withIntegerInput(buildCircQueue, 5),
+    def: [10, 20, 30, 40, 50, 60, 70, 80],
+    input: '10,20,30,40,50,60,70,80',
+    ...withIntegerInput(vals => buildArrayQueue(vals, true), 8),
   },
   'queue-deque': {
     code: dequeCode,

@@ -215,8 +215,8 @@ const frame = computed(() => {
       <text v-if="frame.front !== null" :x="cells[frame.front]?.cx ?? 0" :y="layout.baseY + 96" class="cv__badge tone-gold">
         front
       </text>
-      <text v-if="frame.rear !== null" :x="cells[frame.rear]?.cx ?? 0" :y="layout.baseY + 118" class="cv__badge tone-cyan">
-        rear
+      <text v-if="frame.rear !== null" :x="cells[frame.rear]?.cx ?? VB_W - 52" :y="layout.baseY + 118" class="cv__badge tone-cyan">
+        {{ frame.rear === cells.length ? 'rear=' + frame.rear : 'rear' }}
       </text>
     </g>
 
