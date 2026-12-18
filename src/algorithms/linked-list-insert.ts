@@ -252,7 +252,7 @@ export function createLinkedInsertSteps(mode: LinkedInsertMode, input?: LinkedIn
     writeNext(predecessor, newNode, anchors.linkPredecessor,
       '没保存旧后继就让 20 指向 30。现在从 head 已经到不了 40。', '40 脱离主链', LINKED_WRONG_INSERT_CHECKPOINT)
     writeNext(newNode, predecessor.next, anchors.linkNew,
-      '再次读取 20.next 得到的是 30。赋值后 30 指向自己，形成自环。', '30 形成自环')
+      '再次读取 20.next 得到的是 30，赋值后 30 指向自己形成自环；因前一步未保存原后继，40 已脱离主链不可达。', '30 形成自环')
   }
 
   return steps
