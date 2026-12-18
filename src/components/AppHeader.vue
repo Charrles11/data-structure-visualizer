@@ -54,7 +54,7 @@ async function mountSwitch() {
   if (!switchEl) return
   try {
     switchInst?.destroy?.()
-  } catch (e) {
+  } catch {
     /* 已卸载 */
   }
   switchInst = null
@@ -103,7 +103,7 @@ onBeforeUnmount(() => {
   themeObserver.disconnect()
   try {
     switchInst?.destroy?.()
-  } catch (e) {
+  } catch {
     /* 已卸载 */
   }
   switchInst = null

@@ -46,7 +46,7 @@
  * @property {boolean} [trackVar]
  */
 
-import { dc, fv, byteSize, totalBytes } from './utils.js';
+import { dc, fv } from './utils.js';
 
 // ── Re-export public APIs from split modules so existing imports still work ──
 export { parseCode, friendlyError, checkSupported } from './parser.js';
@@ -277,7 +277,7 @@ export function interpret(code, options = {}) {
     const detail = runtimeErr.name && runtimeErr.name !== 'Error'
       ? `${runtimeErr.name}: ${runtimeErr.message}`
       : runtimeErr.message;
-    const fe = friendlyError(runtimeErr.message, code, typeof errLine === 'number' ? errLine : undefined);
+    const fe = friendlyError(runtimeErr.message, typeof errLine === 'number' ? errLine : undefined);
     steps.push(makeStep(-1, -1, vars, output, null, 'error',
       `${fe.friendly}\n\n${fe.hint}\n\n(Technical detail: ${runtimeErr.message})`,
       `ERROR at line ${errLine}`, state, options, true));
@@ -409,7 +409,6 @@ function walkStatementBody(stmt, nextStmt, vars, output, lines, steps, state, op
 // ── Variable Declaration ──
 function walkVarDeclaration(stmt, nextLi, vars, output, lines, steps, state, options) {
   for (const decl of stmt.declarations) {
-    const li = nodeLine(decl);
 
     if (decl.id.type === 'Identifier') {
       const name = decl.id.name;
@@ -418,7 +417,7 @@ function walkVarDeclaration(stmt, nextLi, vars, output, lines, steps, state, opt
       bindVariable(vars, name, val, stmt.kind);
       state.memOps++;
 
-      let phase = detectPhase(val, options);
+      let phase = detectPhase(val);
       if (Array.isArray(val) && options.trackArrays) state.extra.arrOps++;
       if (typeof val === 'object' && val !== null && !Array.isArray(val) && options.trackObjects) state.extra.objOps++;
       if ((Array.isArray(val) || (typeof val === 'object' && val !== null && !Array.isArray(val))) && options.trackDS) state.extra.dsOps++;
@@ -657,14 +656,14 @@ function walkCallExpr(expr, li, nextLi, vars, output, lines, steps, state, optio
       let result;
 
       if (method === 'push') {
-        result = obj.push(...args);
+        obj.push(...args);
         state.memOps++;
         if (options.trackArrays) state.extra.arrOps++;
         if (options.trackDS) state.extra.dsOps++;
         const pushBrain = options.trackArrays
           ? buildArrayPushBrain(objName, oldArr, obj, args[0])
           : options.trackDS
-          ? buildDSPushBrain(objName, args[0], obj.length - 1, obj.length)
+          ? buildDSPushBrain(objName, args[0], obj.length - 1)
           : `PUSH: ${objName}.push(${args.map(fv).join(', ')})\n\nElement added at index ${obj.length - 1}.\nNo other elements move — O(1).\n\nBefore: [${oldArr.map(fv).join(', ')}]\nAfter: [${obj.map(fv).join(', ')}]\n\nV8 Internal — Backing Store:\nArrays in V8 have a backing store (FixedArray) with extra capacity. Push appends to the end — if capacity remains, it's a single memory write. If the backing store is full, V8 allocates a new one ~1.5× larger and copies elements over (amortized O(1)).\n\nElements kind: ${obj.every(v => typeof v === 'number' && Number.isInteger(v)) ? 'PACKED_SMI — fastest, unboxed integers' : obj.every(v => typeof v === 'number') ? 'PACKED_DOUBLE — fast, unboxed doubles' : 'PACKED_ELEMENTS — tagged pointers (mixed types)'}`;
         steps.push(makeStep(li, nextLi, vars, output, objName, 'ds-push',
           pushBrain,
@@ -963,7 +962,6 @@ function walkForStatement(stmt, nextLi, vars, output, lines, steps, state, optio
     if (stmt.update) {
       const updateName = stmt.update.type === 'UpdateExpression' ? stmt.update.argument.name :
                          stmt.update.type === 'AssignmentExpression' ? (stmt.update.left.type === 'Identifier' ? stmt.update.left.name : null) : null;
-      const oldVal = updateName ? vars[updateName] : null;
       evalNode(stmt.update, vars);
       if (updateName) state.memOps++;
     }
@@ -1243,13 +1241,11 @@ function walkTryStatement(stmt, nextLi, vars, output, lines, steps, state, optio
     `TRY BLOCK: Entering protected code region.\n\nV8 Internal — Exception Handling:\nV8 sets up an exception handler on the stack. This is lightweight — just saving a pointer to the catch handler. There is NO performance cost for entering a try block if no exception is thrown.\n\nThe cost comes only when an exception IS thrown: V8 must unwind the stack, search for the matching catch handler, and create the Error object with a stack trace.`,
     `TRY: enter`, state, options));
 
-  let caught = false;
   try {
     walkBlockBody(stmt.block.body, null, vars, output, lines, steps, state, options, depth + 1);
   } catch (e) {
     // [本仓定制] 编辑器的步数中止应先交给外层解释器处理。
     if (e instanceof ReturnSignal || e instanceof StepLimitError) throw e;
-    caught = true;
     if (stmt.handler) {
       const catchLi = nodeLine(stmt.handler);
       const { scope, names, value: errVal } = enterCatchScope(stmt.handler, e, vars);
@@ -1298,13 +1294,11 @@ function walkClassDeclaration(stmt, nextLi, vars, output, lines, steps, state, o
 
   // Extract methods and constructor
   const methods = [];
-  let ctorParams = '';
   for (const item of stmt.body.body) {
     if (item.type === 'MethodDefinition') {
       const mName = item.key.type === 'Identifier' ? item.key.name : String(evalNode(item.key, vars));
       const params = item.value.params.map(p => p.type === 'Identifier' ? p.name : '...').join(', ');
       if (item.kind === 'constructor') {
-        ctorParams = params;
         methods.unshift(`constructor(${params})`);
       } else {
         methods.push(`${item.static ? 'static ' : ''}${mName}(${params})`);

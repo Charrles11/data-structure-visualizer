@@ -119,7 +119,6 @@ const singlyCodeNoHead = [
 ]
 
 function buildSingly(vals, headNode) {
-  const code = headNode ? singlyCodeHead : singlyCodeNoHead
   const r = recorder()
   const nodes = []
   let nextId = 1

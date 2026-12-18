@@ -21,7 +21,7 @@ export function parseCode(code) {
     });
     return { ast, error: null };
   } catch (e) {
-    const fe = friendlyError(e.message, code);
+    const fe = friendlyError(e.message);
     return { ast: null, error: `Syntax error: ${e.message}`, friendly: fe };
   }
 }
@@ -32,15 +32,10 @@ export function parseCode(code) {
  * Returns { friendly: string, hint: string, raw: string }.
  *
  * @param {string} raw       — the original error message
- * @param {string} code      — full source code (for context)
  * @param {number|string} line — line number where the error occurred (1-indexed or '?')
  */
-export function friendlyError(raw, code = '', line = '?') {
+export function friendlyError(raw, line = '?') {
   const msg = raw || '';
-  const lines = code.split('\n');
-  const srcLine = typeof line === 'number' && line >= 1 && line <= lines.length
-    ? lines[line - 1].trim()
-    : '';
 
   // ── Syntax errors ───────────────────────────────────────────────────────
   if (/Unexpected token/i.test(msg)) {

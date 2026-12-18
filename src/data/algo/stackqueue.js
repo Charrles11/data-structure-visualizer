@@ -4,7 +4,7 @@
  *   队列-顺序表 / 队列-链表-带头 / 队列-链表-不带头 /
  *   队列-顺序表-循环队列 / 队列-双端队列
  */
-import { withIntegerInput, recorder, arrState, mk } from './_util'
+import { withIntegerInput, recorder, arrState } from './_util'
 
 /* ============================ 栈-顺序表 ============================ */
 const sqStackCode = [

@@ -53,7 +53,7 @@ export function buildSteps(key, values) {
   const d = demos[key]
   if (!d) return { frames: [], code: [] }
   const vals = Array.isArray(values) && values.length ? values : d.def || []
-  let frames = []
+  let frames
   try {
     frames = d.build(vals) || []
   } catch (err) {

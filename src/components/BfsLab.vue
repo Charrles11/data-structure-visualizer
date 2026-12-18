@@ -276,6 +276,17 @@ async function jumpFromList(index: number) {
 
 const choosing = computed(() => practicing.value && answer.value === null && cursor.value === question.value?.reach)
 const skipped = computed(() => step.value.action.kind === 'skip' ? step.value.action.node : '')
+function showCode() {
+  stop()
+  pane.value = 'code'
+}
+
+function trackComparisonNode(node: string) {
+  selectNode(node)
+  pane.value = 'graph'
+  labGrid.value?.scrollIntoView()
+}
+
 function selectNode(node: string | null, trigger = document.activeElement) {
   if (practicing.value) {
     if (choosing.value && (!node || question.value?.options.includes(node))) {
@@ -440,7 +451,7 @@ onUnmounted(() => {
       <div class="lab-actions">
         <div v-if="isNarrow" class="bfs-seg" role="group" aria-label="切换图与代码">
           <button ref="graphPaneButton" type="button" :class="{ 'is-on': pane === 'graph' }" :aria-pressed="pane === 'graph'" @click="pane = 'graph'">图与队列</button>
-          <button type="button" :class="{ 'is-on': pane === 'code' }" :aria-pressed="pane === 'code'" @click="stop(); pane = 'code'">代码</button>
+          <button type="button" :class="{ 'is-on': pane === 'code' }" :aria-pressed="pane === 'code'" @click="showCode">代码</button>
         </div>
         <button v-if="!practicing" ref="practiceButton" type="button" class="lab-predict" :disabled="!question || !!trail || editing" @click="startPrediction()">预测下一步</button>
         <button v-if="!practicing" type="button" class="lab-share" aria-label="复制当前步骤链接" title="复制当前步骤链接" @click="copyStepLink">
@@ -527,7 +538,7 @@ onUnmounted(() => {
             </li>
           </ul>
         </details>
-        <BfsOrderComparison v-if="!practicing && !editing" @track="selectNode($event); pane = 'graph'; labGrid?.scrollIntoView()" :input="input" @inspect="stop" />
+        <BfsOrderComparison v-if="!practicing && !editing" @track="trackComparisonNode" :input="input" @inspect="stop" />
         <details class="panel">
           <summary>节点状态与邻接顺序</summary>
           <table>

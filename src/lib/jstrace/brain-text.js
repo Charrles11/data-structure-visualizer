@@ -36,7 +36,7 @@ export function buildDeclBrain(name, val, keyword, vars) {
       `V8 Internal — Hidden Class (Map):\n` +
       `V8 assigns a hidden class to every object. When you create {${keys.join(', ')}}, V8 builds a transition chain:\n` +
       keys.map((k, i) => `  ${i === 0 ? '{}' : '{' + keys.slice(0, i).join(', ') + '}'} → add "${k}" → {${keys.slice(0, i + 1).join(', ')}}`).join('\n') + '\n\n' +
-      `Objects sharing the same property order share the same hidden class. This enables V8\'s inline caches — subsequent property lookups become a single memory offset instead of a hash lookup.\n\n` +
+      `Objects sharing the same property order share the same hidden class. This enables V8's inline caches — subsequent property lookups become a single memory offset instead of a hash lookup.\n\n` +
       `Mode: "fast properties" (${keys.length} keys — well under the ~28 key threshold for dictionary mode).\n\n` +
       `Size: ~${bytes} bytes | Total heap: ~${total} bytes`;
   }
@@ -45,7 +45,7 @@ export function buildDeclBrain(name, val, keyword, vars) {
       `V8 Internal — Closure & Context:\n` +
       `V8 creates a JSFunction object on the heap containing:\n` +
       `  • SharedFunctionInfo — the parsed AST/bytecode (shared if this function is defined once)\n` +
-      `  • Context — a reference to the outer scope\'s variables (this is how closures work)\n` +
+      `  • Context — a reference to the outer scope's variables (this is how closures work)\n` +
       `  • FeedbackVector — empty for now; will collect type profiling data when the function is called\n\n` +
       `The function is NOT executed yet. The bytecode sits in memory waiting to be invoked. If called frequently, TurboFan will JIT-compile it into optimized machine code.`;
   }
@@ -207,7 +207,7 @@ export function buildLoopTestBrain(testVal, iterNum, counterName, counterVal, pr
       : ` — the counter "${counterName}" starts at ${fv(counterVal)} on the stack`)
     : '';
   if (!testVal) {
-    return `The engine evaluates the condition as FALSE and exits after ${iterNum} iteration${iterNum !== 1 ? 's' : ''}${counterStr}. ${isHot ? 'TurboFan compiled this loop into optimised machine code after detecting consistent types across iterations — the compiled code is now discarded as the loop ends.' : 'Ignition interpreted every iteration as bytecode; the loop never became hot enough for TurboFan to compile.'} The counter\'s final value connects back to the initial value set in iteration one.`;
+    return `The engine evaluates the condition as FALSE and exits after ${iterNum} iteration${iterNum !== 1 ? 's' : ''}${counterStr}. ${isHot ? 'TurboFan compiled this loop into optimised machine code after detecting consistent types across iterations — the compiled code is now discarded as the loop ends.' : 'Ignition interpreted every iteration as bytecode; the loop never became hot enough for TurboFan to compile.'} The counter's final value connects back to the initial value set in iteration one.`;
   }
   if (isHot) {
     return `The engine evaluates the condition as TRUE and enters iteration ${iterNum}${counterStr}. Because the type has not changed across iterations, TurboFan marks this loop as hot and compiles it into optimised machine code via on-stack replacement. Note: let/const declared inside this loop block get a fresh lexical environment each iteration and stay scoped to the block — matching the real engine.`;
@@ -529,9 +529,8 @@ export function buildDSDeclareBrain(name, val) {
  * @param {string} objName
  * @param {*} value
  * @param {number} index — new index
- * @param {number} length — new length
  */
-export function buildDSPushBrain(objName, value, index, length) {
+export function buildDSPushBrain(objName, value, index) {
   return `The engine appends ${fv(value)} to ${objName} at index ${index} — O(1) amortised into the contiguous DataTable. The backing store preserves insertion order because entries occupy sequential slots, which is why iteration returns elements in the order they were added. This entry's position connects back to the hash computed at insertion and governs the order of every future iteration.`;
 }
 
@@ -646,7 +645,6 @@ export function buildVarStartBrain() {
  * @param {number} declCount — how many declarations so far
  */
 export function buildVarDeclareBrain(name, val, kind, declCount) {
-  const tp = typeof val;
   const isConst = kind === 'const';
   return `The engine initialises "${name}" with value ${fv(val)} (${kind}) — this completes the transition out of the Temporal Dead Zone. During parsing the engine allocated space for "${name}" in the Lexical Environment but left it explicitly uninitialised; any access before this line would have thrown a ReferenceError. ${isConst ? 'As a const binding the engine marks the slot as immutable, enabling optimised reads since the value cannot change.' : 'As a let binding the slot is now mutable — the engine must track future reassignments.'} This binding connects back to the Script scope created at startup${declCount > 1 ? `, joining ${declCount - 1} prior binding${declCount - 1 !== 1 ? 's' : ''}` : ''}.`;
 }
@@ -701,7 +699,7 @@ export function buildDoneBrain(vars, output, state) {
   }
   msg += '\n\nThe call stack is now empty — the Global frame is popped.';
   msg += '\n\nV8 GARBAGE COLLECTION:\n' +
-    `After execution, V8\'s garbage collector (Orinoco) can reclaim unreachable memory.\n\n` +
+    `After execution, V8's garbage collector (Orinoco) can reclaim unreachable memory.\n\n` +
     `• Young Generation (Scavenger) — short-lived objects (temporaries, loop variables) are collected quickly using a semi-space copying algorithm.\n` +
     `• Old Generation (Mark-Compact) — long-lived objects that survived multiple GC cycles are collected less frequently using mark-sweep-compact.\n\n` +
     `Your program allocated ~${total} bytes. ` +

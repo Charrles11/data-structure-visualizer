@@ -76,7 +76,7 @@ export function copyScope(vars, snapshots = []) {
         enumerable: true,
         configurable: true,
         get: () => source[name],
-        set: (value) => setBinding(source, name, value),
+        set: (value) => { setBinding(source, name, value) },
       });
     }
   }
@@ -948,6 +948,7 @@ export function execStmtSimple(stmt, vars) {
         }
       } finally {
         const result = execStmtSimple(stmt.finalizer, vars);
+        // eslint-disable-next-line no-unsafe-finally -- A JavaScript finally return overrides a pending return or throw.
         if (result?.__return__) return result;
       }
     }
@@ -1004,7 +1005,7 @@ export function isConsoleLog(expr) {
     expr.callee.property.name === 'log';
 }
 
-export function detectPhase(val, options) {
+export function detectPhase(val) {
   if (Array.isArray(val)) return 'ds-create';
   if (typeof val === 'object' && val !== null) return 'obj-create';
   if (typeof val === 'function') return 'fn-declare';

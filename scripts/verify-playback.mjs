@@ -40,7 +40,7 @@ globalThis.document = {
   removeEventListener(type, fn) { if (type === 'visibilitychange') docListeners.delete(fn) },
 }
 function setHidden(hidden) {
-  document.hidden = hidden
+  globalThis.document.hidden = hidden
   for (const fn of [...docListeners]) fn()
 }
 

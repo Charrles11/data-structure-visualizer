@@ -36,7 +36,7 @@ const VB_H = 540
 const R = 22
 
 const nodes = computed(() => props.state?.nodes || [])
-const { selected, nodeProps, incident } = useNodeSelection(nodes, emit, props)
+const { nodeProps, incident } = useNodeSelection(nodes, emit, props)
 
 const pos = computed(() => {
   const list = nodes.value

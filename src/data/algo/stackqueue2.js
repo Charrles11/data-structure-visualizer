@@ -110,10 +110,6 @@ function buildExpr() {
     { k: 'OPTR', v: '空' },
   ])
 
-  const steps = [
-    { n: 3, op: '+', desc: '读入 3，数字直接压进操作数栈。' },
-    { n: null, op: null },
-  ]
   nums.push(3)
   r.add(6, '读入数字 3，直接压进 OPND。', state(`表达式：${expr}　　运算符栈：(空)`), [
     { k: 'OPND', v: '3' },
@@ -144,7 +140,7 @@ function buildExpr() {
   // 遇到 -
   const b1 = nums.pop()
   const a1 = nums.pop()
-  const t1 = ops.pop()
+  ops.pop()
   nums.push(a1 * b1)
   r.add(13, `读入「−」。栈顶是 *，优先级更高，先算：5 * 2 = ${a1 * b1}，结果压回 OPND。`, state(`表达式：${expr}　　运算符栈：+`), [
     { k: '计算', v: `${a1} * ${b1} = ${a1 * b1}` },
@@ -153,7 +149,7 @@ function buildExpr() {
 
   const b2 = nums.pop()
   const a2 = nums.pop()
-  const t2 = ops.pop()
+  ops.pop()
   nums.push(a2 + b2)
   r.add(13, `现在栈顶是 +，− 的优先级比它低（同级也算先算），再算：3 + ${b2} = ${a2 + b2}。`, state(`表达式：${expr}　　运算符栈：(空)`), [
     { k: '计算', v: `${a2} + ${b2} = ${a2 + b2}` },
@@ -202,7 +198,6 @@ const levelCode = [
 ]
 
 function buildLevelOrder() {
-  const r = recorder()
   const { nodes, root } = makeTree([1, 2, 3, 4, 5, 6, 7])
   const byId = new Map(nodes.map((n) => [n.id, n]))
   const visited = []

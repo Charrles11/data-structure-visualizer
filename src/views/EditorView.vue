@@ -76,6 +76,11 @@ const curLine = computed(() => (!dirty.value && player.frames.length ? player.cu
 const logs = computed(() => player.frame?.output || [])
 const hasArray = computed(() => Boolean(player.frame?.hasArray))
 const tracedLines = computed(() => new Set(dirty.value ? [] : player.frames.map(frame => frame.line)))
+function onLineChange(event) {
+  visitLine(Number(event.target.value))
+  event.target.value = ''
+}
+
 function visitLine(line) {
   if (!tracedLines.value.has(line)) return
   const index = nextMatch(player.frames, player.cursor, frame => frame.line === line)
@@ -431,7 +436,7 @@ onBeforeUnmount(() => {
           <span class="ed__dot" />
           <strong>main.js</strong>
           <select v-if="tracedLines.size" aria-label="跳至执行行" class="line-picker"
-            @change="visitLine(Number($event.target.value)); $event.target.value = ''">
+            @change="onLineChange">
             <option value="" disabled selected>跳至执行行</option>
             <option v-for="i in [...tracedLines].filter(i => i >= 0).sort((a,b) => a-b)" :key="i" :value="i">第 {{ i+1 }} 行</option>
           </select>

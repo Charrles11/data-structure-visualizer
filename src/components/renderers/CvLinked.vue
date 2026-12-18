@@ -34,7 +34,7 @@ const doubly = computed(() => Boolean(props.state?.doubly))
 const circular = computed(() => Boolean(props.state?.circular))
 
 const nodes = computed(() => props.state?.nodes || [])
-const { selected, nodeProps, incident } = useNodeSelection(nodes, emit, props)
+const { nodeProps, incident } = useNodeSelection(nodes, emit, props)
 function nodeInteraction(node) {
   if (!props.interactive) return {}
   const option = props.prediction?.options?.find(({ id }) => id === node.id)

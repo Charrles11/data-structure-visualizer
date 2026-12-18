@@ -40,7 +40,7 @@ for (let i = 0; i < 60 && !wsUrl; i += 1) {
     const r = await fetch(`http://127.0.0.1:${port}/json/list`)
     const list = await r.json()
     wsUrl = list.find((t) => t.type === 'page')?.webSocketDebuggerUrl
-  } catch (e) {
+  } catch {
     /* retry */
   }
   if (!wsUrl) await sleep(200)

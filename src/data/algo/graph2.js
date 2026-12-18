@@ -19,14 +19,6 @@ const EDGES = [
   ['E', 'F', 6],
 ]
 
-const mkG = (note, extra = {}) => ({
-  kind: 'graph',
-  nodes: NODES.map((n) => ({ ...n })),
-  edges: EDGES.map(([u, v, w]) => ({ u, v, w, state: '' })),
-  note,
-  ...extra,
-})
-
 /* ==================== Prim ==================== */
 const primCode = [
   '// Prim：从一点出发，每次并入最近的顶点',

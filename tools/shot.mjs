@@ -57,7 +57,7 @@ async function target() {
       const list = await r.json()
       const page = list.find((t) => t.type === 'page')
       if (page?.webSocketDebuggerUrl) return page.webSocketDebuggerUrl
-    } catch (e) {
+    } catch {
       /* 还没起来 */
     }
     await sleep(200)
