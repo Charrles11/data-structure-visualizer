@@ -82,11 +82,11 @@ function buildSeqInsert(vals, pos = 3, val = 25) {
    单链表创建（尾插法）—— 不带头结点 / 带头结点 共用
    ============================================================ */
 const singlyCodeHead = [
-  '// 尾插法建表：带头结点，输入以 999 结束',
+  '// 尾插法建表：带头结点，先读结点个数 n，再按长度读入（999 是普通数据）',
   'LinkList Create_Tail(LinkList pHead) {',
   '    LNode *pNew, *pTail = pHead;      // pTail 始终指向尾节点',
-  '    int x;',
-  '    while (scanf("%d", &x), x != 999) {',
+  '    int n, x;',
+  '    scanf("%d", &n);  for (int k = 0; k < n; k++) { scanf("%d", &x);  // 按长度读，999 也算数据',
   '        pNew = (LNode *)malloc(sizeof(LNode));',
   '        pNew->data = x;',
   '        pTail->next = pNew;           // ① 旧尾巴接上新节点',
@@ -98,11 +98,11 @@ const singlyCodeHead = [
 ]
 
 const singlyCodeNoHead = [
-  '// 尾插法建表：不带头结点，首元节点要单独处理',
+  '// 尾插法建表：不带头结点，先读结点个数 n，首元节点要单独处理（999 是普通数据）',
   'LinkList Create_Tail(LinkList L) {',
   '    LNode *pNew, *pTail = NULL;',
-  '    int x;',
-  '    while (scanf("%d", &x), x != 999) {',
+  '    int n, x;',
+  '    scanf("%d", &n);  for (int k = 0; k < n; k++) { scanf("%d", &x);  // 按长度读，999 也算数据',
   '        pNew = (LNode *)malloc(sizeof(LNode));',
   '        pNew->data = x;',
   '        if (L == NULL) {              // ① 第一个节点',
@@ -137,9 +137,9 @@ function buildSingly(vals, headNode) {
     return out
   }
 
-  r.add(headNode ? 2 : 2, headNode
-    ? '建一个头结点，pHead 与 pTail 都指向它。头结点不存数据，只为让插入删除不用特判首元节点。'
-    : '不带头结点，L 初始为 NULL。第一个节点要单独处理，这是它比带头结点麻烦的地方。',
+  r.add(2, headNode
+    ? `建一个头结点，pHead 与 pTail 都指向它。先读入结点个数 n = ${vals.length}，再按长度读 n 个值；999 在这里是普通数据，不是结束标志。`
+    : `不带头结点，L 初始为 NULL。先读入结点个数 n = ${vals.length}，再按长度读 n 个值；第一个节点要单独处理，999 在这里是普通数据。`,
   {
     kind: 'linked',
     nodes: nodes.slice(),
@@ -148,8 +148,8 @@ function buildSingly(vals, headNode) {
     newId: null,
     linkFrom: null,
     linkTo: null,
-    note: '',
-  }, [{ k: 'pHead', v: headNode ? '头结点' : 'NULL' }, { k: '长度', v: '0' }])
+    note: `n = ${vals.length}（按长度读入）`,
+  }, [{ k: 'n', v: String(vals.length) }, { k: 'pHead', v: headNode ? '头结点' : 'NULL' }, { k: '长度', v: '0' }])
 
   vals.forEach((v, i) => {
     const id = nextId++
