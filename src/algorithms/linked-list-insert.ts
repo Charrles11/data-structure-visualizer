@@ -310,7 +310,7 @@ export function createLinkedInsertSteps(
       newNode,
       predecessor.next,
       anchors.linkNew,
-      '再次读取 20.next 得到的是 30。赋值后 30 指向自己，形成自环。',
+      '再次读取 20.next 得到的是 30，赋值后 30 指向自己形成自环；因前一步未保存原后继，40 已脱离主链不可达。',
       '30 形成自环',
     )
   }

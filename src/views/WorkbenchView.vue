@@ -49,6 +49,37 @@ const supported = computed(() => hasDemo(route.params.slug))
 const courseSession = shallowRef(null)
 const linkedSetup = shallowRef({ mode: 'correct', input: linkedInsertSample })
 const canvasPane = ref(null)
+const canScrollMore = ref(false)
+
+function updatePaneScroll() {
+  const el = canvasPane.value
+  if (!el || !visibleCanvas.value || practicing.value) {
+    canScrollMore.value = false
+    return
+  }
+  canScrollMore.value = el.scrollHeight - el.clientHeight - el.scrollTop > 12
+}
+
+function resetPaneScroll() {
+  const el = canvasPane.value
+  if (!el || !narrow.value || practicing.value) return
+  if (el.scrollTop > 0) el.scrollTop = 0
+  updatePaneScroll()
+}
+
+function scrollPaneDown() {
+  const el = canvasPane.value
+  if (!el) return
+  const stepDistance = Math.max(120, Math.round(el.clientHeight * 0.75))
+  const nextTop = Math.min(el.scrollHeight - el.clientHeight, el.scrollTop + stepDistance)
+  el.scrollTo({ top: nextTop, behavior: reducedMotion.value ? 'auto' : 'smooth' })
+  requestAnimationFrame(updatePaneScroll)
+}
+
+function applyLinkedSetup(setup) {
+  linkedSetup.value = setup
+  nextTick(resetPaneScroll)
+}
 const predictButton = ref(null)
 const routeTrack = computed(() =>
   readTrackQuiz(
@@ -454,6 +485,39 @@ function pauseWhenHidden() {
   if (document.hidden && !isBfs.value) player.pause()
 }
 
+watch(
+  [
+    () => player.cursor,
+    () => player.frames,
+    () => player.algoKey,
+    visibleCanvas,
+    narrow,
+    practicing,
+  ],
+  ([cursor], [prevCursor]) => {
+    if (cursor !== prevCursor) resetPaneScroll()
+    updatePaneScroll()
+  },
+  { flush: 'post' },
+)
+
+watch(
+  canvasPane,
+  (el, _, onCleanup) => {
+    if (!el) return
+    const resizeObserver = new ResizeObserver(updatePaneScroll)
+    resizeObserver.observe(el)
+    const mutationObserver = new MutationObserver(updatePaneScroll)
+    mutationObserver.observe(el, { childList: true, subtree: true, attributes: true })
+    updatePaneScroll()
+    onCleanup(() => {
+      resizeObserver.disconnect()
+      mutationObserver.disconnect()
+    })
+  },
+  { flush: 'post' },
+)
+
 onMounted(() => {
   window.addEventListener('keydown', onKey)
   document.addEventListener('visibilitychange', pauseWhenHidden)
@@ -545,12 +609,29 @@ onBeforeUnmount(() => {
               </li>
             </ul>
           </div>
+          <button
+            v-if="canScrollMore"
+            class="wb__scroll-cue"
+            type="button"
+            aria-controls="workbench-canvas-pane"
+            aria-label="还有内容，向下滑"
+            @click="scrollPaneDown"
+          >
+            <ChevronDown :size="14" aria-hidden="true" />
+            <span>向下滑</span>
+          </button>
         </div>
       </header>
 
       <div class="wb__study">
         <div class="wb__workspace" :class="{ 'wb__workspace--expanded': zoomed }">
-          <div v-show="visibleCanvas" ref="canvasPane" class="wb__pane">
+          <div
+            v-show="visibleCanvas"
+            id="workbench-canvas-pane"
+            ref="canvasPane"
+            class="wb__pane"
+            @scroll.passive="updatePaneScroll"
+          >
             <div
               class="wb__canvas"
               :class="[
@@ -634,7 +715,7 @@ onBeforeUnmount(() => {
               <LinkedInsertInputBar
                 v-if="route.params.slug === 'linked-list-insert'"
                 v-show="!courseSession"
-                @applied="linkedSetup = $event"
+                @applied="applyLinkedSetup"
               />
               <DataInputBar ref="dataBar" v-else-if="supported" v-show="!courseSession" />
             </template>
@@ -1023,21 +1104,62 @@ onBeforeUnmount(() => {
   display: none;
 }
 
+.wb__scroll-cue {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  flex: none;
+  padding: 4px 8px;
+  border: 1px solid var(--primary-line);
+  border-radius: 999px;
+  background: var(--bg2);
+  color: var(--primary-deep);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.wb__scroll-cue:hover {
+  border-color: var(--primary);
+  background: var(--bg1);
+}
+
 @media (max-width: 900px) {
-  /* 标题独占一行，下面一行才是开关 + 语种 + 配色：
-   * 原来挤在一行，标题被压成「快速排…」，开关也只能塞进角落 */
+  /* 窄屏压缩顶部标题区：返回与标题同排、操作栏紧随其下，把垂直空间留给画布与步骤说明 */
   .wb__bar {
     flex-wrap: wrap;
-    gap: 8px;
-    padding: 10px 12px 8px;
+    gap: 5px 8px;
+    padding: 6px 12px;
   }
 
   .wb__title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .wb__back {
+    flex: none;
+    white-space: nowrap;
+    font-size: 12px;
+  }
+
+  .wb__title-line {
+    flex: 1;
+    gap: 6px;
   }
 
   .wb__title {
-    font-size: 16px;
+    font-size: 15px;
+  }
+
+  .wb__predict {
+    min-height: 30px;
+    padding: 4px 10px;
+    font-size: 12px;
   }
 
   .wb__tools {
@@ -1047,18 +1169,37 @@ onBeforeUnmount(() => {
 
   .wb__pill {
     margin-left: auto;
+    height: 26px;
     font-size: 12px;
-    padding: 5px 10px;
+    padding: 0 9px;
   }
 
   .wb__workspace {
     display: flex;
   }
 
-  /* 代码块藏起来后整屏只剩画布，把高度还给画布 */
+  /* 窄屏按 16:9 附近比例收紧画布高度，去除上下大块留白，让说明默认完整留在可视区内 */
   .wb__canvas {
     flex: none;
-    height: clamp(175px, 37dvh, 320px);
+    min-height: 150px;
+    height: clamp(150px, 29.5dvh, 260px);
+    margin: 0 10px 4px;
+  }
+
+  .wb__step {
+    padding: 5px 12px 7px;
+  }
+
+  .wb__desc {
+    font-size: 12px;
+    line-height: 1.48;
+  }
+
+  .wb__diff {
+    margin-top: 4px;
+    padding: 4px 7px;
+    font-size: 11.5px;
+    line-height: 1.38;
   }
 
   .wb--practice .wb__study {
@@ -1185,9 +1326,34 @@ onBeforeUnmount(() => {
   .wb__full {
     display: none;
   }
+}
 
-  .wb__desc {
-    font-size: 11.5px;
+/* 手机横屏（如 640x360）：标题与工具并入单行，给画布工作区腾出足够可视高度 */
+@media (max-width: 900px) and (max-height: 460px) {
+  .wb__bar {
+    flex-wrap: nowrap;
+    padding: 3px 10px;
+    gap: 8px;
+  }
+
+  .wb__title-wrap {
+    flex: 1 1 auto;
+  }
+
+  .wb__tools {
+    width: auto;
+    flex: none;
+    gap: 6px;
+  }
+
+  .wb__predict {
+    min-height: 28px;
+    padding: 2px 9px;
+  }
+
+  .wb__canvas {
+    min-height: 112px;
+    height: clamp(112px, 34dvh, 150px);
   }
 }
 </style>

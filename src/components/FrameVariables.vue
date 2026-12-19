@@ -112,11 +112,25 @@ function inspect(name) {
   flex-basis: 100%;
 }
 @media (max-width: 900px) {
-  .values button {
-    min-height: 42px;
-  }
   .values {
-    max-height: max(54px, 17dvh);
+    padding: 4px 10px;
+    gap: 4px;
+    font-size: 12px;
+    max-height: max(46px, 15dvh);
+  }
+  .values button {
+    min-height: 32px;
+    padding: 3px 8px;
+  }
+}
+@media (max-width: 900px) and (max-height: 460px) {
+  .values {
+    padding: 3px 10px;
+    max-height: 42px;
+  }
+  .values button {
+    min-height: 28px;
+    padding: 2px 7px;
   }
 }
 </style>

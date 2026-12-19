@@ -410,11 +410,14 @@ function onSeek(e) {
 
 @media (max-width: 560px) {
   .pl--docked {
-    padding: 2px 8px 6px;
-    gap: 2px;
+    padding: 3px 8px 5px;
+    gap: 3px;
   }
   .pl--docked .pl__timeline {
     flex-basis: 100%;
+  }
+  .pl--docked .pl__timeline input {
+    min-height: 24px;
   }
   .pl--docked .pl__btns {
     width: 100%;
@@ -422,13 +425,34 @@ function onSeek(e) {
   .pl--docked .pl__btns > button {
     flex: 1;
     padding-inline: 4px;
-    min-height: 44px;
+    min-height: 38px;
   }
   .pl--docked .pl__btns > button svg {
     display: none;
   }
   .pl__settings summary {
-    min-height: 44px;
+    min-height: 38px;
+  }
+}
+
+@media (max-width: 900px) and (max-height: 460px) {
+  .pl--docked {
+    flex-wrap: nowrap;
+    padding: 3px 10px;
+    gap: 8px;
+  }
+  .pl--docked .pl__timeline {
+    flex: 1 1 120px;
+    min-width: 96px;
+  }
+  .pl--docked .pl__timeline input {
+    min-height: 22px;
+  }
+  .pl--docked .pl__btn,
+  .pl--docked .pl__settings summary {
+    min-height: 32px;
+    padding: 0 7px;
+    font-size: 12px;
   }
 }
 </style>
