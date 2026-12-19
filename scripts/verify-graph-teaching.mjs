@@ -30,6 +30,9 @@ test('Prim traverses D–F from F, ending with five edges of weight 15', () => {
     15,
   )
   assert.deepEqual(values(frames.at(-1)), ['15', '5'])
+  const { code } = demos.prim
+  assert.match(code[frames.at(-2).line], /lowcost\[k\] = 0/)
+  assert.match(code[frames.at(-1).line], /^\s*return;/)
 })
 
 test('Dijkstra checks reverse edges and changes only F at C→F', () => {

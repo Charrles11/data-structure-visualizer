@@ -53,6 +53,23 @@ for (const [slug, frame, statement, operation] of examples) {
       for (let i = 0; i < 5; i++) await step()
       await expect(page.locator('.cv__edge.is-tree')).toHaveCount(5)
       await expect(desc).toContainText('总权值 15')
+      await tab('代码')
+      const language = page.getByLabel('选择代码语言')
+      for (const option of ['cpp', 'c', 'cpp']) {
+        await language.selectOption(option)
+        await expect(language).toHaveValue(option)
+        await expect(line).toContainText('return;')
+        await expect(line).toBeInViewport()
+      }
+      await step('上一步')
+      await expect(line).toContainText('lowcost[k] = 0')
+      await step('播放')
+      await expect(line).toContainText('return;')
+      await expect(line).toBeInViewport()
+      await capture('final-code')
+      await tab('画布')
+      await expect(desc).toContainText('总权值 15')
+      await expect(page.locator('.cv__edge.is-tree')).toHaveCount(5)
     } else if (slug === 'dijkstra') {
       await expect(page.locator('.cv__w.is-hot')).toHaveText('5')
       for (let i = 0; i < 7; i++) await step()

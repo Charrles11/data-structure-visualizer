@@ -44,6 +44,7 @@ const primCode = [
   '                closest[j] = k;',
   '            }',
   '    }',
+  '    return;  // 最小生成树构造完成',
   '}',
 ]
 
@@ -115,7 +116,7 @@ function buildPrim() {
   }
 
   r.add(
-    1,
+    primCode.length - 2,
     `全部顶点并入，最小生成树有 ${treeEdges.length} 条边、总权值 ${total}。Prim 适合稠密图：它每次都要扫一遍所有候选边。`,
     st(`MST 总权值 = ${total}`),
     [
