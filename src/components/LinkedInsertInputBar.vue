@@ -1,18 +1,19 @@
 <script setup>
 import { ref } from 'vue'
 import { Play } from 'lucide-vue-next'
-import { linkedInsertSample, parseLinkedInsertInput } from '@/algorithms/linked-list-insert'
+import { parseLinkedInsertInput } from '@/algorithms/linked-list-insert'
 import { buildLinkedInsertTrack } from '@/algorithms/linked-list-workbench'
 import { usePlayerStore } from '@/stores/player'
 
 const player = usePlayerStore()
 const emit = defineEmits(['applied'])
-const mode = ref('correct')
-let currentInput = linkedInsertSample
+const props = defineProps({ initial: { type: Object, required: true } })
+const mode = ref(props.initial.mode)
+let currentInput = props.initial.input
 const draft = ref({
-  values: linkedInsertSample.values.join(', '),
-  index: String(linkedInsertSample.index),
-  value: String(linkedInsertSample.value),
+  values: currentInput.values.join(', '),
+  index: String(currentInput.index),
+  value: String(currentInput.value),
 })
 const fields = [
   { id: 'values', label: '初始链表', placeholder: '逗号分隔，空表留空' },
@@ -24,7 +25,7 @@ const errors = ref({})
 function loadTrack(nextMode, input) {
   const { frames, code } = buildLinkedInsertTrack(nextMode, input)
   player.loadFrames(frames, code, player.algoKey)
-  emit('applied', { mode: nextMode, input: input ?? linkedInsertSample })
+  emit('applied', { mode: nextMode, input: currentInput })
 }
 
 function loadCorrect() {

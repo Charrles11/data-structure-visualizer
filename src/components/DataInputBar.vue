@@ -20,7 +20,10 @@ watch(
   () => player.algoKey,
   () => {
     error.value = ''
-    text.value = meta.value?.input || (meta.value?.def || []).join(',')
+    text.value =
+      player.algoKey === 'quick-sort-lomuto'
+        ? player.values.join(',')
+        : meta.value?.input || (meta.value?.def || []).join(',')
   },
   { immediate: true },
 )

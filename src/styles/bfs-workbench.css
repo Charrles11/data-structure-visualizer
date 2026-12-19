@@ -434,8 +434,23 @@
 :where(.bfs-lab) .player-settings {
   position: relative;
 }
+:where(.bfs-lab) .player-settings summary svg {
+  display: none;
+}
+@media (max-width: 900px) {
+  :where(.bfs-lab) .player-settings summary span {
+    display: none;
+  }
+  :where(.bfs-lab) .player-settings summary svg {
+    display: block;
+  }
+  :where(.bfs-lab) .player-settings summary {
+    min-width: 44px;
+    place-items: center;
+  }
+}
 :where(.bfs-lab) .player-settings summary {
-  min-height: 42px;
+  min-height: 44px;
   display: grid;
   align-items: center;
   padding: 0.35rem 0.48rem;

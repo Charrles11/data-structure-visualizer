@@ -6,12 +6,17 @@ import { algorithmModeLabel, allAlgorithms, categories, matchesAlgorithm } from 
 import { catIcon } from '@/lib/catIcons'
 import { workbenchLocation } from '@/router/locations'
 import { BFS_COURSE_ID, progressCourses, readContinueLearning } from '@/progress/learningProgress'
+import { trackSummaries } from '@/progress/trackProgress'
 import { useUiStore } from '@/stores/ui'
 
 const route = useRoute()
 const router = useRouter()
 const ui = useUiStore()
-const lastLearning = readContinueLearning()
+const bfs = readContinueLearning()
+const summaries = trackSummaries()
+if (bfs) summaries.push({ ...bfs, slug: 'bfs', title: 'BFS' })
+const bySlug = new Map(summaries.map((item) => [item.slug, item]))
+const lastLearning = summaries.sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))[0]
 const learningTarget = lastLearning?.to ?? progressCourses[BFS_COURSE_ID].to
 const categoriesWithAll = [{ id: '', name: '全部' }, ...categories]
 const featured = ['bfs', 'link-head-node', 'quick-sort']
@@ -123,17 +128,19 @@ onBeforeUnmount(() => cancelAnimationFrame(restoreFrame))
       </div>
       <RouterLink
         class="catalog__continue"
-        data-lesson="continue-bfs"
+        data-lesson="continue-guided"
         :to="learningTarget"
-        @click="rememberLesson($event, 'continue-bfs')"
+        @click="rememberLesson($event, 'continue-guided')"
       >
         <span>
           <strong v-if="!lastLearning">开始 BFS 引导课</strong>
-          <strong v-else-if="lastLearning.finished">回看 BFS 演示</strong>
-          <strong v-else>继续学习 BFS</strong>
+          <strong v-else-if="lastLearning.finished">回看 {{ lastLearning.title }} 演示</strong>
+          <strong v-else>继续学习 {{ lastLearning.title }}</strong>
           <small v-if="lastLearning">
             {{ lastLearning.inputLabel }} ·
-            {{ lastLearning.order === 'desc' ? '邻居降序' : '邻居升序' }} ·
+            <template v-if="lastLearning.order"
+              >{{ lastLearning.order === 'desc' ? '邻居降序' : '邻居升序' }} ·
+            </template>
             <span>{{ lastLearning.stepLabel }}</span>
           </small>
           <small v-else>观察节点如何逐层入队、出队</small>
@@ -189,6 +196,10 @@ onBeforeUnmount(() => cancelAnimationFrame(restoreFrame))
                 :class="{ catalog__guided: item.learningMode === 'guided' }"
               >
                 {{ algorithmModeLabel(item) }}
+                <template v-if="bySlug.has(item.slug)">
+                  · {{ bySlug.get(item.slug).finished ? '回看' : '继续' }}
+                  {{ bySlug.get(item.slug).stepLabel }}</template
+                >
               </span>
             </p>
             <h2>{{ item.name }}</h2>

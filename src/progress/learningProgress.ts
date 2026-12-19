@@ -2,11 +2,11 @@ import { createBfsSteps, parseBfsInput } from '../algorithms/bfs.ts'
 import type { BfsInput, Edge, NeighborOrder } from '../algorithms/bfs'
 import { bfsPresets } from '../algorithms/bfs-presets.ts'
 
-/** 学习进度只保存在这一个键里。值里另带 version，键名和值的版本一起变。 */
+/** BFS 沿用原有存档键，链表与快排使用独立的课程键，见 trackProgress.js。 */
 export const PROGRESS_KEY = 'tuzhan.progress.v1'
 export const PROGRESS_VERSION = 1
 
-/** 认识的课程。courseId 与工作台路由的 `category/slug` 对应。 */
+/** 使用 BFS 图输入的课程。courseId 与工作台路由的 `category/slug` 对应。 */
 export const progressCourses = {
   'graph/bfs': {
     title: '广度优先搜索 BFS',

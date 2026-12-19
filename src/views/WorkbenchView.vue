@@ -30,6 +30,7 @@ import {
   trackQuizPlayback,
   trackQuizzes,
 } from '@/practice/trackQuiz'
+import { loadTrackProgress, saveTrackProgress } from '@/progress/trackProgress'
 import { linkedInsertSample } from '@/algorithms/linked-list-insert'
 import { findAlgorithm } from '@/data/algorithms'
 import { hasDemo } from '@/data/algo'
@@ -317,7 +318,39 @@ async function leaveCoursePrediction(continueFromAnswer = false) {
   }
 }
 
+// 启动和恢复只记录基线。退出预测回到原帧时保持时间戳，主动继续演示才更新。
+let lastFrames
+let lastCursor
+const sessionKey = ref(0)
 function boot() {
+  sessionKey.value++
+  initializeLesson()
+  lastFrames = player.frames
+  lastCursor = player.cursor
+}
+
+watch(
+  // 继续演示时可能复用答案帧，只有预测会话发生变化。
+  [() => player.frames, () => player.cursor, courseSession],
+  ([frames, cursor]) => {
+    if (
+      player.algoKey !== route.params.slug ||
+      trackPractice.value ||
+      target.value ||
+      route.query.step != null ||
+      route.query.review != null ||
+      route.query.practice != null
+    )
+      return
+    if (frames === lastFrames && cursor === lastCursor) return
+    lastFrames = frames
+    lastCursor = cursor
+    saveTrackProgress(player, linkedSetup.value)
+  },
+  { flush: 'post' },
+)
+
+function initializeLesson() {
   courseSession.value = null
   linkedSetup.value = { mode: 'correct', input: linkedInsertSample }
   zoomed.value = false
@@ -334,7 +367,19 @@ function boot() {
     if (current.mode === 'practice') beginAttempt()
     return
   }
-  player.load(route.params.slug, [])
+  const slug = route.params.slug
+  const saved =
+    route.query.step == null &&
+    route.query.review == null &&
+    route.query.practice == null &&
+    loadTrackProgress(slug)
+  if (saved) {
+    if (saved.mode) linkedSetup.value = { mode: saved.mode, input: saved.input }
+    player.loadFrames(saved.frames, saved.code, slug, saved.input.values)
+    player.seek(saved.cursor)
+    return
+  }
+  player.load(slug, [])
   const step = Number(route.query.step)
   if (Number.isInteger(step) && step > 0) player.seek(step)
 }
@@ -713,11 +758,18 @@ onBeforeUnmount(() => {
             <p v-if="!supported" class="wb__hint">该算法还没有接入演示数据</p>
             <template v-if="!routeTrack">
               <LinkedInsertInputBar
+                :key="sessionKey"
+                :initial="linkedSetup"
                 v-if="route.params.slug === 'linked-list-insert'"
                 v-show="!courseSession"
                 @applied="applyLinkedSetup"
               />
-              <DataInputBar ref="dataBar" v-else-if="supported" v-show="!courseSession" />
+              <DataInputBar
+                :key="sessionKey"
+                ref="dataBar"
+                v-else-if="supported"
+                v-show="!courseSession"
+              />
             </template>
           </div>
 

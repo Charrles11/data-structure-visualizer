@@ -294,10 +294,11 @@ function recordLocation(record) {
         <ul v-else class="pv__retries">
           <li v-for="record in pendingRetries" :key="record.id">
             <div class="pv__retry-title">
-              <strong>{{
-                record.kind === 'track-answer' ? record.algoName : record.values
-              }}</strong>
-              <small v-if="record.questionInput">{{ record.values }}</small>
+              <strong>{{ record.algoName }}</strong>
+              <small>{{ record.values }}</small>
+              <small
+                >你的选择 <b>{{ record.selected }}</b> · 正确答案 <b>{{ record.answer }}</b></small
+              >
             </div>
             <div class="pv__review-links">
               <RouterLink :to="answerLocation(record, true)">再做一次</RouterLink>
@@ -581,8 +582,11 @@ function recordLocation(record) {
   margin-top: 3px;
   color: var(--text2);
 }
+.pv__retry-title b:last-child {
+  color: var(--primary-deep);
+}
 .pv__retries {
-  max-height: 220px;
+  max-height: min(42dvh, 360px);
   overflow: auto;
   margin: 0;
   padding: 0;
@@ -601,6 +605,11 @@ function recordLocation(record) {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
+}
+.pv__review-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
 }
 .pv__review-links a,
 .row__link {
