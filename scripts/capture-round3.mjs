@@ -72,8 +72,12 @@ for (const vp of viewports) {
     if (await prev.count()) { await prev.first().click(); await pg.waitForTimeout(250) }
     await pg.screenshot({ path: path.join(OUT, `${course.key}-${vp.name}-back.png`) })
     shots += 1
+    // B 第二轮建议：回退后再点一次下一步，确认回退可继续重放
+    const nextAfterBack = pg.getByRole('button', { name: '下一步' })
+    if (await nextAfterBack.count()) { await nextAfterBack.first().click(); await pg.waitForTimeout(250) }
 
     // 代码切换：手机端先点「代码」按钮展开面板，再切语言（B 复核要求触屏端主动展开）
+    // B 第二轮建议：切换后必须断言 select 的实际值，不能把没切换记成成功
     let codeSwitch = 'done'
     try {
       const lang = pg.getByLabel('选择代码语言')
@@ -85,27 +89,29 @@ for (const vp of viewports) {
         }
       }
       if (await lang.count() && await lang.first().isVisible()) {
-        const opts = await lang.first().locator('option').allTextContents()
-        if (opts.length >= 2) {
-          await lang.first().selectOption({ index: 1 })
-          await pg.waitForTimeout(250)
-        }
+        const target = await lang.first().locator('option').nth(1).getAttribute('value')
+        await lang.first().selectOption({ index: 1 })
+        await pg.waitForTimeout(250)
+        const actual = await lang.first().inputValue()
+        if (target !== null && actual !== target) throw new Error(`语言未切换: 期望 ${target} 实际 ${actual}`)
       } else {
         codeSwitch = 'skipped-collapsed'
       }
-    } catch {
-      codeSwitch = 'skipped-collapsed'
+    } catch (e) {
+      codeSwitch = 'failed: ' + e.message
     }
+    if (codeSwitch !== 'done') throw new Error(`${course.key} ${vp.name} 代码切换未生效 (${codeSwitch})`)
     await pg.screenshot({ path: path.join(OUT, `${course.key}-${vp.name}-code.png`) })
     shots += 1
-    if (codeSwitch !== 'done') console.log(`  note - ${course.key} ${vp.name} 代码切换未生效 (${codeSwitch})`)
 
     await ctx.close()
     console.log(`ok - ${vp.name} ${course.key}`)
   }
 }
 
-await browser.close()
+// B 第二轮建议：先写报告再关浏览器，避免关闭阶段停滞导致报告丢失
 const report = { generated: new Date().toISOString(), shots, viewport: viewports.map(v => `${v.name} ${v.width}x${v.height}`), courses: courses.map(c => c.key) }
 await fs.writeFile(path.join(OUT, 'capture-report.json'), JSON.stringify(report, null, 2))
+console.log(`REPORT - ${OUT}/capture-report.json`)
+await browser.close()
 console.log(`DONE - ${shots} screenshots in ${OUT}`)

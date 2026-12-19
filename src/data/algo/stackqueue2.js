@@ -82,7 +82,7 @@ const exprCode = [
   '    InitStack(OPND); int i = 0;      // 输入指针从 0 开始',
   '    while (expr[i] != \'#\' || GetTop(OPTR) != \'#\') {',
   '        if (isdigit(expr[i])) {',
-  '            Push(OPND, ReadNumber());      // 读完数字，i 推进到下一字符',
+  '            Push(OPND, ReadNumber(expr, &i)); // 读取数字并按引用推进 i',
   '        } else {',
   '            int cmp = Precede(GetTop(OPTR), expr[i]);',
   '            if (cmp < 0) { Push(OPTR, expr[i]); i++; }  // 入栈后 i 推进',
@@ -125,7 +125,7 @@ function buildExpr() {
     { k: 'OPND', v: nums.join(' ') },
   ]
 
-  r.add(1, `计算 ${expr}。两个栈：OPTR 先压哨兵 #，OPND 存数字。输入指针 i 从 0 开始。规则是「右边优先级更高就入栈，否则拿栈顶先算」。数字由 ReadNumber 一次读完，读完 i 指向下一字符；运算符入栈后 i 推进，归约时 i 不动，继续拿同一字符和新栈顶比。输入末尾补一个 #。`, state(0, '初始化：OPTR 压入哨兵 #，i = 0，输入指针指向第一个字符。'), [
+  r.add(1, `计算 ${expr}。两个栈：OPTR 先压哨兵 #，OPND 存数字。输入指针 i 从 0 开始。规则是「右边优先级更高就入栈，否则拿栈顶先算」。数字由 ReadNumber(expr, &i) 读取并按引用把 i 推进到下一字符；运算符入栈后 i 推进，归约时 i 不动，继续拿同一字符和新栈顶比。输入末尾补一个 #。`, state(0, '初始化：OPTR 压入哨兵 #，i = 0，输入指针指向第一个字符。'), [
     { k: '表达式', v: expr + '#' },
     { k: 'OPTR', v: '#' },
     { k: 'i（下标）', v: '0' },

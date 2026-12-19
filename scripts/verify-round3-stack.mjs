@@ -37,8 +37,12 @@ assert.equal(expr[0].vars.find((v) => v.k === 'OPTR').v, '#', '18 OPTR 栈底应
 assert.match(expr[0].desc, /输入末尾补一个 #/, '18 首帧应说明末尾哨兵 #')
 // B 复核第 1 条：首帧必须显式给出 i 初始化与数字消费/入栈推进/归约不动的规则
 assert.match(expr[0].desc, /i 从 0 开始/, '18 首帧应说明 i 从 0 开始')
-assert.match(expr[0].desc, /ReadNumber/, '18 首帧应说明数字由 ReadNumber 消费')
+assert.match(expr[0].desc, /ReadNumber\(expr, &i\)/, '18 首帧应说明数字由 ReadNumber(expr, &i) 按引用消费并推进 i')
 assert.match(expr[0].desc, /入栈后 i 推进/, '18 首帧应说明入栈后推进 i')
+// B 第二轮复验：教学代码数字分支必须按引用更新 i，无参 ReadNumber() 无法推进调用者的 i
+const exprSrc = build('stack-expression').code.join('\n')
+assert.match(exprSrc, /ReadNumber\(expr, &i\)/, '18 教学代码必须用 ReadNumber(expr, &i) 按引用更新 i')
+assert(!/ReadNumber\(\)/.test(exprSrc), '18 教学代码不应出现无参 ReadNumber()（无法推进 i）')
 assert.match(expr[0].desc, /归约时 i 不动/, '18 首帧应说明归约时保留 i')
 const final = expr.at(-1).vars.find((v) => v.k === '结果')
 assert.equal(final?.v, '9', '18 表达式 3+5*2-4 结果应为 9')
