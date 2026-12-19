@@ -56,6 +56,11 @@ jobs:
       - name: Verify sorting teaching frames
         run: npm run verify:round3-sort
 
+      - name: Verify matrix compression mappings
+        run: npm run verify:matrix
+      - name: Verify graph teaching and C++17 Bellman-Ford
+        run: npm run verify:graph-teaching
+
       - name: Install Chromium for browser regressions
         run: npx playwright install --with-deps chromium
       - name: Verify practice navigation and focus on desktop and mobile

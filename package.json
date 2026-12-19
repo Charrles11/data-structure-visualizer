@@ -8,7 +8,7 @@
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview --port 4173",
-    "verify": "npm run verify:bfs && npm run verify:playback && npm run verify:practice && npm run verify:quicksort && npm run verify:editor && npm run verify:linked-list && npm run verify:workbench-track && npm run verify:doubly-list && npm run verify:round3-list && npm run verify:round3-stack && npm run verify:round3-sort",
+    "verify": "npm run verify:bfs && npm run verify:playback && npm run verify:practice && npm run verify:quicksort && npm run verify:editor && npm run verify:linked-list && npm run verify:workbench-track && npm run verify:doubly-list && npm run verify:round3-list && npm run verify:round3-stack && npm run verify:round3-sort && npm run verify:matrix && npm run verify:graph-teaching",
     "verify:round3-list": "node --experimental-strip-types scripts/verify-round3-list.mjs",
     "verify:round3-stack": "node --experimental-strip-types scripts/verify-round3-stack.mjs",
     "verify:round3-sort": "node --experimental-strip-types scripts/verify-round3-sort.mjs",
@@ -24,7 +24,9 @@
     "lint": "eslint . --max-warnings=0",
     "lint:fix": "eslint . --fix --max-warnings=0",
     "format": "prettier --write \"**/*.{vue,js,mjs,ts,css,json,html,yml,yaml}\"",
-    "format:check": "prettier --check \"**/*.{vue,js,mjs,ts,css,json,html,yml,yaml}\""
+    "format:check": "prettier --check \"**/*.{vue,js,mjs,ts,css,json,html,yml,yaml}\"",
+    "verify:matrix": "node --experimental-strip-types scripts/verify-matrix.mjs",
+    "verify:graph-teaching": "node --experimental-strip-types scripts/verify-graph-teaching.mjs"
   },
   "dependencies": {
     "@phosphor-icons/vue": "^2.2.1",

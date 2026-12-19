@@ -55,6 +55,7 @@ function buildPrim() {
 
   const st = (note, extra = {}) => ({
     kind: 'graph',
+    directed: false,
     nodes: NODES.map((n) => ({ ...n })),
     edges: EDGES.map(([u, v, w]) => ({
       u,
@@ -87,12 +88,12 @@ function buildPrim() {
     if (!cand.length) break
     const best = cand.reduce((a, b) => (a[2] <= b[2] ? a : b))
     const [u, v, w] = best
-    const out = inTree.has(u) ? v : u
+    const [from, out] = inTree.has(u) ? [u, v] : [v, u]
 
     r.add(
       9,
-      `候选边里最短的是 ${u}—${v}，权值 ${w}。把 ${out} 拉进 U。`,
-      st(`选边 ${u}—${v}（${w}）`, { cand: cand.map(([a, b]) => [a, b]) }),
+      `候选边里最短的是 ${from}—${out}，权值 ${w}。把 ${out} 拉进 U。`,
+      st(`选边 ${from}—${out}（${w}）`, { cand: cand.map(([a, b]) => [a, b]) }),
       [
         { k: '候选边', v: String(cand.length) },
         { k: '最小权', v: String(w) },
@@ -272,6 +273,7 @@ function buildDijkstra() {
       desc,
       {
         kind: 'graph',
+        directed: false,
         nodes: NODES,
         current,
         visited: [...done],
@@ -448,36 +450,46 @@ function buildFloyd() {
 
 /* ==================== BellmanFord ==================== */
 const bellCode = [
-  '// BellmanFord：对所有边做 n-1 轮松弛',
+  '// Bellman-Ford：最多松弛 n-1 轮，再检查可达负环',
   'bool BellmanFord(int v0) {',
   '    for (int i = 0; i < n; i++) dist[i] = INF;',
   '    dist[v0] = 0;',
-  '    for (int round = 1; round < n; round++) {     // n-1 轮',
+  '    for (int round = 1; round < n; round++) {',
+  '        bool changed = false;',
   '        for (int k = 0; k < e; k++) {',
   '            int u = edges[k].u, v = edges[k].v;',
-  '            if (dist[u] + edges[k].w < dist[v])',
-  '                dist[v] = dist[u] + edges[k].w;   // 松弛',
+  '            if (dist[u] == INF) continue;',
+  '            if (dist[u] + edges[k].w < dist[v]) {',
+  '                dist[v] = dist[u] + edges[k].w;',
+  '                changed = true;',
+  '            }',
   '        }',
+  '        if (!changed) break;',
   '    }',
-  '    for (int k = 0; k < e; k++)                   // 第 n 轮还能松弛',
-  '        if (dist[edges[k].u] + edges[k].w < dist[edges[k].v])',
-  '            return false;                         // 说明有负环',
+  '    for (int k = 0; k < e; k++) {',
+  '        int u = edges[k].u, v = edges[k].v;',
+  '        if (dist[u] == INF) continue;',
+  '        if (dist[u] + edges[k].w < dist[v])',
+  '            return false;  // 存在可达负环',
+  '    }',
   '    return true;',
   '}',
 ]
 
-function buildBellman() {
+const bellEdges = [
+  ['A', 'B', 4],
+  ['A', 'C', 2],
+  ['B', 'C', -3],
+  ['C', 'D', 2],
+  ['D', 'E', 3],
+  ['B', 'E', 6],
+]
+
+// 固定 A–E 布局，允许测试替换边集。课程仍使用默认样例。
+export function buildBellman(E = bellEdges) {
   const r = recorder()
   const vs = ['A', 'B', 'C', 'D', 'E']
-  const INF = 999
-  const E = [
-    ['A', 'B', 4],
-    ['A', 'C', 2],
-    ['B', 'C', -3],
-    ['C', 'D', 2],
-    ['D', 'E', 3],
-    ['B', 'E', 6],
-  ]
+  const INF = Infinity
   const dist = {}
   vs.forEach((v) => (dist[v] = v === 'A' ? 0 : INF))
 
@@ -496,28 +508,30 @@ function buildBellman() {
     note,
   })
 
+  const negative = E.find(([, , w]) => w < 0)
+  const example = negative ? `${negative[0]}→${negative[1]} = ${negative[2]}` : '无'
   r.add(
     3,
-    `有向图，注意 ${'B→C'} 的权值是 −3。有负权边时 Dijkstra 会算错，所以要用 BellmanFord：不管顺序，所有边反复松弛 n−1 轮。`,
-    st(`dist 初始：A=0，其余 ∞`),
+    `从 A 出发。负权边示例：${example}。每轮扫描全部边，跳过不可达的起点，最多松弛 n−1 轮。`,
+    st('dist 初始：A=0，其余 ∞'),
     [
-      { k: '轮数', v: 'n−1 = 4' },
-      { k: '负权边', v: 'B→C = -3' },
+      { k: '最多轮数', v: 'n−1 = 4' },
+      { k: '负权边', v: example },
     ],
   )
 
   for (let round = 1; round < vs.length; round += 1) {
     let changed = false
     E.forEach(([u, v, w]) => {
-      if (dist[u] >= INF) return
+      if (dist[u] === INF) return
       const nd = dist[u] + w
       if (nd < dist[v]) {
         const old = dist[v]
         dist[v] = nd
         changed = true
         r.add(
-          8,
-          `第 ${round} 轮：边 ${u}→${v}，dist[${u}]+${w} = ${nd} < ${old >= INF ? '∞' : old}，更新 dist[${v}] = ${nd}。`,
+          10,
+          `第 ${round} 轮：边 ${u}→${v}，dist[${u}] + ${w < 0 ? `(${w})` : w} = ${nd} < ${old >= INF ? '∞' : old}，更新 dist[${v}] = ${nd}。`,
           st(`第 ${round} 轮：${u}→${v} 松弛成功`, `${u}-${v}`),
           [
             { k: '轮', v: String(round) },
@@ -528,8 +542,8 @@ function buildBellman() {
     })
     if (!changed) {
       r.add(
-        5,
-        `第 ${round} 轮没有任何更新，说明已经收敛，可以提前结束——这是 BellmanFord 唯一的优化点。`,
+        14,
+        `第 ${round} 轮没有任何更新，距离已收敛，提前结束松弛。`,
         st(`第 ${round} 轮无更新，收敛`),
         [{ k: '结束轮次', v: String(round) }],
       )
@@ -537,11 +551,26 @@ function buildBellman() {
     }
   }
 
+  for (const [u, v, w] of E) {
+    if (dist[u] === INF) continue
+    if (dist[u] + w < dist[v]) {
+      r.add(
+        20,
+        `边 ${u}→${v} 仍能松弛，检测到可达负环。受影响的顶点没有有限最短距离。`,
+        st('检测到可达负环', `${u}-${v}`),
+        [
+          { k: '候选距离', v: String(dist[u] + w) },
+          { k: `dist[${v}]`, v: String(dist[v]) },
+        ],
+      )
+      return r.frames
+    }
+  }
   r.add(
-    12,
-    `最终 dist：${vs.map((v) => `${v}=${dist[v] >= INF ? '∞' : dist[v]}`).join('，')}。检查负环的方法：再跑第 n 轮，如果还能松弛，就说明存在负环，最短路径根本不存在。`,
-    st('BellmanFord 完成'),
-    vs.map((v) => ({ k: `d[${v}]`, v: dist[v] >= INF ? '∞' : String(dist[v]) })),
+    22,
+    `无可达负环。最终 dist：${vs.map((v) => v + '=' + (dist[v] === INF ? '∞' : dist[v])).join('，')}。`,
+    st('Bellman-Ford 完成'),
+    vs.map((v) => ({ k: `dist[${v}]`, v: dist[v] === INF ? '∞' : String(dist[v]) })),
   )
 
   return r.frames

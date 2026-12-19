@@ -1,0 +1,80 @@
+import { expect, test } from '@playwright/test'
+
+const examples = [
+  ['prim', 6, 'MinCost(lowcost)', 'F—D'],
+  ['dijkstra', 3, 'candidate >= dist[v]', 'C→B'],
+  ['bellman', 7, 'if (!changed) break;', '第 2 轮'],
+]
+
+for (const [slug, frame, statement, operation] of examples) {
+  test('graph teaching ' + slug, async ({ page, isMobile }, info) => {
+    const act = (button) => (isMobile ? button.tap() : button.click())
+    const step = (name = '下一步') =>
+      act(page.getByRole('group', { name: '播放控制' }).getByRole('button', { name, exact: true }))
+    const tab = async (name) => {
+      if (isMobile) await act(page.getByRole('button', { name, exact: true }))
+    }
+    const capture = async (label) => {
+      if (process.env.GRAPH_EVIDENCE) {
+        await page.screenshot({
+          path: [
+            process.env.GRAPH_EVIDENCE,
+            info.project.name + '-' + slug + '-' + label + '.png',
+          ].join('/'),
+        })
+      }
+    }
+    const edges = page.locator('.cv__edge')
+    const arrows = page.locator('.cv__edge[marker-end]')
+    const line = page.locator('.cp__line.is-on')
+    const desc = page.locator('.wb__desc')
+    await page.goto('/algorithms/graph/' + slug)
+    for (let i = 1; i < frame; i++) await step()
+    await expect(edges.first()).toBeVisible()
+    await capture('canvas')
+    const current = await desc.innerText()
+    await step('上一步')
+    await expect(desc).not.toHaveText(current)
+    await step()
+    await expect(desc).toHaveText(current)
+    await tab('代码')
+    await capture('code')
+    await expect.soft(line).toContainText(statement, { timeout: 1000 })
+    await page.getByLabel('选择代码语言').selectOption('cpp')
+    await expect(page.locator('.cp__body')).toContainText('using namespace std;')
+    await expect.soft(line).toContainText(statement, { timeout: 1000 })
+    await capture('cpp')
+    await tab('画布')
+    await expect.soft(arrows).toHaveCount(slug === 'bellman' ? 6 : 0, { timeout: 1000 })
+    await expect(desc).toContainText(operation)
+    if (slug === 'prim') {
+      await step()
+      await expect(page.locator('.cv__edge.is-tree')).toHaveCount(3)
+      for (let i = 0; i < 5; i++) await step()
+      await expect(page.locator('.cv__edge.is-tree')).toHaveCount(5)
+      await expect(desc).toContainText('总权值 15')
+    } else if (slug === 'dijkstra') {
+      await expect(page.locator('.cv__w.is-hot')).toHaveText('5')
+      for (let i = 0; i < 7; i++) await step()
+      await expect(desc).toContainText('F→E')
+      await expect(page.locator('.cv__w.is-hot')).toHaveText('6')
+      await capture('reverse')
+      for (let i = 0; i < 4; i++) await step()
+      await expect(desc).toContainText('最短距离为')
+      await expect(page.locator('.cv__label')).toHaveText(['0', '6', '1', '5', '7', '5'])
+    } else {
+      await step()
+      await expect(desc).toContainText('无可达负环')
+    }
+    await capture('result')
+  })
+}
+
+for (const slug of ['topological', 'critical-path']) {
+  test('keep arrows for ' + slug, async ({ page }) => {
+    await page.goto('/algorithms/graph/' + slug)
+    const edges = page.locator('.cv__edge')
+    await expect(edges.first()).toBeVisible()
+    await expect(page.locator('.cv__edge[marker-end]')).toHaveCount(await edges.count())
+  })
+}
