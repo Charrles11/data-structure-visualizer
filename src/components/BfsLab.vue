@@ -42,6 +42,7 @@ import '../styles/bfs-workbench.css'
 
 const props = defineProps<{
   returnTo: RouteLocationRaw
+  catalogRetry: boolean
   reducedMotion: boolean
   systemReducedMotion: boolean
 }>()
@@ -50,7 +51,7 @@ const route = useRoute()
 const router = useRouter()
 const fromPractice = computed(() => bfsFromPractice(route.query))
 const backLocation = computed<RouteLocationRaw>(() =>
-  fromPractice.value ? { name: 'practice' } : props.returnTo,
+  fromPractice.value && !props.catalogRetry ? { name: 'practice' } : props.returnTo,
 )
 const firstPreset = bfsPresets[0]
 const input = ref<BfsInput>({ ...firstPreset, order: 'asc' })
@@ -541,7 +542,7 @@ onUnmounted(() => {
       <div class="lab-heading">
         <div>
           <RouterLink class="back-link" :to="backLocation">{{
-            fromPractice ? '返回练习' : '返回目录'
+            fromPractice && !catalogRetry ? '返回练习' : '返回目录'
           }}</RouterLink>
           <h1>广度优先搜索 <span>BFS</span></h1>
           <p>观察无向无权图的遍历顺序、最短边数和父节点。</p>

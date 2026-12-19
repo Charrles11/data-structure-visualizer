@@ -30,8 +30,10 @@ import { useUiStore } from '@/stores/ui'
 import { isLessonStorageKey, useRecordsStore } from '@/stores/records'
 
 import { isAnswerStorageKey, isPracticeAnswer, useAnswerStore } from '@/practice/answerRecords'
-import { trackAnswerLocation, trackQuizLocation, trackQuizzes } from '@/practice/trackQuiz'
-import { bfsAnswerLocation, bfsExerciseLocation } from '@/practice/bfsQuiz'
+import { trackQuizLocation, trackQuizzes } from '@/practice/trackQuiz'
+import { bfsExerciseLocation } from '@/practice/bfsQuiz'
+
+import { answerLocation, isDemo, summarizeAnswers } from '@/practice/quizSummary'
 
 const router = useRouter()
 const store = useRecordsStore()
@@ -93,10 +95,6 @@ onMounted(() => {
   }
 })
 onUnmounted(() => window.removeEventListener('storage', syncRecords))
-
-function isDemo(record) {
-  return record.demo === true || record.id.startsWith('seed')
-}
 
 const allRecords = computed(() => [...answerStore.records, ...store.records])
 const activeRecords = computed(() => allRecords.value.filter((record) => !isDemo(record)))
@@ -236,8 +234,9 @@ async function del(record) {
   ;(next ?? recordsHeading.value)?.focus()
 }
 
+const canClear = computed(() => allRecords.value.length > 0 || store.started.size > 0)
 function requestClearAll() {
-  if (!allRecords.value.length || clearDialog.value.open) return
+  if (!canClear.value || clearDialog.value.open) return
   clearDialog.value.returnValue = ''
   clearDialog.value.showModal()
 }
@@ -254,42 +253,7 @@ async function finishClear(event) {
   }
 }
 
-function answerLocation(record, retry = false) {
-  if (record.kind === 'track-answer') return trackAnswerLocation(record, retry)
-  return record.kind === 'bfs-answer' ? bfsAnswerLocation(record, retry) : null
-}
-
-function exerciseKey(record) {
-  if (record.kind === 'track-answer')
-    return JSON.stringify([record.questionId, record.questionInput ?? null])
-  const { order, start, nodes, edges } = record.input
-  return JSON.stringify([
-    order,
-    start,
-    [...nodes].sort(),
-    edges.map((edge) => [...edge].sort().join('-')).sort(),
-  ])
-}
-
-// 作答按时间倒序。每题第一次提交决定首次正确率，最近一次提交决定是否回练。
-const quizStats = computed(() => {
-  const attempts = answerStore.records.filter((r) => !isDemo(r))
-  const first = new Map()
-  const pending = []
-  for (const record of attempts) {
-    if (!answerLocation(record, true)) continue
-    const key = exerciseKey(record)
-    if (!first.has(key) && !record.correct) pending.push(record)
-    first.set(key, record.correct)
-  }
-  const firstCorrect = [...first.values()].filter(Boolean).length
-  return {
-    submitted: attempts.length,
-    correct: attempts.filter((record) => record.correct).length,
-    firstRate: first.size ? Math.round((100 * firstCorrect) / first.size) + '%' : '—',
-    pending,
-  }
-})
+const quizStats = computed(() => summarizeAnswers(answerStore.records))
 const pendingRetries = computed(() => quizStats.value.pending)
 const metrics = computed(() => [
   { label: '完成演示', value: store.actual.filter((r) => r.finished).length, icon: Play },
@@ -386,7 +350,8 @@ function recordLocation(record) {
         <h2 id="clear-records-title">清空全部记录？</h2>
         <p id="clear-records-description">
           将清空这台设备上的
-          {{ allRecords.length }} 条演示和作答记录，包括未显示的筛选结果。真实记录清空后无法恢复。
+          {{ allRecords.length }}
+          条演示和作答记录，并重置基础演示的学习状态。引导课续学位置会保留。清空后无法恢复。
         </p>
         <div class="pv__confirm-actions">
           <button type="submit" value="cancel" autofocus>取消</button>
@@ -429,7 +394,7 @@ function recordLocation(record) {
             ref="clearTrigger"
             type="button"
             class="pv__clear"
-            :disabled="!allRecords.length"
+            :disabled="!canClear"
             @click="requestClearAll"
           >
             <Trash2 :size="13" aria-hidden="true" />

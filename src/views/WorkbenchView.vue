@@ -36,6 +36,7 @@ import { linkedInsertSample } from '@/algorithms/linked-list-insert'
 import { findAlgorithm } from '@/data/algorithms'
 import { hasDemo } from '@/data/algo'
 import { describeFrameChange } from '@/algorithms/frame-change'
+import { markStarted } from '@/stores/records'
 import { useLessonRecord, useStudyTime } from '@/composables/useStudyTime'
 import { usePlayerStore } from '@/stores/player'
 import { useUiStore } from '@/stores/ui'
@@ -99,7 +100,10 @@ const trackPractice = computed(() =>
     : routeTrack.value,
 )
 const practicing = computed(() => trackPractice.value?.mode === 'practice')
-const returnTo = computed(() => (routeTrack.value ? { name: 'practice' } : ui.catalogLocation))
+const catalogRetry = computed(() => Boolean(ui.catalogReturn?.retry))
+const returnTo = computed(() =>
+  routeTrack.value && !catalogRetry.value ? { name: 'practice' } : ui.catalogLocation,
+)
 const lessonPrediction = computed(() => {
   if (
     routeTrack.value ||
@@ -374,6 +378,10 @@ watch(
     if (frames === lastFrames && cursor === lastCursor) return
     lastFrames = frames
     lastCursor = cursor
+    if (algo.value?.learningMode !== 'guided') {
+      if (cursor > 0 && algo.value && !isBfs.value) markStarted(algo.value.slug)
+      return
+    }
     saveTrackProgress(player, linkedSetup.value)
   },
   { flush: 'post' },
@@ -441,7 +449,7 @@ async function replayAnswer() {
 
 function closePrediction() {
   if (courseSession.value) void leaveCoursePrediction()
-  else void router.push({ name: 'practice' })
+  else void router.push(returnTo.value)
 }
 
 /* 键盘快捷键：验收要求「键盘可以完成核心播放」。
@@ -609,6 +617,7 @@ onBeforeUnmount(() => {
     <BfsLab
       v-if="isBfs"
       :return-to="returnTo"
+      :catalog-retry="catalogRetry"
       :reduced-motion="reducedMotion"
       :system-reduced-motion="systemReducedMotion"
       @reduce="ui.setReducedMotion"
@@ -617,7 +626,7 @@ onBeforeUnmount(() => {
       <header class="wb__bar">
         <div class="wb__title-wrap">
           <RouterLink class="wb__back" :to="returnTo">{{
-            routeTrack ? '返回练习' : '返回目录'
+            routeTrack && !catalogRetry ? '返回练习' : '返回目录'
           }}</RouterLink>
           <div class="wb__title-line">
             <h1 class="wb__title">{{ algo?.name || '未找到该算法' }}</h1>

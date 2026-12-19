@@ -3,9 +3,17 @@ import { defineStore } from 'pinia'
 import { isStoredRecord } from '../practice/recordSummary.js'
 
 export const RECORDS_STORAGE_KEY = 'tuzhan.practice.records'
+const startedPrefix = 'tuzhan.started.v1:'
+export function markStarted(slug) {
+  const key = startedPrefix + slug
+  if (!appStorage.getItem(key)) appStorage.setItem(key, '1')
+}
 const lessonPrefix = 'tuzhan.practice.lesson.v1:'
 export const isLessonStorageKey = (key) =>
-  key == null || key === RECORDS_STORAGE_KEY || key.startsWith(lessonPrefix)
+  key == null ||
+  key === RECORDS_STORAGE_KEY ||
+  key.startsWith(startedPrefix) ||
+  key.startsWith(lessonPrefix)
 
 function lessonKeys() {
   return appStorage.keys().filter((key) => key?.startsWith(lessonPrefix))
@@ -28,6 +36,7 @@ function readLegacy() {
 export const useRecordsStore = defineStore('records', {
   state: () => ({
     records: [],
+    started: new Set(),
   }),
 
   getters: {
@@ -51,7 +60,11 @@ export const useRecordsStore = defineStore('records', {
   actions: {
     load() {
       const rows = []
-      for (const key of lessonKeys()) {
+      const started = new Set()
+      for (const key of appStorage.keys()) {
+        if (key?.startsWith(startedPrefix) && appStorage.getItem(key) === '1')
+          started.add(key.slice(startedPrefix.length))
+        if (!key?.startsWith(lessonPrefix)) continue
         try {
           const record = JSON.parse(appStorage.getItem(key))
           if (isStoredRecord(record) && lessonPrefix + record.id === key) rows.push(record)
@@ -59,6 +72,7 @@ export const useRecordsStore = defineStore('records', {
           // 单条损坏不影响其他演示。
         }
       }
+      this.started = started
       this.records = [...rows.sort((a, b) => b.savedAt - a.savedAt), ...readLegacy()]
     },
 
@@ -93,8 +107,11 @@ export const useRecordsStore = defineStore('records', {
     },
 
     clear() {
+      for (const key of appStorage.keys())
+        if (key?.startsWith(startedPrefix)) appStorage.removeItem(key)
       for (const key of lessonKeys()) appStorage.removeItem(key)
       appStorage.setItem(RECORDS_STORAGE_KEY, '[]')
+      this.started.clear()
       this.records = []
     },
 

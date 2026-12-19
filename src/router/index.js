@@ -107,8 +107,22 @@ router.onError((error, to) => {
 })
 
 router.afterEach((to, from, failure) => {
+  if (!failure && to.name === 'workbench' && to.query.practice) {
+    const saved = router.options.history.state?.catalogRetry
+    if (saved && !useUiStore().catalogReturn) {
+      const slug = to.params.slug
+      useUiStore().catalogReturn = {
+        location: { name: 'home', query: saved.query },
+        lesson: 'retry-' + slug,
+        retry: true,
+        slug,
+        index: saved.index,
+      }
+    }
+  }
   if (!failure && from.name === 'workbench' && to.name !== 'workbench') {
     useUiStore().closeSidebar()
+    if (to.name !== 'home') useUiStore().catalogReturn = null
     if (to.name !== 'practice') useUiStore().returnToRetries = false
   }
   if (!failure || isNavigationFailure(failure, NavigationFailureType.duplicated)) {
