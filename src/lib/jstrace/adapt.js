@@ -86,7 +86,7 @@ function changedCells(prevArr, curArr) {
   }
   const n = Math.min(prevArr.length, curArr.length)
   for (let i = 0; i < n; i++) {
-    if (prevArr[i] !== curArr[i]) out.push(i)
+    if (prevArr[i] !== curArr[i] || i in prevArr !== i in curArr) out.push(i)
   }
   // 新增长出来的格子
   for (let i = n; i < curArr.length; i++) out.push(i)
@@ -214,7 +214,11 @@ export function toFrames(steps, code, maxSteps = MAX_STEPS) {
     const vars = step.vars || {}
     const arrays = {}
     for (const [k, v] of Object.entries(vars)) {
-      if (isArr(v) && v.length && v.every((x) => typeof x === 'number' || typeof x === 'string')) {
+      if (
+        isArr(v) &&
+        v.length &&
+        v.every((x) => typeof x === 'number' || typeof x === 'string' || x === undefined)
+      ) {
         arrays[k] = v
       }
     }
@@ -223,14 +227,18 @@ export function toFrames(steps, code, maxSteps = MAX_STEPS) {
     const cur = primary ? arrays[primary] : null
     const before = primary && prevVars && isArr(prevVars[primary]) ? prevVars[primary] : null
 
+    // 画布逐格渲染时保留槽位，区分空槽与显式 undefined。
+    const visible = cur?.slice(0, 24) ?? []
     const state = {
       kind: 'array',
-      arr: cur ? cur.slice(0, 24) : [],
+      arr: Array.from(visible, (v, i) =>
+        i in visible ? (v === undefined ? 'undefined' : v) : null,
+      ),
       highlight: changedCells(before, cur),
       compare: [],
       sorted: [],
       markers: cur ? buildMarkers(vars, Math.min(cur.length, 24)) : [],
-      empty: [],
+      empty: Array.from(visible.keys()).filter((i) => !(i in visible)),
       note: '',
     }
 
@@ -275,14 +283,33 @@ function runtimeHint(error) {
   return '查看报错详情，检查这一句用到的变量和输入值。'
 }
 
-function describeError(error, errorLine) {
+function describeError(error, errorLine, unsupported) {
+  if (unsupported) {
+    const { feature, line, column } = unsupported
+    const hint = feature.includes('可选链')
+      ? '先判断对象是否为 null 或 undefined，再读取属性。'
+      : feature.startsWith('console')
+        ? '请用独立的 console.log(...) 语句输出结果。'
+        : line || ['Promise', 'fetch', 'setTimeout', 'setInterval'].includes(feature.split('.')[0])
+          ? '请把数据直接写进脚本，改用同步函数和循环。'
+          : '请查看「支持范围」，改用数组、普通对象或同步函数表达同一逻辑。'
+    return {
+      kind: 'unsupported',
+      line: line ?? errorLine ?? null,
+      column: column ?? null,
+      message: '暂不支持 ' + feature,
+      hint,
+    }
+  }
   if (error.startsWith('Syntax error: ')) {
     const location = /\((\d+):(\d+)\)$/.exec(error)
     return {
-      kind: 'syntax',
+      kind: /sourceType: module|import.*export/i.test(error) ? 'unsupported' : 'syntax',
       line: location ? Number(location[1]) : null,
       column: location ? Number(location[2]) + 1 : null,
-      message: '语法错误',
+      message: /sourceType: module|import.*export/i.test(error)
+        ? '暂不支持模块导入导出'
+        : '语法错误',
       hint: syntaxHint(error),
     }
   }
@@ -318,7 +345,7 @@ export function runCode(source, { maxSteps = MAX_STEPS } = {}) {
       frames,
       codeLines,
       error: res.error,
-      diagnostic: res.error ? describeError(res.error, res.errorLine) : null,
+      diagnostic: res.error ? describeError(res.error, res.errorLine, res.unsupported) : null,
       truncated: Boolean(res.truncated),
       limitLine: res.truncated ? (frames.findLast(({ line }) => line >= 0)?.line ?? -1) + 1 : null,
       output: frames.at(-1)?.output || [],

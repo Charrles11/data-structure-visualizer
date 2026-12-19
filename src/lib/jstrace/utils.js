@@ -24,6 +24,7 @@ export const TDZ = Symbol('tdz')
 export function dc(o) {
   if (o === null || typeof o !== 'object') return o
   if (Array.isArray(o)) return o.map(dc)
+  if (o instanceof Map || o instanceof Set) return Array.from(o, dc)
   const out = {}
   for (const k of Object.keys(o)) {
     const v = o[k]
@@ -32,6 +33,7 @@ export function dc(o) {
       out[k] = v // functions: keep by reference
     else if (v === null || typeof v !== 'object')
       out[k] = v // primitives
+    else if (v instanceof Map || v instanceof Set) out[k] = dc(v)
     else if (Array.isArray(v))
       out[k] = v.map(dc) // arrays
     else out[k] = dc(v) // nested objects

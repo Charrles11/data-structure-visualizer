@@ -59,9 +59,10 @@ export {
 } from './evaluator.js'
 
 // ── Internal imports from split modules ──
-import { parseCode, friendlyError } from './parser.js'
+import { parseCode, friendlyError, checkSupported } from './parser.js'
 import {
   evalNode,
+  evalElements,
   evalCall,
   createClassFromNode,
   detectClosureVarNames,
@@ -204,7 +205,7 @@ function walkUserCall(fn, expr, vars, output, lines, steps, state, options, dept
 
   if (d >= MAX_FN_DEPTH) return evalNode(expr, vars)
 
-  const argVals = expr.arguments.map((a) => evalNode(a, vars))
+  const argVals = evalElements(expr.arguments, vars)
   const li = nodeLine(expr)
 
   if (options.trackCalls) state.extra.calls = (state.extra.calls || 0) + 1
@@ -309,6 +310,11 @@ export function interpret(code, options = {}) {
     return { steps: [], error }
   }
 
+  const support = checkSupported(ast)
+  if (!support.ok) {
+    setGlobalTrackClosures(false)
+    return { steps: [], error: support.message, unsupported: support }
+  }
   const steps = []
   const vars = {}
   initializeVariableScope(ast.body, vars)
@@ -444,7 +450,13 @@ export function interpret(code, options = {}) {
       ),
     )
     setGlobalTrackClosures(false)
-    return { steps, error: `Line ${errLine}: ${detail}`, friendly: fe, errorLine }
+    return {
+      steps,
+      error: `Line ${errLine}: ${detail}`,
+      friendly: fe,
+      errorLine,
+      unsupported: runtimeErr.unsupported,
+    }
   }
 
   // Done step
@@ -798,8 +810,14 @@ function walkExpressionStatement(stmt, nextLi, vars, output, lines, steps, state
 
   // console.log
   if (isConsoleLog(expr)) {
-    const args = expr.arguments.map((a) => evalNode(a, vars))
-    const str = args.map((a) => (typeof a === 'object' ? JSON.stringify(a) : String(a))).join(' ')
+    const args = evalElements(expr.arguments, vars)
+    const str = args
+      .map((a) =>
+        typeof a === 'object'
+          ? JSON.stringify(a instanceof Map || a instanceof Set ? [...a] : a)
+          : String(a),
+      )
+      .join(' ')
     output.push(str)
     steps.push(
       makeStep(
@@ -969,11 +987,10 @@ function walkCallExpr(expr, li, nextLi, vars, output, lines, steps, state, optio
   if (expr.callee.type === 'MemberExpression') {
     const objName = expr.callee.object.type === 'Identifier' ? expr.callee.object.name : null
     const method = expr.callee.computed ? null : expr.callee.property.name
-    const obj = objName ? vars[objName] : evalNode(expr.callee.object, vars)
-    const args = expr.arguments.map((a) => evalNode(a, vars))
-
-    // Array methods
-    if (Array.isArray(obj) && method) {
+    // 只有直接数组调用需要这里采集动画，其余交给 evalCall，避免重复求值。
+    const obj = objName ? vars[objName] : null
+    if (Array.isArray(obj) && method && typeof obj[method] === 'function') {
+      const args = evalElements(expr.arguments, vars)
       const oldArr = [...obj]
       let result
 
@@ -1167,7 +1184,7 @@ function walkCallExpr(expr, li, nextLi, vars, output, lines, steps, state, optio
       const depth = state.extra.stack ? state.extra.stack.length : 1
       callBrain = buildFnCallCallBrain(fnName, expr.arguments.length, result, depth)
     } else {
-      callBrain = `FUNCTION CALL: ${fnName}(${expr.arguments.map((a) => fv(evalNode(a, vars))).join(', ')})\n\nResult: ${fv(result)}\n\nV8 Internal — Call Stack Frame:\nV8 pushes a new frame onto the call stack containing:\n  • Return address — where to resume in the caller\n  • Arguments — ${expr.arguments.length} arg${expr.arguments.length !== 1 ? 's' : ''} passed\n  • Local variables — allocated as the function body executes\n  • Context pointer — link to outer scope for closure access\n\nV8 uses an inline cache (IC) at this call site. If ${fnName}() is always the same function, the IC is "monomorphic" and V8 can skip the lookup — jumping directly to the function's code.`
+      callBrain = `FUNCTION CALL: ${fnName}(…)\n\nResult: ${fv(result)}\n\nV8 Internal — Call Stack Frame:\nV8 pushes a new frame onto the call stack containing:\n  • Return address — where to resume in the caller\n  • Arguments — ${expr.arguments.length} arg${expr.arguments.length !== 1 ? 's' : ''} passed\n  • Local variables — allocated as the function body executes\n  • Context pointer — link to outer scope for closure access\n\nV8 uses an inline cache (IC) at this call site. If ${fnName}() is always the same function, the IC is "monomorphic" and V8 can skip the lookup — jumping directly to the function's code.`
     }
     steps.push(
       makeStep(
@@ -1885,7 +1902,7 @@ function walkTryStatement(stmt, nextLi, vars, output, lines, steps, state, optio
     walkBlockBody(stmt.block.body, null, vars, output, lines, steps, state, options, depth + 1)
   } catch (e) {
     // [本仓定制] 编辑器的步数中止应先交给外层解释器处理。
-    if (e instanceof ReturnSignal || e instanceof StepLimitError) throw e
+    if (e instanceof ReturnSignal || e instanceof StepLimitError || e?.unsupported) throw e
     if (stmt.handler) {
       const catchLi = nodeLine(stmt.handler)
       const { scope, names, value: errVal } = enterCatchScope(stmt.handler, e, vars)
@@ -2071,7 +2088,7 @@ function makeStep(
     // Build arrays map
     step.arrays = {}
     for (const [k, v] of Object.entries(vars)) {
-      if (Array.isArray(v)) step.arrays[k] = [...v]
+      if (Array.isArray(v)) step.arrays[k] = v.slice()
     }
   }
   if (options.trackObjects) step.objOps = state.extra.objOps || 0

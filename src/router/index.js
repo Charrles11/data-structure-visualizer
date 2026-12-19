@@ -109,6 +109,7 @@ router.onError((error, to) => {
 router.afterEach((to, from, failure) => {
   if (!failure && from.name === 'workbench' && to.name !== 'workbench') {
     useUiStore().closeSidebar()
+    if (to.name !== 'practice') useUiStore().returnToRetries = false
   }
   if (!failure || isNavigationFailure(failure, NavigationFailureType.duplicated)) {
     clearNavigationFailure(to)

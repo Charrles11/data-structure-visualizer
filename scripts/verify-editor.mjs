@@ -22,6 +22,76 @@ function test(name, verify) {
   }
 }
 
+test('数组、调用、动态键、稀疏数组遵循 JavaScript 求值语义', () => {
+  for (const [code, expected] of [
+    ['const a=[3,1,2];const b=[...a];a[0]=8;console.log(b.length,b[0])', '3 3'],
+    ['console.log(...[],Math.max(...[1,2,3]),...[4,5])', '3 4 5'],
+    ['const b=[];let i=0;b.push(...[i++],i++,...[i++]);console.log(b,i)', '[0,1,2] 3'],
+    ['function add(a,b){return a+b} console.log(add(...[4,5]))', '9'],
+    ['let i=0;const a=[1];a.fill(...[i++]); console.log(i,a[0])', '1 0'],
+    ['let i=0;const k="A";const d={[k]:0,k:1,[i++]:2};console.log(d.A,d.k,d[0],i)', '0 1 2 1'],
+    [
+      'const a=[1,,undefined];const b=[...a];console.log(a.length,1 in a,2 in a,1 in b)',
+      '3 false true true',
+    ],
+    ['const o={a:3}; console.log(Object.keys(...[o]))', '["a"]'],
+  ]) {
+    const result = runCode(code)
+    assert.ok(!result.error, result.error)
+    assert.deepEqual(result.output, [expected], code)
+  }
+  for (const code of ['let a=[...1]', 'Math.max(...null)', 'console.log(...{})']) {
+    assert.match(runCode(code).error, /TypeError.*iterable/)
+  }
+})
+
+test('基础数组、Set 与 Map 以及同名局部绑定', () => {
+  for (const [code, expected] of [
+    ['let a=Array(3).fill(0);console.log(a,Array.from({length:3},(_,i)=>i))', '[0,0,0] [0,1,2]'],
+    ['const s=new Set([1,2,1]);s.add(3);console.log(s.size,...s)', '3 1 2 3'],
+    ['const dist=new Map();dist.set("A",0);console.log(dist.get("A"),dist.has("B"))', '0 false'],
+    ['const Array=x=>x+1;console.log(Array(2))', '3'],
+  ])
+    assert.deepEqual(runCode(code).output, [expected], code)
+})
+
+test('不支持的语法应在执行前定位，内置能力与真正的未声明变量分开提示', () => {
+  for (const [code, feature] of [
+    ['const v={}; console.log(v?.a)', '可选链'],
+    ['async function load() {}', 'async'],
+    ['function* gen() {}', '生成器'],
+    ['import("example")', '动态导入'],
+    ['export const n = 2', '模块'],
+  ]) {
+    const r = runCode('console.log(42)\n' + code)
+    assert.equal(r.diagnostic?.kind, 'unsupported', code)
+    assert.equal(r.diagnostic.line, 2)
+    assert.ok(r.diagnostic.column > 0 && r.diagnostic.message.includes(feature), code)
+    assert.deepEqual(r.frames, [])
+  }
+  for (const api of [
+    'Promise.resolve(1)',
+    'JSON.stringify([1])',
+    'Array.fromAsync([])',
+    'new Date()',
+    'Object.assign({}, {})',
+    'console.warn(1)',
+  ]) {
+    const r = runCode('console.log(7)\ntry {' + api + '} catch(e) {}')
+    assert.equal(r.diagnostic?.kind, 'unsupported', api)
+    assert.equal(r.diagnostic.line, 2)
+    assert.deepEqual(r.output, ['7'])
+    assert.doesNotMatch(r.diagnostic.hint, /先声明/)
+  }
+  assert.deepEqual(runCode('const Promise={resolve:x=>x};console.log(Promise.resolve(4))').output, [
+    '4',
+  ])
+  assert.match(runCode('console.log(missing)').diagnostic.hint, /先声明/)
+  assert.deepEqual(runCode('const q=[];q.push(2,3);q.unshift(1);console.log(q.shift(),q)').output, [
+    '1 [2,3]',
+  ])
+})
+
 const source = { code: 'let list = [2]\nlist.push(4)', sampleId: defaultSample.id }
 const instant = '2026-12-09T05:00:00.000Z'
 const record = { version: 1, ...source, updatedAt: instant }

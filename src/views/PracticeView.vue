@@ -1,9 +1,10 @@
 <script setup>
 /**
  * 练习与记录
- *   看板（4 个 KPI + 最近 7 天时长 + 分类分布）+ 明细表
+ *   看板（演示与答题 + 最近 7 天时长 + 分类分布）+ 明细表
  *   数据全部来自本地记录，不引图表库：柱状图和横条都是纯 CSS。
  */
+import { browserStorage } from '../lib/appStorage.js'
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import {
@@ -15,12 +16,18 @@ import {
   ChevronRight,
   CircleCheck,
   CircleDashed,
+  CircleX,
+  ListChecks,
+  Target,
+  RotateCcw,
+  Play,
   Sparkles,
   ArrowRight,
 } from 'lucide-vue-next'
 import { categories, findAlgorithm } from '@/data/algorithms'
 import { catIcon } from '@/lib/catIcons'
-import { useRecordsStore } from '@/stores/records'
+import { useUiStore } from '@/stores/ui'
+import { isLessonStorageKey, useRecordsStore } from '@/stores/records'
 
 import { isAnswerStorageKey, isPracticeAnswer, useAnswerStore } from '@/practice/answerRecords'
 import { trackAnswerLocation, trackQuizLocation, trackQuizzes } from '@/practice/trackQuiz'
@@ -32,6 +39,14 @@ const answerStore = useAnswerStore()
 const clearDialog = ref(null)
 const clearTrigger = ref(null)
 const recordsHeading = ref(null)
+const retryHeading = ref(null)
+const ui = useUiStore()
+const rows = ref(null)
+
+function rememberRetry(event) {
+  if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && event.button === 0)
+    ui.returnToRetries = true
+}
 
 const catFilter = ref('all')
 const statusFilter = ref('all')
@@ -61,16 +76,23 @@ const exercises = [
   })),
 ]
 
-function syncAnswers(event) {
-  if (event.storageArea === window.localStorage && isAnswerStorageKey(event.key)) answerStore.load()
+function syncRecords(event) {
+  if (event.storageArea !== browserStorage()) return
+  if (isAnswerStorageKey(event.key)) answerStore.load()
+  if (isLessonStorageKey(event.key)) store.load()
+  if (page.value > totalPages.value) page.value = totalPages.value
 }
 
 onMounted(() => {
   store.load()
   answerStore.load()
-  window.addEventListener('storage', syncAnswers)
+  window.addEventListener('storage', syncRecords)
+  if (ui.returnToRetries) {
+    ui.returnToRetries = false
+    nextTick(() => retryHeading.value?.focus())
+  }
 })
-onUnmounted(() => window.removeEventListener('storage', syncAnswers))
+onUnmounted(() => window.removeEventListener('storage', syncRecords))
 
 function isDemo(record) {
   return record.demo === true || record.id.startsWith('seed')
@@ -78,8 +100,8 @@ function isDemo(record) {
 
 const allRecords = computed(() => [...answerStore.records, ...store.records])
 const activeRecords = computed(() => allRecords.value.filter((record) => !isDemo(record)))
-const totalMinutes = computed(() =>
-  Math.round(activeRecords.value.reduce((sum, record) => sum + (record.seconds || 0), 0) / 60),
+const totalSeconds = computed(() =>
+  activeRecords.value.reduce((sum, record) => sum + record.seconds, 0),
 )
 const streakDays = computed(() => {
   const days = new Set(activeRecords.value.map((record) => record.date))
@@ -105,13 +127,16 @@ const filtered = computed(() => {
   let arr = allRecords.value
   if (catFilter.value !== 'all') arr = arr.filter((r) => r.categoryName === catFilter.value)
   if (statusFilter.value !== 'all') {
-    arr =
-      statusFilter.value === 'wrong'
-        ? arr.filter((record) => isPracticeAnswer(record) && record.correct === false)
-        : arr.filter((record) => record.finished === (statusFilter.value === 'done'))
+    arr = arr.filter((record) =>
+      isPracticeAnswer(record)
+        ? statusFilter.value === (record.correct ? 'correct' : 'wrong')
+        : statusFilter.value === (record.finished ? 'done' : 'doing'),
+    )
   }
   if (sortBy.value === 'recent') {
-    arr = [...arr].sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time))
+    const time = (r) =>
+      Number.isFinite(r.savedAt) ? r.savedAt : Date.parse(r.date + 'T' + r.time) || 0
+    arr = [...arr].sort((a, b) => Number(isDemo(a)) - Number(isDemo(b)) || time(b) - time(a))
   } else if (sortBy.value === 'long') {
     arr = [...arr].sort((a, b) => b.seconds - a.seconds)
   } else if (sortBy.value === 'algo') {
@@ -130,13 +155,6 @@ const paged = computed(() => {
 const catNames = computed(() => ['all', ...categories.map((c) => c.name)])
 
 /* ── 看板数据 ── */
-
-const doneRate = computed(() => {
-  if (!activeRecords.value.length) return 0
-  return Math.round(
-    (activeRecords.value.filter((r) => r.finished).length / activeRecords.value.length) * 100,
-  )
-})
 
 /** 最近 7 天：按天聚合总时长（秒），今天在最右 */
 const week = computed(() => {
@@ -192,18 +210,30 @@ function fmt(sec) {
 }
 
 function fmtShort(sec) {
-  const m = Math.round(sec / 60)
-  return m ? `${m} 分` : `${sec} 秒`
+  if (sec < 60) return `${sec} 秒`
+  return `${Math.round(sec / 60)} 分`
 }
 
 function resetPage() {
   page.value = 1
 }
 
-function del(record) {
+async function changePage(offset) {
+  page.value = Math.max(1, Math.min(totalPages.value, page.value + offset))
+  await nextTick()
+  const first = rows.value?.querySelector('.row__link, .row__del')
+  ;(first ?? recordsHeading.value)?.focus()
+}
+
+async function del(record) {
+  const index = paged.value.indexOf(record)
   if (isPracticeAnswer(record)) answerStore.remove(record.id)
   else store.remove(record.id)
   if (page.value > totalPages.value) page.value = totalPages.value
+  await nextTick()
+  const buttons = rows.value?.querySelectorAll('.row__del')
+  const next = buttons?.[Math.min(index, buttons.length - 1)]
+  ;(next ?? recordsHeading.value)?.focus()
 }
 
 function requestClearAll() {
@@ -241,16 +271,36 @@ function exerciseKey(record) {
   ])
 }
 
-const pendingRetries = computed(() => {
-  const seen = new Set()
-  return answerStore.records.filter((record) => {
-    if (!answerLocation(record, true)) return false
+// 作答按时间倒序。每题第一次提交决定首次正确率，最近一次提交决定是否回练。
+const quizStats = computed(() => {
+  const attempts = answerStore.records.filter((r) => !isDemo(r))
+  const first = new Map()
+  const pending = []
+  for (const record of attempts) {
+    if (!answerLocation(record, true)) continue
     const key = exerciseKey(record)
-    if (seen.has(key)) return false
-    seen.add(key)
-    return record.correct === false
-  })
+    if (!first.has(key) && !record.correct) pending.push(record)
+    first.set(key, record.correct)
+  }
+  const firstCorrect = [...first.values()].filter(Boolean).length
+  return {
+    submitted: attempts.length,
+    correct: attempts.filter((record) => record.correct).length,
+    firstRate: first.size ? Math.round((100 * firstCorrect) / first.size) + '%' : '—',
+    pending,
+  }
 })
+const pendingRetries = computed(() => quizStats.value.pending)
+const metrics = computed(() => [
+  { label: '完成演示', value: store.actual.filter((r) => r.finished).length, icon: Play },
+  { label: '累计提交', value: quizStats.value.submitted, icon: ListChecks },
+  { label: '答对次数', value: quizStats.value.correct, icon: CircleCheck },
+  { label: '首次正确率', value: quizStats.value.firstRate, icon: Target },
+  { label: '待复习题数', value: pendingRetries.value.length, icon: RotateCcw },
+  { label: '真实记录', value: activeRecords.value.length, icon: Layers },
+  { label: '学习时长', value: fmtShort(totalSeconds.value), icon: Timer },
+  { label: '连续学习', value: streakDays.value + ' 天', icon: Flame },
+])
 
 function recordLocation(record) {
   if (isPracticeAnswer(record)) return answerLocation(record)
@@ -266,7 +316,7 @@ function recordLocation(record) {
     <header class="pv__head">
       <div>
         <h1 class="pv__title">练习与记录</h1>
-        <p class="pv__sub">演示和作答保存在这台设备。统计采用真实记录，示例单独标注。</p>
+        <p class="pv__sub">单步或播放到最后一步会记录一次演示。作答单独统计，示例不计入。</p>
       </div>
     </header>
 
@@ -287,13 +337,19 @@ function recordLocation(record) {
         </RouterLink>
       </section>
       <section class="card pv__activity" aria-labelledby="practice-retry">
-        <h2 id="practice-retry">
+        <h2 id="practice-retry" tabindex="-1" ref="retryHeading" aria-describedby="retry-status">
           错题回练<span v-if="pendingRetries.length"> · {{ pendingRetries.length }} 题</span>
         </h2>
-        <p v-if="!pendingRetries.length">暂无待回练的错题。答错的题会出现在这里。</p>
-        <ul v-else class="pv__retries">
-          <li v-for="record in pendingRetries" :key="record.id">
-            <div class="pv__retry-title">
+        <p id="retry-status" role="status" :class="{ pv__sr: pendingRetries.length }">
+          {{
+            pendingRetries.length
+              ? '按 Tab 键进入错题，选择再做一次或查看步骤。'
+              : '暂无待回练的错题。答错的题会出现在这里。'
+          }}
+        </p>
+        <ul v-if="pendingRetries.length" class="pv__retries">
+          <li v-for="(record, index) in pendingRetries" :key="record.id">
+            <div class="pv__retry-title" :id="'retry-' + index">
               <strong>{{ record.algoName }}</strong>
               <small>{{ record.values }}</small>
               <small
@@ -301,8 +357,18 @@ function recordLocation(record) {
               >
             </div>
             <div class="pv__review-links">
-              <RouterLink :to="answerLocation(record, true)">再做一次</RouterLink>
-              <RouterLink :to="answerLocation(record)">看当时的步骤</RouterLink>
+              <RouterLink
+                @click="rememberRetry"
+                :aria-describedby="'retry-' + index"
+                :to="answerLocation(record, true)"
+                >再做一次</RouterLink
+              >
+              <RouterLink
+                @click="rememberRetry"
+                :aria-describedby="'retry-' + index"
+                :to="answerLocation(record)"
+                >看当时的步骤</RouterLink
+              >
             </div>
           </li>
         </ul>
@@ -345,8 +411,9 @@ function recordLocation(record) {
             <span>状态</span>
             <select v-model="statusFilter" class="pv__select" @change="resetPage">
               <option value="all">全部</option>
-              <option value="done">已完成</option>
-              <option value="doing">未完成</option>
+              <option value="done">演示已完成</option>
+              <option value="doing">演示未完成</option>
+              <option value="correct">答对</option>
               <option value="wrong">答错</option>
             </select>
           </label>
@@ -374,35 +441,57 @@ function recordLocation(record) {
         </div>
       </header>
 
-      <div v-if="paged.length" class="rows">
-        <div v-for="r in paged" :key="r.id" class="row">
+      <p role="status" aria-live="polite" aria-atomic="true" class="pv__sr" id="records-page">
+        第 {{ Math.min(page, totalPages) }} 页，共 {{ totalPages }} 页，筛选后
+        {{ filtered.length }} 条记录
+      </p>
+      <div ref="rows" v-if="paged.length" class="rows">
+        <div v-for="(r, index) in paged" :key="r.id" class="row">
           <span class="row__ico">
             <component :is="catIcon(catIdOf.get(r.categoryName))" :size="15" />
           </span>
           <div class="row__algo">
-            <strong>{{ r.algoName }}</strong>
+            <strong :id="'lesson-' + index">{{ r.algoName }}</strong>
             <span
               >{{ r.categoryName }}<template v-if="isDemo(r)"> · 示例</template
-              ><template v-else-if="isPracticeAnswer(r)">
-                · {{ r.correct ? '答对' : '答错' }}</template
-              ></span
+              ><template v-else> · {{ isPracticeAnswer(r) ? '作答' : '演示' }}</template></span
             >
             <span v-if="isPracticeAnswer(r)">选择 {{ r.selected }} · 正确答案 {{ r.answer }}</span>
-            <RouterLink v-if="recordLocation(r)" class="row__link" :to="recordLocation(r)">
+            <RouterLink
+              v-if="recordLocation(r)"
+              class="row__link"
+              :aria-describedby="'lesson-' + index + ' values-' + index"
+              :to="recordLocation(r)"
+            >
               {{ isPracticeAnswer(r) ? '看当时的步骤' : '打开演示' }}
             </RouterLink>
           </div>
-          <code class="row__vals">{{ r.values }}</code>
+          <code class="row__vals" :id="'values-' + index">{{ r.values }}</code>
           <span class="row__dur">{{ fmt(r.seconds) }}</span>
           <span class="row__time"
             >{{ r.date }}<i>{{ r.time }}</i></span
           >
-          <span class="row__status" :class="{ 'is-done': r.finished }">
+          <span
+            v-if="isPracticeAnswer(r)"
+            class="row__status"
+            :class="r.correct ? 'is-done' : 'is-wrong'"
+          >
+            <CircleCheck v-if="r.correct" :size="13" />
+            <CircleX v-else :size="13" />
+            {{ r.correct ? '答对' : '答错' }}
+          </span>
+          <span v-else class="row__status" :class="{ 'is-done': r.finished }">
             <CircleCheck v-if="r.finished" :size="13" />
             <CircleDashed v-else :size="13" />
             {{ r.finished ? '已完成' : '未完成' }}
           </span>
-          <button class="row__del" type="button" title="删除这条记录" @click="del(r)">
+          <button
+            class="row__del"
+            type="button"
+            title="删除这条记录"
+            :aria-label="'删除记录 · ' + r.algoName + ' ' + r.date + ' ' + r.time"
+            @click="del(r)"
+          >
             <Trash2 :size="13" />
           </button>
         </div>
@@ -414,41 +503,43 @@ function recordLocation(record) {
         <button class="pv__empty-btn" @click="router.push('/')">去算法目录挑一个</button>
       </div>
 
-      <div v-if="filtered.length > PAGE_SIZE" class="pager">
-        <button class="pager__btn" :disabled="page <= 1" @click="page--">
+      <nav v-if="filtered.length > PAGE_SIZE" class="pager" aria-label="记录分页">
+        <button
+          type="button"
+          class="pager__btn"
+          aria-describedby="records-page"
+          :disabled="page <= 1"
+          aria-label="上一页"
+          @click="changePage(-1)"
+        >
           <ChevronLeft :size="14" />
         </button>
         <span class="pager__text">{{ Math.min(page, totalPages) }} / {{ totalPages }}</span>
-        <button class="pager__btn" :disabled="page >= totalPages" @click="page++">
+        <button
+          type="button"
+          class="pager__btn"
+          aria-describedby="records-page"
+          :disabled="page >= totalPages"
+          aria-label="下一页"
+          @click="changePage(1)"
+        >
           <ChevronRight :size="14" />
         </button>
-      </div>
+      </nav>
     </section>
 
     <details class="pv__statistics">
       <summary>学习统计</summary>
       <div class="pv__kpis">
-        <div class="kpi">
-          <span class="kpi__ico"><Layers :size="16" /></span>
-          <strong>{{ activeRecords.length }}</strong>
-          <span class="kpi__label">条记录</span>
-        </div>
-        <div class="kpi">
-          <span class="kpi__ico"><Timer :size="16" /></span>
-          <strong>{{ totalMinutes }}</strong>
-          <span class="kpi__label">分钟总时长</span>
-        </div>
-        <div class="kpi">
-          <span class="kpi__ico"><Flame :size="16" /></span>
-          <strong>{{ streakDays }}</strong>
-          <span class="kpi__label">天连续练习</span>
-        </div>
-        <div class="kpi">
-          <span class="kpi__ico"><CircleCheck :size="16" /></span>
-          <strong>{{ doneRate }}<i>%</i></strong>
-          <span class="kpi__label">完成率</span>
+        <div v-for="item in metrics" :key="item.label" class="kpi">
+          <span class="kpi__ico"><component :is="item.icon" :size="16" aria-hidden="true" /></span>
+          <strong>{{ item.value }}</strong>
+          <span class="kpi__label">{{ item.label }}</span>
         </div>
       </div>
+      <p class="pv__sub">
+        同一题的不同输入分开统计。首次正确率按每题保留的首次作答计算，最近一次答错的题列入待复习。重播不增加演示次数，后台停留和错题回看不计时。
+      </p>
 
       <div class="pv__charts">
         <section class="card chart">
@@ -697,13 +788,6 @@ function recordLocation(record) {
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
   color: var(--text1);
-}
-
-.kpi strong i {
-  font-size: 13px;
-  font-style: normal;
-  margin-left: 1px;
-  color: var(--text3);
 }
 
 .kpi__label {
@@ -1088,6 +1172,14 @@ function recordLocation(record) {
   white-space: nowrap;
 }
 
+.row__status.is-wrong {
+  background: rgba(213, 80, 51, 0.1);
+  color: #ad351c;
+}
+:root[data-theme='dark'] .row__status.is-wrong {
+  color: #fda492;
+}
+
 .row__status.is-done {
   background: rgba(18, 133, 79, 0.1);
   color: #12854f;
@@ -1112,7 +1204,8 @@ function recordLocation(record) {
     background-color 0.16s ease;
 }
 
-.row:hover .row__del {
+.row:hover .row__del,
+.row__del:focus-visible {
   opacity: 1;
 }
 
@@ -1155,6 +1248,21 @@ function recordLocation(record) {
   font-size: 12.5px;
 }
 
+.pv__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.pv :is(button, a, summary, select, h2):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+.pv :is(h2, button, a) {
+  scroll-margin-block: 84px;
+}
 .pager {
   display: flex;
   align-items: center;
@@ -1166,8 +1274,8 @@ function recordLocation(record) {
 .pager__btn {
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
+  width: 40px;
+  height: 40px;
   border-radius: 8px;
   border: 1px solid var(--border);
   color: var(--text2);
@@ -1188,6 +1296,13 @@ function recordLocation(record) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .kpi {
+    padding: 12px 8px;
+    column-gap: 6px;
+  }
+  .kpi strong {
+    font-size: 18px;
+  }
   .pv__charts {
     grid-template-columns: 1fr;
   }
@@ -1196,7 +1311,8 @@ function recordLocation(record) {
     grid-template-columns: 26px 1fr auto;
     grid-template-areas:
       'ico algo status'
-      'ico vals dur';
+      'ico vals dur'
+      'ico time del';
     row-gap: 3px;
     padding: 11px 14px;
   }
@@ -1225,9 +1341,18 @@ function recordLocation(record) {
     justify-self: end;
   }
 
-  .row__time,
+  .row__time {
+    grid-area: time;
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
   .row__del {
-    display: none;
+    grid-area: del;
+    opacity: 1;
+    justify-self: end;
+    width: 36px;
+    height: 36px;
   }
 
   .list__head {

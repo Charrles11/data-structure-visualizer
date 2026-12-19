@@ -3,6 +3,7 @@
  * 算法演示工作台 —— 三栏布局对齐图码
  * 左：算法目录 250px｜中：画布 + 播放条 + 数据输入｜右：代码面板 430px
  */
+import { appStorage } from '../lib/appStorage.js'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { Maximize2, Minimize2, ChevronDown } from 'lucide-vue-next'
@@ -35,6 +36,7 @@ import { linkedInsertSample } from '@/algorithms/linked-list-insert'
 import { findAlgorithm } from '@/data/algorithms'
 import { hasDemo } from '@/data/algo'
 import { describeFrameChange } from '@/algorithms/frame-change'
+import { useLessonRecord, useStudyTime } from '@/composables/useStudyTime'
 import { usePlayerStore } from '@/stores/player'
 import { useUiStore } from '@/stores/ui'
 
@@ -161,7 +163,7 @@ function pickCanvas(id, trigger) {
 const quizPanel = ref(null)
 const stepDetail = ref(null)
 const attemptId = ref('')
-let startedAt = 0
+const attemptSeconds = useStudyTime(() => attemptId.value)
 const nextQuiz = computed(() =>
   trackQuizzes.find(({ slug }) => slug !== trackPractice.value?.question.slug),
 )
@@ -169,6 +171,34 @@ const nextQuiz = computed(() =>
 const kind = computed(() => player.canvasState?.kind || 'array')
 
 const target = shallowRef(null)
+const recordLesson = useLessonRecord(() =>
+  !isBfs.value &&
+  player.algoKey === route.params.slug &&
+  !target.value &&
+  !trackPractice.value &&
+  route.query.review == null &&
+  route.query.practice == null &&
+  route.query.step == null
+    ? player.frames
+    : null,
+)
+watch(
+  () => player.motionRequest,
+  (request) => {
+    if (!request || request.replay || !player.atEnd) return
+    if (player.algoKey === 'linked-list-insert') {
+      const { mode } = linkedSetup.value
+      const input = mode === 'correct' ? linkedSetup.value.input : linkedInsertSample
+      recordLesson(
+        algo.value,
+        `[${input.values}] · 下标 ${input.index} 插入 ${input.value}${mode === 'correct' ? '' : '（错序）'}`,
+      )
+    } else {
+      recordLesson(algo.value, player.values?.length ? player.values : '默认示例')
+    }
+  },
+)
+
 const canvasSurface = ref(null)
 const dataBar = ref(null)
 const listing = ref(null)
@@ -254,11 +284,11 @@ const palettes = [
 ]
 /* v3：'auto' 是新的默认——画布底色跟全局主题走，浅色主题下不再是一块深紫。
  * 老的 v2 里存着 'light'（那个配色本身是坏的），直接换 key 不继承。 */
-const palette = ref(localStorage.getItem('wb-palette-v3') || 'auto')
+const palette = ref(appStorage.getItem('wb-palette-v3') || 'auto')
 const paletteOpen = ref(false)
 
 watch(palette, (v) => {
-  localStorage.setItem('wb-palette-v3', v)
+  appStorage.setItem('wb-palette-v3', v)
   paletteOpen.value = false
 })
 
@@ -272,7 +302,6 @@ function beginAttempt() {
   choice.value = ''
   answer.value = null
   attemptId.value = createAttemptId(Date.now(), Math.random(), 'track-answer')
-  startedAt = Date.now()
 }
 
 function openCoursePrediction() {
@@ -388,12 +417,7 @@ function submitPrediction(selected) {
   const question = trackPractice.value?.question
   if (!practicing.value || !question || answer.value !== null || player.cursor !== question.reach)
     return
-  const record = buildTrackAnswerRecord(
-    question,
-    selected,
-    attemptId.value,
-    (Date.now() - startedAt) / 1000,
-  )
+  const record = buildTrackAnswerRecord(question, selected, attemptId.value, attemptSeconds())
   if (!record) return
   answer.value = record.selected
   answerStore.add(record)

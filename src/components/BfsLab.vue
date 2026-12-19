@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { appStorage } from '../lib/appStorage.js'
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import type { RouteLocationRaw } from 'vue-router'
@@ -16,6 +17,8 @@ import {
   bfsPacing,
   bfsTimelineMarks,
 } from '../algorithms/bfs-presentation'
+import { useLessonRecord, useStudyTime } from '../composables/useStudyTime.js'
+import { findAlgorithm } from '../data/algorithms.js'
 import { useStepPlayback } from '../composables/useStepPlayback'
 import { loadProgress } from '../progress/learningProgress'
 import BfsQueueGraph from './BfsQueueGraph.vue'
@@ -91,7 +94,7 @@ const {
 } = useStepPlayback(steps, bfsPacing, reducedMotion, { limit })
 const answerStore = useAnswerStore()
 const attemptId = ref('')
-let startedAt = 0
+const attemptSeconds = useStudyTime(() => attemptId.value)
 let loadingPosition = false
 const linkError = ref(false)
 const shareStatus = ref('')
@@ -127,13 +130,25 @@ let pendingReviewPath = ''
 const isBfsRoute = () =>
   route.name === 'workbench' && route.params.category === 'graph' && route.params.slug === 'bfs'
 
+const recordLesson = useLessonRecord(() =>
+  isBfsRoute() && !practicing.value && !fromPractice.value && !trail.value ? input.value : null,
+)
+
 onCommit(({ index, reason }) => {
   if (trail.value || loadingPosition || reason === 'restore' || !isBfsRoute()) return
   shareStatus.value = ''
   shareUrl.value = ''
+  if (index === last.value && (reason === 'step' || reason === 'finish')) {
+    const { start, order, nodes, edges } = input.value
+    recordLesson(
+      findAlgorithm('graph', 'bfs'),
+      `从 ${start} 出发 · ${order === 'asc' ? '升序' : '降序'} · ${nodes.join(',')} · ${edges.map((edge) => edge.join('-')).join(',')}`,
+    )
+  }
   const saved = commitBfsPosition(
     { input: input.value, presetId: presetId.value || null, step: index },
     { practicing: practicing.value, fromPractice: fromPractice.value },
+    appStorage,
   )
   if (saved.kind === 'review') {
     const location = { query: saved.query }
@@ -177,7 +192,7 @@ function restorePosition(position: BfsPosition) {
 function loadPosition() {
   const linked = hasBfsLink(route.query)
   const shared = linked ? readBfsLink(route.query) : null
-  const saved = linked || fromPractice.value ? null : loadProgress()
+  const saved = linked || fromPractice.value ? null : loadProgress(appStorage)
   const active =
     shared ??
     (saved?.status === 'ok'
@@ -212,7 +227,6 @@ function openQuestion() {
   choice.value = ''
   answer.value = null
   attemptId.value = createAttemptId()
-  startedAt = Date.now()
   jump(active.reach)
 }
 
@@ -261,7 +275,7 @@ async function submitPrediction(node: string) {
   answerStore.add(
     buildAnswerRecord(active, node, {
       attemptId: attemptId.value,
-      seconds: (Date.now() - startedAt) / 1000,
+      seconds: attemptSeconds(),
     }),
   )
   jump(active.revealAt, true)

@@ -1,5 +1,5 @@
 /**
- * 58 个算法的演示数据总索引
+ * 算法演示数据总索引，数量由 demoCount 根据注册表计算
  * 每项：{ code, def, input, noInput, build(vals) => frames }
  */
 import { listDemos } from './list'

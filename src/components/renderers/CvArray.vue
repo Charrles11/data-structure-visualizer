@@ -31,10 +31,16 @@ function pick(index) {
   emit('inspect')
   emit('select', index)
 }
-const VB_W = 1000
+
 const VB_H = 540
 
 const arr = computed(() => (props.state?.arr ? props.state.arr : []))
+// 按整组数值的最大字符数留出槽宽，不让大整数相互覆盖。
+const digits = computed(() => Math.max(1, ...arr.value.map((value) => String(value ?? '').length)))
+const wide = computed(() => digits.value > 3 || arr.value.length > 6)
+const VB_W = computed(() =>
+  Math.max(1000, 90 + arr.value.length * Math.max(116, digits.value * 25 + 28)),
+)
 const bars = computed(() => Boolean(props.state?.bars))
 
 const hashSet = (k) => new Set(props.state?.[k] || [])
@@ -49,12 +55,12 @@ const itemLayer = ref(null)
 /* 槽位布局：小数据量放大格子（6 个元素铺到 84% 宽），20 格以上自动收窄 */
 const layout = computed(() => {
   const n = arr.value.length || 1
-  const slot = Math.min(140, Math.floor((VB_W - 90) / n))
+  const slot = Math.min(Math.max(140, digits.value * 25 + 28), Math.floor((VB_W.value - 90) / n))
   const gap = n > 14 ? 10 : 20
   const boxW = Math.max(26, slot - gap)
   const boxH = Math.min(96, Math.max(52, Math.round(slot * 0.68)))
   const total = n * slot
-  const startX = Math.max(45, (VB_W - total) / 2)
+  const startX = Math.max(45, (VB_W.value - total) / 2)
   const baseY = bars.value ? 400 : 250
   return { n, slot, boxW, boxH, startX, baseY }
 })
@@ -95,7 +101,10 @@ const markers = computed(() => {
       return {
         ...m,
         x: c.cx,
-        y: baseY + (bars.value ? 0 : boxH / 2 + 12) + (stack[k] - 1) * 22,
+        y:
+          baseY +
+          (bars.value ? 0 : boxH / 2 + 12) +
+          (wide.value ? 50 + (stack[k] - 1) * 32 : (stack[k] - 1) * 22),
       }
     })
     .filter(Boolean)
@@ -161,6 +170,8 @@ const frame = computed(() => {
   <svg
     v-if="arr.length"
     class="cv"
+    :class="{ 'cv--wide': wide, 'cv--long-value': digits > 3 }"
+    :style="wide ? { minWidth: VB_W * 0.34 + 'px', minHeight: '184px' } : null"
     :viewBox="`0 0 ${VB_W} ${VB_H}`"
     preserveAspectRatio="xMidYMid meet"
   >
@@ -173,6 +184,7 @@ const frame = computed(() => {
         v-for="c in cells"
         :key="c.id ?? `slot-${c.i}`"
         :data-sort-item="c.id"
+        :data-follow="c.on || c.hot ? '' : null"
         :class="{ 'is-excluded': state?.excluded?.includes(c.i) }"
       >
         <rect
@@ -235,6 +247,7 @@ const frame = computed(() => {
         v-for="c in cells"
         :key="c.id ?? `slot-${c.i}`"
         :data-sort-item="c.id"
+        :data-follow="c.on || c.hot ? '' : null"
         :class="{ 'is-excluded': state?.excluded?.includes(c.i) }"
       >
         <rect
@@ -549,5 +562,29 @@ const frame = computed(() => {
   height: 100%;
   font-size: 14px;
   color: var(--cv-ink-60);
+}
+.cv--long-value .cv__barnum,
+.cv--long-value .cv__val {
+  font-size: 36px;
+}
+.cv--long-value .cv__idx {
+  font-size: 31px;
+  transform: translateY(9px);
+}
+@media (max-width: 900px) {
+  .cv--wide .cv__barnum,
+  .cv--wide .cv__val {
+    font-size: 36px;
+  }
+  .cv--wide .cv__idx {
+    font-size: 31px;
+    transform: translateY(9px);
+  }
+  .cv--wide .cv__ptr {
+    font-size: 28px;
+  }
+  .cv--wide .cv__badge {
+    font-size: 26px;
+  }
 }
 </style>

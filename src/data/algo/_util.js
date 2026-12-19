@@ -123,3 +123,10 @@ export function buildLevelOrder(vals) {
   })
   return { nodes, root: 0 }
 }
+
+// 用唯一语句定位教学动作。修改片段后若丢失或重复锚点，让回归立即报错。
+export function statementIndex(code, prefix) {
+  const matches = code.flatMap((line, i) => (line.trimStart().startsWith(prefix) ? [i] : []))
+  if (matches.length !== 1) throw new Error('教学代码锚点缺失或重复：' + prefix)
+  return matches[0]
+}

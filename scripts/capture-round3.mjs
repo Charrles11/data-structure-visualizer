@@ -106,12 +106,18 @@ for (const vp of viewports) {
         }
       }
       if ((await lang.count()) && (await lang.first().isVisible())) {
-        const target = await lang.first().locator('option').nth(1).getAttribute('value')
-        await lang.first().selectOption({ index: 1 })
-        await pg.waitForTimeout(250)
-        const actual = await lang.first().inputValue()
-        if (target !== null && actual !== target)
-          throw new Error(`语言未切换: 期望 ${target} 实际 ${actual}`)
+        const selector = lang.first()
+        const initial = await selector.inputValue()
+        const target = await selector
+          .locator('option')
+          .evaluateAll(
+            (options) => options.find((option) => !option.disabled && !option.selected)?.value,
+          )
+        if (target) {
+          await selector.selectOption(target)
+          if ((await selector.inputValue()) !== target) throw new Error('切换代码语言失败')
+        } else if (initial !== 'cpp') throw new Error('缺少可用的 C++ 片段')
+        if (!(await pg.locator('.cp__line.is-on').count())) throw new Error('代码高亮缺失')
       } else {
         codeSwitch = 'skipped-collapsed'
       }

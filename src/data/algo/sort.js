@@ -1,7 +1,14 @@
 /**
  * 排序 · 前 5 个：直接插入 / 折半插入 / 希尔 / 冒泡 / 简单选择
  */
-import { recorder, arrState, arrayMagnitude, swapArrayEntries, withIntegerInput } from './_util.js'
+import {
+  statementIndex,
+  recorder,
+  arrState,
+  arrayMagnitude,
+  swapArrayEntries,
+  withIntegerInput,
+} from './_util.js'
 
 const bars = (arr, note, extra = {}) => arrState(arr, { bars: true, note, ...extra })
 
@@ -18,6 +25,7 @@ const insertCode = [
   '            A[j + 1] = temp;          // 插入正确位置',
   '        }',
   '    }',
+  '    return; // 排序完成',
   '}',
 ]
 
@@ -108,7 +116,7 @@ function buildInsertSort(vals) {
   }
 
   r.add(
-    2,
+    statementIndex(insertCode, 'return;'),
     `排序完成：${arr.join(', ')}。共比较 ${cmp} 次、移动 ${move} 次。最好情况（已有序）只比较 n−1 次，最坏 O(n²)。`,
     bars(arr, '全部有序', {
       sorted: arr.map((_, k) => k),
@@ -139,6 +147,7 @@ const binInsertCode = [
   '            A[j + 1] = A[j];              // 统一后移',
   '        A[low] = temp;',
   '    }',
+  '    return; // 排序完成',
   '}',
 ]
 
@@ -264,7 +273,7 @@ function buildBinInsert(vals) {
         ? `比直接插入的 ${directCmp} 次多`
         : `和直接插入的 ${directCmp} 次一样`
   r.add(
-    2,
+    statementIndex(binInsertCode, 'return;'),
     `完成：${arr.join(', ')}。折半查找共比较 ${cmp} 次，${relation}——有序输入时折半反而更吃亏，结论按实测比较次数给，不能一概说「更少」。移动次数一点没少，总时间复杂度仍是 O(n²)。`,
     bars(arr, '全部有序', {
       sorted: arr.map((_, k) => k),
@@ -294,6 +303,7 @@ const shellCode = [
   '            }',
   '        }',
   '    }',
+  '    return; // 排序完成',
   '}',
 ]
 
@@ -384,13 +394,13 @@ function buildShellSort(vals) {
   }
 
   r.add(
-    2,
-    `排序完成：${arr.join(', ')}。希尔排序的时间复杂度取决于增量序列，Hibbard 增量能到 O(n^1.5)。它不稳定——相同元素可能被分到不同组，相对顺序会变。`,
+    statementIndex(shellCode, 'return;'),
+    `排序完成：${arr.join(', ')}。本例增量逐次折半，最坏时间复杂度为 O(n²)。它不稳定——相同元素可能被分到不同组，相对顺序会变。`,
     bars(arr, '全部有序', {
       sorted: arr.map((_, k) => k),
     }),
     [
-      { k: '复杂度', v: '约 O(n^1.3)' },
+      { k: '复杂度', v: '最坏 O(n²)' },
       { k: '稳定性', v: '不稳定' },
     ],
   )
@@ -412,6 +422,7 @@ const bubbleCode = [
   '        }',
   '        if (!flag) return;                 // 一趟没交换，已有序',
   '    }',
+  '    return; // 排序完成',
   '}',
 ]
 
@@ -424,6 +435,7 @@ function buildBubbleSort(vals) {
   const r = recorder()
   let cmp = 0
   let swp = 0
+  let early = false
 
   r.add(
     2,
@@ -459,7 +471,7 @@ function buildBubbleSort(vals) {
     }
 
     r.add(
-      9,
+      statementIndex(bubbleCode, 'if (!flag)'),
       `第 ${i + 1} 趟扫完，最大值 ${arr[n - 1 - i]} 已经落位到下标 ${n - 1 - i}。后面 ${i + 1} 个元素不用再管。`,
       snapshot(`第 ${i + 1} 趟：${arr[n - 1 - i]} 归位`, {
         sorted: Array.from({ length: i + 1 }, (_, k) => n - 1 - k),
@@ -472,9 +484,10 @@ function buildBubbleSort(vals) {
     )
 
     if (!flag) {
+      early = true
       r.add(
-        10,
-        `这一趟一次都没交换，说明序列已经有序了，提前结束——这是冒泡排序唯一的优化，让最好情况降到 O(n)。`,
+        statementIndex(bubbleCode, 'if (!flag)'),
+        `这一趟一次都没交换，说明序列已经有序了，提前结束，最好情况只需 O(n)。`,
         snapshot('无交换，提前结束', {
           sorted: arr.map((_, k) => k),
         }),
@@ -489,8 +502,8 @@ function buildBubbleSort(vals) {
   }
 
   r.add(
-    2,
-    `完成：${arr.join(', ')}。共比较 ${cmp} 次、交换 ${swp} 次。冒泡是稳定的，但交换次数通常比插入排序多。`,
+    early ? statementIndex(bubbleCode, 'if (!flag)') : statementIndex(bubbleCode, 'return;'),
+    `完成：${arr.join(', ')}。共比较 ${cmp} 次、交换 ${swp} 次。只交换严格逆序的相邻元素，等值元素的相对顺序不变。`,
     snapshot('全部有序', {
       sorted: arr.map((_, k) => k),
     }),
@@ -513,6 +526,7 @@ const selectCode = [
   '            if (A[j] < A[min]) min = j;    // 记下最小值下标',
   '        if (min != i) swap(A[i], A[min]);  // 只交换一次',
   '    }',
+  '    return; // 排序完成',
   '}',
 ]
 
@@ -583,8 +597,8 @@ function buildSelectSort(vals) {
   }
 
   r.add(
-    2,
-    `完成：${arr.join(', ')}。比较 ${cmp} 次、交换 ${swp} 次。选择排序的交换次数最少，但比较次数固定，而且不稳定——交换会打乱相同元素的相对顺序。`,
+    statementIndex(selectCode, 'return;'),
+    `完成：${arr.join(', ')}。比较 ${cmp} 次、交换 ${swp} 次。选择排序最多交换 n−1 次，比较次数固定，而且不稳定——交换会打乱相同元素的相对顺序。`,
     snapshot('全部有序', {
       sorted: arr.map((_, k) => k),
     }),

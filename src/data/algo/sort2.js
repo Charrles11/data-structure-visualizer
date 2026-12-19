@@ -1,7 +1,14 @@
 /**
  * 排序 · 后 4 个：快速排序 / 堆排序 / 归并排序 / 基数排序
  */
-import { recorder, arrState, arrayMagnitude, swapArrayEntries, withIntegerInput } from './_util.js'
+import {
+  statementIndex,
+  recorder,
+  arrState,
+  arrayMagnitude,
+  swapArrayEntries,
+  withIntegerInput,
+} from './_util.js'
 
 const bars = (arr, note, extra = {}) => arrState(arr, { bars: true, note, ...extra })
 
@@ -489,10 +496,26 @@ function buildMergeSort(vals) {
 /* ==================== 基数排序 ==================== */
 const radixCode = [
   '// 基数排序：按位分配再收集，不比较关键字',
-  'void RadixSort(int A[], int n) {',
+  '// 本课输入 1 至 8 个非负整数，long long 可容纳 JavaScript 安全整数。',
+  'int MaxBit(const long long A[], int n) {',
+  '    long long largest = 0;',
+  '    for (int i = 0; i < n; ++i)',
+  '        if (A[i] > largest) largest = A[i];',
+  '    int digits = 1;',
+  '    while (largest >= 10) { largest /= 10; ++digits; }',
+  '    return digits;',
+  '}',
+  'int GetDigit(long long value, int d) {',
+  '    while (d > 1) { value /= 10; --d; }',
+  '    return (int)(value % 10);',
+  '}',
+  'void RadixSort(long long A[], int n) {',
+  '    if (n < 1 || n > 8) return;',
+  '    for (int i = 0; i < n; ++i) if (A[i] < 0) return;',
   '    int max = MaxBit(A, n);           // 最大位数',
   '    for (int d = 1; d <= max; d++) {   // 从低位到高位',
-  '        int bucket[10][n], count[10] = {0};',
+  '        long long bucket[10][8];',
+  '        int count[10] = {0};',
   '        for (int i = 0; i < n; i++) {',
   '            int k = GetDigit(A[i], d);    // 取第 d 位',
   '            bucket[k][count[k]++] = A[i]; // 放进对应桶',
@@ -502,6 +525,7 @@ const radixCode = [
   '            for (int t = 0; t < count[k]; t++)',
   '                A[idx++] = bucket[k][t];',
   '    }',
+  '    return; // 各位均已处理，排序完成',
   '}',
 ]
 
@@ -514,18 +538,19 @@ function buildRadixSort(vals) {
   const st = (note, extra = {}) => bars(arr, note, extra)
 
   r.add(
-    2,
-    `序列 ${arr.join(', ')}。基数排序不比较大小，只看每一位数字：先按个位分桶收集，再按十位，一直到最高位。因为「低位先排」，高位排完时低位仍然有序。`,
+    statementIndex(radixCode, 'int max = MaxBit'),
+    `序列 ${arr.join(', ')}。基数排序不比较大小，只看每一位数字：先按个位分桶收集，再按十位，一直到最高位。每轮按原顺序入桶并按桶号收集。当前位相同的元素保持上一轮的相对次序。`,
     st(`最大 ${maxDigit} 位，从个位开始`),
     [{ k: '位数', v: String(maxDigit) }],
   )
 
   for (let d = 1; d <= maxDigit; d += 1) {
     const place = 10 ** (d - 1)
+    const digitName = ['个位', '十位', '百位', '千位', '万位'][d - 1] ?? `从右数第 ${d} 位`
     r.add(
-      4,
-      `第 ${d} 轮：看${['', '个', '十', '百'][d] || d}位。`,
-      st(`第 ${d} 轮：按${['', '个', '十', '百'][d] || d}位分配`),
+      statementIndex(radixCode, 'long long bucket'),
+      `第 ${d} 轮：看${digitName}。`,
+      st(`第 ${d} 轮：按${digitName}分配`),
       [{ k: '轮次', v: String(d) }],
     )
 
@@ -534,8 +559,8 @@ function buildRadixSort(vals) {
       const digit = Math.floor(arr[i] / place) % 10
       buckets[digit].push(arr[i])
       r.add(
-        7,
-        `${arr[i]} 的${['', '个', '十', '百'][d] || d}位是 ${digit}，放进 ${digit} 号桶。`,
+        statementIndex(radixCode, 'bucket[k]'),
+        `${arr[i]} 的${digitName}是 ${digit}，放进 ${digit} 号桶。`,
         st(`${arr[i]} → ${digit} 号桶`, { highlight: [i] }),
         [
           { k: '数字', v: String(arr[i]) },
@@ -547,7 +572,7 @@ function buildRadixSort(vals) {
     const flat = buckets.flat()
     for (let i = 0; i < n; i += 1) arr[i] = flat[i]
     r.add(
-      12,
+      statementIndex(radixCode, 'A[idx++]'),
       `按 0~9 的顺序把桶接起来，得到 ${arr.join(', ')}。这一轮之后，低 ${d} 位已经有序。`,
       st(`收集完成，低 ${d} 位有序`),
       [{ k: '当前', v: arr.join(',') }],
@@ -555,8 +580,8 @@ function buildRadixSort(vals) {
   }
 
   r.add(
-    2,
-    `排序完成：${arr.join(', ')}。基数排序是稳定排序，时间复杂度 O(d(n+r))，d 是位数、r 是基数。数据量大、位数少的时候比快排还快。`,
+    statementIndex(radixCode, 'return;'),
+    `排序完成：${arr.join(', ')}。基数排序是稳定排序，时间复杂度 O(d(n+r))，d 是位数、r 是基数。`,
     st('全部有序', { sorted: arr.map((_, k) => k) }),
     [
       { k: '复杂度', v: 'O(d(n+r))' },

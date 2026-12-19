@@ -49,23 +49,29 @@ const svg = ref(null)
 const arrowId = useId()
 
 const BOX_H = 44
-const DATA_W = 46
+const dataWidth = computed(() =>
+  Math.max(46, ...nodes.value.map((n) => String(n.val).length * 13 + 10)),
+)
 const PTR_W = 22
 
-const boxW = computed(() => (doubly.value ? DATA_W + PTR_W * 2 : DATA_W + PTR_W))
+const boxW = computed(() => (doubly.value ? dataWidth.value + PTR_W * 2 : dataWidth.value + PTR_W))
 
 const layout = computed(() => {
   const n = props.state?.slotCount ?? (nodes.value.length || 1)
   const gap = 38
   const w = boxW.value
   const total = n * w + (n - 1) * gap
-  const scale = total > VB_W - 80 ? (VB_W - 80) / total : 1
+  const scale = 1
   const startX = Math.max(40, (VB_W - total * scale) / 2)
   const y = 200
   return { n, gap, w, total, scale, startX, y }
 })
 
+// 密集链表保留节点宽度。尾部为 NULL 的完整标签预留位置。
+const wide = computed(() => layout.value.n > 5 || dataWidth.value > 50)
+const span = computed(() => Math.max(450, layout.value.total + 128))
 const viewBox = computed(() => {
+  if (wide.value) return `${layout.value.startX - 40} 66 ${span.value} 288`
   if (!teaching.value) return `0 0 ${VB_W} ${VB_H}`
   const { total, scale } = layout.value
   const width = Math.min(VB_W, Math.max(420, total * scale + 100))
@@ -230,6 +236,8 @@ watch(
     ref="svg"
     class="cv"
     :viewBox="viewBox"
+    :class="{ 'cv--wide': wide }"
+    :style="wide ? { minWidth: span * 0.65 + 'px', minHeight: '188px' } : null"
     preserveAspectRatio="xMidYMid meet"
   >
     <defs>
@@ -245,7 +253,14 @@ watch(
         <path d="M0,0 L8,4 L0,8 Z" fill="context-stroke" />
       </marker>
     </defs>
-    <text v-if="state?.note" :x="VB_W / 2" y="52" class="cv__note">{{ state.note }}</text>
+    <text
+      v-if="state?.note"
+      :x="wide ? layout.startX + layout.total / 2 : VB_W / 2"
+      :y="wide ? 94 : 52"
+      class="cv__note"
+    >
+      {{ state.note }}
+    </text>
 
     <!-- 连线 -->
     <g>
@@ -276,7 +291,13 @@ watch(
 
     <path v-if="proposed" :d="proposed" class="proposal" :marker-end="`url(#${arrowId})`" />
     <!-- 节点 -->
-    <g v-for="n in items" :key="n.id" :data-node-id="n.id" v-bind="nodeInteraction(n)">
+    <g
+      v-for="n in items"
+      :key="n.id"
+      :data-node-id="n.id"
+      :data-follow="n.on || n.fresh ? '' : null"
+      v-bind="nodeInteraction(n)"
+    >
       <rect :x="n.x - 6" :y="n.y - 6" :width="n.w + 12" height="56" rx="7" class="selection-ring" />
       <rect
         :x="n.x"
@@ -298,9 +319,9 @@ watch(
           class="cv__div"
         />
         <line
-          :x1="n.x + (PTR_W + DATA_W) * layout.scale"
+          :x1="n.x + (PTR_W + dataWidth) * layout.scale"
           :y1="n.y"
-          :x2="n.x + (PTR_W + DATA_W) * layout.scale"
+          :x2="n.x + (PTR_W + dataWidth) * layout.scale"
           :y2="n.y + 44"
           class="cv__div"
         />
@@ -312,13 +333,13 @@ watch(
           :class="{ 'is-changed': changed(n.id, 'prior') }"
         />
         <circle
-          :cx="n.x + (PTR_W + DATA_W + PTR_W * 0.5) * layout.scale"
+          :cx="n.x + (PTR_W + dataWidth + PTR_W * 0.5) * layout.scale"
           :cy="n.y + 22"
           r="3"
           class="cv__dot"
           :class="{ 'is-changed': changed(n.id, 'next') }"
         />
-        <text :x="n.x + (PTR_W + DATA_W / 2) * layout.scale" :y="n.y + 28" class="cv__val">
+        <text :x="n.x + (PTR_W + dataWidth / 2) * layout.scale" :y="n.y + 28" class="cv__val">
           {{ n.val }}
         </text>
       </template>
@@ -326,15 +347,15 @@ watch(
       <!-- 单链表：右侧指针区一点 -->
       <template v-else>
         <line
-          :x1="n.x + DATA_W * layout.scale"
+          :x1="n.x + dataWidth * layout.scale"
           :y1="n.y"
-          :x2="n.x + DATA_W * layout.scale"
+          :x2="n.x + dataWidth * layout.scale"
           :y2="n.y + 44"
           class="cv__div"
         />
         <text
           v-if="teaching && n.next === null"
-          :x="n.x + (DATA_W + PTR_W * 0.5) * layout.scale"
+          :x="n.x + (dataWidth + PTR_W * 0.5) * layout.scale"
           :y="n.y + 26"
           class="cv__nil"
           :class="{ 'is-changed': changed(n.id, 'next') }"
@@ -343,14 +364,14 @@ watch(
         </text>
         <circle
           v-else
-          :cx="n.x + (DATA_W + PTR_W * 0.5) * layout.scale"
+          :cx="n.x + (dataWidth + PTR_W * 0.5) * layout.scale"
           :cy="n.y + 22"
           r="3"
           class="cv__dot"
           :class="{ 'is-changed': changed(n.id, 'next') }"
         />
         <text
-          :x="n.x + (DATA_W / 2) * layout.scale"
+          :x="n.x + (dataWidth / 2) * layout.scale"
           :y="n.y + 28"
           class="cv__val"
           :style="{ fontSize: teaching ? Math.max(9, 16 * layout.scale) + 'px' : undefined }"
@@ -368,6 +389,7 @@ watch(
       v-if="!teaching && !circular && items.length"
       :x="items[items.length - 1].x + items[items.length - 1].w + 34"
       :y="layout.y + 28"
+      text-anchor="middle"
       class="cv__null"
     >
       NULL
@@ -556,5 +578,11 @@ watch(
   height: 100%;
   font-size: 14px;
   color: var(--cv-ink-60);
+}
+.cv--wide .cv__val,
+.cv--wide .cv__ptr,
+.cv--wide .cv__null,
+.cv--wide .cv__note {
+  font-size: 20px !important;
 }
 </style>

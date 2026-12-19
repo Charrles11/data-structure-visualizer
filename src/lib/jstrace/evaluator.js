@@ -37,6 +37,42 @@ function makeRuntimeError(ErrorType, message) {
   return error
 }
 
+const unavailableGlobals = new Set([
+  'Promise',
+  'JSON',
+  'Date',
+  'RegExp',
+  'WeakMap',
+  'WeakSet',
+  'Symbol',
+  'BigInt',
+  'Proxy',
+  'Reflect',
+  'Uint8Array',
+  'Int32Array',
+  'Float64Array',
+  'ArrayBuffer',
+  'window',
+  'document',
+  'fetch',
+  'setTimeout',
+  'setInterval',
+  'console',
+  'Math',
+  'Number',
+  'String',
+  'Object',
+  'Array',
+  'Set',
+  'Map',
+  'Boolean',
+])
+function unavailable(feature) {
+  const error = new Error('Unsupported API: ' + feature)
+  error.unsupported = { feature }
+  return error
+}
+
 // Keep unbound lookup distinct from a binding whose value is undefined.
 function readIdentifier(name, vars, allowUnbound = false) {
   if (Object.hasOwn(vars, name)) {
@@ -48,6 +84,7 @@ function readIdentifier(name, vars, allowUnbound = false) {
   if (name === 'Infinity') return Infinity
   if (name === 'NaN') return NaN
   if (name === 'undefined' || allowUnbound) return undefined
+  if (unavailableGlobals.has(name)) throw unavailable(name)
   throw makeRuntimeError(ReferenceError, `${name} is not defined`)
 }
 
@@ -174,7 +211,7 @@ export function evalNode(node, vars) {
       return evalCall(node, vars)
 
     case 'ArrayExpression':
-      return node.elements.map((el) => (el ? evalNode(el, vars) : undefined))
+      return evalElements(node.elements, vars)
 
     case 'ObjectExpression': {
       const obj = {}
@@ -183,8 +220,16 @@ export function evalNode(node, vars) {
           const spread = evalNode(prop.argument, vars)
           if (typeof spread === 'object' && spread !== null) Object.assign(obj, spread)
         } else {
-          const key = prop.key.type === 'Identifier' ? prop.key.name : evalNode(prop.key, vars)
-          obj[key] = evalNode(prop.value, vars)
+          const key =
+            !prop.computed && prop.key.type === 'Identifier'
+              ? prop.key.name
+              : evalNode(prop.key, vars)
+          Object.defineProperty(obj, key, {
+            value: evalNode(prop.value, vars),
+            writable: true,
+            enumerable: true,
+            configurable: true,
+          })
         }
       }
       return obj
@@ -198,8 +243,14 @@ export function evalNode(node, vars) {
       return createFuncFromNode(node, vars)
 
     case 'NewExpression': {
+      const name = node.callee.type === 'Identifier' ? node.callee.name : null
+      if (name && !Object.hasOwn(vars, name)) {
+        if (name === 'Array') return makeArray(evalElements(node.arguments, vars))
+        if (name === 'Set') return new Set(...evalElements(node.arguments, vars))
+        if (name === 'Map') return new Map(...evalElements(node.arguments, vars))
+      }
       const ctor = evalNode(node.callee, vars)
-      const args = node.arguments.map((a) => evalNode(a, vars))
+      const args = evalElements(node.arguments, vars)
       if (typeof ctor === 'function') return ctor(...args)
       return {}
     }
@@ -509,6 +560,32 @@ export function evalMember(node, vars) {
   return obj[prop]
 }
 
+// 数组字面量与参数列表按源代码顺序求值。空槽不创建属性，展开时则使用迭代器的值。
+export function evalElements(elements, vars) {
+  const result = []
+  for (const element of elements) {
+    if (!element) {
+      result.length++
+    } else if (element.type === 'SpreadElement') {
+      const iterable = evalNode(element.argument, vars)
+      if (typeof iterable?.[Symbol.iterator] !== 'function')
+        throw makeRuntimeError(TypeError, 'Spread value is not iterable')
+      for (const value of iterable) result.push(value)
+    } else {
+      result.push(evalNode(element, vars))
+    }
+  }
+  return result
+}
+
+// 限制教学轨迹中单次预分配的快照大小。
+function checkArrayLength(length) {
+  if (length > 32768) throw makeRuntimeError(RangeError, '数组预分配最多支持 32768 项')
+}
+function makeArray(args) {
+  if (args.length === 1 && typeof args[0] === 'number') checkArrayLength(args[0])
+  return Array(...args)
+}
 export function evalCall(node, vars) {
   // console.log
   if (
@@ -527,30 +604,50 @@ export function evalCall(node, vars) {
     const builtin =
       target.type === 'Identifier' &&
       !Object.hasOwn(vars, target.name) &&
-      (target.name === 'Object' || target.name === 'Math')
+      ['Object', 'Math', 'Array'].includes(target.name)
+    if (
+      target.type === 'Identifier' &&
+      !Object.hasOwn(vars, target.name) &&
+      unavailableGlobals.has(target.name) &&
+      !builtin &&
+      !node.callee.computed
+    ) {
+      throw unavailable(target.name + '.' + node.callee.property.name)
+    }
     const obj = builtin ? null : evalNode(target, vars)
     const method = node.callee.computed
       ? evalNode(node.callee.property, vars)
       : node.callee.property.name
 
     if (builtin) {
+      if (target.name === 'Array' && ['from', 'isArray', 'of'].includes(method)) {
+        const args = evalElements(node.arguments, vars)
+        if (method === 'from') checkArrayLength(args[0]?.length)
+        return Array[method](...args)
+      }
       if (target.name === 'Object' && ['keys', 'values', 'entries'].includes(method)) {
-        return Object[method](evalNode(node.arguments[0], vars))
+        return Object[method](...evalElements(node.arguments, vars))
       }
       if (
         target.name === 'Math' &&
         Object.hasOwn(Math, method) &&
         typeof Math[method] === 'function'
       ) {
-        return Math[method](...node.arguments.map((arg) => evalNode(arg, vars)))
+        return Math[method](...evalElements(node.arguments, vars))
+      }
+      if (
+        (target.name === 'Object' && Object.hasOwn(Object, method)) ||
+        (target.name === 'Array' && (Object.hasOwn(Array, method) || method === 'fromAsync'))
+      ) {
+        throw unavailable(target.name + '.' + String(method))
       }
       throw makeRuntimeError(TypeError, `${target.name}.${String(method)} is not a function`)
     }
 
     if (obj == null) throw propertyError('read', obj, method)
 
+    const args = evalElements(node.arguments, vars)
     if (Array.isArray(obj)) {
-      const args = node.arguments.map((a) => evalNode(a, vars))
       if (method === 'push') {
         obj.push(...args)
         return obj.length
@@ -595,7 +692,6 @@ export function evalCall(node, vars) {
     }
 
     if (typeof obj === 'string') {
-      const args = node.arguments.map((a) => evalNode(a, vars))
       if (method === 'charAt') return obj.charAt(args[0])
       if (method === 'indexOf') return obj.indexOf(args[0])
       if (method === 'slice') return obj.slice(...args)
@@ -612,14 +708,12 @@ export function evalCall(node, vars) {
     }
 
     if (typeof obj === 'number') {
-      const args = node.arguments.map((a) => evalNode(a, vars))
       if (method === 'toFixed') return obj.toFixed(args[0])
       if (method === 'toString') return obj.toString(args[0])
     }
 
     // Generic method call on objects (includes class prototype methods)
     if (obj && typeof obj[method] === 'function') {
-      const args = node.arguments.map((a) => evalNode(a, vars))
       const fn = obj[method]
       if (fn._isInterpreted) {
         fn._thisBinding = obj
@@ -634,20 +728,23 @@ export function evalCall(node, vars) {
   if (node.callee.type === 'Identifier') {
     const { name } = node.callee
     if (!Object.hasOwn(vars, name)) {
-      if (name === 'parseInt') return parseInt(...node.arguments.map((a) => evalNode(a, vars)))
-      if (name === 'parseFloat') return parseFloat(evalNode(node.arguments[0], vars))
-      if (name === 'String') return String(evalNode(node.arguments[0], vars))
-      if (name === 'Number') return Number(evalNode(node.arguments[0], vars))
-      if (name === 'Boolean') return Boolean(evalNode(node.arguments[0], vars))
-      if (name === 'isNaN') return isNaN(evalNode(node.arguments[0], vars))
-      if (name === 'isFinite') return isFinite(evalNode(node.arguments[0], vars))
+      if (name === 'Array') return makeArray(evalElements(node.arguments, vars))
+      if (name === 'parseInt') return parseInt(...evalElements(node.arguments, vars))
+      if (name === 'parseFloat') return parseFloat(...evalElements(node.arguments, vars))
+      if (name === 'String') return String(...evalElements(node.arguments, vars))
+      if (name === 'Number') return Number(...evalElements(node.arguments, vars))
+      if (name === 'Boolean') return Boolean(...evalElements(node.arguments, vars))
+      if (name === 'isNaN') return isNaN(...evalElements(node.arguments, vars))
+      if (name === 'isFinite') return isFinite(...evalElements(node.arguments, vars))
     }
     const fn = readIdentifier(name, vars)
     if (typeof fn !== 'function') throw makeRuntimeError(TypeError, `${name} is not a function`)
-    return fn(...node.arguments.map((a) => evalNode(a, vars)))
+    return fn(...evalElements(node.arguments, vars))
   }
 
-  return undefined
+  const fn = evalNode(node.callee, vars)
+  if (typeof fn !== 'function') throw makeRuntimeError(TypeError, 'Expression is not a function')
+  return fn(...evalElements(node.arguments, vars))
 }
 
 const functionScopes = new WeakMap()
@@ -1105,7 +1202,7 @@ export function execStmtSimple(stmt, vars) {
       try {
         return execStmtSimple(stmt.block, vars)
       } catch (error) {
-        if (!stmt.handler) throw error
+        if (!stmt.handler || error?.unsupported) throw error
         const { scope, names } = enterCatchScope(stmt.handler, error, vars)
         try {
           return execStmtSimple(stmt.handler.body, scope)

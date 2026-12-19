@@ -196,6 +196,11 @@ defineExpose({ focusFeedback, focusAnswer })
 .guided-quiz__options input {
   accent-color: var(--primary);
 }
+.guided-quiz :is(button, a, h2, h3):focus-visible,
+.guided-quiz__options label:has(input:focus-visible) {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
 .guided-quiz__options label:has(input:checked) {
   background: var(--primary-soft);
   border-color: var(--primary);

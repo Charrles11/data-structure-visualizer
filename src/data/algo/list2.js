@@ -1,7 +1,7 @@
 /**
  * 线性表 · 后 3 个：循环单链表 / 循环双链表 / 静态链表
  */
-import { withIntegerInput, recorder } from './_util'
+import { statementIndex, withIntegerInput, recorder } from './_util'
 
 /* ---------- 循环单链表：尾节点 next 指回头 ---------- */
 const circCode = [
@@ -23,11 +23,20 @@ const circCode = [
   '    pTail->next = s;              // ② 尾指向新节点（再断前）',
   '}',
   '',
-  '// 遍历：走到 p 的前驱为止（p 为起点）',
-  'LNode *p = pHead->next;',
-  'while (p != pHead) {              // 判断条件从 NULL 变成 pHead',
-  '    visit(p);',
-  '    p = p->next;',
+  '// 从首元开始，回到头结点时结束遍历',
+  'void Traverse(LinkList pHead) {',
+  '    LNode *p = pHead->next;',
+  '    while (p != pHead) {              // 判断条件从 NULL 变成 pHead',
+  '        visit(p);',
+  '        p = p->next;',
+  '    }',
+  '}',
+  '',
+  'void DeleteFirst(LinkList pHead) {',
+  '    LNode *first = pHead->next;',
+  '    if (first == pHead) return;',
+  '    pHead->next = first->next;  // 绕过首元，保持闭环',
+  '    FreeNode(first);',
   '}',
 ]
 
@@ -42,15 +51,12 @@ function buildCircular(vals) {
   const tailId = nodes[nodes.length - 1].id
 
   r.add(
-    2,
+    statementIndex(circCode, 'if (pHead == NULL)'),
     '先把普通单链表建好：头结点后面依次是 ' + vals.join(' → ') + '，尾节点 next 是 NULL。',
     {
       kind: 'linked',
       nodes: nodes.map((n) => ({ ...n })),
-      pointers: [
-        { id: 0, label: 'pHead', tone: 'pri' },
-        { id: tailId, label: 'pTail', tone: 'gold' },
-      ],
+      pointers: [{ id: 0, label: 'pHead', tone: 'pri' }],
       note: '还是一棵普通的单链表',
     },
     [
@@ -60,7 +66,7 @@ function buildCircular(vals) {
   )
 
   r.add(
-    4,
+    statementIndex(circCode, 'while (pTail->next != NULL)'),
     '找尾节点：从头结点出发一直 next，直到 next 为 NULL。pTail 顺着链走。',
     {
       kind: 'linked',
@@ -78,8 +84,8 @@ function buildCircular(vals) {
   looped[looped.length - 1].next = 0
 
   r.add(
-    6,
-    '把尾节点的 next 改成头结点，链成环。这一步做完，「尾」这个概念就不存在了——从任何节点出发都能走遍全表。',
+    statementIndex(circCode, 'pTail->next = pHead;'),
+    '尾节点的 next 指向头结点，形成闭环。相对头结点而言，它的前驱仍是尾节点。',
     {
       kind: 'linked',
       circular: true,
@@ -94,7 +100,7 @@ function buildCircular(vals) {
   )
 
   r.add(
-    11,
+    statementIndex(circCode, 'while (p != pHead)'),
     '遍历时判断条件变了：以前是 p != NULL，现在是 p != pHead。写错就会死循环，这是循环链表最容易栽的坑。',
     {
       kind: 'linked',
@@ -116,7 +122,7 @@ function buildCircular(vals) {
   grown.push({ id: newId, val: 'X', head: false, next: null })
 
   r.add(
-    13,
+    statementIndex(circCode, 'while (pTail->next != pHead)'),
     `成环以后再尾插，比普通链表多一个坑：新节点的 next 不能写 NULL，必须指回头结点，否则环就断了。先找尾——注意循环条件是 pTail->next != pHead，不是 != NULL，写错就是死循环。`,
     {
       kind: 'linked',
@@ -138,8 +144,8 @@ function buildCircular(vals) {
 
   grown[newId].next = 0
   r.add(
-    15,
-    '① 先让新节点的 next 指回头结点。这一步必须在前——如果先把尾节点改指新节点，就再也找不到头了。',
+    statementIndex(circCode, 's->next = pHead;'),
+    '① 先让新节点的 next 指回头结点。先接好后继，下一步改尾指针时环仍闭合。若先改尾指针，环会暂时断开，但 pHead 仍指向头结点。',
     {
       kind: 'linked',
       circular: true,
@@ -153,15 +159,18 @@ function buildCircular(vals) {
 
   grown[tailId].next = newId
   r.add(
-    16,
+    statementIndex(circCode, 'pTail->next = s;'),
     '② 再让原来的尾节点指向新节点。现在链是 ' +
       vals.join(' → ') +
-      ' → X → 回头，环仍然闭合，新节点成了新的尾。',
+      ' → X → 回头，环仍然闭合。s 是新尾，局部变量 pTail 仍指向原尾。',
     {
       kind: 'linked',
       circular: true,
       nodes: grown.map((n) => ({ ...n })),
-      pointers: [{ id: newId, label: 'pTail', tone: 'gold' }],
+      pointers: [
+        { id: tailId, label: 'pTail', tone: 'gold' },
+        { id: newId, label: 's', tone: 'cyan' },
+      ],
       note: '尾插完成，新节点成为新的尾',
       active: newId,
     },
@@ -178,7 +187,7 @@ function buildCircular(vals) {
   after.splice(delId, 1)
 
   r.add(
-    11,
+    statementIndex(circCode, 'pHead->next = first->next;'),
     `删除首元节点：让头结点的 next 跳过 ${vals[0]} 指向下一个。循环链表里删首元不用特判「删除后表空」——因为头结点还在，环永远闭合，空表就是 pHead->next == pHead。这是头结点带来的最大便利。`,
     {
       kind: 'linked',

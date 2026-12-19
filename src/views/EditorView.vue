@@ -7,6 +7,7 @@
  *
  * 只用浏览器本地执行，代码不外传；步数封顶 900 步，死循环会自己停。
  */
+import { appStorage } from '../lib/appStorage.js'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Play, ChevronDown, Terminal, CircleAlert, Eraser } from 'lucide-vue-next'
 import VisualCanvas from '@/components/VisualCanvas.vue'
@@ -28,8 +29,8 @@ import {
 
 const player = usePlayerStore()
 const ui = useUiStore()
-const loadedDraft = loadEditorSource(DRAFT_KEY)
-const loadedSuccess = loadEditorSource(LAST_SUCCESS_KEY)
+const loadedDraft = loadEditorSource(DRAFT_KEY, appStorage)
+const loadedSuccess = loadEditorSource(LAST_SUCCESS_KEY, appStorage)
 const code = ref(loadedDraft.record?.code ?? defaultSample.code)
 const sampleId = ref(loadedDraft.record?.sampleId ?? defaultSample.id)
 const lastSuccess = ref(loadedSuccess.record ?? null)
@@ -55,6 +56,7 @@ const undoDraft = ref(null)
 const diagnostic = ref(null)
 const diagnosticHeading = ref(null)
 const confirmDialog = ref(null)
+const supportDialog = ref(null)
 const pendingReplacement = ref(null)
 const renderedCode = ref(null)
 const dirty = computed(() => renderedCode.value !== null && code.value !== renderedCode.value)
@@ -112,7 +114,7 @@ const KW = new Set(
   ),
 )
 const BUILTIN = new Set(
-  'Math console Array Object String Number Boolean JSON Map Set Promise parseInt parseFloat isNaN push pop shift unshift splice slice concat join reverse sort map filter reduce forEach indexOf includes length charCodeAt split'.split(
+  'Math console Array Object String Number Boolean Map Set parseInt parseFloat isNaN push pop shift unshift splice slice concat join reverse sort map filter reduce forEach indexOf includes length charCodeAt split'.split(
     ' ',
   ),
 )
@@ -186,18 +188,22 @@ const rows = computed(() =>
 )
 
 /* ---------------- 运行 ---------------- */
+function openSupport() {
+  player.pause()
+  supportDialog.value?.showModal()
+}
+
 function run() {
   player.pause()
   const source = { code: code.value, sampleId: sampleId.value }
   const res = runCode(source.code, { maxSteps: MAX_STEPS })
 
   if (res.diagnostic) {
-    const { kind, message, hint, line, column } = res.diagnostic
-    const partialFrames = kind === 'runtime' ? res.frames.length : 0
-    if (partialFrames) {
-      renderedCode.value = source.code
-      player.loadFrames(res.frames, res.codeLines)
-    }
+    const { message, hint, line, column } = res.diagnostic
+    const partialFrames = res.frames.length
+    // 本次失败只能播放本次已执行的帧。可恢复的成功源码由 lastSuccess 单独保存。
+    renderedCode.value = partialFrames ? source.code : null
+    player.loadFrames(partialFrames ? res.frames : [], lines.value)
     diagnostic.value = {
       label: message,
       hint,
@@ -226,7 +232,7 @@ function run() {
       successStatus.value !== 'saved')
   ) {
     lastSuccess.value = source
-    successStatus.value = saveEditorSource(LAST_SUCCESS_KEY, source)
+    successStatus.value = saveEditorSource(LAST_SUCCESS_KEY, source, appStorage)
   }
   renderedCode.value = source.code
   player.loadFrames(res.frames, res.codeLines)
@@ -349,6 +355,7 @@ let tabExits = false
 /* 全局快捷键：不在输入框里时接管方向键与空格 */
 function onGlobalKey(e) {
   if (
+    supportDialog.value?.open ||
     confirmDialog.value?.open ||
     e.defaultPrevented ||
     e.altKey ||
@@ -383,7 +390,11 @@ function flushDraft() {
   if (draftTimer === null) return
   clearTimeout(draftTimer)
   draftTimer = null
-  draftStatus.value = saveEditorSource(DRAFT_KEY, { code: code.value, sampleId: sampleId.value })
+  draftStatus.value = saveEditorSource(
+    DRAFT_KEY,
+    { code: code.value, sampleId: sampleId.value },
+    appStorage,
+  )
 }
 
 watch(
@@ -428,70 +439,73 @@ onBeforeUnmount(() => {
 <template>
   <div class="ed">
     <!-- 顶部工具条 -->
-    <header class="ed__bar">
-      <div class="ed__title">
-        <div>
-          <h1>自定义代码转动画</h1>
-          <p>写一段 JS，逐帧看数组怎么动 · 纯本地执行，代码不出浏览器</p>
-        </div>
-      </div>
-
-      <div class="ed__actions">
-        <div class="ed__picker">
-          <select :value="selectedSample" aria-label="选择示例" @change="pickSample">
-            <option value="" disabled>当前草稿</option>
-            <option v-for="s in samples" :key="s.id" :value="s.id">{{ s.name }}</option>
-          </select>
-          <ChevronDown :size="14" class="ed__picker-ico" />
+    <div class="ed__tools">
+      <header class="ed__bar">
+        <div class="ed__title">
+          <div>
+            <h1>自定义代码转动画</h1>
+            <p>写一段 JS，逐帧看数组怎么动 · 纯本地执行，代码不出浏览器</p>
+          </div>
         </div>
 
+        <div class="ed__actions">
+          <div class="ed__picker">
+            <select :value="selectedSample" aria-label="选择示例" @change="pickSample">
+              <option value="" disabled>当前草稿</option>
+              <option v-for="s in samples" :key="s.id" :value="s.id">{{ s.name }}</option>
+            </select>
+            <ChevronDown :size="14" class="ed__picker-ico" />
+          </div>
+
+          <button
+            class="ed__btn ed__btn--ghost"
+            type="button"
+            :disabled="!code"
+            @click="requestReplacement({ code: '', sampleId })"
+          >
+            <Eraser :size="15" />
+            <span>清空</span>
+          </button>
+
+          <button class="ed__btn ed__btn--run" type="button" @click="run">
+            <Play :size="15" fill="currentColor" />
+            <span>运行代码</span>
+          </button>
+        </div>
+      </header>
+
+      <div class="ed__status">
+        <div v-if="narrow" class="ed__tabs" role="group" aria-label="代码实验视图">
+          <button type="button" :aria-pressed="pane === 'code'" @click="pane = 'code'">代码</button>
+          <button type="button" :aria-pressed="pane === 'result'" @click="pane = 'result'">
+            结果
+          </button>
+        </div>
+        <span role="status">{{
+          dirty
+            ? '代码已改，重新运行后更新结果'
+            : player.total
+              ? `已生成 ${player.total} 帧`
+              : diagnostic?.error
+                ? '本次运行未生成可播放的步骤'
+                : '运行后可单步查看结果'
+        }}</span>
+        <button v-if="undoDraft" type="button" class="ed__text-action" @click="restoreDraft">
+          撤销替换
+        </button>
         <button
-          class="ed__btn ed__btn--ghost"
+          v-if="canRestoreSuccess"
           type="button"
-          :disabled="!code"
-          @click="requestReplacement({ code: '', sampleId })"
+          class="ed__text-action"
+          @click="restoreSuccess"
         >
-          <Eraser :size="15" />
-          <span>清空</span>
+          回到上次能运行的代码
         </button>
-
-        <button class="ed__btn ed__btn--run" type="button" @click="run">
-          <Play :size="15" fill="currentColor" />
-          <span>运行代码</span>
-        </button>
+        <span v-if="storageMessage" class="ed__storage-message" role="status">{{
+          storageMessage
+        }}</span>
       </div>
-    </header>
-
-    <div class="ed__status">
-      <div v-if="narrow" class="ed__tabs" role="group" aria-label="代码实验视图">
-        <button type="button" :aria-pressed="pane === 'code'" @click="pane = 'code'">代码</button>
-        <button type="button" :aria-pressed="pane === 'result'" @click="pane = 'result'">
-          结果
-        </button>
-      </div>
-      <span role="status">{{
-        dirty
-          ? '代码已改，重新运行后更新结果'
-          : player.total
-            ? `已生成 ${player.total} 帧`
-            : '运行后可单步查看结果'
-      }}</span>
-      <button v-if="undoDraft" type="button" class="ed__text-action" @click="restoreDraft">
-        撤销替换
-      </button>
-      <button
-        v-if="canRestoreSuccess"
-        type="button"
-        class="ed__text-action"
-        @click="restoreSuccess"
-      >
-        回到上次能运行的代码
-      </button>
-      <span v-if="storageMessage" class="ed__storage-message" role="status">{{
-        storageMessage
-      }}</span>
     </div>
-
     <div class="ed__main" :class="{ 'ed__main--diagnostic': diagnostic }">
       <section
         v-if="diagnostic"
@@ -547,6 +561,14 @@ onBeforeUnmount(() => {
               第 {{ i + 1 }} 行
             </option>
           </select>
+          <button
+            type="button"
+            class="ed__text-action ed__support"
+            aria-haspopup="dialog"
+            @click="openSupport"
+          >
+            支持范围
+          </button>
           <span class="ed__file-meta">{{ lineCount }} 行</span>
         </div>
 
@@ -608,7 +630,9 @@ onBeforeUnmount(() => {
             </p>
 
             <div v-if="!player.frames.length" class="ed__blank">
-              <p>点击「运行代码」生成执行步骤</p>
+              <p>
+                {{ diagnostic?.error ? '请修正错误后重新运行' : '点击「运行代码」生成执行步骤' }}
+              </p>
             </div>
             <div v-else-if="!hasArray" class="ed__noarr">
               这一帧里没有数组变量，下方「变量」条看标量变化
@@ -626,7 +650,10 @@ onBeforeUnmount(() => {
               <em>{{ logs.length }}</em>
             </header>
             <div class="ed__log">
-              <div v-if="!logs.length" class="ed__log-empty">
+              <div v-if="diagnostic?.error && !player.total" class="ed__log-empty">
+                本次运行没有输出
+              </div>
+              <div v-else-if="!logs.length" class="ed__log-empty">
                 <span class="ed__log-kicker">console 还没有输出</span>
                 <p>程序里加一行 <code>console.log(arr)</code>，每一帧的值会打印到这里。</p>
                 <p class="ed__log-tip">
@@ -649,6 +676,24 @@ onBeforeUnmount(() => {
       @reduce="ui.setReducedMotion"
     />
 
+    <dialog ref="supportDialog" aria-labelledby="support-title" class="ed__confirm">
+      <h2 id="support-title">JavaScript 教学子集</h2>
+      <p>
+        可使用变量、条件、循环、同步函数与普通对象。数组支持展开、Array.from、fill 和排序。用 push
+        入队、shift 出队，用 pop 出栈。
+      </p>
+      <p>
+        可用 new Map() 的 set、get、has 和 new Set() 的 add、has。用 console.log(...)
+        输出结果，画布最多展示 24 个数组元素。
+      </p>
+      <p>
+        暂不支持模块、异步函数、Promise、生成器、可选链、JSON、浏览器页面操作和网络请求。只运行当前脚本，最多生成
+        {{ MAX_STEPS }} 步。
+      </p>
+      <form method="dialog" class="ed__confirm-actions">
+        <button type="submit" class="ed__btn ed__btn--run" autofocus>知道了</button>
+      </form>
+    </dialog>
     <dialog
       ref="confirmDialog"
       class="ed__confirm"
@@ -977,6 +1022,21 @@ onBeforeUnmount(() => {
   color: var(--text1);
 }
 
+.ed__support {
+  white-space: nowrap;
+  flex: none;
+}
+.line-picker {
+  min-width: 0;
+}
+@media (max-width: 460px) {
+  .ed__file-meta {
+    display: none;
+  }
+  .ed__support {
+    margin-left: auto;
+  }
+}
 .ed__file-meta {
   margin-left: auto;
   font-size: 11.5px;
@@ -1452,6 +1512,59 @@ onBeforeUnmount(() => {
   .ed__file {
     height: 36px;
     padding: 0 12px;
+  }
+}
+
+.ed__tools {
+  display: contents;
+}
+
+/* 横屏把运行操作和视图切换放在一行，保留数组和下标的可视空间。 */
+@media (min-width: 540px) and (max-width: 900px) and (max-height: 450px) {
+  .ed__tools {
+    display: flex;
+    flex: none;
+    align-items: center;
+    padding: 4px 10px;
+    gap: 10px;
+  }
+  .ed__title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .ed__bar {
+    flex: 1 1 55%;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+  }
+  .ed__status {
+    flex: 1 1 45%;
+    padding: 0;
+    min-width: 0;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    white-space: nowrap;
+  }
+  .ed__main {
+    padding-top: 2px;
+  }
+  .ed__canvas {
+    aspect-ratio: auto;
+    height: clamp(128px, calc(100dvh - 220px), 184px);
+  }
+  .ed__canvas :deep(.cvw) {
+    align-items: center;
+    overflow-y: hidden;
+  }
+  .ed__desc {
+    top: 2px;
+    padding-block: 2px;
+    max-height: 36px;
+    overflow: auto;
   }
 }
 </style>

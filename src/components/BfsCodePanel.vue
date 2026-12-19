@@ -70,7 +70,7 @@ async function copyCpp() {
         伪代码
       </button>
       <button type="button" :aria-pressed="mode === 'cpp'" @click="setMode('cpp')">
-        C++17 对照
+        C++17 可编译示例
       </button>
     </div>
     <ol

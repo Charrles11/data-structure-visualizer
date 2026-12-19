@@ -4,7 +4,7 @@
  *   队列-顺序表 / 队列-链表-带头 / 队列-链表-不带头 /
  *   队列-顺序表-循环队列 / 队列-双端队列
  */
-import { withIntegerInput, recorder, arrState } from './_util'
+import { statementIndex, withIntegerInput, recorder, arrState } from './_util'
 
 /* ============================ 栈-顺序表 ============================ */
 const sqStackCode = [
@@ -476,6 +476,7 @@ const dequeCode = [
   '    ElemType data[MAXSIZE];',
   '    int front, rear;',
   '} Deque;',
+  'Deque D = {{}, 3, 3}; // 初始 front = rear = 3，保留一个空槽',
   '',
   'bool PushFront(Deque &D, ElemType x) {',
   '    if ((D.front - 1 + MAXSIZE) % MAXSIZE == D.rear) return false;',
@@ -489,6 +490,9 @@ const dequeCode = [
   '    D.data[D.rear] = x;',
   '    D.rear = (D.rear + 1) % MAXSIZE;',
   '    return true;',
+  '}',
+  'int Length(const Deque &D) {',
+  '    return (D.rear - D.front + MAXSIZE) % MAXSIZE;',
   '}',
 ]
 
@@ -509,7 +513,7 @@ function buildDeque(vals) {
     })
 
   r.add(
-    5,
+    statementIndex(dequeCode, 'Deque D ='),
     '双端队列 front 和 rear 都能动：从队头进 front 左移，从队尾进 rear 右移。它既能当栈用，也能当队列用。',
     snap(),
     [
@@ -521,10 +525,19 @@ function buildDeque(vals) {
   vals.forEach((v) => {
     const slot = rear
     arr[slot] = v
+    r.add(
+      statementIndex(dequeCode, 'D.data[D.rear]'),
+      `PushRear(${v})：将 ${v} 写到 data[${slot}]，rear 暂不移动。`,
+      snap({ highlight: [slot] }),
+      [
+        { k: 'rear', v: String(rear) },
+        { k: 'x', v: String(v) },
+      ],
+    )
     rear = (rear + 1) % max
     r.add(
-      13,
-      `PushRear(${v})：放到 data[${slot}]，rear 右移。和普通队列一样。`,
+      statementIndex(dequeCode, 'D.rear = (D.rear'),
+      `PushRear(${v})：rear 从 ${slot} 移到 (${slot} + 1) % 8 = ${rear}，指向下一写入位置。`,
       snap({ highlight: [slot] }),
       [{ k: 'rear', v: String(rear) }],
     )
@@ -533,10 +546,19 @@ function buildDeque(vals) {
   // 队头进 2 个
   ;[5, 1].forEach((v) => {
     front = (front - 1 + max) % max
+    r.add(
+      statementIndex(dequeCode, 'D.front = (D.front'),
+      `PushFront(${v})：front 先按模 8 左移到 ${front}，尚未写入。`,
+      snap({ highlight: [front] }),
+      [
+        { k: 'front', v: String(front) },
+        { k: 'x', v: String(v) },
+      ],
+    )
     arr[front] = v
     r.add(
-      7,
-      `PushFront(${v})：front 先左移再存。注意下标减到负数要加 MAXSIZE 再取模，否则越界。`,
+      statementIndex(dequeCode, 'D.data[D.front]'),
+      `PushFront(${v})：将 ${v} 放入 data[${front}]，它成为新队头。`,
       snap({ highlight: [front] }),
       [{ k: 'front', v: String(front) }],
     )
@@ -546,10 +568,15 @@ function buildDeque(vals) {
     { length: (rear - front + max) % max },
     (_, index) => arr[(front + index) % max],
   )
-  r.add(5, `现在队列里顺序是 ${contents.join(' → ')}：队头进的两个排在最前面。`, snap(), [
-    { k: '元素', v: contents.join(',') },
-    { k: '长度', v: String(contents.length) },
-  ])
+  r.add(
+    statementIndex(dequeCode, 'return (D.rear - D.front'),
+    `现在队列里顺序是 ${contents.join(' → ')}：队头进的两个排在最前面。`,
+    snap(),
+    [
+      { k: '元素', v: contents.join(',') },
+      { k: '长度', v: String(contents.length) },
+    ],
+  )
 
   return r.frames
 }

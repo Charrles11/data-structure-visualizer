@@ -17,36 +17,20 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['inspect', 'visit'])
-const languages = [
-  { id: 'c', label: 'C' },
-  { id: 'cpp', label: 'C++' },
-  { id: 'java', label: 'Java' },
-  { id: 'python', label: 'Python' },
-]
+const languageLabels = { c: 'C', cpp: 'C++' }
 const selected = ref('c')
-const lastCodeLanguage = ref('c')
-const selector = ref(null)
 const body = ref(null)
 const listings = computed(() => makeCodeListings(props.lesson, props.lines))
+const languages = computed(() => Object.keys(listings.value))
 const language = computed({
-  get: () =>
-    selected.value === 'c' && !listings.value.c && listings.value.cpp ? 'cpp' : selected.value,
+  get: () => (listings.value[selected.value] ? selected.value : languages.value[0]),
   set: (value) => {
+    if (!listings.value[value]) return
     emit('inspect')
     selected.value = value
-    if (listings.value[value]) lastCodeLanguage.value = value
   },
 })
 const listing = computed(() => listings.value[language.value])
-const languageLabel = computed(() => languages.find(({ id }) => id === language.value).label)
-const returnLanguage = computed(() =>
-  listings.value[lastCodeLanguage.value] ? lastCodeLanguage.value : 'cpp',
-)
-
-function returnToCode() {
-  language.value = returnLanguage.value
-  selector.value?.focus()
-}
 
 const KEYWORDS =
   /^(if|else|for|while|do|switch|case|default|break|continue|return|typedef|struct|void|int|char|float|double|long|short|bool|unsigned|const|static|sizeof|extern|using|namespace|nullptr|NULL|true|false|define|include)$/
@@ -163,7 +147,7 @@ watch(
   <div class="cp">
     <div class="cp__tabs">
       <select
-        ref="selector"
+        v-if="languages.length"
         @pointerdown="emit('inspect')"
         @keydown.enter="emit('inspect')"
         @keydown.space="emit('inspect')"
@@ -171,33 +155,15 @@ watch(
         class="cp__lang"
         aria-label="选择代码语言"
       >
-        <option
-          v-for="item in languages"
-          :key="item.id"
-          :value="item.id"
-          :disabled="item.id === 'c' && !listings.c"
-        >
-          {{ item.id === 'c' && !listings.c ? 'C（暂无）' : item.label }}
-        </option>
+        <option v-for="id in languages" :key="id" :value="id">{{ languageLabels[id] }}</option>
       </select>
-      <small v-if="listing" class="cp__tip">点行跳至下次执行</small>
+      <small v-if="listing" class="cp__tip">教学片段 · 点行跳转</small>
       <span v-if="listing && currentLine >= 0" class="cp__location"
         >第 {{ currentLine + listing.lineOffset + 1 }} 行</span
       >
     </div>
 
-    <div v-if="!listing" class="cp__placeholder">
-      <p role="status">当前演示暂无 {{ languageLabel }} 代码。</p>
-      <button
-        v-if="listings[returnLanguage]"
-        type="button"
-        class="btn btn--ghost"
-        @click="returnToCode"
-      >
-        返回 {{ returnLanguage === 'c' ? 'C' : 'C++' }} 代码
-      </button>
-    </div>
-
+    <div v-if="!listing" class="cp__placeholder" role="status">本课暂无教学片段。</div>
     <div v-else ref="body" class="cp__body">
       <div class="cp__gutter">
         <span v-for="r in rows" :key="r.i" class="cp__num" :class="{ 'is-on': r.on }">{{
@@ -391,14 +357,16 @@ watch(
   color: var(--text3);
 }
 
-.cp__placeholder .btn {
-  align-self: flex-start;
-}
-
-.cp__placeholder p {
-  margin: 0;
+@media (max-width: 380px) {
+  .cp__lang {
+    min-width: 68px;
+  }
+  .cp__tip {
+    font-size: 11px;
+    margin-inline: 4px;
+  }
+  .cp__location {
+    font-size: 12px;
+  }
 }
 </style>
-
-@media (max-width: 900px) { .cp__code { font-size: 11.5px; line-height: 1.72; } .cp__head { padding:
-6px 10px; } }

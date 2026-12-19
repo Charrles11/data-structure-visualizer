@@ -1,4 +1,4 @@
-import { defaultStorage } from './learningProgress'
+import { appStorage } from '../lib/appStorage.js'
 import { buildLinkedInsertTrack } from '@/algorithms/linked-list-workbench'
 import { lomutoWorkbenchDemo } from '@/algorithms/quicksort-lomuto-workbench'
 
@@ -12,7 +12,7 @@ const key = (slug) => 'tuzhan.progress.v1.' + slug
 export function loadTrackProgress(slug) {
   if (!Object.hasOwn(courses, slug)) return null
   try {
-    const raw = defaultStorage()?.getItem(key(slug))
+    const raw = appStorage.getItem(key(slug))
     if (!raw || raw.length > 2048) return null
     const { input, mode, cursor, updatedAt } = JSON.parse(raw)
     if (
@@ -49,7 +49,7 @@ export function saveTrackProgress(player, setup) {
   if (!Object.hasOwn(courses, slug) || !player.total) return
   const data = slug === 'linked-list-insert' ? setup : { input: { values: player.values } }
   try {
-    defaultStorage()?.setItem(
+    appStorage.setItem(
       key(slug),
       JSON.stringify({ ...data, cursor: player.cursor, updatedAt: new Date().toISOString() }),
     )

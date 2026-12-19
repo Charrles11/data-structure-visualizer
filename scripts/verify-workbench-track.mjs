@@ -506,6 +506,110 @@ try {
     },
   )
 
+  await check('目录课程与演示一致，通用工作台每种可选语言均有可定位的教学片段', async () => {
+    const { demos } = await vite.ssrLoadModule('/src/data/algo/index.js')
+    const { allAlgorithms } = await vite.ssrLoadModule('/src/data/algorithms.js')
+    assert.deepEqual(allAlgorithms.map((a) => a.slug).sort(), Object.keys(demos).sort())
+    for (const [key, d] of Object.entries(demos)) {
+      const listings = makeCodeListings(key, d.code)
+      if (key === 'bfs') {
+        assert.deepEqual(listings, {})
+        continue
+      }
+      assert.ok(listings.cpp.lines.includes('using namespace std;'), key)
+      for (const [lang, listing] of Object.entries(listings)) {
+        assert.ok(['c', 'cpp'].includes(lang))
+        assert.equal(listing.lines.length, d.code.length + listing.lineOffset)
+        for (const frame of d.build(d.def))
+          assert.ok(listing.lines[frame.line + listing.lineOffset]?.trim(), key)
+      }
+    }
+    assert.deepEqual(
+      Object.keys(makeCodeListings('linked-list-insert', demos['linked-list-insert'].code)),
+      ['cpp'],
+    )
+  })
+
+  await check('循环单链表、双端队列与基数排序的代码锚点和结构同步', async () => {
+    const { demos } = await vite.ssrLoadModule('/src/data/algo/index.js')
+    for (const [slug, demo] of Object.entries(demos)) {
+      for (const frame of demo.build(demo.def))
+        assert.ok(demo.code[frame.line]?.trim(), slug + ' 不应定位到空行')
+    }
+    for (const values of [[7], [10, 20, 30]]) {
+      const d = demos['link-circular']
+      const f = d.build(values)
+      for (const [i, code] of [
+        [3, 'while (p != pHead)'],
+        [5, 's->next = pHead;'],
+        [6, 'pTail->next = s;'],
+        [7, 'pHead->next = first->next;'],
+      ])
+        assert.ok(d.code[f[i].line].includes(code))
+      const tail = values.length
+      assert.equal(f[5].state.nodes[tail].next, 0)
+      assert.equal(f[5].state.nodes[tail + 1].next, 0)
+      assert.equal(f[6].state.nodes[tail].next, tail + 1)
+      assert.equal(f[6].state.pointers.find((p) => p.label === 'pTail').id, tail)
+      const nodes = f[7].state.nodes
+      assert.equal(nodes[0].next, 2)
+      assert.equal(nodes.at(-1).next, 0)
+      assert.deepEqual(
+        nodes.slice(1).map((n) => n.val),
+        [...values.slice(1), 'X'],
+      )
+    }
+    for (const values of [[7], [1, 2, 3, 4, 5]]) {
+      const d = demos['queue-deque']
+      const f = d.build(values)
+      let rear = 3,
+        front = 3
+      for (const [i, v] of values.entries()) {
+        const write = f[1 + i * 2],
+          move = f[2 + i * 2]
+        assert.match(d.code[write.line], /D.data\[D.rear\]/)
+        assert.equal(write.state.arr[rear], v)
+        assert.equal(write.state.queueRear, rear)
+        rear = (rear + 1) % 8
+        assert.equal(move.state.queueRear, rear)
+      }
+      for (const [i, v] of [5, 1].entries()) {
+        const move = f[1 + 2 * (values.length + i)],
+          write = f[2 + 2 * (values.length + i)]
+        front--
+        assert.equal(move.state.queueFront, front)
+        assert.equal(move.state.arr[front], null)
+        assert.equal(write.state.arr[front], v)
+        assert.match(d.code[write.line], /D.data\[D.front\]/)
+      }
+      assert.equal(f.at(-1).vars[1].v, String(values.length + 2))
+    }
+    for (const slug of [
+      'insert-sort',
+      'binary-insert-sort',
+      'shell-sort',
+      'bubble-sort',
+      'select-sort',
+    ]) {
+      const demo = demos[slug]
+      for (const values of [[5], [1, 2, 3], [3, 2, 1]]) {
+        const last = demo.build(values).at(-1)
+        const early = slug === 'bubble-sort' && values.length > 1 && values[0] === 1
+        assert.match(
+          demo.code[last.line].trim(),
+          early ? /^if \(!flag\) return;/ : /^return;/,
+          slug,
+        )
+      }
+    }
+    const d = demos['radix-sort']
+    const f = d.build([12, 21, 1000, 12])
+    assert.match(d.code[f.at(-1).line], /return;/)
+    assert.deepEqual(f.at(-1).state.arr, [12, 12, 21, 1000])
+    assert.ok(f.some((x) => x.desc.includes('千位')))
+    assert.ok(!f[0].desc.includes('低位仍然有序'))
+  })
+
   await check(
     'all basic sorting demos preserve valid inputs and reject inputs that would have been truncated',
     async () => {

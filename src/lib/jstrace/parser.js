@@ -176,69 +176,38 @@ export function friendlyError(raw, line = '?') {
   }
 }
 
-// ── Unsupported-syntax guard ────────────────────────────────────────────────
-/**
- * Walk an Acorn AST and report the first unsupported language feature.
- * Returns { ok: true } or { ok: false, message: string }.
- *
- * @param {object} ast
- * @returns {{ ok: boolean, message?: string }}
- */
+// 只检查语法节点。内置名称需结合实际作用域判断。
+const unsupportedSyntax = {
+  AwaitExpression: 'async/await',
+  YieldExpression: '生成器 yield',
+  ImportExpression: '动态导入 import()',
+  TaggedTemplateExpression: '标签模板',
+  ChainExpression: '可选链 ?.',
+}
+
 export function checkSupported(ast) {
-  /** Features we know the interpreter cannot handle */
-  const UNSUPPORTED_TYPES = {
-    AwaitExpression: 'async/await',
-    YieldExpression: 'generators (yield)',
-    ImportDeclaration: 'import statements',
-    ExportNamedDeclaration: 'export statements',
-    ExportDefaultDeclaration: 'export statements',
-    ExportAllDeclaration: 'export statements',
-    TaggedTemplateExpression: 'tagged template literals',
-    ChainExpression: 'optional chaining (?.)',
-  }
-
-  const errors = []
-
-  function walk(node) {
-    if (!node || typeof node !== 'object') return
-
-    // Async functions (async flag on function nodes)
-    if (
-      node.async === true &&
-      (node.type === 'FunctionDeclaration' ||
-        node.type === 'FunctionExpression' ||
-        node.type === 'ArrowFunctionExpression')
-    ) {
-      const line = node.loc ? node.loc.start.line : '?'
-      errors.push(`async functions (line ${line})`)
-    }
-
-    if (UNSUPPORTED_TYPES[node.type]) {
-      const line = node.loc ? node.loc.start.line : '?'
-      errors.push(`${UNSUPPORTED_TYPES[node.type]} (line ${line})`)
-    }
-
-    // Walk all child properties
-    for (const key of Object.keys(node)) {
-      if (key === 'type' || key === 'loc' || key === 'range' || key === 'start' || key === 'end')
-        continue
-      const child = node[key]
-      if (Array.isArray(child)) {
-        child.forEach((c) => {
-          if (c && typeof c === 'object' && c.type) walk(c)
-        })
-      } else if (child && typeof child === 'object' && child.type) {
-        walk(child)
+  function visit(node) {
+    if (!node || typeof node.type !== 'string') return
+    const feature = node.async
+      ? '异步函数 async'
+      : node.generator
+        ? '生成器 function*'
+        : unsupportedSyntax[node.type]
+    if (feature)
+      return {
+        ok: false,
+        feature,
+        message: 'Unsupported feature: ' + feature,
+        line: node.loc.start.line,
+        column: node.loc.start.column + 1,
+      }
+    for (const child of Object.values(node)) {
+      if (!child || typeof child !== 'object') continue
+      for (const value of Array.isArray(child) ? child : [child]) {
+        const issue = visit(value)
+        if (issue) return issue
       }
     }
   }
-
-  if (ast && ast.body) ast.body.forEach(walk)
-
-  if (errors.length === 0) return { ok: true }
-  const unique = [...new Set(errors)]
-  return {
-    ok: false,
-    message: `Unsupported feature: ${unique[0]}. This visualizer doesn't support this syntax yet.`,
-  }
+  return visit(ast) ?? { ok: true }
 }

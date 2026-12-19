@@ -1,4 +1,5 @@
 <script setup>
+import { appStorage } from '../lib/appStorage.js'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { ArrowRight, ChevronRight, Search, X } from 'lucide-vue-next'
@@ -12,7 +13,7 @@ import { useUiStore } from '@/stores/ui'
 const route = useRoute()
 const router = useRouter()
 const ui = useUiStore()
-const bfs = readContinueLearning()
+const bfs = readContinueLearning(appStorage)
 const summaries = trackSummaries()
 if (bfs) summaries.push({ ...bfs, slug: 'bfs', title: 'BFS' })
 const bySlug = new Map(summaries.map((item) => [item.slug, item]))
