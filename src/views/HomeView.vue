@@ -47,19 +47,30 @@ const homeLocation = computed(() => ({
 
 // The filters are shareable without adding a browser history entry for every keystroke.
 watch([keyword, category], () => {
-  if (route.name !== 'home' || (keyword.value === readSearch() && category.value === readCategory())) return
+  if (
+    route.name !== 'home' ||
+    (keyword.value === readSearch() && category.value === readCategory())
+  )
+    return
   void router.replace(homeLocation.value)
 })
 
-watch(() => route.fullPath, () => {
-  if (route.name !== 'home') return
-  keyword.value = readSearch()
-  category.value = readCategory()
-})
+watch(
+  () => route.fullPath,
+  () => {
+    if (route.name !== 'home') return
+    keyword.value = readSearch()
+    category.value = readCategory()
+  },
+)
 
-const matches = computed(() => catalog.filter((item) =>
-  (!category.value || item.category === category.value) && matchesAlgorithm(item, keyword.value)
-))
+const matches = computed(() =>
+  catalog.filter(
+    (item) =>
+      (!category.value || item.category === category.value) &&
+      matchesAlgorithm(item, keyword.value),
+  ),
+)
 
 function clearSearch(resetCategory = false) {
   keyword.value = ''
@@ -74,13 +85,14 @@ function rememberLesson(event, slug) {
 }
 
 onBeforeRouteLeave((to) => {
-  ui.catalogReturn = to.name === 'workbench'
-    ? {
-        location: homeLocation.value,
-        scrollY: window.scrollY,
-        lesson: activatedLesson || document.activeElement?.dataset.lesson,
-      }
-    : null
+  ui.catalogReturn =
+    to.name === 'workbench'
+      ? {
+          location: homeLocation.value,
+          scrollY: window.scrollY,
+          lesson: activatedLesson || document.activeElement?.dataset.lesson,
+        }
+      : null
 })
 
 onMounted(() => {
@@ -91,8 +103,9 @@ onMounted(() => {
   // Wait for the previous route's out-in transition before restoring the directory.
   restoreFrame = requestAnimationFrame(() => {
     if (route.name !== 'home' || ui.catalogReturn !== position) return
-    const previousLink = [...(catalogRoot.value?.querySelectorAll('[data-lesson]') ?? [])]
-      .find((link) => link.dataset.lesson === position.lesson)
+    const previousLink = [...(catalogRoot.value?.querySelectorAll('[data-lesson]') ?? [])].find(
+      (link) => link.dataset.lesson === position.lesson,
+    )
     previousLink?.focus({ preventScroll: true })
     window.scrollTo({ top: position.scrollY, behavior: 'instant' })
     ui.catalogReturn = null
@@ -108,14 +121,19 @@ onBeforeUnmount(() => cancelAnimationFrame(restoreFrame))
         <h1>算法目录</h1>
         <p>选择一个算法，逐步观察代码如何改变数据。</p>
       </div>
-      <RouterLink class="catalog__continue" data-lesson="continue-bfs" :to="learningTarget"
-        @click="rememberLesson($event, 'continue-bfs')">
+      <RouterLink
+        class="catalog__continue"
+        data-lesson="continue-bfs"
+        :to="learningTarget"
+        @click="rememberLesson($event, 'continue-bfs')"
+      >
         <span>
           <strong v-if="!lastLearning">开始 BFS 引导课</strong>
           <strong v-else-if="lastLearning.finished">回看 BFS 演示</strong>
           <strong v-else>继续学习 BFS</strong>
           <small v-if="lastLearning">
-            {{ lastLearning.inputLabel }} · {{ lastLearning.order === 'desc' ? '邻居降序' : '邻居升序' }} ·
+            {{ lastLearning.inputLabel }} ·
+            {{ lastLearning.order === 'desc' ? '邻居降序' : '邻居升序' }} ·
             <span>{{ lastLearning.stepLabel }}</span>
           </small>
           <small v-else>观察节点如何逐层入队、出队</small>
@@ -126,16 +144,27 @@ onBeforeUnmount(() => cancelAnimationFrame(restoreFrame))
 
     <div class="catalog__search" role="search">
       <Search :size="21" aria-hidden="true" />
-      <input ref="searchField" v-model="keyword" type="search" aria-label="搜索算法"
-        placeholder="搜索算法，例如 BFS、单链表、快速排序" @keydown.esc.prevent="clearSearch()" />
+      <input
+        ref="searchField"
+        v-model="keyword"
+        type="search"
+        aria-label="搜索算法"
+        placeholder="搜索算法，例如 BFS、单链表、快速排序"
+        @keydown.esc.prevent="clearSearch()"
+      />
       <button v-if="keyword" type="button" aria-label="清空搜索" @click="clearSearch()">
         <X :size="19" aria-hidden="true" />
       </button>
     </div>
 
     <div class="catalog__filters" role="group" aria-label="算法分类">
-      <button v-for="item in categoriesWithAll" :key="item.id" type="button"
-        :aria-pressed="category === item.id" @click="category = item.id">
+      <button
+        v-for="item in categoriesWithAll"
+        :key="item.id"
+        type="button"
+        :aria-pressed="category === item.id"
+        @click="category = item.id"
+      >
         {{ item.name }}
       </button>
     </div>
@@ -143,13 +172,22 @@ onBeforeUnmount(() => cancelAnimationFrame(restoreFrame))
     <p class="catalog__count" role="status">共 {{ matches.length }} 项</p>
     <ul v-if="matches.length" class="catalog__results" aria-label="算法列表">
       <li v-for="item in matches" :key="item.slug">
-        <RouterLink class="catalog__course" :data-lesson="item.slug" :to="workbenchLocation(item.category, item.slug)"
-          @click="rememberLesson($event, item.slug)">
-          <span class="catalog__icon"><component :is="catIcon(item.category)" :size="19" aria-hidden="true" /></span>
+        <RouterLink
+          class="catalog__course"
+          :data-lesson="item.slug"
+          :to="workbenchLocation(item.category, item.slug)"
+          @click="rememberLesson($event, item.slug)"
+        >
+          <span class="catalog__icon"
+            ><component :is="catIcon(item.category)" :size="19" aria-hidden="true"
+          /></span>
           <div class="catalog__course-info">
             <p class="catalog__meta">
               {{ item.categoryName }}
-              <span class="catalog__mode" :class="{ 'catalog__guided': item.learningMode === 'guided' }">
+              <span
+                class="catalog__mode"
+                :class="{ catalog__guided: item.learningMode === 'guided' }"
+              >
                 {{ algorithmModeLabel(item) }}
               </span>
             </p>
@@ -167,9 +205,14 @@ onBeforeUnmount(() => cancelAnimationFrame(restoreFrame))
     </section>
     <nav v-if="!keyword && !category" class="catalog__paths" aria-labelledby="catalog-paths-title">
       <h2 id="catalog-paths-title">学习路径</h2>
-      <RouterLink v-for="path in learningPaths" :key="path.name" :to="path.to"
+      <RouterLink
+        v-for="path in learningPaths"
+        :key="path.name"
+        :to="path.to"
         :data-lesson="`path-${path.to.params.slug}`"
-        @click="rememberLesson($event, `path-${path.to.params.slug}`)">{{ path.name }}</RouterLink>
+        @click="rememberLesson($event, `path-${path.to.params.slug}`)"
+        >{{ path.name }}</RouterLink
+      >
     </nav>
   </div>
 </template>
@@ -203,7 +246,7 @@ onBeforeUnmount(() => cancelAnimationFrame(restoreFrame))
 .catalog__intro p {
   margin: 8px 0 0;
   color: var(--text2);
-  font-size: .94rem;
+  font-size: 0.94rem;
 }
 
 .catalog__continue {
@@ -233,7 +276,9 @@ onBeforeUnmount(() => cancelAnimationFrame(restoreFrame))
   color: var(--text2);
 }
 
-.catalog__continue small span { white-space: nowrap; }
+.catalog__continue small span {
+  white-space: nowrap;
+}
 
 .catalog__search {
   display: flex;
@@ -263,8 +308,13 @@ onBeforeUnmount(() => cancelAnimationFrame(restoreFrame))
   font: 1rem var(--font-sans);
 }
 
-.catalog__search input::-webkit-search-cancel-button { appearance: none; }
-.catalog__search input::placeholder { color: var(--text2); opacity: .9; }
+.catalog__search input::-webkit-search-cancel-button {
+  appearance: none;
+}
+.catalog__search input::placeholder {
+  color: var(--text2);
+  opacity: 0.9;
+}
 
 .catalog__search button {
   display: grid;
@@ -275,7 +325,9 @@ onBeforeUnmount(() => cancelAnimationFrame(restoreFrame))
   color: var(--text2);
 }
 
-.catalog__search button:hover { background: var(--hover); }
+.catalog__search button:hover {
+  background: var(--hover);
+}
 
 .catalog__filters {
   display: flex;
@@ -290,11 +342,13 @@ onBeforeUnmount(() => cancelAnimationFrame(restoreFrame))
   border: 1px solid var(--border);
   border-radius: var(--radius-xs);
   color: var(--text2);
-  font-size: .88rem;
+  font-size: 0.88rem;
   background: var(--bg2);
 }
 
-.catalog__filters button:hover { border-color: var(--primary); }
+.catalog__filters button:hover {
+  border-color: var(--primary);
+}
 
 .catalog__filters button[aria-pressed='true'] {
   border-color: var(--primary-line);
@@ -306,7 +360,7 @@ onBeforeUnmount(() => cancelAnimationFrame(restoreFrame))
 .catalog__count {
   margin: 16px 0 8px;
   color: var(--text2);
-  font-size: .85rem;
+  font-size: 0.85rem;
   font-variant-numeric: tabular-nums;
 }
 
@@ -350,18 +404,29 @@ onBeforeUnmount(() => cancelAnimationFrame(restoreFrame))
 .catalog__meta {
   margin: 0;
   color: var(--text2);
-  font-size: .76rem;
+  font-size: 0.76rem;
 }
 
-.catalog__mode { margin-inline-start: 7px; }
-.catalog__guided { color: var(--primary-deep); }
-.catalog__course h2 { margin: 3px 0; font-size: 1rem; line-height: 1.35; }
-.catalog__arrow { align-self: center; color: var(--text2); }
+.catalog__mode {
+  margin-inline-start: 7px;
+}
+.catalog__guided {
+  color: var(--primary-deep);
+}
+.catalog__course h2 {
+  margin: 3px 0;
+  font-size: 1rem;
+  line-height: 1.35;
+}
+.catalog__arrow {
+  align-self: center;
+  color: var(--text2);
+}
 
 .catalog__description {
   margin: 0;
   color: var(--text2);
-  font-size: .82rem;
+  font-size: 0.82rem;
   line-height: 1.5;
 }
 
@@ -372,8 +437,14 @@ onBeforeUnmount(() => cancelAnimationFrame(restoreFrame))
   background: var(--bg2);
 }
 
-.catalog__empty h2 { margin: 0; font-size: 1rem; }
-.catalog__empty p { margin: 6px 0 12px; color: var(--text2); }
+.catalog__empty h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+.catalog__empty p {
+  margin: 6px 0 12px;
+  color: var(--text2);
+}
 
 .catalog__paths {
   display: flex;
@@ -383,21 +454,41 @@ onBeforeUnmount(() => cancelAnimationFrame(restoreFrame))
   margin-top: 22px;
   padding-top: 12px;
   border-top: 1px solid var(--border);
-  font-size: .9rem;
+  font-size: 0.9rem;
 }
 
-.catalog__paths h2 { margin: 0; font-size: inherit; }
-.catalog__paths a { color: var(--primary-deep); }
-.catalog__paths a:hover { text-decoration: underline; }
+.catalog__paths h2 {
+  margin: 0;
+  font-size: inherit;
+}
+.catalog__paths a {
+  color: var(--primary-deep);
+}
+.catalog__paths a:hover {
+  text-decoration: underline;
+}
 
 @media (max-width: 860px) {
-  .catalog__results { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .catalog__results {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 560px) {
-  .catalog__intro { display: grid; gap: 12px; margin-bottom: 12px; }
-  .catalog__continue { min-height: 54px; }
-  .catalog__filters button { min-height: 36px; padding-inline: 9px; }
-  .catalog__results { grid-template-columns: minmax(0, 1fr); }
+  .catalog__intro {
+    display: grid;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .catalog__continue {
+    min-height: 54px;
+  }
+  .catalog__filters button {
+    min-height: 36px;
+    padding-inline: 9px;
+  }
+  .catalog__results {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 </style>

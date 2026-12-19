@@ -14,13 +14,22 @@ function linkedChange(before, after) {
       const from = oldNodes.get(node.id)?.[field] ?? null
       const to = node[field] ?? null
       if (from !== to) {
-        links.push({ id: node.id, field, from, to, detail: `${nodeName(node.id)}.${field}：${nodeName(from)} → ${nodeName(to)}` })
+        links.push({
+          id: node.id,
+          field,
+          from,
+          to,
+          detail: `${nodeName(node.id)}.${field}：${nodeName(from)} → ${nodeName(to)}`,
+        })
       }
     }
   }
 
-  const oldPointers = new Map((before.pointers ?? []).flatMap(({ label, id }) =>
-    label.split(' / ').map((name) => [name, id])))
+  const oldPointers = new Map(
+    (before.pointers ?? []).flatMap(({ label, id }) =>
+      label.split(' / ').map((name) => [name, id]),
+    ),
+  )
   const seen = new Set()
   const pointers = (after.pointers ?? []).flatMap(({ label, id }) =>
     label.split(' / ').flatMap((name) => {
@@ -32,7 +41,8 @@ function linkedChange(before, after) {
         ? `${name}：${nodeName(from)} → ${nodeName(id)}`
         : `${name} 指向 ${nodeName(id)}`
       return [{ label, detail }]
-    }))
+    }),
+  )
 
   if (!links.length && !pointers.length) return null
   return { links, pointers, text: [...links, ...pointers].map(({ detail }) => detail).join('；') }

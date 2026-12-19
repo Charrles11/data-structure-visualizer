@@ -9,7 +9,11 @@ import assert from 'node:assert/strict'
 import { createServer } from 'vite'
 import { makeCodeListings } from '../src/data/algo/code-listings.js'
 
-const vite = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'error' })
+const vite = await createServer({
+  server: { middlewareMode: true },
+  appType: 'custom',
+  logLevel: 'error',
+})
 const { demos, buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
 
 function byId(state) {
@@ -64,7 +68,8 @@ function checkFrames(key, frames, code) {
   for (const listing of [c, cpp]) {
     frames.forEach((frame, index) => {
       const actual = listing.lines[frame.line + listing.lineOffset].trim()
-      const expected = listing === cpp ? statements[index].replaceAll('NULL', 'nullptr') : statements[index]
+      const expected =
+        listing === cpp ? statements[index].replaceAll('NULL', 'nullptr') : statements[index]
       assert(actual.startsWith(expected), key + ' 第 ' + (index + 1) + ' 帧高亮错误 ' + actual)
     })
   }
@@ -76,15 +81,21 @@ function checkFrames(key, frames, code) {
   frames.slice(1).forEach((frame, i) => {
     const nodes = byId(frame.state)
     assert.equal(nodes.get(s).next, i === 0 ? null : successor)
-    assert.equal(nodes.get(s).prior, frame === frames.at(-2) || frame === frames.at(-1) ? p.id : null)
+    assert.equal(
+      nodes.get(s).prior,
+      frame === frames.at(-2) || frame === frames.at(-1) ? p.id : null,
+    )
     assert.equal(nodes.get(p.id).next, frame === frames.at(-1) ? s : successor)
     if (successor !== null) assert.equal(nodes.get(successor).prior, i >= 2 ? s : p.id)
   })
 
-  const expected = initial.state.nodes.map(node => node.id)
+  const expected = initial.state.nodes.map((node) => node.id)
   expected.splice(expected.indexOf(p.id) + 1, 0, s)
   const finalNodes = frames.at(-1).state.nodes
-  assert.deepEqual(finalNodes.map(node => node.id), expected)
+  assert.deepEqual(
+    finalNodes.map((node) => node.id),
+    expected,
+  )
   finalNodes.forEach((node, i) => {
     assert.equal(node.next, expected[i + 1] ?? null)
     assert.equal(node.prior, expected[i - 1] ?? null)
@@ -92,10 +103,25 @@ function checkFrames(key, frames, code) {
 }
 
 const cases = [
-  { key: 'link-double-no-head', input: [25, 25, 9], expect: [25, 25, 25, 9], back: [9, 25, 25, 25] },
+  {
+    key: 'link-double-no-head',
+    input: [25, 25, 9],
+    expect: [25, 25, 25, 9],
+    back: [9, 25, 25, 25],
+  },
   { key: 'link-double-head', input: [25, 25, 9], expect: [25, 25, 25, 9], back: [9, 25, 25, 25] },
-  { key: 'link-double-no-head', input: [30, 20, 10], expect: [30, 20, 25, 10], back: [10, 25, 20, 30] },
-  { key: 'link-double-head', input: [30, 20, 10], expect: [30, 25, 20, 10], back: [10, 20, 25, 30] },
+  {
+    key: 'link-double-no-head',
+    input: [30, 20, 10],
+    expect: [30, 20, 25, 10],
+    back: [10, 25, 20, 30],
+  },
+  {
+    key: 'link-double-head',
+    input: [30, 20, 10],
+    expect: [30, 25, 20, 10],
+    back: [10, 20, 25, 30],
+  },
   { key: 'link-double-no-head', input: [7], expect: [7, 25], back: [25, 7] },
   { key: 'link-double-head', input: [7], expect: [7, 25], back: [25, 7] },
 ]
@@ -113,7 +139,9 @@ for (const c of cases) {
   checkFrames(c.key, frames, code)
 
   passed += 1
-  console.log(`ok - ${c.key} ${JSON.stringify(c.input)} 正向 ${c.expect.join('→')} 反向 ${c.back.join('→')}`)
+  console.log(
+    `ok - ${c.key} ${JSON.stringify(c.input)} 正向 ${c.expect.join('→')} 反向 ${c.back.join('→')}`,
+  )
 }
 
 await vite.close()

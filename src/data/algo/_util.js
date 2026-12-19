@@ -62,17 +62,23 @@ export function arrayMagnitude(values) {
 export const mk = (i, label, tone = 'pri') => ({ i, label, tone })
 
 /** 输入框和轨迹生成共用每门课程的约束。 */
-export function withIntegerInput(build, maxItems, { minItems = 1, nonNegative = false, unique = false, maxValue = Number.MAX_SAFE_INTEGER } = {}) {
+export function withIntegerInput(
+  build,
+  maxItems,
+  { minItems = 1, nonNegative = false, unique = false, maxValue = Number.MAX_SAFE_INTEGER } = {},
+) {
   function validate(values) {
     if (!Array.isArray(values) || values.length < minItems) return `请输入至少 ${minItems} 个整数。`
-    if (values.length > maxItems) return `此演示最多支持 ${maxItems} 个整数，当前有 ${values.length} 项。`
+    if (values.length > maxItems)
+      return `此演示最多支持 ${maxItems} 个整数，当前有 ${values.length} 项。`
     const seen = new Set()
     for (const [index, value] of values.entries()) {
       if (!Number.isSafeInteger(value) || (nonNegative && value < 0)) {
         return `第 ${index + 1} 项需要是${nonNegative ? '非负' : ''}整数，且不能超出安全整数范围。`
       }
       if (value > maxValue) return `第 ${index + 1} 项不能大于 ${maxValue}。`
-      if (unique && seen.has(value)) return `第 ${index + 1} 项与前面的关键字重复，请输入不同的整数。`
+      if (unique && seen.has(value))
+        return `第 ${index + 1} 项与前面的关键字重复，请输入不同的整数。`
       seen.add(value)
     }
     return null
@@ -82,8 +88,7 @@ export function withIntegerInput(build, maxItems, { minItems = 1, nonNegative = 
     parseInput(text) {
       const tokens = splitIntegerInput(text)
       if (!tokens) return { error: '分隔符两侧都需要整数。' }
-      const values = tokens
-        .map((token) => /^[+-]?\d+$/u.test(token) ? Number(token) : NaN)
+      const values = tokens.map((token) => (/^[+-]?\d+$/u.test(token) ? Number(token) : NaN))
       const error = validate(values)
       return error ? { error } : { values }
     },
@@ -99,7 +104,6 @@ export function withIntegerInput(build, maxItems, { minItems = 1, nonNegative = 
 export function maxDigits(arr) {
   return Math.max(1, ...arr.map((v) => String(Math.abs(Math.trunc(v))).length))
 }
-
 
 /** 二叉树的层序建树：数组里 null 表示空位，返回 { nodes, root } */
 export function buildLevelOrder(vals) {

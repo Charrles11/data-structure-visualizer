@@ -38,14 +38,29 @@ const MAP = {
 }
 
 const comp = computed(() => MAP[props.state?.kind || props.kind] || CvArray)
-const effects = computed(() => (comp.value === CvArray || comp.value === CvLinked)
-  ? { change: props.change, motion: props.motion, interactive: props.interactive, prediction: props.prediction }
-  : {})
+const effects = computed(() =>
+  comp.value === CvArray || comp.value === CvLinked
+    ? {
+        change: props.change,
+        motion: props.motion,
+        interactive: props.interactive,
+        prediction: props.prediction,
+      }
+    : {},
+)
 </script>
 
 <template>
   <div class="cvw">
-    <component :is="comp" :state="state" :empty="empty" v-bind="effects" :selection="selection" @select="(id, trigger) => $emit('select', id, trigger)" @inspect="$emit('inspect')" />
+    <component
+      :is="comp"
+      :state="state"
+      :empty="empty"
+      v-bind="effects"
+      :selection="selection"
+      @select="(id, trigger) => $emit('select', id, trigger)"
+      @inspect="$emit('inspect')"
+    />
   </div>
 </template>
 
@@ -56,16 +71,26 @@ const effects = computed(() => (comp.value === CvArray || comp.value === CvLinke
   display: flex;
   overflow: hidden;
 }
-.cvw :deep(.diagram-node) { cursor: pointer; touch-action: manipulation; }
+.cvw :deep(.diagram-node) {
+  cursor: pointer;
+  touch-action: manipulation;
+}
 .cvw :deep(.selection-ring) {
   fill: transparent;
   stroke: transparent;
   stroke-width: 2;
   vector-effect: non-scaling-stroke;
 }
-.cvw :deep(.diagram-node[aria-pressed=true] .selection-ring) { stroke: var(--cv-cyan); }
-.cvw :deep(.diagram-node:focus-visible) { outline: 2px dashed var(--cv-ink); outline-offset: 3px; }
-.cvw :deep(.diagram-node:hover .selection-ring) { stroke: var(--cv-ink-75); }
+.cvw :deep(.diagram-node[aria-pressed='true'] .selection-ring) {
+  stroke: var(--cv-cyan);
+}
+.cvw :deep(.diagram-node:focus-visible) {
+  outline: 2px dashed var(--cv-ink);
+  outline-offset: 3px;
+}
+.cvw :deep(.diagram-node:hover .selection-ring) {
+  stroke: var(--cv-ink-75);
+}
 .cvw :deep(.cv .is-related) {
   stroke: var(--cv-cyan);
   stroke-width: 2.5;

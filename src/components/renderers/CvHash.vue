@@ -40,24 +40,61 @@ const rows = computed(() =>
     ...b,
     y: startY.value + k * ROW_H.value,
     on: b.idx === hi.value,
-  }))
+  })),
 )
 </script>
 
 <template>
-  <svg v-if="buckets.length || slots.length" class="cv" :viewBox="`0 0 ${VB_W} ${VB_H}`" preserveAspectRatio="xMidYMid meet">
+  <svg
+    v-if="buckets.length || slots.length"
+    class="cv"
+    :viewBox="`0 0 ${VB_W} ${VB_H}`"
+    preserveAspectRatio="xMidYMid meet"
+  >
     <text v-if="state?.note" :x="VB_W / 2" y="44" class="cv__note">{{ state.note }}</text>
 
     <!-- 拉链法 -->
     <template v-if="mode === 'chain'">
       <g v-for="b in rows" :key="'b' + b.idx">
-        <rect x="60" :y="b.y + 3" width="58" :height="ROW_H - 6" rx="3" class="cv__bucket" :class="{ 'is-on': b.on }" />
-        <text x="89" :y="b.y + ROW_H / 2 + 5" class="cv__bucketVal" :class="{ 'is-on': b.on }">{{ b.idx }}</text>
+        <rect
+          x="60"
+          :y="b.y + 3"
+          width="58"
+          :height="ROW_H - 6"
+          rx="3"
+          class="cv__bucket"
+          :class="{ 'is-on': b.on }"
+        />
+        <text x="89" :y="b.y + ROW_H / 2 + 5" class="cv__bucketVal" :class="{ 'is-on': b.on }">
+          {{ b.idx }}
+        </text>
         <text x="132" :y="b.y + ROW_H / 2 + 5" class="cv__arrow">→</text>
         <g v-for="(v, k) in b.chain" :key="k">
-          <rect :x="160 + k * 74" :y="b.y + 4" width="58" :height="ROW_H - 8" rx="3" class="cv__node" :class="{ 'is-on': b.on }" />
-          <text :x="189 + k * 74" :y="b.y + ROW_H / 2 + 5" class="cv__nodeVal" :class="{ 'is-on': b.on }">{{ v }}</text>
-          <text v-if="k < b.chain.length - 1" :x="222 + k * 74" :y="b.y + ROW_H / 2 + 5" class="cv__arrow">→</text>
+          <rect
+            :x="160 + k * 74"
+            :y="b.y + 4"
+            width="58"
+            :height="ROW_H - 8"
+            rx="3"
+            class="cv__node"
+            :class="{ 'is-on': b.on }"
+          />
+          <text
+            :x="189 + k * 74"
+            :y="b.y + ROW_H / 2 + 5"
+            class="cv__nodeVal"
+            :class="{ 'is-on': b.on }"
+          >
+            {{ v }}
+          </text>
+          <text
+            v-if="k < b.chain.length - 1"
+            :x="222 + k * 74"
+            :y="b.y + ROW_H / 2 + 5"
+            class="cv__arrow"
+          >
+            →
+          </text>
         </g>
         <text v-if="!b.chain.length" x="166" :y="b.y + ROW_H / 2 + 5" class="cv__nil">NULL</text>
       </g>
@@ -66,7 +103,15 @@ const rows = computed(() =>
     <!-- 开放定址法 -->
     <template v-else>
       <g v-for="(s, k) in slots" :key="'s' + k">
-        <rect :x="60 + k * 74" y="160" width="64" height="64" rx="4" class="cv__slot" :class="`is-${probe.get(k) || s.st || 'plain'}`" />
+        <rect
+          :x="60 + k * 74"
+          y="160"
+          width="64"
+          height="64"
+          rx="4"
+          class="cv__slot"
+          :class="`is-${probe.get(k) || s.st || 'plain'}`"
+        />
         <text :x="92 + k * 74" y="200" class="cv__slotVal">{{ s.v === '' ? '—' : s.v }}</text>
         <text :x="92 + k * 74" y="246" class="cv__idx">{{ k }}</text>
       </g>

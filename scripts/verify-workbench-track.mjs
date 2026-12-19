@@ -8,11 +8,21 @@ import { createServer } from 'vite'
 import { compareNodeEvent, eventName, nodeEvents } from '../src/algorithms/bfs-trace.ts'
 import { createBfsSteps } from '../src/algorithms/bfs.ts'
 import { predictQueue, predictPlacement, nextTarget } from '../src/practice/prediction.ts'
-import { variableChanges, lastChange, nextMatch, objectEvents, framePreview } from '../src/workbench/inspection.js'
+import {
+  variableChanges,
+  lastChange,
+  nextMatch,
+  objectEvents,
+  framePreview,
+} from '../src/workbench/inspection.js'
 import { useNodeSelection } from '../src/composables/useNodeSelection.js'
 import { bfsPresets } from '../src/algorithms/bfs-presets.ts'
 import { createQuickSortSteps, quickSortAnchors } from '../src/algorithms/quicksort-lomuto.ts'
-import { lomutoAnchorLines, lomutoWorkbenchDemo as demo, parseQuickSortInput } from '../src/algorithms/quicksort-lomuto-workbench.ts'
+import {
+  lomutoAnchorLines,
+  lomutoWorkbenchDemo as demo,
+  parseQuickSortInput,
+} from '../src/algorithms/quicksort-lomuto-workbench.ts'
 import { useStepPlayback } from '../src/composables/useStepPlayback.ts'
 import { makeCodeListings } from '../src/data/algo/code-listings.js'
 import { readContinueLearning, saveProgress } from '../src/progress/learningProgress.ts'
@@ -37,23 +47,36 @@ function memoryStorage() {
 
 function continueLearningSample() {
   const storage = memoryStorage()
-  assert.equal(saveProgress({
-    input: { ...bfsPresets[0], order: 'asc' },
-    presetId: 'diamond',
-    step: 5,
-  }, storage, () => new Date('2026-01-01T00:00:00Z')), true)
+  assert.equal(
+    saveProgress(
+      {
+        input: { ...bfsPresets[0], order: 'asc' },
+        presetId: 'diamond',
+        step: 5,
+      },
+      storage,
+      () => new Date('2026-01-01T00:00:00Z'),
+    ),
+    true,
+  )
   return storage
 }
 
 if (process.argv.includes('--samples')) {
-  console.log(JSON.stringify({
-    huang: [frames[0], frames[11], frames.at(-1)],
-    liu: questions.map((question) => ({
-      ...question,
-      snapshot: steps[question.checkpoint].snapshot,
-    })),
-    jiang: readContinueLearning(continueLearningSample()),
-  }, null, 2))
+  console.log(
+    JSON.stringify(
+      {
+        huang: [frames[0], frames[11], frames.at(-1)],
+        liu: questions.map((question) => ({
+          ...question,
+          snapshot: steps[question.checkpoint].snapshot,
+        })),
+        jiang: readContinueLearning(continueLearningSample()),
+      },
+      null,
+      2,
+    ),
+  )
   process.exit(0)
 }
 
@@ -94,19 +117,27 @@ await check('generic conversion keeps all anchors, the action, milestone and che
     toState: ({ snapshot }) => ({ value: snapshot.value }),
     toVars: (_, state) => [{ k: '值', v: state.value }],
   }
-  assert.deepEqual(toPlayerFrames([step], options), [{
-    line: 8,
-    desc: 'inspect',
-    state: { value: 4 },
-    vars: [{ k: '值', v: 4 }],
-    step: 0,
-    anchors: ['second', 'first'],
-    action: { kind: 'inspect' },
-    milestone: { label: '起点', group: '分区' },
-    checkpointId: 'checkpoint',
-  }])
-  assert.throws(() => toPlayerFrames([step], { ...options, anchorLines: { second: 8 } }), /第 0 步.*first/)
-  assert.throws(() => toPlayerFrames([step], { ...options, anchorLines: { first: -1, second: 8 } }), /first/)
+  assert.deepEqual(toPlayerFrames([step], options), [
+    {
+      line: 8,
+      desc: 'inspect',
+      state: { value: 4 },
+      vars: [{ k: '值', v: 4 }],
+      step: 0,
+      anchors: ['second', 'first'],
+      action: { kind: 'inspect' },
+      milestone: { label: '起点', group: '分区' },
+      checkpointId: 'checkpoint',
+    },
+  ])
+  assert.throws(
+    () => toPlayerFrames([step], { ...options, anchorLines: { second: 8 } }),
+    /第 0 步.*first/,
+  )
+  assert.throws(
+    () => toPlayerFrames([step], { ...options, anchorLines: { first: -1, second: 8 } }),
+    /first/,
+  )
   assert.throws(() => toPlayerFrames([{ ...step, codeAnchors: [] }], options), /没有代码锚点/)
 })
 
@@ -120,12 +151,23 @@ await check('default sample: first partition, pivot marker, milestone and full t
   assert.deepEqual(frame.state.arr, [2, 3, 5, 7, 6])
   assert.deepEqual(frame.state.sorted, [2])
   assert.equal(frame.state.ids[2], frame.state.pivotId)
-  assert.deepEqual(frame.state.markers.find(({ label }) => label === 'pivot'), { i: 2, label: 'pivot', tone: 'gold' })
+  assert.deepEqual(
+    frame.state.markers.find(({ label }) => label === 'pivot'),
+    { i: 2, label: 'pivot', tone: 'gold' },
+  )
   assert.match(frame.milestone.label, /下标 2/)
   assert.deepEqual(Object.fromEntries(frame.vars.map(({ k, v }) => [k, v])), {
-    区间: '[0, 4]', 基准: 5, i: 1, j: '—', 比较次数: 4, 交换次数: 3,
+    区间: '[0, 4]',
+    基准: 5,
+    i: 1,
+    j: '—',
+    比较次数: 4,
+    交换次数: 3,
   })
-  assert.deepEqual([frames.length, frames.at(-1).state.comparisons, frames.at(-1).state.swaps], [23, 6, 4])
+  assert.deepEqual(
+    [frames.length, frames.at(-1).state.comparisons, frames.at(-1).state.swaps],
+    [23, 6, 4],
+  )
 })
 
 for (const [name, values] of [
@@ -141,22 +183,28 @@ for (const [name, values] of [
   })
 }
 
-await check('every frame has independent state and position-aligned stable IDs, including duplicates', () => {
-  for (const values of [demo.def, [5, -2, 5, 0, -2], Array(16).fill(7)]) {
-    const track = demo.build(values)
-    const ids = values.map((_, index) => `e${index}`)
-    for (const name of ['arr', 'ids', 'highlight', 'compare', 'sorted', 'markers', 'empty']) {
-      assert.equal(new Set(track.map(({ state }) => state[name])).size, track.length)
+await check(
+  'every frame has independent state and position-aligned stable IDs, including duplicates',
+  () => {
+    for (const values of [demo.def, [5, -2, 5, 0, -2], Array(16).fill(7)]) {
+      const track = demo.build(values)
+      const ids = values.map((_, index) => `e${index}`)
+      for (const name of ['arr', 'ids', 'highlight', 'compare', 'sorted', 'markers', 'empty']) {
+        assert.equal(new Set(track.map(({ state }) => state[name])).size, track.length)
+      }
+      assert.equal(new Set(track.map(({ state }) => state)).size, track.length)
+      for (const { state } of track) {
+        assert.deepEqual([...state.ids].sort(), [...ids].sort())
+        assert.deepEqual(
+          state.ids.map((id) => values[Number(id.slice(1))]),
+          state.arr,
+        )
+        assert(state.markers.every(({ i }) => i >= 0 && i < values.length))
+      }
+      assert.equal(track[0].state.bars, !values.some((value) => value < 0))
     }
-    assert.equal(new Set(track.map(({ state }) => state)).size, track.length)
-    for (const { state } of track) {
-      assert.deepEqual([...state.ids].sort(), [...ids].sort())
-      assert.deepEqual(state.ids.map((id) => values[Number(id.slice(1))]), state.arr)
-      assert(state.markers.every(({ i }) => i >= 0 && i < values.length))
-    }
-    assert.equal(track[0].state.bars, !values.some((value) => value < 0))
-  }
-})
+  },
+)
 
 await check('nextJ stays within this partition and resets between subranges', () => {
   assert.deepEqual(
@@ -166,7 +214,10 @@ await check('nextJ stays within this partition and resets between subranges', ()
   for (const index of [2, 18]) {
     const { i, low, markers } = frames[index].state
     assert.equal(i, low - 1)
-    assert.equal(markers.some(({ label }) => label === 'i'), false)
+    assert.equal(
+      markers.some(({ label }) => label === 'i'),
+      false,
+    )
   }
   assert.deepEqual(frames[9].state.compare, [3, 4])
   assert.deepEqual(frames[15].state.highlight, [0])
@@ -185,58 +236,68 @@ await check('invalid raw inputs return localized errors without throwing', () =>
   assert.throws(() => demo.build([1.5, 2]), /不是整数/)
 })
 
-await check('real teaching playback enforces both example checkpoints and clears a previous run', async () => {
-  const priorWindow = globalThis.window
-  let scheduled
-  globalThis.window = {
-    clearTimeout() {},
-    setTimeout(callback) { scheduled = callback; return 1 },
-  }
-  const scope = effectScope()
-  try {
-    const limit = ref(questions[0].checkpoint)
-    const track = shallowRef(steps)
-    const player = scope.run(() => useStepPlayback(
-      track, () => ({ motion: 100, reading: 180 }), ref(false), { limit },
-    ))
-    for (const { checkpoint, revealAt } of questions) {
-      limit.value = checkpoint
-      player.restore(checkpoint)
-      player.jump(revealAt)
-      player.preview(revealAt)
-      player.move(1)
-      player.toggle()
-      assert.equal(player.reach.value, checkpoint)
-      assert.equal(player.cursor.value, checkpoint)
-      assert.equal(player.playing.value, false)
-      limit.value = null
-      player.jump(revealAt, true)
-      assert.equal(player.cursor.value, revealAt)
-      assert.equal(player.motion.value.run, player.runId.value)
+await check(
+  'real teaching playback enforces both example checkpoints and clears a previous run',
+  async () => {
+    const priorWindow = globalThis.window
+    let scheduled
+    globalThis.window = {
+      clearTimeout() {},
+      setTimeout(callback) {
+        scheduled = callback
+        return 1
+      },
     }
-    await Promise.resolve()
-    player.toggle()
-    const stale = scheduled
-    const run = player.runId.value
-    track.value = createQuickSortSteps([2, 1])
-    stale()
-    assert.equal(player.cursor.value, 0)
-    assert.equal(player.playing.value, false)
-    assert.equal(player.motion.value, null)
-    assert.notEqual(player.runId.value, run)
-  } finally {
-    scope.stop()
-    if (priorWindow === undefined) delete globalThis.window
-    else globalThis.window = priorWindow
-  }
-})
+    const scope = effectScope()
+    try {
+      const limit = ref(questions[0].checkpoint)
+      const track = shallowRef(steps)
+      const player = scope.run(() =>
+        useStepPlayback(track, () => ({ motion: 100, reading: 180 }), ref(false), { limit }),
+      )
+      for (const { checkpoint, revealAt } of questions) {
+        limit.value = checkpoint
+        player.restore(checkpoint)
+        player.jump(revealAt)
+        player.preview(revealAt)
+        player.move(1)
+        player.toggle()
+        assert.equal(player.reach.value, checkpoint)
+        assert.equal(player.cursor.value, checkpoint)
+        assert.equal(player.playing.value, false)
+        limit.value = null
+        player.jump(revealAt, true)
+        assert.equal(player.cursor.value, revealAt)
+        assert.equal(player.motion.value.run, player.runId.value)
+      }
+      await Promise.resolve()
+      player.toggle()
+      const stale = scheduled
+      const run = player.runId.value
+      track.value = createQuickSortSteps([2, 1])
+      stale()
+      assert.equal(player.cursor.value, 0)
+      assert.equal(player.playing.value, false)
+      assert.equal(player.motion.value, null)
+      assert.notEqual(player.runId.value, run)
+    } finally {
+      scope.stop()
+      if (priorWindow === undefined) delete globalThis.window
+      else globalThis.window = priorWindow
+    }
+  },
+)
 
 await check('continue-learning reads only, with valid/invalid/missing/unavailable storage', () => {
   const source = continueLearningSample()
   const readOnly = {
     getItem: source.getItem,
-    setItem() { assert.fail('readContinueLearning wrote storage') },
-    removeItem() { assert.fail('readContinueLearning removed storage') },
+    setItem() {
+      assert.fail('readContinueLearning wrote storage')
+    },
+    removeItem() {
+      assert.fail('readContinueLearning removed storage')
+    },
   }
   const info = readContinueLearning(readOnly)
   assert.equal(info.courseId, 'graph/bfs')
@@ -245,24 +306,60 @@ await check('continue-learning reads only, with valid/invalid/missing/unavailabl
   assert.deepEqual(info.to, { name: 'workbench', params: { category: 'graph', slug: 'bfs' } })
   assert.equal(info.finished, false)
   assert.equal(readContinueLearning({ ...readOnly, getItem: () => '{bad json' }), null)
-  assert.equal(readContinueLearning({ ...readOnly, getItem() { throw new Error('storage blocked') } }), null)
+  assert.equal(
+    readContinueLearning({
+      ...readOnly,
+      getItem() {
+        throw new Error('storage blocked')
+      },
+    }),
+    null,
+  )
   assert.equal(readContinueLearning(null), null)
 })
 
 await check('BFS tracks discovery by event instead of sharing frame numbers', () => {
   const graph = { ...bfsPresets[0], order: 'asc' }
   const history = nodeEvents(createBfsSteps(graph), 'D')
-  assert.deepEqual(history.map(x => x.index), [12,18,20,25])
-  assert.deepEqual(nodeEvents(createBfsSteps({ ...graph, order:'desc' }), 'D').map(x => x.index), [10,16,20,25])
-  const compare = event => compareNodeEvent(graph, 'D', event).map(({ event }) => event)
-  assert.deepEqual(compare(history[0]).map(x => [x.index, x.parent, x.distance]), [[12,'B',2],[10,'C',2]])
-  assert.deepEqual(compare(history[1]).map(x => [x.index, x.label, x.parent]), [[18,'C 跳过','B'],[16,'B 跳过','C']])
+  assert.deepEqual(
+    history.map((x) => x.index),
+    [12, 18, 20, 25],
+  )
+  assert.deepEqual(
+    nodeEvents(createBfsSteps({ ...graph, order: 'desc' }), 'D').map((x) => x.index),
+    [10, 16, 20, 25],
+  )
+  const compare = (event) => compareNodeEvent(graph, 'D', event).map(({ event }) => event)
+  assert.deepEqual(
+    compare(history[0]).map((x) => [x.index, x.parent, x.distance]),
+    [
+      [12, 'B', 2],
+      [10, 'C', 2],
+    ],
+  )
+  assert.deepEqual(
+    compare(history[1]).map((x) => [x.index, x.label, x.parent]),
+    [
+      [18, 'C 跳过', 'B'],
+      [16, 'B 跳过', 'C'],
+    ],
+  )
   assert.equal(eventName(history[1]), '第 1 次被跳过')
-  assert.deepEqual(compare(history[2]).map(x => [x.index, x.beforeQueue, x.queue]), [[20,['D'],[]],[20,['D'],[]]])
-  assert(compareNodeEvent({ ...bfsPresets[1], order:'asc' }, 'E').every(x => !x.event))
-  assert(compareNodeEvent(graph, 'A').every(({ event }) => event.parent === null && event.distance === 0))
-  const repeating = { ...bfsPresets[0], order:'asc', edges:[...bfsPresets[0].edges,['A','D']] }
-  const skips = nodeEvents(createBfsSteps(repeating), 'D').filter(x => x.kind === 'skip')
+  assert.deepEqual(
+    compare(history[2]).map((x) => [x.index, x.beforeQueue, x.queue]),
+    [
+      [20, ['D'], []],
+      [20, ['D'], []],
+    ],
+  )
+  assert(compareNodeEvent({ ...bfsPresets[1], order: 'asc' }, 'E').every((x) => !x.event))
+  assert(
+    compareNodeEvent(graph, 'A').every(
+      ({ event }) => event.parent === null && event.distance === 0,
+    ),
+  )
+  const repeating = { ...bfsPresets[0], order: 'asc', edges: [...bfsPresets[0].edges, ['A', 'D']] }
+  const skips = nodeEvents(createBfsSteps(repeating), 'D').filter((x) => x.kind === 'skip')
   assert.equal(skips.length, 2)
   assert(compareNodeEvent(repeating, 'D', skips[1]).every(({ event }) => event.occurrence === 2))
 })
@@ -272,21 +369,33 @@ await check('prediction previews do not mutate the checkpoint or reveal a future
   const before = q.frames[q.reach].state.arr
   assert.equal(predictPlacement(before, 4, 1), '[2, 5, 6, 7, 3]')
   assert.equal(predictPlacement(before, 4, 2), '[2, 3, 5, 7, 6]')
-  assert.deepEqual(before, [2,3,6,7,5])
-  assert.equal(predictQueue(['B','C'], 'C'), '[B]')
+  assert.deepEqual(before, [2, 3, 6, 7, 5])
+  assert.equal(predictQueue(['B', 'C'], 'C'), '[B]')
   assert.match(nextTarget('节点 30（自身）', 30), /自环/)
   assert.match(nextTarget('NULL', 30), /NULL/)
   for (const quiz of trackQuizzes) {
     const locked = trackQuizPlayback(quiz, false).frames
     assert.equal(framePreview(locked, quiz.revealAt), '')
-    assert.equal(nextMatch(locked, 0, frame => frame === quiz.frames[quiz.revealAt]), -1)
+    assert.equal(
+      nextMatch(locked, 0, (frame) => frame === quiz.frames[quiz.revealAt]),
+      -1,
+    )
   }
 })
 
 await check('line navigation wraps and variables never trace through a missing binding', () => {
-  const trace = [0,1,1,null,2].map((v, line) => ({ line:line % 2, vars:v === null ? [] : [{ k:'i',v }] }))
-  assert.equal(nextMatch(trace, 0, f => f.line === 0), 2)
-  assert.equal(nextMatch(trace, 4, f => f.line === 0), 0)
+  const trace = [0, 1, 1, null, 2].map((v, line) => ({
+    line: line % 2,
+    vars: v === null ? [] : [{ k: 'i', v }],
+  }))
+  assert.equal(
+    nextMatch(trace, 0, (f) => f.line === 0),
+    2,
+  )
+  assert.equal(
+    nextMatch(trace, 4, (f) => f.line === 0),
+    0,
+  )
   assert.equal(lastChange(trace, 2, 'i'), 1)
   assert.equal(lastChange(trace, 4, 'i'), -1)
   assert.equal(variableChanges(trace, 1)[0].before, 0)
@@ -294,353 +403,469 @@ await check('line navigation wraps and variables never trace through a missing b
 })
 
 await check('object histories follow identities across equal values and pointer changes', () => {
-  const array = [['a','b'],['a','b'],['b','a']].map(elementIds => ({ state:{ arr:[5,5], elementIds } }))
-  assert.deepEqual(objectEvents(array, { array:true, id:'b' }), [0,2])
-  const list = [2,2,1].map(next => ({ state:{ nodes:[{ id:0,next }] } }))
-  assert.deepEqual(objectEvents(list, { id:0 }), [0,2])
+  const array = [
+    ['a', 'b'],
+    ['a', 'b'],
+    ['b', 'a'],
+  ].map((elementIds) => ({ state: { arr: [5, 5], elementIds } }))
+  assert.deepEqual(objectEvents(array, { array: true, id: 'b' }), [0, 2])
+  const list = [2, 2, 1].map((next) => ({ state: { nodes: [{ id: 0, next }] } }))
+  assert.deepEqual(objectEvents(list, { id: 0 }), [0, 2])
 })
 
 await check('keyboard selection preserves numeric id zero and clears on escape', () => {
   const scope = effectScope()
   const selectedIds = []
-  const nodes = ref([{ id:0 },{ id:1 }])
-  const selection = scope.run(() => useNodeSelection(nodes, (event,id) => {
-    if (event === 'select') selectedIds.push(id)
-  }, {}))
-  const press = key => selection.nodeProps(nodes.value[0],0).onKeydown({key, preventDefault(){}, stopPropagation(){}})
+  const nodes = ref([{ id: 0 }, { id: 1 }])
+  const selection = scope.run(() =>
+    useNodeSelection(
+      nodes,
+      (event, id) => {
+        if (event === 'select') selectedIds.push(id)
+      },
+      {},
+    ),
+  )
+  const press = (key) =>
+    selection
+      .nodeProps(nodes.value[0], 0)
+      .onKeydown({ key, preventDefault() {}, stopPropagation() {} })
   press('Enter')
-  assert(selection.incident(1,0))
+  assert(selection.incident(1, 0))
   press('Escape')
   press(' ')
-  assert.deepEqual(selectedIds,[0,null,0])
+  assert.deepEqual(selectedIds, [0, null, 0])
   scope.stop()
 })
 
 const vite = await createServer({ server: { middlewareMode: true, hmr: false, watch: null } })
 try {
   await check('sorting comparison uses identical input and real operation counts', async () => {
-    const { compareSorts, sortCounts } = await vite.ssrLoadModule('/src/workbench/sort-comparison.js')
+    const { compareSorts, sortCounts } = await vite.ssrLoadModule(
+      '/src/workbench/sort-comparison.js',
+    )
     const result = compareSorts('4, 1, 4, -2')
     assert.deepEqual(result.values, [4, 1, 4, -2])
     for (const run of result.runs) {
       assert.deepEqual(run.frames[0].state.arr, result.values)
       assert.deepEqual(run.frames.at(-1).state.arr, [-2, 1, 4, 4])
-      assert.deepEqual(sortCounts(run, 0), { comparisons:0, swaps:0 })
+      assert.deepEqual(sortCounts(run, 0), { comparisons: 0, swaps: 0 })
       assert(run.frames.every((_, index) => typeof sortCounts(run, index).comparisons === 'number'))
     }
     const sorted = compareSorts('1, 2, 3, 4').runs
-    assert.deepEqual(sortCounts(sorted[0], sorted[0].frames.length - 1), { comparisons:3, swaps:0 })
-    assert.deepEqual(sortCounts(sorted[1], sorted[1].frames.length - 1), { comparisons:6, swaps:0 })
-    for (const source of ['','5','3,x,1','1,2,3,4,5,6,7,8,9,10,11']) {
+    assert.deepEqual(sortCounts(sorted[0], sorted[0].frames.length - 1), {
+      comparisons: 3,
+      swaps: 0,
+    })
+    assert.deepEqual(sortCounts(sorted[1], sorted[1].frames.length - 1), {
+      comparisons: 6,
+      swaps: 0,
+    })
+    for (const source of ['', '5', '3,x,1', '1,2,3,4,5,6,7,8,9,10,11']) {
       assert(compareSorts(source).error, source)
     }
   })
 
-  await check('existing registry and Pinia store play the registered Lomuto entry without changing the legacy demo', async () => {
-    const { demos, buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
-    const { usePlayerStore } = await vite.ssrLoadModule('/src/stores/player.js')
-    const key = 'quick-sort-lomuto'
-    assert.equal(Object.hasOwn(demos, key), true)
-    const legacy = demos['quick-sort']
-    const player = usePlayerStore(createPinia())
-    const warn = console.warn
-    try {
-      assert.deepEqual(buildSteps(key, []), { code: demo.code, frames })
-      console.warn = (_, error) => assert.match(error.message, /不是整数/)
-      assert.deepEqual(buildSteps(key, [1.5, 2]), { code: demo.code, frames: [] })
-      console.warn = warn
-      player.load(key)
-      assert.equal(player.total, 23)
-      player.seek(11)
-      assert.deepEqual(player.canvasState.arr, [2, 3, 5, 7, 6])
-      assert.equal(player.currentLine, lomutoAnchorLines['quick.placePivot'])
-      player.stepBack()
-      assert.equal(player.frame.step, 10)
-      player.setSpeed(40)
-      player.play()
-      assert(player.timer)
-      player.load(key, [2, 1])
-      await delay(60)
-      assert.equal(player.frame.step, 0)
-      assert.equal(player.playing, false)
-      assert.equal(player.timer, null)
-      assert.deepEqual(player.canvasState.arr, [2, 1])
-      assert.equal(demos['quick-sort'], legacy)
-      assert.match(buildSteps('quick-sort', []).code[0], /首元素/)
-    } finally {
-      console.warn = warn
-      player.pause()
-    }
-  })
+  await check(
+    'existing registry and Pinia store play the registered Lomuto entry without changing the legacy demo',
+    async () => {
+      const { demos, buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
+      const { usePlayerStore } = await vite.ssrLoadModule('/src/stores/player.js')
+      const key = 'quick-sort-lomuto'
+      assert.equal(Object.hasOwn(demos, key), true)
+      const legacy = demos['quick-sort']
+      const player = usePlayerStore(createPinia())
+      const warn = console.warn
+      try {
+        assert.deepEqual(buildSteps(key, []), { code: demo.code, frames })
+        console.warn = (_, error) => assert.match(error.message, /不是整数/)
+        assert.deepEqual(buildSteps(key, [1.5, 2]), { code: demo.code, frames: [] })
+        console.warn = warn
+        player.load(key)
+        assert.equal(player.total, 23)
+        player.seek(11)
+        assert.deepEqual(player.canvasState.arr, [2, 3, 5, 7, 6])
+        assert.equal(player.currentLine, lomutoAnchorLines['quick.placePivot'])
+        player.stepBack()
+        assert.equal(player.frame.step, 10)
+        player.setSpeed(40)
+        player.play()
+        assert(player.timer)
+        player.load(key, [2, 1])
+        await delay(60)
+        assert.equal(player.frame.step, 0)
+        assert.equal(player.playing, false)
+        assert.equal(player.timer, null)
+        assert.deepEqual(player.canvasState.arr, [2, 1])
+        assert.equal(demos['quick-sort'], legacy)
+        assert.match(buildSteps('quick-sort', []).code[0], /首元素/)
+      } finally {
+        console.warn = warn
+        player.pause()
+      }
+    },
+  )
 
-  await check('all basic sorting demos preserve valid inputs and reject inputs that would have been truncated', async () => {
-    const { demos, demoMeta } = await vite.ssrLoadModule('/src/data/algo/index.js')
-    const { categories } = await vite.ssrLoadModule('/src/data/algorithms.js')
-    const eightItems = new Set(['quick-sort', 'heap-sort', 'merge-sort', 'radix-sort'])
-    const sorting = categories.find(({ id }) => id === 'sort').items.filter(({ slug }) => slug !== 'quick-sort-lomuto')
-    for (const { slug } of sorting) {
-      const maxItems = eightItems.has(slug) ? 8 : 10
-      const { parseInput } = demoMeta(slug)
-      assert.match(parseInput('').error, /至少 1 个/, slug)
-      assert.match(parseInput('3,abc,5').error, /第 2 项/, slug)
-      assert.match(parseInput('1,,2').error, /分隔符/, slug)
-      assert.match(parseInput('3,1.2').error, /第 2 项/, slug)
-      const boundary = Array.from({ length: maxItems }, (_, index) => index ? maxItems - index : maxItems - 1)
-      assert.deepEqual(parseInput(boundary.join('，')).values, boundary, slug)
-      const overflow = [...boundary, 1]
-      assert.match(parseInput(overflow.join(',')).error, new RegExp(`最多支持 ${maxItems} 个`), slug)
-      assert.throws(() => demos[slug].build(overflow), /最多支持/, slug)
-      const sorted = boundary.slice().sort((a, b) => a - b)
-      const frames = demos[slug].build(boundary)
-      assert.deepEqual(frames.at(-1).state.arr, sorted, slug)
-    }
-    assert.match(demoMeta('radix-sort').parseInput('1,-2').error, /非负整数/)
-    assert.deepEqual(demoMeta('quick-sort').parseInput('-1,0,+2').values, [-1, 0, 2])
-  })
+  await check(
+    'all basic sorting demos preserve valid inputs and reject inputs that would have been truncated',
+    async () => {
+      const { demos, demoMeta } = await vite.ssrLoadModule('/src/data/algo/index.js')
+      const { categories } = await vite.ssrLoadModule('/src/data/algorithms.js')
+      const eightItems = new Set(['quick-sort', 'heap-sort', 'merge-sort', 'radix-sort'])
+      const sorting = categories
+        .find(({ id }) => id === 'sort')
+        .items.filter(({ slug }) => slug !== 'quick-sort-lomuto')
+      for (const { slug } of sorting) {
+        const maxItems = eightItems.has(slug) ? 8 : 10
+        const { parseInput } = demoMeta(slug)
+        assert.match(parseInput('').error, /至少 1 个/, slug)
+        assert.match(parseInput('3,abc,5').error, /第 2 项/, slug)
+        assert.match(parseInput('1,,2').error, /分隔符/, slug)
+        assert.match(parseInput('3,1.2').error, /第 2 项/, slug)
+        const boundary = Array.from({ length: maxItems }, (_, index) =>
+          index ? maxItems - index : maxItems - 1,
+        )
+        assert.deepEqual(parseInput(boundary.join('，')).values, boundary, slug)
+        const overflow = [...boundary, 1]
+        assert.match(
+          parseInput(overflow.join(',')).error,
+          new RegExp(`最多支持 ${maxItems} 个`),
+          slug,
+        )
+        assert.throws(() => demos[slug].build(overflow), /最多支持/, slug)
+        const sorted = boundary.slice().sort((a, b) => a - b)
+        const frames = demos[slug].build(boundary)
+        assert.deepEqual(frames.at(-1).state.arr, sorted, slug)
+      }
+      assert.match(demoMeta('radix-sort').parseInput('1,-2').error, /非负整数/)
+      assert.deepEqual(demoMeta('quick-sort').parseInput('-1,0,+2').values, [-1, 0, 2])
+    },
+  )
 
-  await check('every editable demo validates the whole input and consumes the submitted values', async () => {
-    const { buildSteps, demoMeta } = await vite.ssrLoadModule('/src/data/algo/index.js')
-    const { allAlgorithms } = await vite.ssrLoadModule('/src/data/algorithms.js')
-    for (const { slug } of allAlgorithms) {
-      const meta = demoMeta(slug)
-      if (meta.noInput) continue
-      assert.equal(typeof meta.parseInput, 'function', slug)
-      assert.deepEqual(meta.parseInput(meta.input).values, meta.def, slug)
-      for (const invalid of ['', '91,错,92', '91,,92', '91,', ',92', '0x16,92', '1.5,92']) {
-        assert(meta.parseInput(invalid).error, `${slug}: ${invalid}`)
+  await check(
+    'every editable demo validates the whole input and consumes the submitted values',
+    async () => {
+      const { buildSteps, demoMeta } = await vite.ssrLoadModule('/src/data/algo/index.js')
+      const { allAlgorithms } = await vite.ssrLoadModule('/src/data/algorithms.js')
+      for (const { slug } of allAlgorithms) {
+        const meta = demoMeta(slug)
+        if (meta.noInput) continue
+        assert.equal(typeof meta.parseInput, 'function', slug)
+        assert.deepEqual(meta.parseInput(meta.input).values, meta.def, slug)
+        for (const invalid of ['', '91,错,92', '91,,92', '91,', ',92', '0x16,92', '1.5,92']) {
+          assert(meta.parseInput(invalid).error, `${slug}: ${invalid}`)
+        }
+
+        const values = meta.def.map((_, index) => 91 + index)
+        const { frames } = buildSteps(slug, meta.parseInput(values.join('，')).values)
+        const drawn = new Set(
+          frames.flatMap(({ state }) =>
+            [
+              ...(state.arr ?? []),
+              ...(state.nodes ?? []).flatMap(({ val, keys }) => keys ?? [val]),
+              ...(state.cells ?? []).flat().map(({ v }) => v),
+            ].map(String),
+          ),
+        )
+        for (const value of values) assert(drawn.has(String(value)), `${slug}: missing ${value}`)
       }
 
-      const values = meta.def.map((_, index) => 91 + index)
-      const { frames } = buildSteps(slug, meta.parseInput(values.join('，')).values)
-      const drawn = new Set(frames.flatMap(({ state }) => [
-        ...(state.arr ?? []),
-        ...(state.nodes ?? []).flatMap(({ val, keys }) => keys ?? [val]),
-        ...(state.cells ?? []).flat().map(({ v }) => v),
-      ].map(String)))
-      for (const value of values) assert(drawn.has(String(value)), `${slug}: missing ${value}`)
-    }
+      const stack = demoMeta('stack-array')
+      assert.deepEqual(stack.parseInput(' 12  0，-34  ').values, [12, 0, -34])
+      assert.match(stack.parseInput('1,2,3,4,5').error, /最多支持 4 个/)
+      for (const slug of ['tree-bst', 'tree-avl', 'red-black-tree', 'b-tree']) {
+        assert.match(demoMeta(slug).parseInput('91,91').error, /重复/, slug)
+        const { nodes } = buildSteps(slug, [91]).frames.at(-1).state
+        assert.deepEqual(nodes.flatMap(({ val, keys }) => keys ?? [val]).map(String), ['91'], slug)
+      }
+      const huffman = buildSteps('tree-huffman', [1, 2, 3, 4]).frames
+      assert.deepEqual(huffman[0].state.arr, [1, 2, 3, 4])
+      assert.deepEqual(huffman.at(-1).state.arr, [10])
+      assert.match(demoMeta('tree-huffman').parseInput('1').error, /至少 2 个/)
+      assert.match(demoMeta('tree-huffman').parseInput('1,-2').error, /非负整数/)
+      assert(demoMeta('binary-search').noInput)
+    },
+  )
 
-    const stack = demoMeta('stack-array')
-    assert.deepEqual(stack.parseInput(' 12  0，-34  ').values, [12, 0, -34])
-    assert.match(stack.parseInput('1,2,3,4,5').error, /最多支持 4 个/)
-    for (const slug of ['tree-bst', 'tree-avl', 'red-black-tree', 'b-tree']) {
-      assert.match(demoMeta(slug).parseInput('91,91').error, /重复/, slug)
-      const { nodes } = buildSteps(slug, [91]).frames.at(-1).state
-      assert.deepEqual(nodes.flatMap(({ val, keys }) => keys ?? [val]).map(String), ['91'], slug)
-    }
-    const huffman = buildSteps('tree-huffman', [1, 2, 3, 4]).frames
-    assert.deepEqual(huffman[0].state.arr, [1, 2, 3, 4])
-    assert.deepEqual(huffman.at(-1).state.arr, [10])
-    assert.match(demoMeta('tree-huffman').parseInput('1').error, /至少 2 个/)
-    assert.match(demoMeta('tree-huffman').parseInput('1,-2').error, /非负整数/)
-    assert(demoMeta('binary-search').noInput)
-  })
-
-  await check('B-tree root splits preserve every key and the B-tree invariants after each insertion', async () => {
-    const { buildSteps, demoMeta } = await vite.ssrLoadModule('/src/data/algo/index.js')
-    const sorted = (values) => values.slice().sort((a, b) => a - b)
-    for (const input of [
-      demoMeta('b-tree').def,
-      [91, 92, 93, 94, 95, 96, 97, 98],
-      [8, 7, 6, 5, 4, 3, 2, 1],
-      [6, -1, 9, 2, 0, 5, 8, 3],
-    ]) {
-      for (let length = 1; length <= input.length; length += 1) {
-        const inserted = input.slice(0, length)
-        const { nodes, root } = buildSteps('b-tree', inserted).frames.at(-1).state
-        const byId = new Map(nodes.map((node) => [node.id, node]))
-        const visited = new Set()
-        const leafDepths = new Set()
-        function visit(id, lower, upper, depth) {
-          assert(!visited.has(id), `node re-used: ${id}`)
-          visited.add(id)
-          const { keys, kids } = byId.get(id)
-          assert(keys.length >= 1 && keys.length <= 2)
-          assert(keys.every((key, index) => key > (keys[index - 1] ?? lower) && key < upper))
-          if (!kids.length) {
-            leafDepths.add(depth)
-            return
+  await check(
+    'B-tree root splits preserve every key and the B-tree invariants after each insertion',
+    async () => {
+      const { buildSteps, demoMeta } = await vite.ssrLoadModule('/src/data/algo/index.js')
+      const sorted = (values) => values.slice().sort((a, b) => a - b)
+      for (const input of [
+        demoMeta('b-tree').def,
+        [91, 92, 93, 94, 95, 96, 97, 98],
+        [8, 7, 6, 5, 4, 3, 2, 1],
+        [6, -1, 9, 2, 0, 5, 8, 3],
+      ]) {
+        for (let length = 1; length <= input.length; length += 1) {
+          const inserted = input.slice(0, length)
+          const { nodes, root } = buildSteps('b-tree', inserted).frames.at(-1).state
+          const byId = new Map(nodes.map((node) => [node.id, node]))
+          const visited = new Set()
+          const leafDepths = new Set()
+          function visit(id, lower, upper, depth) {
+            assert(!visited.has(id), `node re-used: ${id}`)
+            visited.add(id)
+            const { keys, kids } = byId.get(id)
+            assert(keys.length >= 1 && keys.length <= 2)
+            assert(keys.every((key, index) => key > (keys[index - 1] ?? lower) && key < upper))
+            if (!kids.length) {
+              leafDepths.add(depth)
+              return
+            }
+            assert.equal(kids.length, keys.length + 1)
+            kids.forEach((child, index) =>
+              visit(child, keys[index - 1] ?? lower, keys[index] ?? upper, depth + 1),
+            )
           }
-          assert.equal(kids.length, keys.length + 1)
-          kids.forEach((child, index) => visit(child, keys[index - 1] ?? lower, keys[index] ?? upper, depth + 1))
+          visit(root, -Infinity, Infinity, 1)
+          assert.equal(visited.size, nodes.length)
+          assert.equal(leafDepths.size, 1)
+          assert.deepEqual(sorted(nodes.flatMap(({ keys }) => keys)), sorted(inserted))
         }
-        visit(root, -Infinity, Infinity, 1)
-        assert.equal(visited.size, nodes.length)
-        assert.equal(leafDepths.size, 1)
-        assert.deepEqual(sorted(nodes.flatMap(({ keys }) => keys)), sorted(inserted))
       }
-    }
-  })
+    },
+  )
 
-  await check('rejected workbench input leaves the previous data and playback frame intact', async () => {
-    const { usePlayerStore } = await vite.ssrLoadModule('/src/stores/player.js')
-    const player = usePlayerStore(createPinia())
-    assert(player.load('stack-array', [12, 34]))
-    player.seek(2)
-    const previous = player.frames
-    const originalWarn = console.warn
-    try {
-      console.warn = () => {}
-      assert.equal(player.load('stack-array', [1, 2, 3, 4, 5]), false)
-    } finally {
-      console.warn = originalWarn
-    }
-    assert.equal(player.frames, previous)
-    assert.equal(player.cursor, 2)
-    assert.deepEqual(player.values, [12, 34])
-  })
-
-  await check('array storage maps the actual value to each computed address in both layouts', async () => {
-    const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
-    const { frames, code } = buildSteps('array-store', [])
-    for (const [i, j, k, address] of [[0, 0, 0, 1000], [1, 2, 6, 1024], [2, 3, 11, 1044], [1, 2, 7, 1028]]) {
-      const frame = frames.find(f => f.vars.some(v => v.k === '地址' && v.v === String(address)))
-      assert(frame.desc.includes(String(address)))
-      const { cells, linear } = frame.state
-      assert.equal(cells[i][j].state, 'on')
-      assert.deepEqual(linear.filter(v => v.on), [{ i: k, v: cells[i][j].v, on: true }])
-      const term = k === 7 ? 'j * m + i' : 'i * n + j'
-      for (const listing of Object.values(makeCodeListings('array-store', code))) {
-        assert.equal(listing.lines[frame.line + listing.lineOffset].trim(), 'return base + (' + term + ') * L;')
+  await check(
+    'rejected workbench input leaves the previous data and playback frame intact',
+    async () => {
+      const { usePlayerStore } = await vite.ssrLoadModule('/src/stores/player.js')
+      const player = usePlayerStore(createPinia())
+      assert(player.load('stack-array', [12, 34]))
+      player.seek(2)
+      const previous = player.frames
+      const originalWarn = console.warn
+      try {
+        console.warn = () => {}
+        assert.equal(player.load('stack-array', [1, 2, 3, 4, 5]), false)
+      } finally {
+        console.warn = originalWarn
       }
-    }
-    assert.deepEqual(frames[4].state.linear.map(x => x.v), [0, 4, 8, 1, 5, 9, 2, 6, 10, 3, 7, 11])
-    frames.slice(5, 8).forEach(({ state }, i) => {
-      assert.deepEqual(state.linear.filter(x => x.on).map(x => x.i), [0, 1, 2, 3].map(j => 4 * i + j))
-    })
-  })
+      assert.equal(player.frames, previous)
+      assert.equal(player.cursor, 2)
+      assert.deepEqual(player.values, [12, 34])
+    },
+  )
 
-  await check('stack Pop checks, decrements once and returns without erasing the backing slot', async () => {
-    const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
-    for (const input of [[10, 20, 30, 40], [0], [-1, -1]]) {
-      const { frames, code } = buildSteps('stack-array', input)
-      const [before, pop, done] = frames.slice(-3)
-      assert.match(code[before.line], /if \(S.top == -1\)/)
-      assert.match(code[pop.line], /x = S.data\[S.top--\]/)
-      assert.equal(done.line, pop.line + 1)
-      assert.match(code[done.line], /return true;/)
-      assert.equal(before.state.stackTop, input.length - 1)
-      assert.deepEqual(before.state.excluded, [])
-      for (const { state, vars } of [pop, done]) {
-        assert.deepEqual(state.arr.slice(0, input.length), input)
-        assert.deepEqual(state.excluded, [input.length - 1])
-        assert.equal(state.stackTop, input.length === 1 ? null : input.length - 2)
-        assert.deepEqual(state.highlight, input.length === 1 ? [] : [input.length - 2])
-        assert.equal(vars.find(v => v.k === 'x').v, String(input.at(-1)))
-        assert.equal(vars.find(v => v.k === 'top').v, String(input.length - 2))
-      }
-    }
-  })
-
-  await check('AVL snapshots preserve the BST, live root, heights and BF across all rotations', async () => {
-    const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
-    const cases = [
-      ['LL', [30, 20, 10]], ['RR', [10, 20, 30]], ['LR', [30, 10, 20]], ['RL', [10, 30, 20]],
-      ['RR', [30, 20, 10, 50, 70, 25, 5]], ['LR', [50, 30, 70, 10, 20]],
-    ]
-    for (const [kind, input] of cases) {
-      const { frames, code } = buildSteps('tree-avl', input)
-      assert(frames.some(f => f.desc.includes(kind + ' 型失衡')))
-      let count = 0
-      for (const frame of frames) {
-        const { nodes, root, active, hint } = frame.state
-        const line = code[frame.line]
-        const vars = Object.fromEntries(frame.vars.map(({ k, v }) => [k, v]))
-        const map = new Map(nodes.map(n => [n.id, n]))
-        if (vars.插入) {
-          assert.match(line, /return NewNode/)
-          assert.equal(Number(map.get(active).val), input[count++])
+  await check(
+    'array storage maps the actual value to each computed address in both layouts',
+    async () => {
+      const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
+      const { frames, code } = buildSteps('array-store', [])
+      for (const [i, j, k, address] of [
+        [0, 0, 0, 1000],
+        [1, 2, 6, 1024],
+        [2, 3, 11, 1044],
+        [1, 2, 7, 1028],
+      ]) {
+        const frame = frames.find((f) =>
+          f.vars.some((v) => v.k === '地址' && v.v === String(address)),
+        )
+        assert(frame.desc.includes(String(address)))
+        const { cells, linear } = frame.state
+        assert.equal(cells[i][j].state, 'on')
+        assert.deepEqual(
+          linear.filter((v) => v.on),
+          [{ i: k, v: cells[i][j].v, on: true }],
+        )
+        const term = k === 7 ? 'j * m + i' : 'i * n + j'
+        for (const listing of Object.values(makeCodeListings('array-store', code))) {
+          assert.equal(
+            listing.lines[frame.line + listing.lineOffset].trim(),
+            'return base + (' + term + ') * L;',
+          )
         }
-        if (vars.BF) assert.match(line, /UpdateHeight\(T\)/)
-        if (vars.类型) assert.match(line, /return Rebalance/)
-        if (vars.步骤) assert.match(line, frame.desc.startsWith('LR') ? /lchild = RotateRR/ : /rchild = RotateLL/)
-        if (vars.子树新根) {
-          const starts = { LL: 'RotateLL', RR: 'RotateRR', LR: 'RotateLR', RL: 'RotateRL' }
-          const type = frame.desc.slice(0, 2)
-          assert(code.slice(0, frame.line).findLast(s => s.startsWith('BiTree ')).includes(starts[type]))
-          assert.match(line, /return (B|RotateLL\(T\)|RotateRR\(T\));/)
-          assert.equal(map.get(active).val, vars.子树新根)
-        }
-        assert.equal(nodes.length, count)
-        assert.equal(vars.根, map.get(root)?.val ?? '—')
-        const ordered = []
-        const seen = new Set()
-        function visit(id) {
-          if (id === null) return 0
-          assert(!seen.has(id))
-          seen.add(id)
-          const n = map.get(id)
-          const left = visit(n.left)
-          ordered.push(Number(n.val))
-          const right = visit(n.right)
-          assert.equal(hint.find(h => h.id === id).text, 'BF=' + (left - right))
-          if (frame === frames.at(-1)) assert(Math.abs(left - right) <= 1)
-          return 1 + Math.max(left, right)
-        }
-        assert.equal(visit(root), Number(vars.树高))
-        assert.deepEqual(ordered, input.slice(0, count).sort((a, b) => a - b))
       }
-      assert.equal(count, input.length)
-    }
-  })
+      assert.deepEqual(
+        frames[4].state.linear.map((x) => x.v),
+        [0, 4, 8, 1, 5, 9, 2, 6, 10, 3, 7, 11],
+      )
+      frames.slice(5, 8).forEach(({ state }, i) => {
+        assert.deepEqual(
+          state.linear.filter((x) => x.on).map((x) => x.i),
+          [0, 1, 2, 3].map((j) => 4 * i + j),
+        )
+      })
+    },
+  )
 
-  await check('KMP and binary search keyframes agree with the executed C and C++ statements', async () => {
-    const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
-    function lesson(slug, statements) {
-      const { frames, code } = buildSteps(slug, [])
-      const listings = makeCodeListings(slug, code)
-      assert.equal(frames.length, statements.length)
-      for (const { lines, lineOffset } of [listings.c, listings.cpp]) {
-        frames.forEach(({ line }, i) => {
-          assert(lines[line + lineOffset].includes(statements[i]), slug + ' frame ' + (i + 1))
-        })
+  await check(
+    'stack Pop checks, decrements once and returns without erasing the backing slot',
+    async () => {
+      const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
+      for (const input of [[10, 20, 30, 40], [0], [-1, -1]]) {
+        const { frames, code } = buildSteps('stack-array', input)
+        const [before, pop, done] = frames.slice(-3)
+        assert.match(code[before.line], /if \(S.top == -1\)/)
+        assert.match(code[pop.line], /x = S.data\[S.top--\]/)
+        assert.equal(done.line, pop.line + 1)
+        assert.match(code[done.line], /return true;/)
+        assert.equal(before.state.stackTop, input.length - 1)
+        assert.deepEqual(before.state.excluded, [])
+        for (const { state, vars } of [pop, done]) {
+          assert.deepEqual(state.arr.slice(0, input.length), input)
+          assert.deepEqual(state.excluded, [input.length - 1])
+          assert.equal(state.stackTop, input.length === 1 ? null : input.length - 2)
+          assert.deepEqual(state.highlight, input.length === 1 ? [] : [input.length - 2])
+          assert.equal(vars.find((v) => v.k === 'x').v, String(input.at(-1)))
+          assert.equal(vars.find((v) => v.k === 'top').v, String(input.length - 2))
+        }
       }
-      return frames
-    }
-    const advance = 'i++; j++;'
-    const kmp = lesson('string-kmp', [
-      'void GetNext', 'int i = 0, j = 0', advance, advance, advance, advance,
-      'else j = next[j]', advance, advance, advance, 'return i - m;',
-    ])
-    assert.deepEqual(kmp[0].state.next, [-1, 0, 0, 1, 2])
-    for (const index of [2, 3, 4, 5, 7, 8, 9]) {
-      const { ti, pi, text, pattern } = kmp[index - 1].state
-      const { state, desc } = kmp[index]
-      assert.equal(text[ti], pattern[pi])
-      assert.match(desc, /相等/)
-      assert.deepEqual([state.ti, state.pi, state.matched.length], [ti + 1, pi + 1, pi + 1])
-      assert.equal(state.nextOn, undefined)
-    }
-    const fallback = kmp[6].state
-    assert(kmp[6].line > kmp[5].line, 'fallback belongs to Index_KMP, not GetNext')
-    assert.deepEqual(fallback.fail, { ti: 4, pi: 4 })
-    assert.deepEqual([fallback.ti, fallback.pi, fallback.nextOn], [4, 2, 4])
-    assert.deepEqual(fallback.matched, [0, 1])
-    assert.match(kmp[6].desc, /i 保持 4，j 从 4 退到 next\[4\] = 2/)
-    const values = frame => Object.fromEntries(frame.vars.map(({ k, v }) => [k, v]))
-    assert.deepEqual(values(kmp[10]), { i: '7', j: '5', 比较次数: '8', 起点: '2' })
+    },
+  )
 
-    const mid = 'mid = (low + high) / 2'
-    const search = lesson('binary-search', [
-      'int low = 0', mid, 'low = mid + 1', mid, 'high = mid - 1', mid, 'return mid;', 'return mid;',
-    ])
-    for (const [index, low, high, removed] of [[2, 5, 9, 5], [4, 5, 6, 3]]) {
-      const { state, desc } = search[index]
-      const prev = search[index - 1].state
-      assert.deepEqual(prev.highlight, [Math.floor((prev.low + prev.high) / 2)])
-      assert.deepEqual([state.low, state.high], [low, high])
-      assert.equal(state.excluded.length - prev.excluded.length, removed)
-      assert(state.excluded.includes(prev.mid))
-      assert.deepEqual(state.highlight, [])
-      assert(desc.includes('排除 ' + removed + ' 个元素'))
-    }
-    for (const frame of search.slice(6)) {
-      assert.deepEqual(frame.state.highlight, [5])
-      assert.equal(frame.state.arr[frame.state.mid], 41)
-      assert.equal(values(frame).结果, '5')
-      assert.equal(values(frame).比较次数, '3')
-    }
-  })
+  await check(
+    'AVL snapshots preserve the BST, live root, heights and BF across all rotations',
+    async () => {
+      const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
+      const cases = [
+        ['LL', [30, 20, 10]],
+        ['RR', [10, 20, 30]],
+        ['LR', [30, 10, 20]],
+        ['RL', [10, 30, 20]],
+        ['RR', [30, 20, 10, 50, 70, 25, 5]],
+        ['LR', [50, 30, 70, 10, 20]],
+      ]
+      for (const [kind, input] of cases) {
+        const { frames, code } = buildSteps('tree-avl', input)
+        assert(frames.some((f) => f.desc.includes(kind + ' 型失衡')))
+        let count = 0
+        for (const frame of frames) {
+          const { nodes, root, active, hint } = frame.state
+          const line = code[frame.line]
+          const vars = Object.fromEntries(frame.vars.map(({ k, v }) => [k, v]))
+          const map = new Map(nodes.map((n) => [n.id, n]))
+          if (vars.插入) {
+            assert.match(line, /return NewNode/)
+            assert.equal(Number(map.get(active).val), input[count++])
+          }
+          if (vars.BF) assert.match(line, /UpdateHeight\(T\)/)
+          if (vars.类型) assert.match(line, /return Rebalance/)
+          if (vars.步骤)
+            assert.match(
+              line,
+              frame.desc.startsWith('LR') ? /lchild = RotateRR/ : /rchild = RotateLL/,
+            )
+          if (vars.子树新根) {
+            const starts = { LL: 'RotateLL', RR: 'RotateRR', LR: 'RotateLR', RL: 'RotateRL' }
+            const type = frame.desc.slice(0, 2)
+            assert(
+              code
+                .slice(0, frame.line)
+                .findLast((s) => s.startsWith('BiTree '))
+                .includes(starts[type]),
+            )
+            assert.match(line, /return (B|RotateLL\(T\)|RotateRR\(T\));/)
+            assert.equal(map.get(active).val, vars.子树新根)
+          }
+          assert.equal(nodes.length, count)
+          assert.equal(vars.根, map.get(root)?.val ?? '—')
+          const ordered = []
+          const seen = new Set()
+          function visit(id) {
+            if (id === null) return 0
+            assert(!seen.has(id))
+            seen.add(id)
+            const n = map.get(id)
+            const left = visit(n.left)
+            ordered.push(Number(n.val))
+            const right = visit(n.right)
+            assert.equal(hint.find((h) => h.id === id).text, 'BF=' + (left - right))
+            if (frame === frames.at(-1)) assert(Math.abs(left - right) <= 1)
+            return 1 + Math.max(left, right)
+          }
+          assert.equal(visit(root), Number(vars.树高))
+          assert.deepEqual(
+            ordered,
+            input.slice(0, count).sort((a, b) => a - b),
+          )
+        }
+        assert.equal(count, input.length)
+      }
+    },
+  )
+
+  await check(
+    'KMP and binary search keyframes agree with the executed C and C++ statements',
+    async () => {
+      const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
+      function lesson(slug, statements) {
+        const { frames, code } = buildSteps(slug, [])
+        const listings = makeCodeListings(slug, code)
+        assert.equal(frames.length, statements.length)
+        for (const { lines, lineOffset } of [listings.c, listings.cpp]) {
+          frames.forEach(({ line }, i) => {
+            assert(lines[line + lineOffset].includes(statements[i]), slug + ' frame ' + (i + 1))
+          })
+        }
+        return frames
+      }
+      const advance = 'i++; j++;'
+      const kmp = lesson('string-kmp', [
+        'void GetNext',
+        'int i = 0, j = 0',
+        advance,
+        advance,
+        advance,
+        advance,
+        'else j = next[j]',
+        advance,
+        advance,
+        advance,
+        'return i - m;',
+      ])
+      assert.deepEqual(kmp[0].state.next, [-1, 0, 0, 1, 2])
+      for (const index of [2, 3, 4, 5, 7, 8, 9]) {
+        const { ti, pi, text, pattern } = kmp[index - 1].state
+        const { state, desc } = kmp[index]
+        assert.equal(text[ti], pattern[pi])
+        assert.match(desc, /相等/)
+        assert.deepEqual([state.ti, state.pi, state.matched.length], [ti + 1, pi + 1, pi + 1])
+        assert.equal(state.nextOn, undefined)
+      }
+      const fallback = kmp[6].state
+      assert(kmp[6].line > kmp[5].line, 'fallback belongs to Index_KMP, not GetNext')
+      assert.deepEqual(fallback.fail, { ti: 4, pi: 4 })
+      assert.deepEqual([fallback.ti, fallback.pi, fallback.nextOn], [4, 2, 4])
+      assert.deepEqual(fallback.matched, [0, 1])
+      assert.match(kmp[6].desc, /i 保持 4，j 从 4 退到 next\[4\] = 2/)
+      const values = (frame) => Object.fromEntries(frame.vars.map(({ k, v }) => [k, v]))
+      assert.deepEqual(values(kmp[10]), { i: '7', j: '5', 比较次数: '8', 起点: '2' })
+
+      const mid = 'mid = (low + high) / 2'
+      const search = lesson('binary-search', [
+        'int low = 0',
+        mid,
+        'low = mid + 1',
+        mid,
+        'high = mid - 1',
+        mid,
+        'return mid;',
+        'return mid;',
+      ])
+      for (const [index, low, high, removed] of [
+        [2, 5, 9, 5],
+        [4, 5, 6, 3],
+      ]) {
+        const { state, desc } = search[index]
+        const prev = search[index - 1].state
+        assert.deepEqual(prev.highlight, [Math.floor((prev.low + prev.high) / 2)])
+        assert.deepEqual([state.low, state.high], [low, high])
+        assert.equal(state.excluded.length - prev.excluded.length, removed)
+        assert(state.excluded.includes(prev.mid))
+        assert.deepEqual(state.highlight, [])
+        assert(desc.includes('排除 ' + removed + ' 个元素'))
+      }
+      for (const frame of search.slice(6)) {
+        assert.deepEqual(frame.state.highlight, [5])
+        assert.equal(frame.state.arr[frame.state.mid], 41)
+        assert.equal(values(frame).结果, '5')
+        assert.equal(values(frame).比较次数, '3')
+      }
+    },
+  )
 
   await check('threading only consumes missing child links in inorder', async () => {
     const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
@@ -659,87 +884,138 @@ try {
     for (const i of [2, 4]) assert.match(code[frames[i].line], /pre->rchild = p/)
     const last = frames.at(-1).state
     assert.deepEqual(last.visited, [4, 2, 5, 1, 3, 6])
-    assert.deepEqual(last.nodes.filter(n => n.thread).map(n => [n.id, n.thread]), [[4, 2], [5, 1]])
-    assert.deepEqual(last.nodes.filter(n => n.leftThread).map(n => [n.id, n.leftThread]), [[3, 1], [5, 2], [6, 3]])
+    assert.deepEqual(
+      last.nodes.filter((n) => n.thread).map((n) => [n.id, n.thread]),
+      [
+        [4, 2],
+        [5, 1],
+      ],
+    )
+    assert.deepEqual(
+      last.nodes.filter((n) => n.leftThread).map((n) => [n.id, n.leftThread]),
+      [
+        [3, 1],
+        [5, 2],
+        [6, 3],
+      ],
+    )
   })
 
-  await check('Dijkstra distances change by vertex and critical times agree after each reverse step', async () => {
-    const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
-    const { frames, code } = buildSteps('dijkstra', [])
-    for (const [i, id, value] of [[4, 'E', '7'], [5, 'F', '5']]) {
-      assert.deepEqual(variableChanges(frames, i).filter(v => v.changed),
-        [{ k: 'dist[' + id + ']', before: '∞', v: value, changed: true }])
-      assert.ok(frames[i].state.edges.some(e => e.state === 'hot' && e.u === 'C' && e.v === id))
-      assert.equal(frames[i].state.labels.find(l => l.id === id).text, value)
-      assert.match(code[frames[i].line], /dist\[v\] = candidate/)
-    }
-    assert.deepEqual(frames.at(-1).vars.map(v => v.v), ['0', '6', '1', '5', '7', '5'])
-    const cp = buildSteps('critical-path', [])
-    for (const [index, value] of ['6', '5', '2', '3', '0'].entries()) {
-      const f = cp.frames[9 + index]
-      const id = 'v' + (5 - index)
-      assert.equal(f.state.current, id)
-      assert.equal(f.state.labels.find(l => l.id === id).text, 'vl' + value)
-      assert.deepEqual(f.vars, [{ k: 'vl(' + id + ')', v: value }])
-      assert.ok(f.desc.endsWith('= ' + value + '。'))
-      assert.match(cp.code[f.line], /vl\[v\] = min/)
-    }
-    const final = cp.frames.at(-1).state
-    assert.deepEqual(final.labels.map(l => l.text), ['0/0', '3/3', '2/2', '5/5', '6/6', '8/8'])
-    assert.equal(final.edges.filter(e => e.state === 'hot').length, 7)
-  })
-
-  await check('linear search moves forward and keeps the final comparison count on hit and early exit', async () => {
-    const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
-    for (const [lesson, result, value] of [['search-unsorted', '3', '27'], ['search-sorted', '-1', '38']]) {
-      const { frames, code } = buildSteps(lesson, [])
-      assert.deepEqual(frames.slice(1, 5).map(f => f.vars.find(v => v.k === 'i').v), ['0', '1', '2', '3'])
-      for (const f of frames.slice(4)) {
-        assert.deepEqual(f.state.highlight, [3])
-        assert.equal(f.vars.find(v => v.k === 'a[i]').v, value)
-        assert.equal(f.vars.find(v => v.k === '比较次数').v, '4')
-        assert.ok(code[f.line].includes(result === '3' ? 'return i;' : 'return -1;'))
+  await check(
+    'Dijkstra distances change by vertex and critical times agree after each reverse step',
+    async () => {
+      const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
+      const { frames, code } = buildSteps('dijkstra', [])
+      for (const [i, id, value] of [
+        [4, 'E', '7'],
+        [5, 'F', '5'],
+      ]) {
+        assert.deepEqual(
+          variableChanges(frames, i).filter((v) => v.changed),
+          [{ k: 'dist[' + id + ']', before: '∞', v: value, changed: true }],
+        )
+        assert.ok(frames[i].state.edges.some((e) => e.state === 'hot' && e.u === 'C' && e.v === id))
+        assert.equal(frames[i].state.labels.find((l) => l.id === id).text, value)
+        assert.match(code[frames[i].line], /dist\[v\] = candidate/)
       }
-      assert.equal(frames.at(-1).vars.find(v => v.k === '返回值').v, result)
-    }
-  })
+      assert.deepEqual(
+        frames.at(-1).vars.map((v) => v.v),
+        ['0', '6', '1', '5', '7', '5'],
+      )
+      const cp = buildSteps('critical-path', [])
+      for (const [index, value] of ['6', '5', '2', '3', '0'].entries()) {
+        const f = cp.frames[9 + index]
+        const id = 'v' + (5 - index)
+        assert.equal(f.state.current, id)
+        assert.equal(f.state.labels.find((l) => l.id === id).text, 'vl' + value)
+        assert.deepEqual(f.vars, [{ k: 'vl(' + id + ')', v: value }])
+        assert.ok(f.desc.endsWith('= ' + value + '。'))
+        assert.match(cp.code[f.line], /vl\[v\] = min/)
+      }
+      const final = cp.frames.at(-1).state
+      assert.deepEqual(
+        final.labels.map((l) => l.text),
+        ['0/0', '3/3', '2/2', '5/5', '6/6', '8/8'],
+      )
+      assert.equal(final.edges.filter((e) => e.state === 'hot').length, 7)
+    },
+  )
 
-  await check('red-black comparisons follow the path and rotations publish the new tree', async () => {
-    const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
-    const { frames, code } = buildSteps('red-black-tree', [])
-    assert.match(frames[14].desc, /15 < 20，向左/)
-    assert.match(frames[15].desc, /15 > 10，向右/)
-    for (const f of frames.slice(14, 16)) {
-      assert.match(code[f.line], /key < p->key/)
-      assert.equal(f.state.nodes.find(n => n.id === f.state.active).val, f.vars.find(v => v.k === 'p').v)
-    }
-    for (const values of [[10, 20, 30], [30, 20, 10], [10, 30, 20], [30, 10, 20], [10, 20, 30, 15, 25]]) {
-      const trace = buildSteps('red-black-tree', values).frames
-      const rotation = trace.find(f => /Rotate(Left|Right)\(T, g\)/.test(code[f.line]))
-      if (values[0] === 10) assert.match(code[rotation.line], /RotateLeft/)
-      const root = rotation.state.nodes.find(n => n.id === rotation.state.root)
-      assert.equal(root.val, '20')
-      assert.equal(root.tone, 'black')
-      const complete = trace.filter(f => /T.root->color/.test(code[f.line]))
-      assert.equal(complete.length, values.length)
-      for (const [i, { state }] of complete.entries()) {
-        const nodes = new Map(state.nodes.map(n => [n.id, n]))
-        const order = []
-        function height(id, redParent = false) {
-          if (id === null) return 0
-          const n = nodes.get(id)
-          const red = n.tone === 'red'
-          assert.ok(!red || !redParent)
-          const left = height(n.left, red)
-          order.push(Number(n.val))
-          assert.equal(height(n.right, red), left)
-          return left + Number(!red)
+  await check(
+    'linear search moves forward and keeps the final comparison count on hit and early exit',
+    async () => {
+      const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
+      for (const [lesson, result, value] of [
+        ['search-unsorted', '3', '27'],
+        ['search-sorted', '-1', '38'],
+      ]) {
+        const { frames, code } = buildSteps(lesson, [])
+        assert.deepEqual(
+          frames.slice(1, 5).map((f) => f.vars.find((v) => v.k === 'i').v),
+          ['0', '1', '2', '3'],
+        )
+        for (const f of frames.slice(4)) {
+          assert.deepEqual(f.state.highlight, [3])
+          assert.equal(f.vars.find((v) => v.k === 'a[i]').v, value)
+          assert.equal(f.vars.find((v) => v.k === '比较次数').v, '4')
+          assert.ok(code[f.line].includes(result === '3' ? 'return i;' : 'return -1;'))
         }
-        height(state.root, true)
-        assert.deepEqual(order, values.slice(0, i + 1).sort((a, b) => a - b))
+        assert.equal(frames.at(-1).vars.find((v) => v.k === '返回值').v, result)
       }
-    }
-  })
+    },
+  )
+
+  await check(
+    'red-black comparisons follow the path and rotations publish the new tree',
+    async () => {
+      const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
+      const { frames, code } = buildSteps('red-black-tree', [])
+      assert.match(frames[14].desc, /15 < 20，向左/)
+      assert.match(frames[15].desc, /15 > 10，向右/)
+      for (const f of frames.slice(14, 16)) {
+        assert.match(code[f.line], /key < p->key/)
+        assert.equal(
+          f.state.nodes.find((n) => n.id === f.state.active).val,
+          f.vars.find((v) => v.k === 'p').v,
+        )
+      }
+      for (const values of [
+        [10, 20, 30],
+        [30, 20, 10],
+        [10, 30, 20],
+        [30, 10, 20],
+        [10, 20, 30, 15, 25],
+      ]) {
+        const trace = buildSteps('red-black-tree', values).frames
+        const rotation = trace.find((f) => /Rotate(Left|Right)\(T, g\)/.test(code[f.line]))
+        if (values[0] === 10) assert.match(code[rotation.line], /RotateLeft/)
+        const root = rotation.state.nodes.find((n) => n.id === rotation.state.root)
+        assert.equal(root.val, '20')
+        assert.equal(root.tone, 'black')
+        const complete = trace.filter((f) => /T.root->color/.test(code[f.line]))
+        assert.equal(complete.length, values.length)
+        for (const [i, { state }] of complete.entries()) {
+          const nodes = new Map(state.nodes.map((n) => [n.id, n]))
+          const order = []
+          function height(id, redParent = false) {
+            if (id === null) return 0
+            const n = nodes.get(id)
+            const red = n.tone === 'red'
+            assert.ok(!red || !redParent)
+            const left = height(n.left, red)
+            order.push(Number(n.val))
+            assert.equal(height(n.right, red), left)
+            return left + Number(!red)
+          }
+          height(state.root, true)
+          assert.deepEqual(
+            order,
+            values.slice(0, i + 1).sort((a, b) => a - b),
+          )
+        }
+      }
+    },
+  )
 
   await check('bottom-up merge records buffer writes, stable ties and copy-back', async () => {
     const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
@@ -748,18 +1024,27 @@ try {
     const equal = frames[9]
     assert.match(code[equal.line], /A\[i\] <= A\[j\]/)
     assert.match(equal.desc, /相等时先取左侧/)
-    assert.deepEqual(equal.vars.map(v => v.v), ['2', '2', '2', '2'])
+    assert.deepEqual(
+      equal.vars.map((v) => v.v),
+      ['2', '2', '2', '2'],
+    )
     assert.deepEqual(equal.state.buffer, [{ value: 1, origin: 1 }, { value: 2, origin: 0 }, null])
     assert.equal(frames[10].state.buffer[2].origin, 2)
     assert.match(code[frames[11].line], /A\[k\] = B\[k\]/)
     for (const vals of [[2, 1, 2], [1], [3, -2, 3, 0, -2], [5, 5, 5, 5]]) {
       const last = buildSteps('merge-sort', vals).frames.at(-1).state
-      assert.deepEqual(last.arr, [...vals].sort((a, b) => a - b))
-      assert.deepEqual(last.elementIds, vals.map((_, i) => i).sort((i, j) => vals[i] - vals[j]))
+      assert.deepEqual(
+        last.arr,
+        [...vals].sort((a, b) => a - b),
+      )
+      assert.deepEqual(
+        last.elementIds,
+        vals.map((_, i) => i).sort((i, j) => vals[i] - vals[j]),
+      )
     }
   })
 
-  const frameVars = frame => Object.fromEntries(frame.vars.map(({ k, v }) => [k, v]))
+  const frameVars = (frame) => Object.fromEntries(frame.vars.map(({ k, v }) => [k, v]))
 
   await check('undirected matrix writes exactly two symmetric cells for each edge', async () => {
     const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
@@ -771,38 +1056,50 @@ try {
       const cells = f.state.cells
       assert.equal(cells[i][j].state, 'on')
       assert.equal(cells[j][i].state, 'on')
-      assert.equal(cells.flat().filter(c => c.v === 1).length, 2 * (index + 1))
+      assert.equal(cells.flat().filter((c) => c.v === 1).length, 2 * (index + 1))
       cells.forEach((row, x) => row.forEach((cell, y) => assert.equal(cell.v, cells[y][x].v)))
       assert.ok(code[f.line].includes('G.edge[i][j] = G.edge[j][i] = 1;'))
     }
   })
 
-  await check('adjacency list scans A in head insertion order and fails only at the end', async () => {
-    const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
-    const { frames, code } = buildSteps('graph-link', [])
-    assert.deepEqual(frames.slice(0, 9).map(f => f.state.edges.length), [0, 1, 2, 3, 4, 5, 6, 7, 8])
-    assert.equal(frames[9].state.labels.find(l => l.id === 'A').text, 'C→B')
-    assert.match(code[frames[9].line], /vertices\[i\].first/)
-    for (const [index, neighbor] of ['C', 'B'].entries()) {
-      const f = frames[10 + index]
-      assert.equal(frameVars(f).p, neighbor)
-      assert.equal(frameVars(f).比较次数, String(index + 1))
-      assert.ok(f.desc.includes(neighbor + ' ≠ F'))
-      assert.deepEqual(f.state.edges.filter(e => e.state === 'hot').map(e => e.u + e.v), ['A' + neighbor])
-      assert.match(code[f.line], /p->adjvex == target/)
-    }
-    const end = frames.at(-1)
-    assert.equal(frameVars(end).返回值, 'false')
-    assert.equal(frameVars(end).p, '空')
-    assert.equal(frameVars(end).比较次数, '2')
-    assert.match(code[end.line], /return false/)
-  })
+  await check(
+    'adjacency list scans A in head insertion order and fails only at the end',
+    async () => {
+      const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
+      const { frames, code } = buildSteps('graph-link', [])
+      assert.deepEqual(
+        frames.slice(0, 9).map((f) => f.state.edges.length),
+        [0, 1, 2, 3, 4, 5, 6, 7, 8],
+      )
+      assert.equal(frames[9].state.labels.find((l) => l.id === 'A').text, 'C→B')
+      assert.match(code[frames[9].line], /vertices\[i\].first/)
+      for (const [index, neighbor] of ['C', 'B'].entries()) {
+        const f = frames[10 + index]
+        assert.equal(frameVars(f).p, neighbor)
+        assert.equal(frameVars(f).比较次数, String(index + 1))
+        assert.ok(f.desc.includes(neighbor + ' ≠ F'))
+        assert.deepEqual(
+          f.state.edges.filter((e) => e.state === 'hot').map((e) => e.u + e.v),
+          ['A' + neighbor],
+        )
+        assert.match(code[f.line], /p->adjvex == target/)
+      }
+      const end = frames.at(-1)
+      assert.equal(frameVars(end).返回值, 'false')
+      assert.equal(frameVars(end).p, '空')
+      assert.equal(frameVars(end).比较次数, '2')
+      assert.match(code[end.line], /return false/)
+    },
+  )
 
   await check('DFS call, entry and return always display the actual stack depth', async () => {
     const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
     const { frames, code } = buildSteps('dfs', [])
     for (const f of frames) assert.equal(Number(frameVars(f).深度), f.state.stack.length)
-    assert.deepEqual(frames.slice(10, 13).map(f => f.state.stack.join('')), ['ABCDF', 'ABCDFE', 'ABCDF'])
+    assert.deepEqual(
+      frames.slice(10, 13).map((f) => f.state.stack.join('')),
+      ['ABCDF', 'ABCDFE', 'ABCDF'],
+    )
     assert.equal(frameVars(frames[10]).待入栈, 'E')
     assert.ok(!frames[10].state.visited.includes('E'))
     assert.equal(frames[11].state.current, 'E')
@@ -821,108 +1118,131 @@ try {
     assert.notEqual(frameVars(take).ru, frameVars(take).rv)
     assert.match(code[drop.line], /if \(ru != rv\)/)
     assert.match(code[take.line], /Union\(ru, rv\)/)
-    assert.ok(drop.state.edges.some(e => e.u === 'A' && e.v === 'D' && e.state === 'drop'))
-    assert.ok(take.state.edges.some(e => e.u === 'B' && e.v === 'C' && e.state === 'tree'))
-    assert.deepEqual(frames.slice(4, 7).map(f => frameVars(f).总权), ['10', '10', '15'])
+    assert.ok(drop.state.edges.some((e) => e.u === 'A' && e.v === 'D' && e.state === 'drop'))
+    assert.ok(take.state.edges.some((e) => e.u === 'B' && e.v === 'C' && e.state === 'tree'))
+    assert.deepEqual(
+      frames.slice(4, 7).map((f) => frameVars(f).总权),
+      ['10', '10', '15'],
+    )
     for (const f of frames.slice(1, -1)) {
-      const tree = f.state.edges.filter(e => e.state === 'tree')
+      const tree = f.state.edges.filter((e) => e.state === 'tree')
       assert.equal(tree.length, Number(frameVars(f).已选))
-      assert.equal(tree.reduce((sum, e) => sum + e.w, 0), Number(frameVars(f).总权))
+      assert.equal(
+        tree.reduce((sum, e) => sum + e.w, 0),
+        Number(frameVars(f).总权),
+      )
     }
   })
 
-  await check('B-tree promotes the saved median at NewRoot and keeps the original two leaves', async () => {
-    const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
-    const { frames, code } = buildSteps('b-tree', [10, 20, 30])
-    assert.match(code[frames[1].line], /NewLeaf/)
-    assert.match(code[frames[4].line], /InsertKey/)
-    assert.equal(frameVars(frames[5]).mid, '1')
-    assert.equal(frameVars(frames[5]).upKey, '20')
-    const split = frames[6]
-    assert.match(code[split.line], /NewRoot\(upKey, p, q\)/)
-    assert.equal(frameVars(split).上移, '20')
-    assert.equal(frameVars(split).树高, '2')
-    const nodes = new Map(split.state.nodes.map(n => [n.id, n]))
-    const root = nodes.get(split.state.root)
-    assert.deepEqual(root.keys, [20])
-    assert.deepEqual(root.kids.map(id => nodes.get(id).keys), [[10], [30]])
-    assert.deepEqual(frames[5].state.nodes[0].keys, [10, 20, 30])
-    const nested = buildSteps('b-tree', [10, 20, 30, 40, 50, 60, 70]).frames
-    assert.ok(nested.some(f => f.desc.includes('上移到父节点') && code[f.line].includes('InsertChild')))
-  })
+  await check(
+    'B-tree promotes the saved median at NewRoot and keeps the original two leaves',
+    async () => {
+      const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
+      const { frames, code } = buildSteps('b-tree', [10, 20, 30])
+      assert.match(code[frames[1].line], /NewLeaf/)
+      assert.match(code[frames[4].line], /InsertKey/)
+      assert.equal(frameVars(frames[5]).mid, '1')
+      assert.equal(frameVars(frames[5]).upKey, '20')
+      const split = frames[6]
+      assert.match(code[split.line], /NewRoot\(upKey, p, q\)/)
+      assert.equal(frameVars(split).上移, '20')
+      assert.equal(frameVars(split).树高, '2')
+      const nodes = new Map(split.state.nodes.map((n) => [n.id, n]))
+      const root = nodes.get(split.state.root)
+      assert.deepEqual(root.keys, [20])
+      assert.deepEqual(
+        root.kids.map((id) => nodes.get(id).keys),
+        [[10], [30]],
+      )
+      assert.deepEqual(frames[5].state.nodes[0].keys, [10, 20, 30])
+      const nested = buildSteps('b-tree', [10, 20, 30, 40, 50, 60, 70]).frames
+      assert.ok(
+        nested.some((f) => f.desc.includes('上移到父节点') && code[f.line].includes('InsertChild')),
+      )
+    },
+  )
 
-  await check('heap extraction preserves the sorted suffix and tracks the hole through each sift', async () => {
-    const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
-    const { frames, code } = buildSteps('heap-sort', [])
-    const [swap, sift] = frames.slice(10, 12)
-    assert.ok(code[swap.line].includes('swap(A[0], A[i])'))
-    assert.equal(swap.state.arr[7], 97)
-    assert.deepEqual(swap.state.sorted, [7])
-    assert.ok(code[sift.line].includes('A[k] = A[i]; k = i;'))
-    assert.equal(sift.state.arr[0], 76)
-    assert.deepEqual(sift.state.empty, [1])
-    assert.deepEqual(frameVars(sift), { 堆大小: '7', temp: '38', k: '1', 上移到: '0' })
-    assert.deepEqual(sift.state.sorted, [7])
-    assert.ok(code[frames[13].line].includes('A[k] = temp;'))
-    assert.equal(frames[13].state.arr[3], 38)
-    for (const input of [[], [1], [-3, 5, -3, 0, 5], [2, 1]]) {
-      const trace = buildSteps('heap-sort', input).frames
-      const sorted = [...trace[0].state.arr].sort((a, b) => a - b)
-      for (const f of trace) {
-        const { arr, empty, sorted: fixed } = f.state
-        const live = arr.filter((_, i) => !empty.includes(i))
-        if (empty.length) {
-          assert.deepEqual(empty, [Number(frameVars(f).k)])
-          live.push(Number(frameVars(f).temp))
+  await check(
+    'heap extraction preserves the sorted suffix and tracks the hole through each sift',
+    async () => {
+      const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
+      const { frames, code } = buildSteps('heap-sort', [])
+      const [swap, sift] = frames.slice(10, 12)
+      assert.ok(code[swap.line].includes('swap(A[0], A[i])'))
+      assert.equal(swap.state.arr[7], 97)
+      assert.deepEqual(swap.state.sorted, [7])
+      assert.ok(code[sift.line].includes('A[k] = A[i]; k = i;'))
+      assert.equal(sift.state.arr[0], 76)
+      assert.deepEqual(sift.state.empty, [1])
+      assert.deepEqual(frameVars(sift), { 堆大小: '7', temp: '38', k: '1', 上移到: '0' })
+      assert.deepEqual(sift.state.sorted, [7])
+      assert.ok(code[frames[13].line].includes('A[k] = temp;'))
+      assert.equal(frames[13].state.arr[3], 38)
+      for (const input of [[], [1], [-3, 5, -3, 0, 5], [2, 1]]) {
+        const trace = buildSteps('heap-sort', input).frames
+        const sorted = [...trace[0].state.arr].sort((a, b) => a - b)
+        for (const f of trace) {
+          const { arr, empty, sorted: fixed } = f.state
+          const live = arr.filter((_, i) => !empty.includes(i))
+          if (empty.length) {
+            assert.deepEqual(empty, [Number(frameVars(f).k)])
+            live.push(Number(frameVars(f).temp))
+          }
+          assert.deepEqual(
+            live.sort((a, b) => a - b),
+            sorted,
+          )
+          for (const i of fixed) assert.equal(arr[i], sorted[i])
         }
-        assert.deepEqual(live.sort((a, b) => a - b), sorted)
-        for (const i of fixed) assert.equal(arr[i], sorted[i])
+        assert.deepEqual(trace.at(-1).state.arr, sorted)
       }
-      assert.deepEqual(trace.at(-1).state.arr, sorted)
-    }
-  })
+    },
+  )
 
-  await check('circular doubly linked insertion and deletion preserve both traversal orders', async () => {
-    const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
-    function verifyRing(state, expected) {
-      const nodes = new Map(state.nodes.map(n => [n.id, n]))
-      assert.equal(nodes.size, expected.length)
-      for (const key of ['next', 'prior']) {
-        const order = key === 'next' ? expected : [0, ...expected.slice(1).reverse()]
-        let id = 0
-        for (const want of order) {
-          assert.equal(id, want)
-          id = nodes.get(id)[key]
+  await check(
+    'circular doubly linked insertion and deletion preserve both traversal orders',
+    async () => {
+      const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
+      function verifyRing(state, expected) {
+        const nodes = new Map(state.nodes.map((n) => [n.id, n]))
+        assert.equal(nodes.size, expected.length)
+        for (const key of ['next', 'prior']) {
+          const order = key === 'next' ? expected : [0, ...expected.slice(1).reverse()]
+          let id = 0
+          for (const want of order) {
+            assert.equal(id, want)
+            id = nodes.get(id)[key]
+          }
+          assert.equal(id, 0)
         }
-        assert.equal(id, 0)
       }
-    }
-    for (let length = 1; length <= 16; length++) {
-      const values = Array.from({ length }, (_, i) => (i % 3) - 1)
-      const { frames, code } = buildSteps('link-circular-double', values)
-      const ids = [0, ...values.map((_, i) => i + 1)]
-      assert.match(code[frames[1].line], /while \(pTail->next\)/)
-      assert.equal(frames[2].state.nodes[0].prior, null)
-      verifyRing(frames[3].state, ids)
-      const x = length + 1
-      verifyRing(frames[7].state, [0, 1, x, ...ids.slice(2)])
-      const bypass = new Map(frames[8].state.nodes.map(n => [n.id, n]))
-      const successor = length === 1 ? 0 : 2
-      assert.equal(bypass.get(1).next, successor)
-      assert.equal(bypass.get(successor).prior, x)
-      assert.match(code[frames[8].line], /p->prior->next = p->next/)
-      assert.match(code[frames[9].line], /p->next->prior = p->prior/)
-      verifyRing(frames[9].state, ids)
-      assert.deepEqual(frames[9].state.nodes, frames[3].state.nodes)
-    }
-  })
+      for (let length = 1; length <= 16; length++) {
+        const values = Array.from({ length }, (_, i) => (i % 3) - 1)
+        const { frames, code } = buildSteps('link-circular-double', values)
+        const ids = [0, ...values.map((_, i) => i + 1)]
+        assert.match(code[frames[1].line], /while \(pTail->next\)/)
+        assert.equal(frames[2].state.nodes[0].prior, null)
+        verifyRing(frames[3].state, ids)
+        const x = length + 1
+        verifyRing(frames[7].state, [0, 1, x, ...ids.slice(2)])
+        const bypass = new Map(frames[8].state.nodes.map((n) => [n.id, n]))
+        const successor = length === 1 ? 0 : 2
+        assert.equal(bypass.get(1).next, successor)
+        assert.equal(bypass.get(successor).prior, x)
+        assert.match(code[frames[8].line], /p->prior->next = p->next/)
+        assert.match(code[frames[9].line], /p->next->prior = p->prior/)
+        verifyRing(frames[9].state, ids)
+        assert.deepEqual(frames[9].state.nodes, frames[3].state.nodes)
+      }
+    },
+  )
 
   await check('static list partitions slots between live, free and in-transit nodes', async () => {
     const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
     for (const seed of [[7], [12, 7, 25, 18], [0, -1, 0, 2, 3, 4, 5, 6, 7]]) {
       const { frames, code } = buildSteps('link-static', seed)
       for (const f of frames) {
-        const next = f.state.cells[1].map(c => c.v)
+        const next = f.state.cells[1].map((c) => c.v)
         const occupied = new Set()
         function count(start) {
           const before = occupied.size
@@ -944,7 +1264,10 @@ try {
       assert.match(code[frames[2].line], /avail = L\[s\].next/)
       const full = frames.at(-5).state
       assert.equal(full.avail, seed.length === 9 ? -1 : seed.length + 1)
-      assert.deepEqual(full.cells[0].slice(1, seed.length + 1).map(c => c.v), seed)
+      assert.deepEqual(
+        full.cells[0].slice(1, seed.length + 1).map((c) => c.v),
+        seed,
+      )
       for (let i = 1; i <= seed.length; i++) assert.equal(full.cells[1][i].v, i === 1 ? -1 : i - 1)
       assert.match(code[frames.at(-2).line], /L\[s\].next = avail/)
       assert.match(code[frames.at(-1).line], /avail = s;/)
@@ -953,306 +1276,408 @@ try {
     }
   })
 
-  await check('array queues compare every snapshot to FIFO, including full and wrap-around', async () => {
-    const { buildSteps, demoMeta } = await vite.ssrLoadModule('/src/data/algo/index.js')
-    for (const slug of ['queue-array', 'queue-circular']) {
-      const circular = slug === 'queue-circular'
-      assert.ok(demoMeta(slug).parseInput('1,2,3,4,5,6,7,8,9').error)
-      for (let n = 1; n <= 8; n++) {
-        const input = Array.from({ length: n }, (_, i) => i % 3 - 1)
-        const { frames, code } = buildSteps(slug, input)
-        const fifo = []
-        let writes = 0
-        let reads = 0
-        for (const f of frames) {
-          const vars = frameVars(f)
-          if ('队尾元素' in vars) {
-            const value = input[writes++]
-            assert.equal(Number(vars.队尾元素), value)
-            assert.match(code[f.line], /Q.data\[Q.rear/)
-            fifo.push(value)
+  await check(
+    'array queues compare every snapshot to FIFO, including full and wrap-around',
+    async () => {
+      const { buildSteps, demoMeta } = await vite.ssrLoadModule('/src/data/algo/index.js')
+      for (const slug of ['queue-array', 'queue-circular']) {
+        const circular = slug === 'queue-circular'
+        assert.ok(demoMeta(slug).parseInput('1,2,3,4,5,6,7,8,9').error)
+        for (let n = 1; n <= 8; n++) {
+          const input = Array.from({ length: n }, (_, i) => (i % 3) - 1)
+          const { frames, code } = buildSteps(slug, input)
+          const fifo = []
+          let writes = 0
+          let reads = 0
+          for (const f of frames) {
+            const vars = frameVars(f)
+            if ('队尾元素' in vars) {
+              const value = input[writes++]
+              assert.equal(Number(vars.队尾元素), value)
+              assert.match(code[f.line], /Q.data\[Q.rear/)
+              fifo.push(value)
+            }
+            if ('出队元素' in vars) {
+              assert.equal(Number(vars.出队元素), fifo.shift())
+              assert.match(code[f.line], /x = Q.data\[Q.front/)
+              reads++
+            }
+            const rear = circular ? writes % 8 : writes
+            assert.equal(f.state.queueFront, reads)
+            assert.equal(f.state.queueRear, rear)
+            assert.equal(Number(vars.front), reads)
+            assert.equal(Number(vars.rear), rear)
+            assert.equal(Number(vars.元素个数), fifo.length)
+            assert.equal(Number(vars.可写), circular ? 7 - fifo.length : 8 - writes)
+            assert.deepEqual(
+              f.state.arr.filter((v) => v !== null),
+              fifo,
+            )
+            assert.ok(f.state.note.includes('front = ' + reads + '，rear = ' + rear))
           }
-          if ('出队元素' in vars) {
-            assert.equal(Number(vars.出队元素), fifo.shift())
-            assert.match(code[f.line], /x = Q.data\[Q.front/)
-            reads++
-          }
-          const rear = circular ? writes % 8 : writes
-          assert.equal(f.state.queueFront, reads)
-          assert.equal(f.state.queueRear, rear)
-          assert.equal(Number(vars.front), reads)
-          assert.equal(Number(vars.rear), rear)
-          assert.equal(Number(vars.元素个数), fifo.length)
-          assert.equal(Number(vars.可写), circular ? 7 - fifo.length : 8 - writes)
-          assert.deepEqual(f.state.arr.filter(v => v !== null), fifo)
-          assert.ok(f.state.note.includes('front = ' + reads + '，rear = ' + rear))
-        }
-        assert.equal(writes, n)
-        assert.equal(reads, circular && n < 3 ? 0 : 1)
-        if (circular) assert.equal(frameVars(frames.at(-1)).判满, String(n === 8))
-      }
-    }
-  })
-
-  await check('linked queues keep real head and tail pointers even for one item and duplicate values', async () => {
-    const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
-    for (const head of [true, false]) {
-      for (const input of [[7], [7, 7], [-1, 0, -1]]) {
-        const { code, frames } = buildSteps(head ? 'queue-link-head' : 'queue-link-no-head', input)
-        const live = head ? [0] : []
-        for (const [index, f] of frames.entries()) {
-          if (index === input.length + 1) live.splice(head ? 1 : 0, 1)
-          else if (index) {
-            live.push(index)
-            assert.match(code[f.line], /Q.rear = p;/)
-          }
-          const { nodes, pointers } = f.state
-          assert.deepEqual(nodes.map(n => n.id), live)
-          assert.deepEqual(nodes.map(n => n.next), live.map((_, j) => live[j + 1] ?? null))
-          assert.deepEqual(nodes.map(n => n.val), live.map(id => id ? input[id - 1] : 'Ø'))
-          for (const [name, id] of [['front', live[0]], ['rear', live.at(-1)]]) {
-            assert.equal(pointers.find(p => p.label.includes(name))?.id, id)
-            assert.equal(frameVars(f)[name], id === undefined ? 'NULL' : id === 0 ? '头结点' : '#' + id)
-          }
-          assert.equal(Number(frameVars(f).元素个数), live.length - Number(head))
+          assert.equal(writes, n)
+          assert.equal(reads, circular && n < 3 ? 0 : 1)
+          if (circular) assert.equal(frameVars(frames.at(-1)).判满, String(n === 8))
         }
       }
-    }
-  })
+    },
+  )
 
-  await check('catalog default frames map to valid code lines and repaired anchors describe the active operation', async () => {
-    const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
-    const { allAlgorithms } = await vite.ssrLoadModule('/src/data/algorithms.js')
-    for (const { slug } of allAlgorithms) {
-      const { frames, code } = buildSteps(slug, [])
-      assert(frames.length, slug)
-      for (const { line } of frames) {
-        assert(Number.isInteger(line) && line >= -1 && line < code.length, `${slug}: code line ${line} for ${code.length} rows`)
+  await check(
+    'linked queues keep real head and tail pointers even for one item and duplicate values',
+    async () => {
+      const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
+      for (const head of [true, false]) {
+        for (const input of [[7], [7, 7], [-1, 0, -1]]) {
+          const { code, frames } = buildSteps(
+            head ? 'queue-link-head' : 'queue-link-no-head',
+            input,
+          )
+          const live = head ? [0] : []
+          for (const [index, f] of frames.entries()) {
+            if (index === input.length + 1) live.splice(head ? 1 : 0, 1)
+            else if (index) {
+              live.push(index)
+              assert.match(code[f.line], /Q.rear = p;/)
+            }
+            const { nodes, pointers } = f.state
+            assert.deepEqual(
+              nodes.map((n) => n.id),
+              live,
+            )
+            assert.deepEqual(
+              nodes.map((n) => n.next),
+              live.map((_, j) => live[j + 1] ?? null),
+            )
+            assert.deepEqual(
+              nodes.map((n) => n.val),
+              live.map((id) => (id ? input[id - 1] : 'Ø')),
+            )
+            for (const [name, id] of [
+              ['front', live[0]],
+              ['rear', live.at(-1)],
+            ]) {
+              assert.equal(pointers.find((p) => p.label.includes(name))?.id, id)
+              assert.equal(
+                frameVars(f)[name],
+                id === undefined ? 'NULL' : id === 0 ? '头结点' : '#' + id,
+              )
+            }
+            assert.equal(Number(frameVars(f).元素个数), live.length - Number(head))
+          }
+        }
       }
-    }
+    },
+  )
 
-    const corrected = [
-      ['queue-link-no-head', /取走队头/, /Q\.front = p->next/],
-      ['array-store', /两种映射的完整对照/, /j \* m \+ i/],
-      ['tree-huffman', /哈夫曼树建成/, /合并得到哈夫曼树的根/],
-      ['tree-avl', /RL 型第一步/, /rchild = RotateLL/],
-      ['topological', /全部输出完/, /return count == G\.vexnum/],
-      ['critical-path', /关键活动的最早和最迟/, /d == 0/],
-    ]
-    for (const [slug, description, statement] of corrected) {
-      const { frames, code } = buildSteps(slug, [])
-      const frame = frames.find(({ desc }) => description.test(desc))
-      assert(frame, slug)
-      const listing = makeCodeListings(slug, code).cpp
-      assert.match(listing.lines[frame.line + listing.lineOffset], statement, slug)
-    }
+  await check(
+    'catalog default frames map to valid code lines and repaired anchors describe the active operation',
+    async () => {
+      const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
+      const { allAlgorithms } = await vite.ssrLoadModule('/src/data/algorithms.js')
+      for (const { slug } of allAlgorithms) {
+        const { frames, code } = buildSteps(slug, [])
+        assert(frames.length, slug)
+        for (const { line } of frames) {
+          assert(
+            Number.isInteger(line) && line >= -1 && line < code.length,
+            `${slug}: code line ${line} for ${code.length} rows`,
+          )
+        }
+      }
 
-    const lr = buildSteps('tree-avl', [30, 10, 20, 25])
-    const leftRotation = lr.frames.find(({ desc }) => desc.startsWith('LR 型第一步'))
-    assert(leftRotation, 'expected an LR rotation')
-    assert.match(lr.code[leftRotation.line], /lchild = RotateRR/)
-    const queue = buildSteps('queue-link-no-head', [10])
-    assert.deepEqual(queue.frames.at(-1).state.nodes, [])
-    assert.deepEqual(queue.frames.at(-1).state.pointers, [])
-  })
+      const corrected = [
+        ['queue-link-no-head', /取走队头/, /Q\.front = p->next/],
+        ['array-store', /两种映射的完整对照/, /j \* m \+ i/],
+        ['tree-huffman', /哈夫曼树建成/, /合并得到哈夫曼树的根/],
+        ['tree-avl', /RL 型第一步/, /rchild = RotateLL/],
+        ['topological', /全部输出完/, /return count == G\.vexnum/],
+        ['critical-path', /关键活动的最早和最迟/, /d == 0/],
+      ]
+      for (const [slug, description, statement] of corrected) {
+        const { frames, code } = buildSteps(slug, [])
+        const frame = frames.find(({ desc }) => description.test(desc))
+        assert(frame, slug)
+        const listing = makeCodeListings(slug, code).cpp
+        assert.match(listing.lines[frame.line + listing.lineOffset], statement, slug)
+      }
 
-  await check('linked-list modes play in the shared registry and preserve slots and the C++ highlight', async () => {
-    const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
-    const { findAlgorithm } = await vite.ssrLoadModule('/src/data/algorithms.js')
-    const { buildLinkedInsertTrack } = await vite.ssrLoadModule('/src/algorithms/linked-list-workbench.ts')
-    const { usePlayerStore } = await vite.ssrLoadModule('/src/stores/player.js')
-    const key = 'linked-list-insert'
-    const correct = buildLinkedInsertTrack()
-    const wrong = buildLinkedInsertTrack('wrong-order')
-    assert(findAlgorithm('list', key))
-    assert(findAlgorithm('sort', 'quick-sort-lomuto'))
-    assert.deepEqual(buildSteps(key, []), correct)
-    assert(buildSteps('link-no-head', []).frames.length > 0)
-    assert.deepEqual(correct.frames[0].state.nodes.map((node) => node.slot), [0, 1, 3])
-    assert.deepEqual(correct.frames.at(-1).state.nodes.map(({ slot, val }) => [slot, val]), [[0, 10], [1, 20], [3, 40], [2, 30]])
-    assert.equal(wrong.frames[4].state.nodes.find(({ val }) => val === 40).detached, true)
-    assert.equal(wrong.frames[5].state.nodes.find(({ val }) => val === 30).next, 'n3')
+      const lr = buildSteps('tree-avl', [30, 10, 20, 25])
+      const leftRotation = lr.frames.find(({ desc }) => desc.startsWith('LR 型第一步'))
+      assert(leftRotation, 'expected an LR rotation')
+      assert.match(lr.code[leftRotation.line], /lchild = RotateRR/)
+      const queue = buildSteps('queue-link-no-head', [10])
+      assert.deepEqual(queue.frames.at(-1).state.nodes, [])
+      assert.deepEqual(queue.frames.at(-1).state.pointers, [])
+    },
+  )
 
-    const player = usePlayerStore(createPinia())
-    player.loadFrames(wrong.frames, wrong.code, key)
-    player.seek(5)
-    const listing = makeCodeListings(key, player.codeLines).cpp
-    assert(listing.lines.includes('using namespace std;'))
-    assert.match(listing.lines[player.currentLine + listing.lineOffset], /node->next = prev->next;/)
-    player.stepBack()
-    assert.equal(player.canvasState.nodes.find(({ val }) => val === 30).next, null)
-    player.loadFrames([], [], key)
-  })
+  await check(
+    'linked-list modes play in the shared registry and preserve slots and the C++ highlight',
+    async () => {
+      const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
+      const { findAlgorithm } = await vite.ssrLoadModule('/src/data/algorithms.js')
+      const { buildLinkedInsertTrack } = await vite.ssrLoadModule(
+        '/src/algorithms/linked-list-workbench.ts',
+      )
+      const { usePlayerStore } = await vite.ssrLoadModule('/src/stores/player.js')
+      const key = 'linked-list-insert'
+      const correct = buildLinkedInsertTrack()
+      const wrong = buildLinkedInsertTrack('wrong-order')
+      assert(findAlgorithm('list', key))
+      assert(findAlgorithm('sort', 'quick-sort-lomuto'))
+      assert.deepEqual(buildSteps(key, []), correct)
+      assert(buildSteps('link-no-head', []).frames.length > 0)
+      assert.deepEqual(
+        correct.frames[0].state.nodes.map((node) => node.slot),
+        [0, 1, 3],
+      )
+      assert.deepEqual(
+        correct.frames.at(-1).state.nodes.map(({ slot, val }) => [slot, val]),
+        [
+          [0, 10],
+          [1, 20],
+          [3, 40],
+          [2, 30],
+        ],
+      )
+      assert.equal(wrong.frames[4].state.nodes.find(({ val }) => val === 40).detached, true)
+      assert.equal(wrong.frames[5].state.nodes.find(({ val }) => val === 30).next, 'n3')
 
-  await check('Lomuto keeps equal and negative entries distinct in the shared movement layer', async () => {
-    const { describeFrameChange } = await vite.ssrLoadModule('/src/algorithms/frame-change.js')
-    const steps = demo.build([5, -2, 5, 0, -2])
-    assert.equal(steps[0].state.bars, false)
-    assert.deepEqual(steps[0].state.elementIds, steps[0].state.ids)
-    assert.equal(new Set(steps[0].state.elementIds).size, 5)
-    assert(steps.some((frame, index) => describeFrameChange(steps[index - 1]?.state, frame.state)?.moves.length === 2))
-    assert.deepEqual(steps.at(-1).state.arr, [-2, -2, 0, 5, 5])
-  })
+      const player = usePlayerStore(createPinia())
+      player.loadFrames(wrong.frames, wrong.code, key)
+      player.seek(5)
+      const listing = makeCodeListings(key, player.codeLines).cpp
+      assert(listing.lines.includes('using namespace std;'))
+      assert.match(
+        listing.lines[player.currentLine + listing.lineOffset],
+        /node->next = prev->next;/,
+      )
+      player.stepBack()
+      assert.equal(player.canvasState.nodes.find(({ val }) => val === 30).next, null)
+      player.loadFrames([], [], key)
+    },
+  )
 
-  await check('shared workbench player cannot advance, seek or replay past either practice checkpoint', async () => {
-    const { usePlayerStore } = await vite.ssrLoadModule('/src/stores/player.js')
-    const player = usePlayerStore(createPinia())
-    for (const quiz of trackQuizzes) {
-      const pending = trackQuizPlayback(quiz, false)
-      player.loadFrames(pending.frames, pending.code, quiz.slug)
-      player.seek(pending.step)
-      assert.equal(player.atEnd, true)
-      player.stepForward()
-      player.seek(quiz.revealAt)
-      player.replayFrame()
-      assert.equal(player.cursor, quiz.reach)
-      assert.equal(player.frame.step, quiz.reach)
-      assert.equal(player.frames.length, quiz.reach + 1)
-      const result = trackQuizPlayback(quiz, true)
-      player.loadFrames(result.frames, result.code, quiz.slug)
-      player.seek(result.step)
-      player.replayFrame()
-      assert.equal(player.frame, player.frames[quiz.revealAt])
-      assert.equal(player.motionRequest.replay, true)
-      assert.equal(player.currentLine, quiz.frames[quiz.revealAt].line)
-    }
-    player.pause()
-  })
+  await check(
+    'Lomuto keeps equal and negative entries distinct in the shared movement layer',
+    async () => {
+      const { describeFrameChange } = await vite.ssrLoadModule('/src/algorithms/frame-change.js')
+      const steps = demo.build([5, -2, 5, 0, -2])
+      assert.equal(steps[0].state.bars, false)
+      assert.deepEqual(steps[0].state.elementIds, steps[0].state.ids)
+      assert.equal(new Set(steps[0].state.elementIds).size, 5)
+      assert(
+        steps.some(
+          (frame, index) =>
+            describeFrameChange(steps[index - 1]?.state, frame.state)?.moves.length === 2,
+        ),
+      )
+      assert.deepEqual(steps.at(-1).state.arr, [-2, -2, 0, 5, 5])
+    },
+  )
 
-  await check('leaving the workbench closes the drawer before returning to a practice or review', async () => {
-    const { default: router } = await vite.ssrLoadModule('/src/router/index.js')
-    const { useUiStore } = await vite.ssrLoadModule('/src/stores/ui.js')
-    const ui = useUiStore(createPinia())
-    const lesson = { name: 'workbench', params: { category: 'graph', slug: 'bfs' } }
-    const exercise = {
-      name: 'workbench',
-      params: { category: 'list', slug: 'linked-list-insert' },
-      query: { practice: 'linked-wrong-order-v1' },
-    }
-    await router.push(lesson)
-    ui.sidebarOpen = true
-    await router.replace({ ...lesson, query: { step: '2' } })
-    assert.equal(ui.sidebarOpen, true, 'playback query changes do not close the drawer')
+  await check(
+    'shared workbench player cannot advance, seek or replay past either practice checkpoint',
+    async () => {
+      const { usePlayerStore } = await vite.ssrLoadModule('/src/stores/player.js')
+      const player = usePlayerStore(createPinia())
+      for (const quiz of trackQuizzes) {
+        const pending = trackQuizPlayback(quiz, false)
+        player.loadFrames(pending.frames, pending.code, quiz.slug)
+        player.seek(pending.step)
+        assert.equal(player.atEnd, true)
+        player.stepForward()
+        player.seek(quiz.revealAt)
+        player.replayFrame()
+        assert.equal(player.cursor, quiz.reach)
+        assert.equal(player.frame.step, quiz.reach)
+        assert.equal(player.frames.length, quiz.reach + 1)
+        const result = trackQuizPlayback(quiz, true)
+        player.loadFrames(result.frames, result.code, quiz.slug)
+        player.seek(result.step)
+        player.replayFrame()
+        assert.equal(player.frame, player.frames[quiz.revealAt])
+        assert.equal(player.motionRequest.replay, true)
+        assert.equal(player.currentLine, quiz.frames[quiz.revealAt].line)
+      }
+      player.pause()
+    },
+  )
 
-    const removeGuard = router.beforeEach((to) => to.name === 'practice' ? false : undefined)
-    try {
+  await check(
+    'leaving the workbench closes the drawer before returning to a practice or review',
+    async () => {
+      const { default: router } = await vite.ssrLoadModule('/src/router/index.js')
+      const { useUiStore } = await vite.ssrLoadModule('/src/stores/ui.js')
+      const ui = useUiStore(createPinia())
+      const lesson = { name: 'workbench', params: { category: 'graph', slug: 'bfs' } }
+      const exercise = {
+        name: 'workbench',
+        params: { category: 'list', slug: 'linked-list-insert' },
+        query: { practice: 'linked-wrong-order-v1' },
+      }
+      await router.push(lesson)
+      ui.sidebarOpen = true
+      await router.replace({ ...lesson, query: { step: '2' } })
+      assert.equal(ui.sidebarOpen, true, 'playback query changes do not close the drawer')
+
+      const removeGuard = router.beforeEach((to) => (to.name === 'practice' ? false : undefined))
+      try {
+        await router.push({ name: 'practice' })
+        assert.equal(router.currentRoute.value.name, 'workbench')
+        assert.equal(ui.sidebarOpen, true, 'cancelled navigation keeps the current drawer')
+      } finally {
+        removeGuard()
+      }
+
       await router.push({ name: 'practice' })
-      assert.equal(router.currentRoute.value.name, 'workbench')
-      assert.equal(ui.sidebarOpen, true, 'cancelled navigation keeps the current drawer')
-    } finally {
-      removeGuard()
-    }
+      assert.equal(ui.sidebarOpen, false)
+      await router.push(exercise)
+      assert.equal(ui.sidebarOpen, false)
+      ui.sidebarOpen = true
+      await router.push({ name: 'practice' })
+      assert.equal(ui.sidebarOpen, false)
+      await router.push({ ...exercise, query: { review: 'linked-wrong-order-v1' } })
+      assert.equal(ui.sidebarOpen, false)
+    },
+  )
 
-    await router.push({ name: 'practice' })
-    assert.equal(ui.sidebarOpen, false)
-    await router.push(exercise)
-    assert.equal(ui.sidebarOpen, false)
-    ui.sidebarOpen = true
-    await router.push({ name: 'practice' })
-    assert.equal(ui.sidebarOpen, false)
-    await router.push({ ...exercise, query: { review: 'linked-wrong-order-v1' } })
-    assert.equal(ui.sidebarOpen, false)
-  })
-
-  await check('home distinguishes new, paused and completed BFS sessions and shares course labels with the sidebar', async () => {
-    const { default: router } = await vite.ssrLoadModule('/src/router/index.js')
-    const { default: Sidebar } = await vite.ssrLoadModule('/src/components/AlgoSidebar.vue')
-    await router.push('/')
-    const render = (component) => renderToString(createSSRApp(component).use(createPinia()).use(router))
-    const storage = memoryStorage()
-    const priorWindow = globalThis.window
-    globalThis.window = { localStorage: storage }
-    try {
-      const home = await render(RouterView)
-      assert.match(home, /开始 BFS 引导课/)
-      const sidebar = await render(Sidebar)
-      for (const markup of [home, sidebar]) {
-        const links = markup.match(/<a\b[^>]*>[\s\S]*?<\/a>/g)
-        for (const [slug, mode] of [
-          ['graph/bfs', '引导学习'],
-          ['list/linked-list-insert', '引导学习'],
-          ['sort/quick-sort-lomuto', '引导学习'],
-          ['sort/bubble-sort', '基础演示'],
-        ]) {
-          assert(links.some(link => link.includes(`href="/algorithms/${slug}"`) && link.includes(mode)), slug)
+  await check(
+    'home distinguishes new, paused and completed BFS sessions and shares course labels with the sidebar',
+    async () => {
+      const { default: router } = await vite.ssrLoadModule('/src/router/index.js')
+      const { default: Sidebar } = await vite.ssrLoadModule('/src/components/AlgoSidebar.vue')
+      await router.push('/')
+      const render = (component) =>
+        renderToString(createSSRApp(component).use(createPinia()).use(router))
+      const storage = memoryStorage()
+      const priorWindow = globalThis.window
+      globalThis.window = { localStorage: storage }
+      try {
+        const home = await render(RouterView)
+        assert.match(home, /开始 BFS 引导课/)
+        const sidebar = await render(Sidebar)
+        for (const markup of [home, sidebar]) {
+          const links = markup.match(/<a\b[^>]*>[\s\S]*?<\/a>/g)
+          for (const [slug, mode] of [
+            ['graph/bfs', '引导学习'],
+            ['list/linked-list-insert', '引导学习'],
+            ['sort/quick-sort-lomuto', '引导学习'],
+            ['sort/bubble-sort', '基础演示'],
+          ]) {
+            assert(
+              links.some(
+                (link) => link.includes(`href="/algorithms/${slug}"`) && link.includes(mode),
+              ),
+              slug,
+            )
+          }
         }
+
+        const input = { ...bfsPresets[0], order: 'desc' }
+        for (const step of [0, 3, 26]) {
+          assert(saveProgress({ input, presetId: 'diamond', step }, storage))
+          const page = await render(RouterView)
+          assert(page.includes(step === 26 ? '回看 BFS 演示' : '继续学习 BFS'))
+          assert(page.includes('邻居降序'))
+          assert(page.includes(`第 ${step} / 26 步`))
+        }
+      } finally {
+        if (priorWindow === undefined) delete globalThis.window
+        else globalThis.window = priorWindow
+      }
+    },
+  )
+
+  await check(
+    'sidebar categories and clearing records expose native, labelled controls',
+    async () => {
+      const { default: Sidebar } = await vite.ssrLoadModule('/src/components/AlgoSidebar.vue')
+      const { default: Practice } = await vite.ssrLoadModule('/src/views/PracticeView.vue')
+      const { categories } = await vite.ssrLoadModule('/src/data/algorithms.js')
+      const router = createRouter({
+        history: createMemoryHistory(),
+        routes: [
+          { path: '/', name: 'home', component: {} },
+          { path: '/practice', name: 'practice', component: {} },
+          { path: '/editor', name: 'editor', component: {} },
+          { path: '/algorithms/:category/:slug', name: 'workbench', component: {} },
+        ],
+      })
+      await router.push({ name: 'workbench', params: { category: 'graph', slug: 'bfs' } })
+      const render = (component) =>
+        renderToString(
+          createSSRApp({ render: () => h(component) })
+            .use(createPinia())
+            .use(router),
+        )
+      const side = await render(Sidebar)
+      for (const { id } of categories) {
+        const control = side.match(
+          new RegExp('<button[^>]*aria-controls="workbench-courses-' + id + '"[^>]*>'),
+        )?.[0]
+        assert(control, id)
+        assert.match(control, /type="button"/)
+        assert.match(control, /aria-expanded="true"/)
+        assert.match(side, new RegExp('<ul[^>]*id="workbench-courses-' + id + '"'))
       }
 
-      const input = { ...bfsPresets[0], order: 'desc' }
-      for (const step of [0, 3, 26]) {
-        assert(saveProgress({ input, presetId: 'diamond', step }, storage))
-        const page = await render(RouterView)
-        assert(page.includes(step === 26 ? '回看 BFS 演示' : '继续学习 BFS'))
-        assert(page.includes('邻居降序'))
-        assert(page.includes(`第 ${step} / 26 步`))
-      }
-    } finally {
-      if (priorWindow === undefined) delete globalThis.window
-      else globalThis.window = priorWindow
-    }
-  })
-
-  await check('sidebar categories and clearing records expose native, labelled controls', async () => {
-    const { default: Sidebar } = await vite.ssrLoadModule('/src/components/AlgoSidebar.vue')
-    const { default: Practice } = await vite.ssrLoadModule('/src/views/PracticeView.vue')
-    const { categories } = await vite.ssrLoadModule('/src/data/algorithms.js')
-    const router = createRouter({
-      history: createMemoryHistory(),
-      routes: [
-        { path: '/', name: 'home', component: {} },
-        { path: '/practice', name: 'practice', component: {} },
-        { path: '/editor', name: 'editor', component: {} },
-        { path: '/algorithms/:category/:slug', name: 'workbench', component: {} },
-      ],
-    })
-    await router.push({ name: 'workbench', params: { category: 'graph', slug: 'bfs' } })
-    const render = (component) => renderToString(createSSRApp({ render: () => h(component) }).use(createPinia()).use(router))
-    const side = await render(Sidebar)
-    for (const { id } of categories) {
-      const control = side.match(new RegExp('<button[^>]*aria-controls="workbench-courses-' + id + '"[^>]*>'))?.[0]
-      assert(control, id)
-      assert.match(control, /type="button"/)
-      assert.match(control, /aria-expanded="true"/)
-      assert.match(side, new RegExp('<ul[^>]*id="workbench-courses-' + id + '"'))
-    }
-
-    const practice = await render(Practice)
-    const dialog = practice.match(/<dialog[^>]*aria-labelledby="clear-records-title"[^>]*>[\s\S]*?<\/dialog>/)?.[0]
-    assert(dialog)
-    assert.match(dialog, /aria-describedby="clear-records-description"/)
-    assert.match(dialog, /<form method="dialog"/)
-    assert.match(dialog, /<button type="submit" value="cancel" autofocus/)
-    assert.match(dialog, /<button type="submit" value="clear"/)
-    assert.match(practice, /<button[^>]+class="pv__clear"[^>]*disabled/)
-  })
+      const practice = await render(Practice)
+      const dialog = practice.match(
+        /<dialog[^>]*aria-labelledby="clear-records-title"[^>]*>[\s\S]*?<\/dialog>/,
+      )?.[0]
+      assert(dialog)
+      assert.match(dialog, /aria-describedby="clear-records-description"/)
+      assert.match(dialog, /<form method="dialog"/)
+      assert.match(dialog, /<button type="submit" value="cancel" autofocus/)
+      assert.match(dialog, /<button type="submit" value="clear"/)
+      assert.match(practice, /<button[^>]+class="pv__clear"[^>]*disabled/)
+    },
+  )
 
   await check('canvas practice overlays show only the learner’s selected prediction', async () => {
     const { default: Canvas } = await vite.ssrLoadModule('/src/components/VisualCanvas.vue')
-    const render = props => renderToString(createSSRApp({ render: () => h(Canvas, props) }))
+    const render = (props) => renderToString(createSSRApp({ render: () => h(Canvas, props) }))
     const [linked, quick] = trackQuizzes
     const state = linked.frames[linked.reach].state
-    const source = state.pointers.find(p => p.label === 'node').id
-    const target = state.nodes.find(n => n.val === 40).id
-    assert.doesNotMatch(await render({state}), /class="proposal"/)
-    const svg = await render({state,selection:target,interactive:true,prediction:{source,target,choice:'节点 40',options:linked.linkOptions}})
-    assert.match(svg,/class="proposal"/)
-    assert.equal((svg.match(/预测 next 指向/g) ?? []).length,linked.linkOptions.length)
-    assert.equal((svg.match(/aria-pressed="true"/g) ?? []).length,1)
-    const grid = await render({state:quick.frames[quick.reach].state,selection:0,interactive:true,prediction:{}})
-    assert.equal((grid.match(/预测基准归位到下标/g) ?? []).length,quick.options.length)
-    assert.equal((grid.match(/aria-pressed="true"/g) ?? []).length,1)
+    const source = state.pointers.find((p) => p.label === 'node').id
+    const target = state.nodes.find((n) => n.val === 40).id
+    assert.doesNotMatch(await render({ state }), /class="proposal"/)
+    const svg = await render({
+      state,
+      selection: target,
+      interactive: true,
+      prediction: { source, target, choice: '节点 40', options: linked.linkOptions },
+    })
+    assert.match(svg, /class="proposal"/)
+    assert.equal((svg.match(/预测 next 指向/g) ?? []).length, linked.linkOptions.length)
+    assert.equal((svg.match(/aria-pressed="true"/g) ?? []).length, 1)
+    const grid = await render({
+      state: quick.frames[quick.reach].state,
+      selection: 0,
+      interactive: true,
+      prediction: {},
+    })
+    assert.equal((grid.match(/预测基准归位到下标/g) ?? []).length, quick.options.length)
+    assert.equal((grid.match(/aria-pressed="true"/g) ?? []).length, 1)
   })
 
-  await check('existing VisualCanvas renders the array frame and marker labels via SSR', async () => {
-    const { default: Canvas } = await vite.ssrLoadModule('/src/components/VisualCanvas.vue')
-    const svg = await renderToString(createSSRApp({
-      render: () => h(Canvas, { state: frames[11].state }),
-    }))
-    assert.match(svg, /<svg/)
-    assert.match(svg, /cv__bar/)
-    assert.match(svg, /cv__ptr[^>]*>pivot<\/text>/)
-    assert.match(svg, /cv__barnum[^>]*>5<\/text>/)
-  })
+  await check(
+    'existing VisualCanvas renders the array frame and marker labels via SSR',
+    async () => {
+      const { default: Canvas } = await vite.ssrLoadModule('/src/components/VisualCanvas.vue')
+      const svg = await renderToString(
+        createSSRApp({
+          render: () => h(Canvas, { state: frames[11].state }),
+        }),
+      )
+      assert.match(svg, /<svg/)
+      assert.match(svg, /cv__bar/)
+      assert.match(svg, /cv__ptr[^>]*>pivot<\/text>/)
+      assert.match(svg, /cv__barnum[^>]*>5<\/text>/)
+    },
+  )
 } finally {
   await vite.close()
 }

@@ -41,9 +41,13 @@ function validateRecord(raw: string): LoadResult {
   }
   const { version, code, sampleId, updatedAt } = value as Record<string, unknown>
   if (version !== VERSION) return { status: 'invalid', reason: 'version' }
-  if (typeof code !== 'string' || typeof sampleId !== 'string' ||
-      typeof updatedAt !== 'string' || !Number.isFinite(Date.parse(updatedAt)) ||
-      !samples.some((sample) => sample.id === sampleId)) {
+  if (
+    typeof code !== 'string' ||
+    typeof sampleId !== 'string' ||
+    typeof updatedAt !== 'string' ||
+    !Number.isFinite(Date.parse(updatedAt)) ||
+    !samples.some((sample) => sample.id === sampleId)
+  ) {
     return { status: 'invalid', reason: 'shape' }
   }
   if (code.length > MAX_SOURCE_LENGTH) return { status: 'invalid', reason: 'too-large' }

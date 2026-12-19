@@ -23,7 +23,9 @@ const emit = defineEmits(['reduce', 'answer'])
 const player = usePlayerStore()
 
 const speedLabel = computed(() => (player.speed === 1 ? '1×' : `${player.speed}×`))
-const playLabel = computed(() => player.playing ? '暂停' : props.docked && player.atEnd ? '重播' : '播放')
+const playLabel = computed(() =>
+  player.playing ? '暂停' : props.docked && player.atEnd ? '重播' : '播放',
+)
 
 function move(direction) {
   if (props.docked && player.playing) player.pause()
@@ -42,8 +44,15 @@ function onSeek(e) {
 <template>
   <div class="pl" :class="{ 'pl--docked': docked }" role="group" aria-label="播放控制">
     <div v-if="docked" class="pl__timeline">
-      <StepSlider label="播放进度" :cursor="player.cursor" :max="Math.max(0, player.total - 1)" :offset="1"
-        :format="i => framePreview(player.frames, i)" @pause="player.pause()" @commit="player.seek($event)" />
+      <StepSlider
+        label="播放进度"
+        :cursor="player.cursor"
+        :max="Math.max(0, player.total - 1)"
+        :offset="1"
+        :format="(i) => framePreview(player.frames, i)"
+        @pause="player.pause()"
+        @commit="player.seek($event)"
+      />
       <output>{{ player.cursor + 1 }} / {{ player.total }}</output>
     </div>
     <div v-else class="pl__bar" @click="onSeek">
@@ -53,43 +62,102 @@ function onSeek(e) {
     </div>
 
     <div class="pl__btns">
-      <button v-if="!docked" type="button" class="pl__btn" title="回到第一帧" :disabled="player.atStart" @click="player.seek(0)">
+      <button
+        v-if="!docked"
+        type="button"
+        class="pl__btn"
+        title="回到第一帧"
+        :disabled="player.atStart"
+        @click="player.seek(0)"
+      >
         <RotateCcw :size="15" />
       </button>
-      <button type="button" class="pl__btn" :title="docked ? '上一步' : '上一帧（←）'" :disabled="player.atStart" @click="move(-1)">
+      <button
+        type="button"
+        class="pl__btn"
+        :title="docked ? '上一步' : '上一帧（←）'"
+        :disabled="player.atStart"
+        @click="move(-1)"
+      >
         <ChevronLeft :size="17" aria-hidden="true" />
         <span v-if="docked">上一步</span>
       </button>
-      <button v-if="limited && player.atEnd && !player.playing" type="button" class="pl__btn pl__btn--play"
-        @click="emit('answer')">{{ answerReady ? '去提交' : '选择答案' }}</button>
-      <button v-else type="button" class="pl__btn pl__btn--play" :title="playLabel" :disabled="player.total < 2" @click="player.toggle()">
+      <button
+        v-if="limited && player.atEnd && !player.playing"
+        type="button"
+        class="pl__btn pl__btn--play"
+        @click="emit('answer')"
+      >
+        {{ answerReady ? '去提交' : '选择答案' }}
+      </button>
+      <button
+        v-else
+        type="button"
+        class="pl__btn pl__btn--play"
+        :title="playLabel"
+        :disabled="player.total < 2"
+        @click="player.toggle()"
+      >
         <Pause v-if="player.playing" :size="16" aria-hidden="true" />
         <Play v-else :size="16" aria-hidden="true" />
         <span v-if="docked">{{ playLabel }}</span>
       </button>
-      <button type="button" class="pl__btn" :title="docked ? '下一步' : '下一帧（→）'" :disabled="player.atEnd" @click="move(1)">
+      <button
+        type="button"
+        class="pl__btn"
+        :title="docked ? '下一步' : '下一帧（→）'"
+        :disabled="player.atEnd"
+        @click="move(1)"
+      >
         <span v-if="docked">下一步</span>
         <ChevronRight :size="17" aria-hidden="true" />
       </button>
-      <button v-if="showReplay" type="button" class="pl__btn" :disabled="!canReplay" @click="player.replayFrame()">重看本步</button>
+      <button
+        v-if="showReplay"
+        type="button"
+        class="pl__btn"
+        :disabled="!canReplay"
+        @click="player.replayFrame()"
+      >
+        重看本步
+      </button>
       <details v-if="docked" class="pl__settings">
         <summary>设置</summary>
         <div class="pl__settings-panel">
-          <label>倍速
-            <select :value="player.speed" aria-label="播放速度" @change="player.setSpeed(Number($event.target.value))">
-              <option :value="0.5">0.5×</option><option :value="1">1×</option>
-              <option :value="1.5">1.5×</option><option :value="2">2×</option>
+          <label
+            >倍速
+            <select
+              :value="player.speed"
+              aria-label="播放速度"
+              @change="player.setSpeed(Number($event.target.value))"
+            >
+              <option :value="0.5">0.5×</option>
+              <option :value="1">1×</option>
+              <option :value="1.5">1.5×</option>
+              <option :value="2">2×</option>
             </select>
           </label>
           <label>
-            <input type="checkbox" :checked="reducedMotion" :disabled="systemReducedMotion"
-              @change="emit('reduce', $event.target.checked)" />
+            <input
+              type="checkbox"
+              :checked="reducedMotion"
+              :disabled="systemReducedMotion"
+              @change="emit('reduce', $event.target.checked)"
+            />
             {{ systemReducedMotion ? '减少动画（系统设置）' : '减少动画' }}
           </label>
-          <button type="button" class="pl__btn" :disabled="player.atStart" @click="player.seek(0)">回到起点</button>
+          <button type="button" class="pl__btn" :disabled="player.atStart" @click="player.seek(0)">
+            回到起点
+          </button>
         </div>
       </details>
-      <button v-else type="button" class="pl__btn pl__speed" title="切换速度" @click="player.setSpeed(player.speed >= 2 ? 0.5 : player.speed * 2)">
+      <button
+        v-else
+        type="button"
+        class="pl__btn pl__speed"
+        title="切换速度"
+        @click="player.setSpeed(player.speed >= 2 ? 0.5 : player.speed * 2)"
+      >
         {{ speedLabel }}
       </button>
     </div>
@@ -170,7 +238,9 @@ function onSeek(e) {
   height: 30px;
   border-radius: 4px;
   color: var(--cv-ink-90);
-  transition: background-color 0.18s ease, opacity 0.18s ease;
+  transition:
+    background-color 0.18s ease,
+    opacity 0.18s ease;
 }
 
 .pl__btn:hover:not(:disabled) {
@@ -182,7 +252,9 @@ function onSeek(e) {
   cursor: default;
 }
 
-.pl--docked .pl__btn--play { white-space: nowrap; }
+.pl--docked .pl__btn--play {
+  white-space: nowrap;
+}
 .pl__btn--play {
   width: 34px;
   height: 34px;
@@ -286,7 +358,10 @@ function onSeek(e) {
   outline-offset: 2px;
 }
 
-.pl--docked .pl__btn:hover:not(:disabled), .pl__settings summary:hover { background: var(--hover); }
+.pl--docked .pl__btn:hover:not(:disabled),
+.pl__settings summary:hover {
+  background: var(--hover);
+}
 
 .pl--docked .pl__btn--play,
 .pl--docked .pl__btn--play:hover:not(:disabled) {
@@ -295,8 +370,12 @@ function onSeek(e) {
   color: var(--tab-on-fg);
 }
 
-.pl__settings { position: relative; }
-.pl__settings summary { cursor: pointer; }
+.pl__settings {
+  position: relative;
+}
+.pl__settings summary {
+  cursor: pointer;
+}
 
 .pl__settings-panel {
   position: absolute;
@@ -314,16 +393,42 @@ function onSeek(e) {
   box-shadow: var(--shadow-lg);
 }
 
-.pl__settings-panel label { display: flex; align-items: center; gap: 7px; min-height: 36px; font-size: .86rem; }
-.pl__settings-panel select { min-height: 32px; padding-inline: 5px; }
-.pl__settings-panel input { accent-color: var(--primary); }
+.pl__settings-panel label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  font-size: 0.86rem;
+}
+.pl__settings-panel select {
+  min-height: 32px;
+  padding-inline: 5px;
+}
+.pl__settings-panel input {
+  accent-color: var(--primary);
+}
 
 @media (max-width: 560px) {
-  .pl--docked { padding: 2px 8px 6px; gap: 2px; }
-  .pl--docked .pl__timeline { flex-basis: 100%; }
-  .pl--docked .pl__btns { width: 100%; }
-  .pl--docked .pl__btns > button { flex: 1; padding-inline: 4px; min-height: 44px; }
-  .pl--docked .pl__btns > button svg { display: none; }
-  .pl__settings summary { min-height: 44px; }
+  .pl--docked {
+    padding: 2px 8px 6px;
+    gap: 2px;
+  }
+  .pl--docked .pl__timeline {
+    flex-basis: 100%;
+  }
+  .pl--docked .pl__btns {
+    width: 100%;
+  }
+  .pl--docked .pl__btns > button {
+    flex: 1;
+    padding-inline: 4px;
+    min-height: 44px;
+  }
+  .pl--docked .pl__btns > button svg {
+    display: none;
+  }
+  .pl__settings summary {
+    min-height: 44px;
+  }
 }
 </style>

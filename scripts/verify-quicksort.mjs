@@ -65,7 +65,10 @@ function verifyCase(name, input) {
     const last = steps.at(-1).snapshot
 
     // 结果有序，计数与参考实现一致
-    assert.deepEqual(values(last), [...input].sort((x, y) => x - y))
+    assert.deepEqual(
+      values(last),
+      [...input].sort((x, y) => x - y),
+    )
     assert.equal(last.comparisons, ref.comparisons, 'comparisons')
     assert.equal(last.swaps, ref.swaps, 'swaps')
     assert.deepEqual(steps.at(-1).action, { kind: 'done' })
@@ -75,8 +78,12 @@ function verifyCase(name, input) {
     for (const [index, step] of steps.entries()) {
       assert.deepEqual([...ids(step.snapshot)].sort(), expectedIds, `ids at step ${index}`)
       assert(step.codeAnchors.length >= 1, `step ${index} has no codeAnchors`)
-      for (const anchor of step.codeAnchors) assert(quickSortAnchors.includes(anchor), `unknown anchor ${anchor}`)
-      assert(typeof step.explanation === 'string' && step.explanation.length > 0, `step ${index} explanation`)
+      for (const anchor of step.codeAnchors)
+        assert(quickSortAnchors.includes(anchor), `unknown anchor ${anchor}`)
+      assert(
+        typeof step.explanation === 'string' && step.explanation.length > 0,
+        `step ${index} explanation`,
+      )
     }
 
     // 第 0 步是初始状态，之后计数单调不减
@@ -85,14 +92,18 @@ function verifyCase(name, input) {
     assert.equal(steps[0].snapshot.swaps, 0)
     assert.deepEqual(values(steps[0].snapshot), input)
     for (let k = 1; k < steps.length; k += 1) {
-      assert(steps[k].snapshot.comparisons >= steps[k - 1].snapshot.comparisons, `comparisons not monotonic at ${k}`)
+      assert(
+        steps[k].snapshot.comparisons >= steps[k - 1].snapshot.comparisons,
+        `comparisons not monotonic at ${k}`,
+      )
       assert(steps[k].snapshot.swaps >= steps[k - 1].snapshot.swaps, `swaps not monotonic at ${k}`)
     }
 
     // 已归位集合只增不减
     for (let k = 1; k < steps.length; k += 1) {
       const before = new Set(steps[k - 1].snapshot.sortedIds)
-      for (const id of before) assert(steps[k].snapshot.sortedIds.includes(id), `sorted id lost at ${k}`)
+      for (const id of before)
+        assert(steps[k].snapshot.sortedIds.includes(id), `sorted id lost at ${k}`)
     }
 
     // 每次归位：左边都 ≤ 基准，右边都 > 基准（基准前一步的区间内）
@@ -102,13 +113,16 @@ function verifyCase(name, input) {
       const { to } = step.action
       const v = step.snapshot.elements[to].value
       assert.equal(step.snapshot.elements[to].id, step.action.pivotId, `pivot at ${to} step ${k}`)
-      for (let p = low; p < to; p += 1) assert(step.snapshot.elements[p].value <= v, `left side at ${k}`)
-      for (let p = to + 1; p <= high; p += 1) assert(step.snapshot.elements[p].value > v, `right side at ${k}`)
+      for (let p = low; p < to; p += 1)
+        assert(step.snapshot.elements[p].value <= v, `left side at ${k}`)
+      for (let p = to + 1; p <= high; p += 1)
+        assert(step.snapshot.elements[p].value > v, `right side at ${k}`)
     }
 
     // 子区间只在长度 ≥ 2 时进入
     for (const step of steps) {
-      if (step.action.kind === 'enter') assert(step.action.high > step.action.low, 'enter a range of length >= 2 only')
+      if (step.action.kind === 'enter')
+        assert(step.action.high > step.action.low, 'enter a range of length >= 2 only')
     }
 
     // 快照互相独立：改其中一步不影响别的步
@@ -117,7 +131,12 @@ function verifyCase(name, input) {
     if (steps[k].snapshot.elements.length > 0) {
       steps[k].snapshot.elements[0].value = 12345
       steps.forEach((step, index) => {
-        if (index !== k) assert.equal(JSON.stringify(step.snapshot), serialized[index], `snapshot ${index} shared with ${k}`)
+        if (index !== k)
+          assert.equal(
+            JSON.stringify(step.snapshot),
+            serialized[index],
+            `snapshot ${index} shared with ${k}`,
+          )
       })
     }
   })
@@ -135,8 +154,20 @@ test('sample: first partition ends with [2,3,5,7,6], pivot at index 2', () => {
   assert.equal(place.snapshot.elements[2].id, place.action.pivotId)
   assert.equal(place.snapshot.elements[2].value, 5)
   assert.equal(place.milestone?.label.includes('已归位'), true)
-  const leftEnter = steps.findIndex((step, index) => index > placeIndex && step.action.kind === 'enter' && step.action.low === 0 && step.action.high === 1)
-  const rightEnter = steps.findIndex((step, index) => index > placeIndex && step.action.kind === 'enter' && step.action.low === 3 && step.action.high === 4)
+  const leftEnter = steps.findIndex(
+    (step, index) =>
+      index > placeIndex &&
+      step.action.kind === 'enter' &&
+      step.action.low === 0 &&
+      step.action.high === 1,
+  )
+  const rightEnter = steps.findIndex(
+    (step, index) =>
+      index > placeIndex &&
+      step.action.kind === 'enter' &&
+      step.action.low === 3 &&
+      step.action.high === 4,
+  )
   assert(leftEnter > placeIndex, 'left sub-range [0,1] appears after the first placement')
   assert(rightEnter > placeIndex, 'right sub-range [3,4] appears after the first placement')
   assert.equal(steps[leftEnter].milestone?.label, '进入左子区间 [0, 1]')
@@ -184,7 +215,10 @@ verifyCase('sixteen pseudo-random values in -99..99: ' + sixteen.join(','), sixt
 
 test('a single element yields init and done only, already sorted', () => {
   const steps = createQuickSortSteps([4])
-  assert.deepEqual(steps.map((step) => step.action.kind), ['init', 'done'])
+  assert.deepEqual(
+    steps.map((step) => step.action.kind),
+    ['init', 'done'],
+  )
   assert.deepEqual([...steps[1].snapshot.sortedIds], ['e0'])
 })
 
@@ -192,9 +226,13 @@ test('in-place swaps are reported and not counted as swaps', () => {
   const steps = createQuickSortSteps([3, 3, 3])
   const inPlace = steps.filter((step) => step.action.kind === 'swap' && step.action.inPlace)
   assert(inPlace.length > 0, 'expected at least one in-place swap step')
-  for (const step of inPlace) assert(step.explanation.includes('原地交换'), 'explanation names in-place swap')
+  for (const step of inPlace)
+    assert(step.explanation.includes('原地交换'), 'explanation names in-place swap')
   const real = steps.filter((step) => step.action.kind === 'swap' && !step.action.inPlace).length
-  assert.equal(steps.at(-1).snapshot.swaps, real + steps.filter((step) => step.action.kind === 'placePivot' && step.action.moved).length)
+  assert.equal(
+    steps.at(-1).snapshot.swaps,
+    real + steps.filter((step) => step.action.kind === 'placePivot' && step.action.moved).length,
+  )
 })
 
 test('duplicate values keep distinct element ids', () => {
@@ -207,7 +245,11 @@ test('duplicate values keep distinct element ids', () => {
 function assertError(text, pattern) {
   const result = parseQuickSortInput(text)
   assert('error' in result, `expected error for ${JSON.stringify(text)}`)
-  if (pattern) assert(result.error.includes(pattern), `message for ${JSON.stringify(text)} should include ${pattern}: ${result.error}`)
+  if (pattern)
+    assert(
+      result.error.includes(pattern),
+      `message for ${JSON.stringify(text)} should include ${pattern}: ${result.error}`,
+    )
 }
 
 test('parser rejects zero, one and seventeen values with a count message', () => {
@@ -238,7 +280,10 @@ test('parser accepts mixed separators and trims spaces', () => {
 
 test('parser accepts exactly 2 and exactly 16 values', () => {
   assert.deepEqual(parseQuickSortInput('1 2'), { values: [1, 2] })
-  assert.equal(parseQuickSortInput(Array.from({ length: 16 }, (_, k) => k).join(',')).values.length, 16)
+  assert.equal(
+    parseQuickSortInput(Array.from({ length: 16 }, (_, k) => k).join(',')).values.length,
+    16,
+  )
 })
 
 console.log(`Verified quicksort Lomuto trace: ${passed} cases passed.`)

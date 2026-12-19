@@ -81,7 +81,10 @@ export const useRecordsStore = defineStore('records', {
 
     reset() {
       this.load()
-      this.records = [...this.records.filter((record) => !record.id.startsWith('seed')), ...seedRecords()]
+      this.records = [
+        ...this.records.filter((record) => !record.id.startsWith('seed')),
+        ...seedRecords(),
+      ]
       this.persist()
     },
   },

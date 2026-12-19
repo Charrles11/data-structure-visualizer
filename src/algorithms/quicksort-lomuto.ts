@@ -43,12 +43,16 @@ export function parseQuickSortInput(text: string): QuickSortParseResult {
     if (!/^-?\d+$/u.test(token)) return { error: `第 ${position} 个数「${token}」不是整数。` }
     const value = Number(token) + 0 // 加 0 把 -0 变成 0
     if (value < quickSortRules.minValue || value > quickSortRules.maxValue) {
-      return { error: `第 ${position} 个数 ${token} 超出范围，需在 ${quickSortRules.minValue}…${quickSortRules.maxValue} 之间。` }
+      return {
+        error: `第 ${position} 个数 ${token} 超出范围，需在 ${quickSortRules.minValue}…${quickSortRules.maxValue} 之间。`,
+      }
     }
     values.push(value)
   }
   if (values.length < quickSortRules.minCount || values.length > quickSortRules.maxCount) {
-    return { error: `请输入 ${quickSortRules.minCount}–${quickSortRules.maxCount} 个整数，当前识别到 ${values.length} 个。` }
+    return {
+      error: `请输入 ${quickSortRules.minCount}–${quickSortRules.maxCount} 个整数，当前识别到 ${values.length} 个。`,
+    }
   }
   return { values }
 }
@@ -87,12 +91,34 @@ export interface QuickSortSnapshot {
 
 export type QuickSortAction =
   | { readonly kind: 'init' }
-  | { readonly kind: 'enter'; readonly low: number; readonly high: number; readonly side: 'root' | 'left' | 'right' }
+  | {
+      readonly kind: 'enter'
+      readonly low: number
+      readonly high: number
+      readonly side: 'root' | 'left' | 'right'
+    }
   | { readonly kind: 'pickPivot'; readonly pivotId: string; readonly index: number }
-  | { readonly kind: 'compare'; readonly j: number; readonly elementId: string; readonly result: 'le' | 'gt' }
+  | {
+      readonly kind: 'compare'
+      readonly j: number
+      readonly elementId: string
+      readonly result: 'le' | 'gt'
+    }
   | { readonly kind: 'stay'; readonly j: number; readonly elementId: string }
-  | { readonly kind: 'swap'; readonly i: number; readonly j: number; readonly ids: readonly [string, string]; readonly inPlace: boolean }
-  | { readonly kind: 'placePivot'; readonly from: number; readonly to: number; readonly pivotId: string; readonly moved: boolean }
+  | {
+      readonly kind: 'swap'
+      readonly i: number
+      readonly j: number
+      readonly ids: readonly [string, string]
+      readonly inPlace: boolean
+    }
+  | {
+      readonly kind: 'placePivot'
+      readonly from: number
+      readonly to: number
+      readonly pivotId: string
+      readonly moved: boolean
+    }
   | { readonly kind: 'done' }
 
 export type QuickSortStep = AlgorithmStep<QuickSortSnapshot, QuickSortAction>
@@ -139,7 +165,12 @@ export function createQuickSortSteps(values: readonly number[]): QuickSortStep[]
     }
   }
 
-  function emit(action: QuickSortAction, codeAnchors: readonly QuickSortAnchor[], explanation: string, milestone?: { label: string }) {
+  function emit(
+    action: QuickSortAction,
+    codeAnchors: readonly QuickSortAnchor[],
+    explanation: string,
+    milestone?: { label: string },
+  ) {
     steps.push({
       snapshot: snapshot(),
       codeAnchors,
@@ -191,7 +222,9 @@ export function createQuickSortSteps(values: readonly number[]): QuickSortStep[]
       emit(
         { kind: 'compare', j: scan, elementId: current.id, result: lessOrEqual ? 'le' : 'gt' },
         ['quick.compare'],
-        lessOrEqual ? `${current.value} ≤ ${pivot.value}，移入左侧区域` : `${current.value} > ${pivot.value}，留在右侧`,
+        lessOrEqual
+          ? `${current.value} ≤ ${pivot.value}，移入左侧区域`
+          : `${current.value} > ${pivot.value}，留在右侧`,
       )
 
       if (lessOrEqual) {

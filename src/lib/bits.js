@@ -31,5 +31,5 @@ export function bit(name) {
 
 /** 已入库的组件名，方便调试时 enumerate */
 export const bitNames = Object.keys(modules).map((k) =>
-  k.replace('./reactbits/', '').replace('.js', '')
+  k.replace('./reactbits/', '').replace('.js', ''),
 )

@@ -99,7 +99,12 @@ const linear = computed(() => props.state?.linear || [])
         class="cv__cell"
         :class="`is-${c.st || 'plain'}`"
       />
-      <text :x="c.x + layout.cw / 2" :y="c.y + layout.ch / 2 + 5" class="cv__val" :class="`is-${c.st || 'plain'}`">
+      <text
+        :x="c.x + layout.cw / 2"
+        :y="c.y + layout.ch / 2 + 5"
+        class="cv__val"
+        :class="`is-${c.st || 'plain'}`"
+      >
         {{ c.v }}
       </text>
     </g>
@@ -108,7 +113,15 @@ const linear = computed(() => props.state?.linear || [])
     <g v-if="linear.length" :transform="`translate(60, ${VB_H - 76})`">
       <text x="0" y="14" class="cv__linearTitle">{{ state.linearTitle || '压缩到一维' }}：</text>
       <g v-for="(it, k) in linear" :key="'ln' + k">
-        <rect :x="90 + k * 50" y="0" width="44" height="30" rx="3" class="cv__cell" :class="{ 'is-on': it.on }" />
+        <rect
+          :x="90 + k * 50"
+          y="0"
+          width="44"
+          height="30"
+          rx="3"
+          class="cv__cell"
+          :class="{ 'is-on': it.on }"
+        />
         <text :x="112 + k * 50" y="20" class="cv__val" :class="{ 'is-on': it.on }">{{ it.v }}</text>
         <text :x="112 + k * 50" y="46" class="cv__axisLabel">{{ it.i }}</text>
       </g>

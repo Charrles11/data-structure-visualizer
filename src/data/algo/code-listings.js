@@ -38,9 +38,16 @@ export function makeCodeListings(lesson, lines) {
   const source = lines.join('\n')
   const headers = cppHeaders.filter(([, used]) => used.test(source)).map(([header]) => header)
   if (!headers.length) headers.push('cstddef')
-  const preamble = [...headers.map((header) => '#include <' + header + '>'), '', 'using namespace std;', '']
+  const preamble = [
+    ...headers.map((header) => '#include <' + header + '>'),
+    '',
+    'using namespace std;',
+    '',
+  ]
   const cppLines = lines.map((line) =>
-    line.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\bNULL\b/gu, (token) => token === 'NULL' ? 'nullptr' : token)
+    line.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\bNULL\b/gu, (token) =>
+      token === 'NULL' ? 'nullptr' : token,
+    ),
   )
 
   return {

@@ -16,7 +16,12 @@ export function toPlayerFrames<Snapshot, Action, State, Vars>(
     if (!step.codeAnchors.length) throw new Error(`第 ${index} 步没有代码锚点。`)
     const lines = step.codeAnchors.map((anchor) => {
       const line = anchorLines[anchor]
-      if (!Object.hasOwn(anchorLines, anchor) || line === undefined || !Number.isSafeInteger(line) || line < 0) {
+      if (
+        !Object.hasOwn(anchorLines, anchor) ||
+        line === undefined ||
+        !Number.isSafeInteger(line) ||
+        line < 0
+      ) {
         throw new Error(`第 ${index} 步的代码锚点 ${anchor} 缺少有效的行号映射。`)
       }
       return line

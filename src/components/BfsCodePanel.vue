@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { bfsCommandArguments, bfsCppLines, bfsCppSource, bfsPseudocode } from '../algorithms/bfs-code'
+import {
+  bfsCommandArguments,
+  bfsCppLines,
+  bfsCppSource,
+  bfsPseudocode,
+} from '../algorithms/bfs-code'
 import type { BfsInput } from '../algorithms/bfs'
 
 const props = defineProps<{
@@ -18,8 +23,10 @@ const summary = ref<HTMLElement>()
 defineExpose({ focusCurrent: () => summary.value?.focus() })
 const openByDefault = window.matchMedia('(min-width: 761px)').matches
 const copyStatus = ref('')
-const lines = computed(() => mode.value === 'cpp' ? bfsCppLines : bfsPseudocode)
-const activeLines = computed(() => lines.value.filter(({ anchor }) => anchor && props.anchors.includes(anchor)))
+const lines = computed(() => (mode.value === 'cpp' ? bfsCppLines : bfsPseudocode))
+const activeLines = computed(() =>
+  lines.value.filter(({ anchor }) => anchor && props.anchors.includes(anchor)),
+)
 const currentLine = computed(() => activeLines.value.at(-1)?.text.trim())
 const command = computed(() => './bfs ' + bfsCommandArguments(props.input))
 
@@ -52,21 +59,42 @@ async function copyCpp() {
 </script>
 
 <template>
-  <div v-if="currentLine" ref="summary" tabindex="-1" class="current-code mono"><span>当前代码</span><code>{{ currentLine }}</code></div>
+  <div v-if="currentLine" ref="summary" tabindex="-1" class="current-code mono">
+    <span>当前代码</span><code>{{ currentLine }}</code>
+  </div>
   <slot />
   <details class="code-detail" :open="openByDefault || forceOpen" @toggle="locateActiveLines">
     <summary>完整代码</summary>
     <div class="code-options" role="group" aria-label="BFS 代码视图">
-      <button type="button" :aria-pressed="mode === 'pseudo'" @click="setMode('pseudo')">伪代码</button>
-      <button type="button" :aria-pressed="mode === 'cpp'" @click="setMode('cpp')">C++17 对照</button>
+      <button type="button" :aria-pressed="mode === 'pseudo'" @click="setMode('pseudo')">
+        伪代码
+      </button>
+      <button type="button" :aria-pressed="mode === 'cpp'" @click="setMode('cpp')">
+        C++17 对照
+      </button>
     </div>
-    <ol ref="codeList" class="code-list mono" :class="{ 'cpp-list': mode === 'cpp' }"
-      :aria-label="mode === 'cpp' ? 'BFS C++17 代码' : 'BFS 伪代码'" tabindex="0">
-      <li v-for="(line, index) in lines" :key="index"
-        :class="{ 'is-current': line.anchor && anchors.includes(line.anchor) }">
+    <ol
+      ref="codeList"
+      class="code-list mono"
+      :class="{ 'cpp-list': mode === 'cpp' }"
+      :aria-label="mode === 'cpp' ? 'BFS C++17 代码' : 'BFS 伪代码'"
+      tabindex="0"
+    >
+      <li
+        v-for="(line, index) in lines"
+        :key="index"
+        :class="{ 'is-current': line.anchor && anchors.includes(line.anchor) }"
+      >
         <span v-if="line.anchor && anchors.includes(line.anchor)" class="sr-only">本步：</span>
-        <button v-if="line.anchor && available.includes(line.anchor)" type="button" class="anchor"
-          title="跳至下次执行" @click="emit('visit', line.anchor)"><code>{{ line.text || ' ' }}</code></button>
+        <button
+          v-if="line.anchor && available.includes(line.anchor)"
+          type="button"
+          class="anchor"
+          title="跳至下次执行"
+          @click="emit('visit', line.anchor)"
+        >
+          <code>{{ line.text || ' ' }}</code>
+        </button>
         <code v-else>{{ line.text || ' ' }}</code>
       </li>
     </ol>
@@ -83,6 +111,17 @@ async function copyCpp() {
 </template>
 
 <style scoped>
-.code-list button.anchor { text-align:left; padding:0 3px; min-height:0; border:0; border-radius:3px; font:inherit; color:inherit; background:transparent; }
-.code-list button.anchor:hover { text-decoration:underline; }
+.code-list button.anchor {
+  text-align: left;
+  padding: 0 3px;
+  min-height: 0;
+  border: 0;
+  border-radius: 3px;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+}
+.code-list button.anchor:hover {
+  text-decoration: underline;
+}
 </style>

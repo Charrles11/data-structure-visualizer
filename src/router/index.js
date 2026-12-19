@@ -1,5 +1,11 @@
 import { shallowRef } from 'vue'
-import { createMemoryHistory, createRouter, createWebHistory, isNavigationFailure, NavigationFailureType } from 'vue-router'
+import {
+  createMemoryHistory,
+  createRouter,
+  createWebHistory,
+  isNavigationFailure,
+  NavigationFailureType,
+} from 'vue-router'
 import { findAlgorithm } from '@/data/algorithms'
 import { useUiStore } from '@/stores/ui'
 
@@ -43,7 +49,9 @@ const routes = [
     path: '/:pathMatch(.*)*',
     name: 'not-found',
     component: NotFoundView,
-    props: (to) => ({ reason: to.path.startsWith('/algorithms/') ? 'missing-course' : 'missing-page' }),
+    props: (to) => ({
+      reason: to.path.startsWith('/algorithms/') ? 'missing-course' : 'missing-page',
+    }),
     meta: { title: '页面未找到' },
   },
 ]

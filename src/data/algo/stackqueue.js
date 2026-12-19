@@ -32,34 +32,54 @@ function buildSeqStack(vals) {
   const max = 8
   const arr = new Array(max).fill(null)
   let top = -1
-  const snap = (note) => arrState(arr, {
-    note,
-    stackTop: top >= 0 ? top : null,
-    highlight: top >= 0 ? [top] : [],
-    empty: arr.flatMap((v, i) => v === null ? [i] : []),
-    // Pop 只移动边界，淡化仍留在底层数组中的值。
-    excluded: arr.flatMap((v, i) => i > top && v !== null ? [i] : []),
-  })
+  const snap = (note) =>
+    arrState(arr, {
+      note,
+      stackTop: top >= 0 ? top : null,
+      highlight: top >= 0 ? [top] : [],
+      empty: arr.flatMap((v, i) => (v === null ? [i] : [])),
+      // Pop 只移动边界，淡化仍留在底层数组中的值。
+      excluded: arr.flatMap((v, i) => (i > top && v !== null ? [i] : [])),
+    })
   const vars = (...extra) => [
-    { k: 'top', v: String(top) }, { k: '元素个数', v: String(top + 1) }, ...extra,
+    { k: 'top', v: String(top) },
+    { k: '元素个数', v: String(top + 1) },
+    ...extra,
   ]
 
   r.add(3, '空栈的 top 为 -1。非空时 top 指向栈顶元素的下标。', snap('top = -1，容量 8'), vars())
   for (const v of vals) {
     arr[++top] = v
-    r.add(8, `Push(${v}) 先把 top 增加到 ${top}，再写入 data[${top}] = ${v}。`,
-      snap(`top = ${top}，栈顶为 ${v}`), vars({ k: '栈顶', v: String(v) }))
+    r.add(
+      8,
+      `Push(${v}) 先把 top 增加到 ${top}，再写入 data[${top}] = ${v}。`,
+      snap(`top = ${top}，栈顶为 ${v}`),
+      vars({ k: '栈顶', v: String(v) }),
+    )
   }
 
-  r.add(13, `Pop 先判空。top = ${top}，不等于 -1，可以读取栈顶。`,
-    snap(`准备弹出 data[${top}] = ${arr[top]}`), vars())
+  r.add(
+    13,
+    `Pop 先判空。top = ${top}，不等于 -1，可以读取栈顶。`,
+    snap(`准备弹出 data[${top}] = ${arr[top]}`),
+    vars(),
+  )
   const old = top
   const popped = arr[top--]
   const result = vars({ k: 'x', v: String(popped) })
   const note = `x = ${popped}，top = ${top}，淡色格已出栈`
-  r.add(14, `先读出 data[${old}] = ${popped} 赋给 x，再将 top 减为 ${top}。原槽位的值未被擦除。`, snap(note), result)
-  r.add(15, `Pop 返回 true，x = ${popped}，top = ${top}。${top < 0 ? '栈已空' : '新栈顶是 ' + arr[top]}。淡色的 data[${old}] 已不属于栈。`,
-    snap(note), result)
+  r.add(
+    14,
+    `先读出 data[${old}] = ${popped} 赋给 x，再将 top 减为 ${top}。原槽位的值未被擦除。`,
+    snap(note),
+    result,
+  )
+  r.add(
+    15,
+    `Pop 返回 true，x = ${popped}，top = ${top}。${top < 0 ? '栈已空' : '新栈顶是 ' + arr[top]}。淡色的 data[${old}] 已不属于栈。`,
+    snap(note),
+    result,
+  )
   return r.frames
 }
 
@@ -114,14 +134,19 @@ function buildLinkStack(vals, headNode) {
     return [{ id: nodes[0].id, label: 'S（栈顶）', tone: 'pri' }]
   }
 
-  r.add(2, headNode
-    ? '带头结点的链栈：S 指向头结点，真正的栈顶是 S->next。空栈时 S->next == NULL。'
-    : '不带头结点的链栈：S 直接指向栈顶元素，空栈时 S == NULL。少一个结点，但出栈到空时要记得把 S 置空。', {
-    kind: 'linked',
-    nodes: nodes.slice(),
-    pointers: topPtr(),
-    note: headNode ? 'S->next == NULL，栈空' : 'S == NULL，栈空',
-  }, [{ k: '栈空', v: '是' }])
+  r.add(
+    2,
+    headNode
+      ? '带头结点的链栈：S 指向头结点，真正的栈顶是 S->next。空栈时 S->next == NULL。'
+      : '不带头结点的链栈：S 直接指向栈顶元素，空栈时 S == NULL。少一个结点，但出栈到空时要记得把 S 置空。',
+    {
+      kind: 'linked',
+      nodes: nodes.slice(),
+      pointers: topPtr(),
+      note: headNode ? 'S->next == NULL，栈空' : 'S == NULL，栈空',
+    },
+    [{ k: '栈空', v: '是' }],
+  )
 
   vals.forEach((v, i) => {
     const id = nextId++
@@ -130,30 +155,46 @@ function buildLinkStack(vals, headNode) {
       nodes.push(n)
       const oldHeadNext = nodes[0].next
       nodes[0].next = id
-      r.add(5, `Push(${v})：新节点 next 接住原来的栈顶${oldHeadNext ? '' : '（NULL）'}，再让头结点指向它。头插法，O(1)。`, {
-        kind: 'linked',
-        nodes: nodes.slice(),
-        pointers: topPtr(),
-        active: id,
-        newId: id,
-        linkFrom: 0,
-        linkTo: id,
-        note: 'S->next = p',
-      }, [{ k: '栈顶', v: String(v) }, { k: '元素个数', v: String(i + 1) }])
+      r.add(
+        5,
+        `Push(${v})：新节点 next 接住原来的栈顶${oldHeadNext ? '' : '（NULL）'}，再让头结点指向它。头插法，O(1)。`,
+        {
+          kind: 'linked',
+          nodes: nodes.slice(),
+          pointers: topPtr(),
+          active: id,
+          newId: id,
+          linkFrom: 0,
+          linkTo: id,
+          note: 'S->next = p',
+        },
+        [
+          { k: '栈顶', v: String(v) },
+          { k: '元素个数', v: String(i + 1) },
+        ],
+      )
     } else {
       const prevTop = nodes.length ? nodes[0].id : null
       const n = { id, val: v, head: false, next: prevTop }
       nodes.unshift(n)
-      r.add(5, `Push(${v})：新节点 next 指向原栈顶${prevTop === null ? '（NULL）' : ''}，然后把 S 移到新节点。`, {
-        kind: 'linked',
-        nodes: nodes.slice(),
-        pointers: topPtr(),
-        active: id,
-        newId: id,
-        linkFrom: id,
-        linkTo: prevTop,
-        note: 'p->next = S; S = p',
-      }, [{ k: 'S', v: String(v) }, { k: '元素个数', v: String(i + 1) }])
+      r.add(
+        5,
+        `Push(${v})：新节点 next 指向原栈顶${prevTop === null ? '（NULL）' : ''}，然后把 S 移到新节点。`,
+        {
+          kind: 'linked',
+          nodes: nodes.slice(),
+          pointers: topPtr(),
+          active: id,
+          newId: id,
+          linkFrom: id,
+          linkTo: prevTop,
+          note: 'p->next = S; S = p',
+        },
+        [
+          { k: 'S', v: String(v) },
+          { k: '元素个数', v: String(i + 1) },
+        ],
+      )
     }
   })
 
@@ -165,14 +206,29 @@ function buildLinkStack(vals, headNode) {
       const h = after.find((n) => n.id === 0)
       if (h) h.next = topNode.next ?? null
     }
-    if (!headNode) after.forEach((n, i) => { if (i === 0) n.head = false })
+    if (!headNode)
+      after.forEach((n, i) => {
+        if (i === 0) n.head = false
+      })
 
-    r.add(13, `Pop()：取走栈顶 ${topNode.val}，让 ${headNode ? '头结点' : 'S'} 跳到它的后继。`, {
-      kind: 'linked',
-      nodes: after,
-      pointers: headNode ? [{ id: 0, label: 'S', tone: 'pri' }] : after.length ? [{ id: after[0].id, label: 'S（栈顶）', tone: 'pri' }] : [],
-      note: `x = ${topNode.val}`,
-    }, [{ k: 'x', v: String(topNode.val) }, { k: '元素个数', v: String(after.length - (headNode ? 1 : 0)) }])
+    r.add(
+      13,
+      `Pop()：取走栈顶 ${topNode.val}，让 ${headNode ? '头结点' : 'S'} 跳到它的后继。`,
+      {
+        kind: 'linked',
+        nodes: after,
+        pointers: headNode
+          ? [{ id: 0, label: 'S', tone: 'pri' }]
+          : after.length
+            ? [{ id: after[0].id, label: 'S（栈顶）', tone: 'pri' }]
+            : [],
+        note: `x = ${topNode.val}`,
+      },
+      [
+        { k: 'x', v: String(topNode.val) },
+        { k: '元素个数', v: String(after.length - (headNode ? 1 : 0)) },
+      ],
+    )
   }
 
   return r.frames
@@ -223,32 +279,50 @@ function buildArrayQueue(vals, circular) {
   const arr = Array(size).fill(null)
   let front = 0
   let rear = 0
-  const advance = index => circular ? (index + 1) % size : index + 1
-  const length = () => circular ? (rear - front + size) % size : rear - front
-  const writable = () => circular ? size - 1 - length() : size - rear
+  const advance = (index) => (circular ? (index + 1) % size : index + 1)
+  const length = () => (circular ? (rear - front + size) % size : rear - front)
+  const writable = () => (circular ? size - 1 - length() : size - rear)
   function record(line, desc, action, slot, extra = []) {
     const note = `${action} · front = ${front}，rear = ${rear}`
-    r.add(line, desc, arrState(arr, {
-      note, queueFront: front, queueRear: rear,
-      empty: arr.flatMap((v, i) => v === null ? [i] : []),
-      highlight: slot == null ? [] : [slot],
-    }), [
-      { k: 'front', v: String(front) }, { k: 'rear', v: String(rear) },
-      { k: '元素个数', v: String(length()) }, { k: '可写', v: String(writable()) },
-      ...extra,
-    ])
+    r.add(
+      line,
+      desc,
+      arrState(arr, {
+        note,
+        queueFront: front,
+        queueRear: rear,
+        empty: arr.flatMap((v, i) => (v === null ? [i] : [])),
+        highlight: slot == null ? [] : [slot],
+      }),
+      [
+        { k: 'front', v: String(front) },
+        { k: 'rear', v: String(rear) },
+        { k: '元素个数', v: String(length()) },
+        { k: '可写', v: String(writable()) },
+        ...extra,
+      ],
+    )
   }
-  record(2, circular
-    ? '8 个槽保留一个空位，最多存 7 项。输入至少 3 项时，第 3 次入队后先出队一次，再继续读入。'
-    : 'front 指向队头，rear 指向下一写入位置。按输入顺序入队后，取出一次队头。', '空队列')
+  record(
+    2,
+    circular
+      ? '8 个槽保留一个空位，最多存 7 项。输入至少 3 项时，第 3 次入队后先出队一次，再继续读入。'
+      : 'front 指向队头，rear 指向下一写入位置。按输入顺序入队后，取出一次队头。',
+    '空队列',
+  )
 
   function dequeue() {
     const slot = front
     const value = arr[slot]
     front = advance(front)
     arr[slot] = null // 画布仅呈现有效元素，底层存储不必擦除
-    record(10, `取走 data[${slot}] 中的 ${value}，front 移到 ${front}。原槽不再计入队列。`,
-      `出队 ${value}`, slot, [{ k: '出队元素', v: String(value) }])
+    record(
+      10,
+      `取走 data[${slot}] 中的 ${value}，front 移到 ${front}。原槽不再计入队列。`,
+      `出队 ${value}`,
+      slot,
+      [{ k: '出队元素', v: String(value) }],
+    )
   }
 
   vals.forEach((value, i) => {
@@ -257,20 +331,33 @@ function buildArrayQueue(vals, circular) {
     arr[slot] = value
     rear = advance(rear)
     const move = circular && rear === 0 ? '按 (7+1) % 8 回绕到 0' : `移到 ${rear}`
-    record(5, `将 ${value} 写入 data[${slot}]，rear ${move}。`, `入队 ${value}`, slot,
-      [{ k: '队尾元素', v: String(value) }])
+    record(5, `将 ${value} 写入 data[${slot}]，rear ${move}。`, `入队 ${value}`, slot, [
+      { k: '队尾元素', v: String(value) },
+    ])
     if (circular && i === 2) dequeue()
   })
   if (!circular) dequeue()
 
   if (circular) {
     const full = advance(rear) === front
-    record(14, `(rear + 1) % 8 = ${advance(rear)}，${full ? '等于' : '不等于'} front，队列${full ? '已满' : '未满'}。`,
-      full ? '已满' : '未满', null, [{ k: '判满', v: String(full) }])
+    record(
+      14,
+      `(rear + 1) % 8 = ${advance(rear)}，${full ? '等于' : '不等于'} front，队列${full ? '已满' : '未满'}。`,
+      full ? '已满' : '未满',
+      null,
+      [{ k: '判满', v: String(full) }],
+    )
   } else {
-    record(14, `前端闲置 ${front} 格，尾部可写 8 − ${rear} = ${writable()} 格。` +
-      (writable() ? '只有当 rear 到达 8 且前端仍有闲置槽时，才会发生假溢出。' : '尾部已无写入位置，前端仍有空格，发生假溢出。'),
-      `尾部可写 ${writable()}`, null, [{ k: '前端闲置', v: String(front) }])
+    record(
+      14,
+      `前端闲置 ${front} 格，尾部可写 8 − ${rear} = ${writable()} 格。` +
+        (writable()
+          ? '只有当 rear 到达 8 且前端仍有闲置槽时，才会发生假溢出。'
+          : '尾部已无写入位置，前端仍有空格，发生假溢出。'),
+      `尾部可写 ${writable()}`,
+      null,
+      [{ k: '前端闲置', v: String(front) }],
+    )
   }
   return r.frames
 }
@@ -327,17 +414,25 @@ function buildLinkQueue(vals, headNode) {
 
   function record(line, desc, note, extra = {}, vars = []) {
     const pointers = []
-    if (front !== null) pointers.push({ id: front, label: rear === front ? 'front / rear' : 'front', tone: 'pri' })
+    if (front !== null)
+      pointers.push({ id: front, label: rear === front ? 'front / rear' : 'front', tone: 'pri' })
     if (rear !== null && rear !== front) pointers.push({ id: rear, label: 'rear', tone: 'gold' })
-    const address = id => id === null ? 'NULL' : id === 0 ? '头结点' : '#' + id
+    const address = (id) => (id === null ? 'NULL' : id === 0 ? '头结点' : '#' + id)
     r.add(line, desc, { kind: 'linked', nodes, pointers, note, ...extra }, [
-      { k: 'front', v: address(front) }, { k: 'rear', v: address(rear) },
-      { k: '元素个数', v: String(nodes.length - Number(headNode)) }, ...vars,
+      { k: 'front', v: address(front) },
+      { k: 'rear', v: address(rear) },
+      { k: '元素个数', v: String(nodes.length - Number(headNode)) },
+      ...vars,
     ])
   }
 
-  record(0, headNode ? '空队列保留一个头结点。front 和 rear 都指向它，头结点不计入队长。'
-    : '不带头结点，空队列的两个指针都为空。', headNode ? 'front = rear = 头结点' : 'front = rear = NULL')
+  record(
+    0,
+    headNode
+      ? '空队列保留一个头结点。front 和 rear 都指向它，头结点不计入队长。'
+      : '不带头结点，空队列的两个指针都为空。',
+    headNode ? 'front = rear = 头结点' : 'front = rear = NULL',
+  )
 
   vals.forEach((v, i) => {
     const id = i + 1
@@ -346,11 +441,15 @@ function buildLinkQueue(vals, headNode) {
     else nodes.at(-1).next = id
     nodes.push({ id, val: v, head: false, next: null })
     rear = id
-    record(headNode || oldRear === null ? 5 : 8,
-      oldRear === null ? `入队 ${v}，front 和 rear 同时指向首个节点 #${id}。`
+    record(
+      headNode || oldRear === null ? 5 : 8,
+      oldRear === null
+        ? `入队 ${v}，front 和 rear 同时指向首个节点 #${id}。`
         : `入队 ${v}，原队尾的 next 接上新节点 #${id}，rear 移到新节点。front 保持不变。`,
-      `入队 ${v}`, { active: id, newId: id, linkFrom: oldRear, linkTo: id },
-      [{ k: '队尾', v: String(v) }])
+      `入队 ${v}`,
+      { active: id, newId: id, linkFrom: oldRear, linkTo: id },
+      [{ k: '队尾', v: String(v) }],
+    )
   })
 
   const [removed] = nodes.splice(headNode ? 1 : 0, 1)
@@ -360,8 +459,13 @@ function buildLinkQueue(vals, headNode) {
   if (emptied) rear = front
   const move = headNode ? '让头结点的 next 跳过原队头' : '让 front 指向原队头的后继'
   const reset = headNode ? '，rear 退回头结点' : '，front 和 rear 都为空'
-  record(headNode ? 12 : 16, `取走队头 ${removed.val}，${move}${emptied ? reset : '，rear 不变'}。`,
-    emptied ? '出队后为空队列' : `出队 ${removed.val}`, {}, [{ k: '出队元素', v: String(removed.val) }])
+  record(
+    headNode ? 12 : 16,
+    `取走队头 ${removed.val}，${move}${emptied ? reset : '，rear 不变'}。`,
+    emptied ? '出队后为空队列' : `出队 ${removed.val}`,
+    {},
+    [{ k: '出队元素', v: String(removed.val) }],
+  )
   return r.frames
 }
 
@@ -404,30 +508,44 @@ function buildDeque(vals) {
       ...extra,
     })
 
-  r.add(5, '双端队列 front 和 rear 都能动：从队头进 front 左移，从队尾进 rear 右移。它既能当栈用，也能当队列用。', snap(), [
-    { k: 'front', v: String(front) },
-    { k: 'rear', v: String(rear) },
-  ])
+  r.add(
+    5,
+    '双端队列 front 和 rear 都能动：从队头进 front 左移，从队尾进 rear 右移。它既能当栈用，也能当队列用。',
+    snap(),
+    [
+      { k: 'front', v: String(front) },
+      { k: 'rear', v: String(rear) },
+    ],
+  )
 
   vals.forEach((v) => {
     const slot = rear
     arr[slot] = v
     rear = (rear + 1) % max
-    r.add(13, `PushRear(${v})：放到 data[${slot}]，rear 右移。和普通队列一样。`, snap({ highlight: [slot] }), [
-      { k: 'rear', v: String(rear) },
-    ])
+    r.add(
+      13,
+      `PushRear(${v})：放到 data[${slot}]，rear 右移。和普通队列一样。`,
+      snap({ highlight: [slot] }),
+      [{ k: 'rear', v: String(rear) }],
+    )
   })
 
   // 队头进 2 个
   ;[5, 1].forEach((v) => {
     front = (front - 1 + max) % max
     arr[front] = v
-    r.add(7, `PushFront(${v})：front 先左移再存。注意下标减到负数要加 MAXSIZE 再取模，否则越界。`, snap({ highlight: [front] }), [
-      { k: 'front', v: String(front) },
-    ])
+    r.add(
+      7,
+      `PushFront(${v})：front 先左移再存。注意下标减到负数要加 MAXSIZE 再取模，否则越界。`,
+      snap({ highlight: [front] }),
+      [{ k: 'front', v: String(front) }],
+    )
   })
 
-  const contents = Array.from({ length: (rear - front + max) % max }, (_, index) => arr[(front + index) % max])
+  const contents = Array.from(
+    { length: (rear - front + max) % max },
+    (_, index) => arr[(front + index) % max],
+  )
   r.add(5, `现在队列里顺序是 ${contents.join(' → ')}：队头进的两个排在最前面。`, snap(), [
     { k: '元素', v: contents.join(',') },
     { k: '长度', v: String(contents.length) },
@@ -459,7 +577,7 @@ export const stackQueueDemos = {
     code: seqQueueCode,
     def: [10, 20, 30],
     input: '10,20,30',
-    ...withIntegerInput(vals => buildArrayQueue(vals, false), 8),
+    ...withIntegerInput((vals) => buildArrayQueue(vals, false), 8),
   },
   'queue-link-head': {
     code: linkQueueHeadCode,
@@ -477,7 +595,7 @@ export const stackQueueDemos = {
     code: circQueueCode,
     def: [10, 20, 30, 40, 50, 60, 70, 80],
     input: '10,20,30,40,50,60,70,80',
-    ...withIntegerInput(vals => buildArrayQueue(vals, true), 8),
+    ...withIntegerInput((vals) => buildArrayQueue(vals, true), 8),
   },
   'queue-deque': {
     code: dequeCode,

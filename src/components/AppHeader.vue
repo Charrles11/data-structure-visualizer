@@ -16,7 +16,7 @@ const route = useRoute()
 const ui = useUiStore()
 
 const isWorkbench = computed(() => route.meta.chrome === 'full')
-const homeTarget = computed(() => isWorkbench.value ? ui.catalogLocation : { name: 'home' })
+const homeTarget = computed(() => (isWorkbench.value ? ui.catalogLocation : { name: 'home' }))
 
 const navs = [
   { label: '算法可视化', short: '算法', routeName: 'home', icon: LayoutGrid },
@@ -25,7 +25,8 @@ const navs = [
   { label: '关于', short: '关于', routeName: 'about', icon: Info },
 ]
 
-const isOn = ({ routeName }) => route.name === routeName || (routeName === 'home' && isWorkbench.value)
+const isOn = ({ routeName }) =>
+  route.name === routeName || (routeName === 'home' && isWorkbench.value)
 
 /* 主题开关：squish-switch。
  * 轨道色必须跟着主题换——深色下喂浅色值，会在深顶栏里摊出一块亮白，
@@ -95,9 +96,8 @@ const themeObserver = new MutationObserver(() => {
 // 主题变了要换轨道色，否则深色下白块会一直挂着
 watch(
   () => ui.theme,
-  () => mountSwitch()
+  () => mountSwitch(),
 )
-
 
 onBeforeUnmount(() => {
   themeObserver.disconnect()
@@ -159,14 +159,17 @@ onBeforeUnmount(() => {
 
       <div class="hd__right">
         <CommandMenu />
-        <button class="hd__theme" :title="ui.theme === 'dark' ? '切换浅色' : '切换深色'" :aria-label="ui.theme === 'dark' ? '切换到浅色主题' : '切换到深色主题'">
+        <button
+          class="hd__theme"
+          :title="ui.theme === 'dark' ? '切换浅色' : '切换深色'"
+          :aria-label="ui.theme === 'dark' ? '切换到浅色主题' : '切换到深色主题'"
+        >
           <span data-switch class="hd__switch" />
           <Sun v-if="ui.theme === 'dark'" :size="15" :stroke-width="1.9" />
           <Moon v-else :size="15" :stroke-width="1.9" />
         </button>
       </div>
     </div>
-
   </header>
 
   <!-- ≤720px 顶栏放不下胶囊导航，改底部 tab：手机上不能进了页面就出不去。
@@ -292,7 +295,10 @@ onBeforeUnmount(() => {
   font-size: 13px;
   color: var(--text2);
   white-space: nowrap;
-  transition: color 0.22s ease, background-color 0.22s ease, box-shadow 0.22s ease;
+  transition:
+    color 0.22s ease,
+    background-color 0.22s ease,
+    box-shadow 0.22s ease;
 }
 
 .hd__tab:hover {
@@ -321,7 +327,10 @@ onBeforeUnmount(() => {
   flex: none;
   border-radius: 50%;
   color: var(--text2);
-  transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
+  transition:
+    color 0.2s ease,
+    background-color 0.2s ease,
+    border-color 0.2s ease;
 }
 
 .hd__icon-btn:hover {
@@ -346,7 +355,9 @@ onBeforeUnmount(() => {
   color: var(--text2);
   background: var(--nav-bg);
   border: 1px solid var(--nav-line);
-  transition: color 0.2s ease, border-color 0.2s ease;
+  transition:
+    color 0.2s ease,
+    border-color 0.2s ease;
 }
 
 .hd__theme:hover {
@@ -407,7 +418,9 @@ onBeforeUnmount(() => {
     border-radius: 12px;
     font-size: 10.5px;
     color: var(--text3);
-    transition: color 0.2s ease, background-color 0.2s ease;
+    transition:
+      color 0.2s ease,
+      background-color 0.2s ease;
   }
 
   .hd__mtab.is-on {
@@ -423,6 +436,5 @@ onBeforeUnmount(() => {
     width: 44px;
     height: 44px;
   }
-
 }
 </style>

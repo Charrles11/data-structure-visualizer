@@ -29,7 +29,7 @@ const edge = spawn(
     '--window-size=1440,900',
     'about:blank',
   ],
-  { stdio: 'ignore' }
+  { stdio: 'ignore' },
 )
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -61,7 +61,9 @@ ws.onmessage = (ev) => {
     logs.push(m.params.args.map((a) => a.value ?? a.description).join(' '))
   }
   if (m.method === 'Runtime.exceptionThrown') {
-    logs.push('EXC ' + (m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text))
+    logs.push(
+      'EXC ' + (m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text),
+    )
   }
   if (m.id && pending.has(m.id)) {
     pending.get(m.id)(m.result)

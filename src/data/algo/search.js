@@ -29,19 +29,33 @@ function buildSequential(arr, key, ordered) {
   const r = recorder()
   const record = (line, desc, i, result) => {
     const count = i + 1
-    r.add(line, desc, arrState(arr, {
-      note: `查找 ${key}，已比较 ${count} 次${result === undefined ? '' : '，返回 ' + result}`,
-      highlight: i < 0 ? [] : [i],
-      markers: i < 0 ? [] : [mk(i, 'i', 'gold')],
-      excluded: Array.from({ length: Math.max(0, i) }, (_, k) => k),
-    }), [
-      { k: 'key', v: String(key) },
-      ...(i < 0 ? [] : [{ k: 'i', v: String(i) }, { k: 'a[i]', v: String(arr[i]) }]),
-      { k: '比较次数', v: String(count) },
-      ...(result === undefined ? [] : [{ k: '返回值', v: String(result) }]),
-    ])
+    r.add(
+      line,
+      desc,
+      arrState(arr, {
+        note: `查找 ${key}，已比较 ${count} 次${result === undefined ? '' : '，返回 ' + result}`,
+        highlight: i < 0 ? [] : [i],
+        markers: i < 0 ? [] : [mk(i, 'i', 'gold')],
+        excluded: Array.from({ length: Math.max(0, i) }, (_, k) => k),
+      }),
+      [
+        { k: 'key', v: String(key) },
+        ...(i < 0
+          ? []
+          : [
+              { k: 'i', v: String(i) },
+              { k: 'a[i]', v: String(arr[i]) },
+            ]),
+        { k: '比较次数', v: String(count) },
+        ...(result === undefined ? [] : [{ k: '返回值', v: String(result) }]),
+      ],
+    )
   }
-  record(1, `在${ordered ? '升序' : '乱序'}表中查找 ${key}。从下标 0 向右扫描，每检查一个元素计一次比较。`, -1)
+  record(
+    1,
+    `在${ordered ? '升序' : '乱序'}表中查找 ${key}。从下标 0 向右扫描，每检查一个元素计一次比较。`,
+    -1,
+  )
   for (const [i, value] of arr.entries()) {
     if (value === key) {
       record(3, `a[${i}] = ${key}，命中目标。`, i)
@@ -86,29 +100,51 @@ function buildBinarySearch() {
   const range = () => `[${low}, ${high}]`
   const record = (line, desc, note, mid, result) => {
     const active = mid !== undefined && low <= mid && mid <= high
-    r.add(line, desc, arrState(arr, {
-      low, high, mid, note,
-      excluded: arr.map((_, i) => i).filter(i => i < low || i > high),
-      markers: low <= high ? [mk(low, 'low', 'pri'), mk(high, 'high', 'gold')] : [],
-      highlight: active ? [mid] : [],
-    }), [
-      { k: 'low', v: String(low) }, { k: 'high', v: String(high) },
-      ...(mid === undefined ? [] : [{ k: 'mid', v: String(mid) }]),
-      { k: '比较次数', v: String(count) },
-      ...(result === undefined ? [] : [{ k: '结果', v: String(result) }]),
-    ])
+    r.add(
+      line,
+      desc,
+      arrState(arr, {
+        low,
+        high,
+        mid,
+        note,
+        excluded: arr.map((_, i) => i).filter((i) => i < low || i > high),
+        markers: low <= high ? [mk(low, 'low', 'pri'), mk(high, 'high', 'gold')] : [],
+        highlight: active ? [mid] : [],
+      }),
+      [
+        { k: 'low', v: String(low) },
+        { k: 'high', v: String(high) },
+        ...(mid === undefined ? [] : [{ k: 'mid', v: String(mid) }]),
+        { k: '比较次数', v: String(count) },
+        ...(result === undefined ? [] : [{ k: '结果', v: String(result) }]),
+      ],
+    )
   }
 
-  record(2, `在升序数组中查找 ${key}。初始闭区间为 ${range()}，两端都参与查找。`, `查找 ${key}，区间 ${range()}`)
+  record(
+    2,
+    `在升序数组中查找 ${key}。初始闭区间为 ${range()}，两端都参与查找。`,
+    `查找 ${key}，区间 ${range()}`,
+  )
   while (low <= high) {
     const mid = Math.floor((low + high) / 2)
     count += 1
-    record(4, `第 ${count} 次比较，mid = ⌊(${low} + ${high}) / 2⌋ = ${mid}，取出 ${arr[mid]} 与 ${key} 比较。`,
-      `mid = ${mid}，比较 ${arr[mid]} 与 ${key}`, mid)
+    record(
+      4,
+      `第 ${count} 次比较，mid = ⌊(${low} + ${high}) / 2⌋ = ${mid}，取出 ${arr[mid]} 与 ${key} 比较。`,
+      `mid = ${mid}，比较 ${arr[mid]} 与 ${key}`,
+      mid,
+    )
     if (arr[mid] === key) {
       record(5, `${arr[mid]} == ${key}，命中下标 ${mid}，返回 mid。`, `命中下标 ${mid}`, mid, mid)
-      record(5, `查找成功，共比较 ${count} 次，返回下标 ${mid}。长度为 ${arr.length} 的有序数组最多需要比较 ${Math.ceil(Math.log2(arr.length + 1))} 次。`,
-        `返回下标 ${mid}，共比较 ${count} 次`, mid, mid)
+      record(
+        5,
+        `查找成功，共比较 ${count} 次，返回下标 ${mid}。长度为 ${arr.length} 的有序数组最多需要比较 ${Math.ceil(Math.log2(arr.length + 1))} 次。`,
+        `返回下标 ${mid}，共比较 ${count} 次`,
+        mid,
+        mid,
+      )
       return r.frames
     }
 
@@ -119,8 +155,12 @@ function buildBinarySearch() {
     else high = mid - 1
     const removed = size - (high - low + 1)
     const update = smaller ? `low = mid + 1 = ${low}` : `high = mid - 1 = ${high}`
-    record(smaller ? 9 : 7, `${arr[mid]} ${smaller ? '<' : '>'} ${key}，${update}。区间 ${before} → ${range()}，含中点共排除 ${removed} 个元素。`,
-      `${before} → ${range()}，排除 ${removed} 个`, mid)
+    record(
+      smaller ? 9 : 7,
+      `${arr[mid]} ${smaller ? '<' : '>'} ${key}，${update}。区间 ${before} → ${range()}，含中点共排除 ${removed} 个元素。`,
+      `${before} → ${range()}，排除 ${removed} 个`,
+      mid,
+    )
   }
 
   record(11, '区间为空，查找失败，返回 -1。', '返回 -1', undefined, -1)
@@ -167,7 +207,14 @@ function buildRb(vals) {
   const RR = 'R'
   const BB = 'B'
 
-  const newNode = (val) => ({ id: (seq += 1), val, color: RR, left: null, right: null, parent: null })
+  const newNode = (val) => ({
+    id: (seq += 1),
+    val,
+    color: RR,
+    left: null,
+    right: null,
+    parent: null,
+  })
 
   /* 保留真实颜色，用 active 和 path 标出当前操作。 */
   const snap = (note, opts = {}) => {
@@ -216,7 +263,6 @@ function buildRb(vals) {
 
   const isRed = (n) => !!n && n.color === RR
 
-
   const rotateLeft = (x) => {
     const y = x.right
     x.right = y.left
@@ -240,16 +286,27 @@ function buildRb(vals) {
     x.parent = y
   }
 
-  r.add(0, '红黑树要求根为黑色，红节点没有红孩子，各条根到空叶的路径上黑节点数相同。依次插入 ' + seqVals.join('、') + '。', snap(
-    '空树开始，依次插入 ' + seqVals.join('、')
-  ), v([{ k: '待插入', v: seqVals.join(',') }]))
+  r.add(
+    0,
+    '红黑树要求根为黑色，红节点没有红孩子，各条根到空叶的路径上黑节点数相同。依次插入 ' +
+      seqVals.join('、') +
+      '。',
+    snap('空树开始，依次插入 ' + seqVals.join('、')),
+    v([{ k: '待插入', v: seqVals.join(',') }]),
+  )
 
   seqVals.forEach((key) => {
     /* ---------- 阶段一：BST 下探 ---------- */
     let p = null
     let cur = root
     const trail = []
-    if (!root) r.add(2, `树为空，${key} 将成为根。`, snap('空树，准备插入根'), v([{ k: '插入值', v: String(key) }]))
+    if (!root)
+      r.add(
+        2,
+        `树为空，${key} 将成为根。`,
+        snap('空树，准备插入根'),
+        v([{ k: '插入值', v: String(key) }]),
+      )
     while (cur) {
       trail.push(cur.id)
       p = cur
@@ -258,9 +315,16 @@ function buildRb(vals) {
       const direction = left ? '左' : '右'
       const next = cur ? String(cur.val) : 'NULL'
       const compare = `${key} ${left ? '<' : '>'} ${p.val}`
-      r.add(5, `插入 ${key}，${compare}，向${direction}走到 ${next}。${cur ? '' : '找到插入位置。'}`,
+      r.add(
+        5,
+        `插入 ${key}，${compare}，向${direction}走到 ${next}。${cur ? '' : '找到插入位置。'}`,
         snap(`${compare}，向${direction} → ${next}`, { path: trail, active: p.id }),
-        v([{ k: '插入值', v: String(key) }, { k: 'p', v: String(p.val) }, { k: 'cur', v: next }]))
+        v([
+          { k: '插入值', v: String(key) },
+          { k: 'p', v: String(p.val) },
+          { k: 'cur', v: next },
+        ]),
+      )
     }
 
     const z = newNode(key)
@@ -269,10 +333,15 @@ function buildRb(vals) {
     else p.right = z
     z.parent = p
 
-    r.add(7, `${key} 挂到${p ? ' ' + p.val + ' 的' + (key < p.val ? '左' : '右') + '孩子' : '根位置'}上，颜色默认是红。为什么默认红？染红不改变黑高，只可能违反「红红相连」这一条，修起来只有一种冲突。`, snap(
-      `插入 ${key}（红色）`,
-      { active: z.id, path: trail }
-    ), v([{ k: '插入值', v: String(key) }, { k: '新节点色', v: '红' }]))
+    r.add(
+      7,
+      `${key} 挂到${p ? ' ' + p.val + ' 的' + (key < p.val ? '左' : '右') + '孩子' : '根位置'}上，颜色默认是红。为什么默认红？染红不改变黑高，只可能违反「红红相连」这一条，修起来只有一种冲突。`,
+      snap(`插入 ${key}（红色）`, { active: z.id, path: trail }),
+      v([
+        { k: '插入值', v: String(key) },
+        { k: '新节点色', v: '红' },
+      ]),
+    )
 
     /* ---------- 阶段二：fixup ---------- */
     let n = z
@@ -283,10 +352,18 @@ function buildRb(vals) {
       const grand = dad.parent
       const uncle = grand ? (dad === grand.left ? grand.right : grand.left) : null
 
-      r.add(11, `父节点 ${dad.val} 也是红的 —— 出现「红红相连」，违反性质 4。现在看叔叔（${grand ? grand.val : '无'}的另一个孩子）：${uncle ? uncle.val + ' 是' + (uncle.color === RR ? '红' : '黑') : '不存在，算黑'}。`, snap(
-        `冲突：父 ${dad.val} 红，叔叔 ${uncle ? uncle.val + uncle.color : '空（黑）'}`,
-        { path: [dad.id, grand ? grand.id : dad.id], active: n.id }
-      ), v([{ k: '当前节点', v: String(n.val) }, { k: '冲突', v: '红红相连' }]))
+      r.add(
+        11,
+        `父节点 ${dad.val} 也是红的 —— 出现「红红相连」，违反性质 4。现在看叔叔（${grand ? grand.val : '无'}的另一个孩子）：${uncle ? uncle.val + ' 是' + (uncle.color === RR ? '红' : '黑') : '不存在，算黑'}。`,
+        snap(`冲突：父 ${dad.val} 红，叔叔 ${uncle ? uncle.val + uncle.color : '空（黑）'}`, {
+          path: [dad.id, grand ? grand.id : dad.id],
+          active: n.id,
+        }),
+        v([
+          { k: '当前节点', v: String(n.val) },
+          { k: '冲突', v: '红红相连' },
+        ]),
+      )
 
       if (isRed(uncle)) {
         /* 情况一：叔叔红 → 变色 + 上移 */
@@ -294,36 +371,52 @@ function buildRb(vals) {
         uncle.color = BB
         grand.color = RR
         n = grand
-        r.add(12, `叔叔是红的：不用旋转。把父 ${dad.val} 和叔叔 ${uncle.val} 都刷黑，祖父 ${grand.val} 刷红。这样这一层的黑高不变，但冲突被推到了祖父身上，继续往上查。`, snap(
-          '变色：父叔变黑、祖父变红，冲突上移',
-          { active: n.id, path: [n.id] }
-        ), v([{ k: '处理后', v: '冲突上移到 ' + n.val }]))
+        r.add(
+          12,
+          `叔叔是红的：不用旋转。把父 ${dad.val} 和叔叔 ${uncle.val} 都刷黑，祖父 ${grand.val} 刷红。这样这一层的黑高不变，但冲突被推到了祖父身上，继续往上查。`,
+          snap('变色：父叔变黑、祖父变红，冲突上移', { active: n.id, path: [n.id] }),
+          v([{ k: '处理后', v: '冲突上移到 ' + n.val }]),
+        )
       } else {
         /* 情况二：叔叔黑 → 旋转 */
         let pivot = dad
         if (dad === grand.left && n === dad.right) {
           rotateLeft(dad)
           pivot = n
-          r.add(16, `LR 型，先对父节点 ${dad.val} 左旋，${n.val} 上移，转为 LL 型。`,
-            snap('LR → LL，父节点左旋', { active: n.id }), v([{ k: '形态', v: 'LL' }]))
+          r.add(
+            16,
+            `LR 型，先对父节点 ${dad.val} 左旋，${n.val} 上移，转为 LL 型。`,
+            snap('LR → LL，父节点左旋', { active: n.id }),
+            v([{ k: '形态', v: 'LL' }]),
+          )
         } else if (dad === grand.right && n === dad.left) {
           rotateRight(dad)
           pivot = n
-          r.add(18, `RL 型，先对父节点 ${dad.val} 右旋，${n.val} 上移，转为 RR 型。`,
-            snap('RL → RR，父节点右旋', { active: n.id }), v([{ k: '形态', v: 'RR' }]))
+          r.add(
+            18,
+            `RL 型，先对父节点 ${dad.val} 右旋，${n.val} 上移，转为 RR 型。`,
+            snap('RL → RR，父节点右旋', { active: n.id }),
+            v([{ k: '形态', v: 'RR' }]),
+          )
         }
         pivot.color = BB
         grand.color = RR
         const right = pivot === grand.left
         const direction = right ? '右旋' : '左旋'
-        r.add(20, `将 ${pivot.val} 染黑、${grand.val} 染红，准备对 ${grand.val} ${direction}。`,
+        r.add(
+          20,
+          `将 ${pivot.val} 染黑、${grand.val} 染红，准备对 ${grand.val} ${direction}。`,
           snap(`换色，准备${direction}`, { active: pivot.id, path: [pivot.id, grand.id] }),
-          v([{ k: '待旋转', v: String(grand.val) }]))
+          v([{ k: '待旋转', v: String(grand.val) }]),
+        )
         if (right) rotateRight(grand)
         else rotateLeft(grand)
-        r.add(right ? 21 : 22, `对 ${grand.val} ${direction}，${pivot.val} 成为子树根，${grand.val} 成为它的${right ? '右' : '左'}孩子。`,
+        r.add(
+          right ? 21 : 22,
+          `对 ${grand.val} ${direction}，${pivot.val} 成为子树根，${grand.val} 成为它的${right ? '右' : '左'}孩子。`,
           snap(`${direction}完成，子树根为 ${pivot.val}`, { active: pivot.id }),
-          v([{ k: '子树根', v: String(pivot.val) }]))
+          v([{ k: '子树根', v: String(pivot.val) }]),
+        )
 
         break
       }
@@ -332,20 +425,28 @@ function buildRb(vals) {
     /* 根必须黑 */
     if (root && root.color === RR) {
       root.color = BB
-      r.add(25, `收尾：根节点 ${root.val} 是红的，刷黑。根红只影响性质 2，刷黑同时让整棵树的黑高 +1，不会破坏其他性质。`, snap(
-        '根刷黑，性质 2 满足',
-        { active: root.id }
-      ), v())
+      r.add(
+        25,
+        `收尾：根节点 ${root.val} 是红的，刷黑。根红只影响性质 2，刷黑同时让整棵树的黑高 +1，不会破坏其他性质。`,
+        snap('根刷黑，性质 2 满足', { active: root.id }),
+        v(),
+      )
     } else {
-      r.add(25, `插入 ${key} 后确认根为黑色，红黑性质恢复。`, snap(
-        `插入 ${key} 完成，无需调整`
-      ), v())
+      r.add(
+        25,
+        `插入 ${key} 后确认根为黑色，红黑性质恢复。`,
+        snap(`插入 ${key} 完成，无需调整`),
+        v(),
+      )
     }
   })
 
-  r.add(0, `最终这棵树有 ${seq} 个节点，黑高 ${blackH()}。任何一条从根到空叶子的路径，黑节点数都是 ${blackH()}，最长路径不超过最短的 2 倍——这就是红黑树「近似平衡」的全部含义。`, snap(
-    `完成：${seq} 个节点，黑高 ${blackH()}`
-  ), v([{ k: '性质', v: '全部满足' }]))
+  r.add(
+    0,
+    `最终这棵树有 ${seq} 个节点，黑高 ${blackH()}。任何一条从根到空叶子的路径，黑节点数都是 ${blackH()}，最长路径不超过最短的 2 倍——这就是红黑树「近似平衡」的全部含义。`,
+    snap(`完成：${seq} 个节点，黑高 ${blackH()}`),
+    v([{ k: '性质', v: '全部满足' }]),
+  )
 
   return r.frames
 }
@@ -383,7 +484,13 @@ function buildBTree(vals) {
   let seq = 0
   let root = null
 
-  const mkNode = (keys, leaf = true) => ({ id: (seq += 1), keys: keys.slice(), kids: [], leaf, parent: null })
+  const mkNode = (keys, leaf = true) => ({
+    id: (seq += 1),
+    keys: keys.slice(),
+    kids: [],
+    leaf,
+    parent: null,
+  })
 
   const allNodes = () => {
     const out = []
@@ -431,9 +538,12 @@ function buildBTree(vals) {
     ...(extra || []),
   ]
 
-  r.add(0, `${M} 阶 B 树：每个节点最多 ${M - 1} 个关键字、${M} 棵子树，除根以外至少 ⌈m/2⌉-1 = 1 个关键字。节点里存多个关键字，一个节点 = 一次磁盘读，这是它压树高的手段。依次插入 ${seqVals.join('、')}。`, snap(
-    `空树开始，插入 ${seqVals.join('、')}`
-  ), vv([{ k: '待插入', v: seqVals.join(',') }]))
+  r.add(
+    0,
+    `${M} 阶 B 树：每个节点最多 ${M - 1} 个关键字、${M} 棵子树，除根以外至少 ⌈m/2⌉-1 = 1 个关键字。节点里存多个关键字，一个节点 = 一次磁盘读，这是它压树高的手段。依次插入 ${seqVals.join('、')}。`,
+    snap(`空树开始，插入 ${seqVals.join('、')}`),
+    vv([{ k: '待插入', v: seqVals.join(',') }]),
+  )
 
   seqVals.forEach((key) => {
     /* ---------- 下探 ---------- */
@@ -441,10 +551,12 @@ function buildBTree(vals) {
     const trail = []
     if (!p) {
       root = mkNode([key])
-      r.add(3, `树是空的，建立只含 ${key} 的根节点，它同时也是叶子。`, snap(
-        `${key} 成为根`,
-        { active: root.id, toneOf: { [root.id]: 'new' } }
-      ), vv())
+      r.add(
+        3,
+        `树是空的，建立只含 ${key} 的根节点，它同时也是叶子。`,
+        snap(`${key} 成为根`, { active: root.id, toneOf: { [root.id]: 'new' } }),
+        vv(),
+      )
       return
     }
 
@@ -452,10 +564,15 @@ function buildBTree(vals) {
       trail.push(p.id)
       let i = 0
       while (i < p.keys.length && key > p.keys[i]) i += 1
-      r.add(6, `在节点 [${p.keys.join(' | ')}] 里找 ${key} 的位置：${p.keys.join(' < ')} 逐个比，得到下标 ${i}，所以要下探到第 ${i + 1} 棵子树。节点内可以折半，但节点数少，直接扫也很便宜。`, snap(
-        `[${p.keys.join('|')}] 里 ${key} 落在第 ${i + 1} 棵子树`,
-        { path: trail, active: p.id }
-      ), vv([{ k: '插入值', v: String(key) }]))
+      r.add(
+        6,
+        `在节点 [${p.keys.join(' | ')}] 里找 ${key} 的位置：${p.keys.join(' < ')} 逐个比，得到下标 ${i}，所以要下探到第 ${i + 1} 棵子树。节点内可以折半，但节点数少，直接扫也很便宜。`,
+        snap(`[${p.keys.join('|')}] 里 ${key} 落在第 ${i + 1} 棵子树`, {
+          path: trail,
+          active: p.id,
+        }),
+        vv([{ k: '插入值', v: String(key) }]),
+      )
       const child = p.kids[i]
       if (!child) throw new Error('B 树内部节点缺少搜索路径上的子树。')
       p = child
@@ -465,20 +582,34 @@ function buildBTree(vals) {
     let i = 0
     while (i < p.keys.length && key > p.keys[i]) i += 1
     p.keys.splice(i, 0, key)
-    r.add(7, `落到叶子 [${p.keys.filter((x) => x !== key).join(' | ') || '空'}]，把 ${key} 按序插进去，现在是 [${p.keys.join(' | ')}]。叶子之间不互连，靠父节点的指针串起来。`, snap(
-      `${key} 插入叶子 → [${p.keys.join('|')}]`,
-      { path: [...trail, p.id], active: p.id, toneOf: { [p.id]: 'new' } }
-    ), vv([{ k: '关键字数', v: String(p.keys.length) }]))
+    r.add(
+      7,
+      `落到叶子 [${p.keys.filter((x) => x !== key).join(' | ') || '空'}]，把 ${key} 按序插进去，现在是 [${p.keys.join(' | ')}]。叶子之间不互连，靠父节点的指针串起来。`,
+      snap(`${key} 插入叶子 → [${p.keys.join('|')}]`, {
+        path: [...trail, p.id],
+        active: p.id,
+        toneOf: { [p.id]: 'new' },
+      }),
+      vv([{ k: '关键字数', v: String(p.keys.length) }]),
+    )
 
     /* ---------- 超限分裂 ---------- */
     while (p && p.keys.length > M - 1) {
       const mid = Math.floor(p.keys.length / 2) /* 中间关键字下标 */
       const upKey = p.keys[mid]
 
-      r.add(9, `[${p.keys.join(' | ')}] 有 ${p.keys.length} 个关键字，超过上限 ${M - 1}，必须分裂。取中间关键字 ${upKey} 作为分裂点（下标 ${mid}）。`, snap(
-        `超限：${p.keys.length} > ${M - 1}，中间关键字 ${upKey}`,
-        { active: p.id, toneOf: { [p.id]: 'split' } }
-      ), vv([{ k: 'mid', v: String(mid) }, { k: 'upKey', v: String(upKey) }]))
+      r.add(
+        9,
+        `[${p.keys.join(' | ')}] 有 ${p.keys.length} 个关键字，超过上限 ${M - 1}，必须分裂。取中间关键字 ${upKey} 作为分裂点（下标 ${mid}）。`,
+        snap(`超限：${p.keys.length} > ${M - 1}，中间关键字 ${upKey}`, {
+          active: p.id,
+          toneOf: { [p.id]: 'split' },
+        }),
+        vv([
+          { k: 'mid', v: String(mid) },
+          { k: 'upKey', v: String(upKey) },
+        ]),
+      )
 
       const leftKeys = p.keys.slice(0, mid)
       const rightKeys = p.keys.slice(mid + 1)
@@ -504,10 +635,15 @@ function buildBTree(vals) {
           k.parent = p
         })
         root = newRoot
-        r.add(12, `分裂的是根：${upKey} 提上去做新的根，左半 [${leftKeys.join(' | ')}] 和右半 [${rightKeys.join(' | ')}] 变成它的两个孩子。整棵树高度 +1 —— B 树只在根分裂时长高，所以所有叶子永远在同一层。`, snap(
-          `根分裂：${upKey} 升为根，树高 ${height()}`,
-          { active: newRoot.id, toneOf: { [newRoot.id]: 'new' } }
-        ), vv([{ k: '上移', v: String(upKey) }]))
+        r.add(
+          12,
+          `分裂的是根：${upKey} 提上去做新的根，左半 [${leftKeys.join(' | ')}] 和右半 [${rightKeys.join(' | ')}] 变成它的两个孩子。整棵树高度 +1 —— B 树只在根分裂时长高，所以所有叶子永远在同一层。`,
+          snap(`根分裂：${upKey} 升为根，树高 ${height()}`, {
+            active: newRoot.id,
+            toneOf: { [newRoot.id]: 'new' },
+          }),
+          vv([{ k: '上移', v: String(upKey) }]),
+        )
         p = newRoot
         break
       } else {
@@ -528,23 +664,29 @@ function buildBTree(vals) {
         rightNode.parent = parent
         parent.kids.splice(pi + 1, 0, rightNode)
 
-        r.add(16, `中间关键字 ${upKey} 上移到父节点 [${parent.keys.join(' | ')}]，右半 [${rightKeys.join(' | ')}] 独立成新节点，挂成父的第 ${pi + 2} 棵子树。父节点自己也可能因此超限，所以循环继续往上。`, snap(
-          `${upKey} 上移，右半独立成节点`,
-          { path: trail, active: parent.id, toneOf: { [parent.id]: 'new' } }
-        ), vv([{ k: '上移', v: String(upKey) }]))
+        r.add(
+          16,
+          `中间关键字 ${upKey} 上移到父节点 [${parent.keys.join(' | ')}]，右半 [${rightKeys.join(' | ')}] 独立成新节点，挂成父的第 ${pi + 2} 棵子树。父节点自己也可能因此超限，所以循环继续往上。`,
+          snap(`${upKey} 上移，右半独立成节点`, {
+            path: trail,
+            active: parent.id,
+            toneOf: { [parent.id]: 'new' },
+          }),
+          vv([{ k: '上移', v: String(upKey) }]),
+        )
         p = parent
       }
     }
 
-    r.add(19, `插入 ${key} 结束。`, snap(
-      `插入 ${key} 完成`,
-      { path: trail }
-    ), vv())
+    r.add(19, `插入 ${key} 结束。`, snap(`插入 ${key} 完成`, { path: trail }), vv())
   })
 
-  r.add(19, `最终 ${totalKeys()} 个关键字、树高 ${height()}。同样数量的关键字，二叉搜索树至少要 ${Math.ceil(Math.log2(totalKeys() + 1))} 层。B 树通过多路分支降低大规模索引的高度。`, snap(
-    `完成：${totalKeys()} 个关键字，树高 ${height()}`
-  ), vv([{ k: 'BST 最少层数', v: `${Math.ceil(Math.log2(totalKeys() + 1))} 层` }]))
+  r.add(
+    19,
+    `最终 ${totalKeys()} 个关键字、树高 ${height()}。同样数量的关键字，二叉搜索树至少要 ${Math.ceil(Math.log2(totalKeys() + 1))} 层。B 树通过多路分支降低大规模索引的高度。`,
+    snap(`完成：${totalKeys()} 个关键字，树高 ${height()}`),
+    vv([{ k: 'BST 最少层数', v: `${Math.ceil(Math.log2(totalKeys() + 1))} 层` }]),
+  )
 
   return r.frames
 }
@@ -583,23 +725,40 @@ function buildHashChain() {
     note,
   })
 
-  r.add(1, `除留余数法：H(key) = key % ${m}。表长取 ${m}。冲突不可避免（7 个桶装 7 个数，肯定有撞的），拉链法的办法是「同一个桶的元素挂成链表」。`, st(
-    '7 个空桶'
-  ), [{ k: 'm', v: String(m) }, { k: '装填因子', v: '0' }])
+  r.add(
+    1,
+    `除留余数法：H(key) = key % ${m}。表长取 ${m}。冲突不可避免（7 个桶装 7 个数，肯定有撞的），拉链法的办法是「同一个桶的元素挂成链表」。`,
+    st('7 个空桶'),
+    [
+      { k: 'm', v: String(m) },
+      { k: '装填因子', v: '0' },
+    ],
+  )
 
   keys.forEach((k) => {
     const h = k % m
     buckets[h].chain.unshift(k)
-    r.add(12, `插入 ${k}：H(${k}) = ${k} % ${m} = ${h}，挂到 ${h} 号桶的链上。头插法，O(1)。`, st(
-      `H(${k}) = ${h}`,
-      h
-    ), [{ k: 'key', v: String(k) }, { k: '桶', v: String(h) }])
+    r.add(
+      12,
+      `插入 ${k}：H(${k}) = ${k} % ${m} = ${h}，挂到 ${h} 号桶的链上。头插法，O(1)。`,
+      st(`H(${k}) = ${h}`, h),
+      [
+        { k: 'key', v: String(k) },
+        { k: '桶', v: String(h) },
+      ],
+    )
   })
 
   const collisions = buckets.filter((b) => b.chain.length > 1).length
-  r.add(1, `建完。7 个数只用了 ${buckets.filter((b) => b.chain.length).length} 个桶，有 ${collisions} 个桶发生冲突挂了两条以上。查找时先算桶号，再在链上找，平均 O(1 + α)。`, st(
-    `装填因子 α = 7/7 = 1.0`
-  ), [{ k: '冲突桶', v: String(collisions) }, { k: 'α', v: '1.0' }])
+  r.add(
+    1,
+    `建完。7 个数只用了 ${buckets.filter((b) => b.chain.length).length} 个桶，有 ${collisions} 个桶发生冲突挂了两条以上。查找时先算桶号，再在链上找，平均 O(1 + α)。`,
+    st(`装填因子 α = 7/7 = 1.0`),
+    [
+      { k: '冲突桶', v: String(collisions) },
+      { k: 'α', v: '1.0' },
+    ],
+  )
 
   return r.frames
 }
@@ -636,9 +795,12 @@ function buildHashOpen() {
     note,
   })
 
-  r.add(1, `线性探测：H(key) = key % ${m}。撞了就往下一格挪，一直挪到有空位。代价是产生「堆积」——撞过的位置会越来越容易被撞。`, st(
-    '8 个空格子'
-  ), [{ k: 'm', v: String(m) }])
+  r.add(
+    1,
+    `线性探测：H(key) = key % ${m}。撞了就往下一格挪，一直挪到有空位。代价是产生「堆积」——撞过的位置会越来越容易被撞。`,
+    st('8 个空格子'),
+    [{ k: 'm', v: String(m) }],
+  )
 
   keys.forEach((k) => {
     let h = k % m
@@ -651,26 +813,58 @@ function buildHashOpen() {
     }
     const pos = (h + i) % m
     slots[pos] = k
-    r.add(10, i === 0
-      ? `插入 ${k}：H(${k}) = ${h}，位置空着，直接放。`
-      : `插入 ${k}：H(${k}) = ${h} 已经有 ${slots[h]} 了，往后探测 ${i} 次，落在 ${pos}。`, st(
-      i === 0 ? `H(${k}) = ${h}，直接放入` : `H(${k}) = ${h} 冲突，探测 ${i} 次 → ${pos}`,
-      probe,
-      pos
-    ), [{ k: 'key', v: String(k) }, { k: '探测次数', v: String(i + 1) }])
+    r.add(
+      10,
+      i === 0
+        ? `插入 ${k}：H(${k}) = ${h}，位置空着，直接放。`
+        : `插入 ${k}：H(${k}) = ${h} 已经有 ${slots[h]} 了，往后探测 ${i} 次，落在 ${pos}。`,
+      st(
+        i === 0 ? `H(${k}) = ${h}，直接放入` : `H(${k}) = ${h} 冲突，探测 ${i} 次 → ${pos}`,
+        probe,
+        pos,
+      ),
+      [
+        { k: 'key', v: String(k) },
+        { k: '探测次数', v: String(i + 1) },
+      ],
+    )
   })
 
-  r.add(1, `6 个数插完。注意堆积：原本该落在这里的元素被挤到后面，导致后面本该直接放的元素也要往后挪。所以开放定址的查找长度比拉链法更难控制。`, st(
-    'α = 6/8 = 0.75，已经能看出堆积'
-  ), [{ k: 'α', v: '0.75' }, { k: '堆积', v: '明显' }])
+  r.add(
+    1,
+    `6 个数插完。注意堆积：原本该落在这里的元素被挤到后面，导致后面本该直接放的元素也要往后挪。所以开放定址的查找长度比拉链法更难控制。`,
+    st('α = 6/8 = 0.75，已经能看出堆积'),
+    [
+      { k: 'α', v: '0.75' },
+      { k: '堆积', v: '明显' },
+    ],
+  )
 
   return r.frames
 }
 
 export const searchDemos = {
-  'search-unsorted': { code: unsortedCode, def: [], input: '', noInput: true, build: () => buildSequential([38, 12, 65, 27, 90, 5, 43], 27, false) },
-  'search-sorted': { code: sortedCode, def: [], input: '', noInput: true, build: () => buildSequential([5, 12, 27, 38, 43, 65, 90], 30, true) },
-  'binary-search': { code: binCode, def: [], input: '', noInput: true, build: () => buildBinarySearch() },
+  'search-unsorted': {
+    code: unsortedCode,
+    def: [],
+    input: '',
+    noInput: true,
+    build: () => buildSequential([38, 12, 65, 27, 90, 5, 43], 27, false),
+  },
+  'search-sorted': {
+    code: sortedCode,
+    def: [],
+    input: '',
+    noInput: true,
+    build: () => buildSequential([5, 12, 27, 38, 43, 65, 90], 30, true),
+  },
+  'binary-search': {
+    code: binCode,
+    def: [],
+    input: '',
+    noInput: true,
+    build: () => buildBinarySearch(),
+  },
   'red-black-tree': {
     code: rbCode,
     def: [10, 20, 30, 15, 25],
@@ -683,6 +877,18 @@ export const searchDemos = {
     input: '10,20,30,40,50,25',
     ...withIntegerInput(buildBTree, 8, { unique: true }),
   },
-  'hash-chain': { code: hashChainCode, def: [], input: '', noInput: true, build: () => buildHashChain() },
-  'hash-open': { code: hashOpenCode, def: [], input: '', noInput: true, build: () => buildHashOpen() },
+  'hash-chain': {
+    code: hashChainCode,
+    def: [],
+    input: '',
+    noInput: true,
+    build: () => buildHashChain(),
+  },
+  'hash-open': {
+    code: hashOpenCode,
+    def: [],
+    input: '',
+    noInput: true,
+    build: () => buildHashOpen(),
+  },
 }

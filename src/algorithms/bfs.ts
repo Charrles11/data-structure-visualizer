@@ -39,8 +39,14 @@ type ParseResult = { input: BfsInput } | { errors: BfsInputErrors }
 const label = /^[A-Za-z][A-Za-z0-9_]{0,5}$/
 
 export function parseBfsInput(draft: BfsDraft, order: NeighborOrder): ParseResult {
-  const nodes = draft.nodes.trim().split(/[\s,，]+/u).filter(Boolean)
-  const edgeTokens = draft.edges.trim().split(/[\s,，]+/u).filter(Boolean)
+  const nodes = draft.nodes
+    .trim()
+    .split(/[\s,，]+/u)
+    .filter(Boolean)
+  const edgeTokens = draft.edges
+    .trim()
+    .split(/[\s,，]+/u)
+    .filter(Boolean)
   const start = draft.start.trim()
   const errors: BfsInputErrors = {}
   const labels = new Set(nodes)
@@ -149,27 +155,34 @@ export function createBfsSteps(input: BfsInput): readonly BfsStep[] {
     current = node
     const newLayer = layer > lastLayer
     lastLayer = layer
-    emit({ kind: 'dequeue', node }, `${node} 在队首，先出队。当前距离为 ${layer}。`,
-      newLayer ? { label: `进入距离 ${layer} 的层` } : undefined)
+    emit(
+      { kind: 'dequeue', node },
+      `${node} 在队首，先出队。当前距离为 ${layer}。`,
+      newLayer ? { label: `进入距离 ${layer} 的层` } : undefined,
+    )
 
     for (const neighbor of adjacency.get(node)!) {
       emit({ kind: 'check', node: neighbor, from: node }, `检查边 ${node}–${neighbor}。`)
       if (distance.has(neighbor)) {
-        emit({ kind: 'skip', node: neighbor, from: node }, `${neighbor} 已被发现，跳过这条边。`,
-          { label: `沿 ${node}–${neighbor} 跳过 ${neighbor}` })
+        emit({ kind: 'skip', node: neighbor, from: node }, `${neighbor} 已被发现，跳过这条边。`, {
+          label: `沿 ${node}–${neighbor} 跳过 ${neighbor}`,
+        })
         continue
       }
       distance.set(neighbor, layer + 1)
       parent.set(neighbor, node)
       queue.push(neighbor)
-      emit({ kind: 'discover', node: neighbor, from: node },
+      emit(
+        { kind: 'discover', node: neighbor, from: node },
         `${neighbor} 首次被发现，父节点为 ${node}，距离为 ${layer + 1}，加入队尾。`,
-        { label: `${neighbor} 首次入队` })
+        { label: `${neighbor} 首次入队` },
+      )
     }
 
     processed.push(node)
     current = null
-    const checkpointId = processed.length === 1 && queue.length - head >= 2 ? BFS_NEXT_DEQUEUE_CHECKPOINT : undefined
+    const checkpointId =
+      processed.length === 1 && queue.length - head >= 2 ? BFS_NEXT_DEQUEUE_CHECKPOINT : undefined
     emit({ kind: 'processed', node }, `${node} 的所有邻居都检查完了。`, undefined, checkpointId)
   }
 

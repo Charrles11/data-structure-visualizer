@@ -62,13 +62,26 @@ const nextArr = computed(() => props.state?.next || [])
 </script>
 
 <template>
-  <svg v-if="text.length" class="cv" :viewBox="`0 0 ${VB_W} ${VB_H}`" preserveAspectRatio="xMidYMid meet">
+  <svg
+    v-if="text.length"
+    class="cv"
+    :viewBox="`0 0 ${VB_W} ${VB_H}`"
+    preserveAspectRatio="xMidYMid meet"
+  >
     <text v-if="state?.note" :x="VB_W / 2" y="60" class="cv__note">{{ state.note }}</text>
 
     <!-- 主串 -->
     <text x="24" y="196" class="cv__side">主串</text>
     <g v-for="c in textCells" :key="'t' + c.i">
-      <rect :x="c.x + 1.5" :y="170" :width="CW - 3" height="44" rx="3" class="cv__cell" :class="{ 'is-on': c.on, 'is-range': c.inRange }" />
+      <rect
+        :x="c.x + 1.5"
+        :y="170"
+        :width="CW - 3"
+        height="44"
+        rx="3"
+        class="cv__cell"
+        :class="{ 'is-on': c.on, 'is-range': c.inRange }"
+      />
       <text :x="c.x + CW / 2" :y="199" class="cv__val" :class="{ 'is-on': c.on }">{{ c.ch }}</text>
       <text :x="c.x + CW / 2" :y="232" class="cv__idx">{{ c.i }}</text>
     </g>
@@ -85,7 +98,9 @@ const nextArr = computed(() => props.state?.next || [])
         class="cv__cell"
         :class="{ 'is-on': c.on, 'is-ok': c.ok && !c.on, 'is-bad': c.bad }"
       />
-      <text :x="c.x + CW / 2" :y="309" class="cv__val" :class="{ 'is-on': c.on, 'is-bad': c.bad }">{{ c.ch }}</text>
+      <text :x="c.x + CW / 2" :y="309" class="cv__val" :class="{ 'is-on': c.on, 'is-bad': c.bad }">
+        {{ c.ch }}
+      </text>
     </g>
 
     <!-- 当前对齐框 -->
@@ -112,7 +127,12 @@ const nextArr = computed(() => props.state?.next || [])
           class="cv__cell"
           :class="{ 'is-on': state?.nextOn === k }"
         />
-        <text :x="offsetX(text.length) + k * CW + CW / 2" y="25" class="cv__val" :class="{ 'is-on': state?.nextOn === k }">
+        <text
+          :x="offsetX(text.length) + k * CW + CW / 2"
+          y="25"
+          class="cv__val"
+          :class="{ 'is-on': state?.nextOn === k }"
+        >
           {{ v }}
         </text>
       </g>

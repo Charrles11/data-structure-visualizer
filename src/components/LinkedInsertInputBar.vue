@@ -57,15 +57,28 @@ function changeMode(event) {
     </label>
 
     <template v-if="mode === 'correct'">
-      <label v-for="field in fields" :key="field.id" class="linked-input__field"
-        :class="{ 'linked-input__field--values': field.id === 'values' }">
+      <label
+        v-for="field in fields"
+        :key="field.id"
+        class="linked-input__field"
+        :class="{ 'linked-input__field--values': field.id === 'values' }"
+      >
         {{ field.label }}
-        <input v-model="draft[field.id]" type="text" :placeholder="field.placeholder"
+        <input
+          v-model="draft[field.id]"
+          type="text"
+          :placeholder="field.placeholder"
           :inputmode="field.id === 'index' ? 'numeric' : 'text'"
           :aria-invalid="Boolean(errors[field.id])"
           :aria-describedby="errors[field.id] ? 'linked-error-' + field.id : undefined"
-          @input="delete errors[field.id]" />
-        <span v-if="errors[field.id]" :id="'linked-error-' + field.id" class="linked-input__error" role="alert">
+          @input="delete errors[field.id]"
+        />
+        <span
+          v-if="errors[field.id]"
+          :id="'linked-error-' + field.id"
+          class="linked-input__error"
+          role="alert"
+        >
           {{ errors[field.id] }}
         </span>
       </label>
@@ -100,7 +113,9 @@ function changeMode(event) {
 }
 
 .linked-input .linked-input__mode,
-.linked-input .linked-input__field--values { flex-basis: 140px; }
+.linked-input .linked-input__field--values {
+  flex-basis: 140px;
+}
 
 .linked-input :is(input, select) {
   min-width: 0;
@@ -113,14 +128,29 @@ function changeMode(event) {
   font-size: 13px;
 }
 
-.linked-input [aria-invalid='true'] { border-color: var(--error); }
-.linked-input__error { color: var(--error); }
-.linked-input p { margin: 0; flex: 3 1 220px; color: var(--text2); font-size: 13px; }
+.linked-input [aria-invalid='true'] {
+  border-color: var(--error);
+}
+.linked-input__error {
+  color: var(--error);
+}
+.linked-input p {
+  margin: 0;
+  flex: 3 1 220px;
+  color: var(--text2);
+  font-size: 13px;
+}
 
 @media (max-width: 600px) {
-  .linked-input label { flex: 1 1 26%; }
+  .linked-input label {
+    flex: 1 1 26%;
+  }
   .linked-input .linked-input__mode,
-  .linked-input .linked-input__field--values { flex-basis: 44%; }
-  .linked-input :is(input, select) { font-size: 16px; }
+  .linked-input .linked-input__field--values {
+    flex-basis: 44%;
+  }
+  .linked-input :is(input, select) {
+    font-size: 16px;
+  }
 }
 </style>

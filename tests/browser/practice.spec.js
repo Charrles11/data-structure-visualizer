@@ -25,7 +25,10 @@ for (const exit of ['退出练习', '关闭结果']) {
     await page.getByLabel('邻居顺序').selectOption('desc')
     await page.getByRole('button', { name: '自定义输入' }).click()
     await page.locator('#bfs-input').getByLabel('节点', { exact: true }).fill('S L R T')
-    await page.locator('#bfs-input').getByLabel('无向边', { exact: true }).fill('S-L, S-R, R-T, L-T')
+    await page
+      .locator('#bfs-input')
+      .getByLabel('无向边', { exact: true })
+      .fill('S-L, S-R, R-T, L-T')
     await page.locator('#bfs-input').getByLabel('起点', { exact: true }).fill('S')
     await page.getByRole('button', { name: '应用输入' }).click()
     for (let index = 0; index < 3; index += 1) {

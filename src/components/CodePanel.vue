@@ -29,7 +29,8 @@ const selector = ref(null)
 const body = ref(null)
 const listings = computed(() => makeCodeListings(props.lesson, props.lines))
 const language = computed({
-  get: () => selected.value === 'c' && !listings.value.c && listings.value.cpp ? 'cpp' : selected.value,
+  get: () =>
+    selected.value === 'c' && !listings.value.c && listings.value.cpp ? 'cpp' : selected.value,
   set: (value) => {
     emit('inspect')
     selected.value = value
@@ -38,7 +39,9 @@ const language = computed({
 })
 const listing = computed(() => listings.value[language.value])
 const languageLabel = computed(() => languages.find(({ id }) => id === language.value).label)
-const returnLanguage = computed(() => listings.value[lastCodeLanguage.value] ? lastCodeLanguage.value : 'cpp')
+const returnLanguage = computed(() =>
+  listings.value[lastCodeLanguage.value] ? lastCodeLanguage.value : 'cpp',
+)
 
 function returnToCode() {
   language.value = returnLanguage.value
@@ -48,7 +51,8 @@ function returnToCode() {
 const KEYWORDS =
   /^(if|else|for|while|do|switch|case|default|break|continue|return|typedef|struct|void|int|char|float|double|long|short|bool|unsigned|const|static|sizeof|extern|using|namespace|nullptr|NULL|true|false|define|include)$/
 
-const TYPES = /^(LinkList|LNode|SqList|SqStack|LiStack|SqQueue|LinkQueue|BiTree|BiTNode|BiThrTree|DNode|Graph|MGraph|ALGraph|ArcNode|VNode|AdjList|HuffmanTree|BTNode|RBTree|RBNode|Deque|Triple|TSMatrix|ElemType|MaxVertexNum|MAXSIZE|INF|EMPTY|RED|BLACK)$/
+const TYPES =
+  /^(LinkList|LNode|SqList|SqStack|LiStack|SqQueue|LinkQueue|BiTree|BiTNode|BiThrTree|DNode|Graph|MGraph|ALGraph|ArcNode|VNode|AdjList|HuffmanTree|BTNode|RBTree|RBNode|Deque|Triple|TSMatrix|ElemType|MaxVertexNum|MAXSIZE|INF|EMPTY|RED|BLACK)$/
 
 /** 极简分词：注释 > 字符串 > 数字 > 标识符，够用且不会误伤 */
 function tokenize(line) {
@@ -103,21 +107,27 @@ function tokenize(line) {
   return out
 }
 
-const executed = computed(() => new Set(props.frames.map(frame => frame.line)))
+const executed = computed(() => new Set(props.frames.map((frame) => frame.line)))
 function visit(row) {
   if (row.runnable) emit('visit', row.source)
 }
 defineExpose({
   focusLine() {
     revealCurrentLine()
-    body.value?.querySelector('.cp__line.is-on')?.focus({ preventScroll:true })
+    body.value?.querySelector('.cp__line.is-on')?.focus({ preventScroll: true })
   },
 })
 const rows = computed(() => {
   if (!listing.value) return []
   const { lines, lineOffset } = listing.value
   const highlighted = props.currentLine >= 0 ? props.currentLine + lineOffset : -1
-  return lines.map((text, i) => ({ i, source:i-lineOffset, runnable:executed.value.has(i-lineOffset) && i >= lineOffset, on: i === highlighted, tokens: tokenize(text) }))
+  return lines.map((text, i) => ({
+    i,
+    source: i - lineOffset,
+    runnable: executed.value.has(i - lineOffset) && i >= lineOffset,
+    on: i === highlighted,
+    tokens: tokenize(text),
+  }))
 })
 
 function revealCurrentLine() {
@@ -131,38 +141,68 @@ function revealCurrentLine() {
   }
 }
 
-watch([() => props.cursor, () => props.currentLine, () => props.visible, listing], revealCurrentLine, { flush: 'post' })
+watch(
+  [() => props.cursor, () => props.currentLine, () => props.visible, listing],
+  revealCurrentLine,
+  { flush: 'post' },
+)
 // 手机从画布切到代码时，面板可能在更新后才获得实际高度。
-watch(body, (element, _, onCleanup) => {
-  if (!element) return
-  const observer = new ResizeObserver(revealCurrentLine)
-  observer.observe(element)
-  onCleanup(() => observer.disconnect())
-}, { flush: 'post' })
+watch(
+  body,
+  (element, _, onCleanup) => {
+    if (!element) return
+    const observer = new ResizeObserver(revealCurrentLine)
+    observer.observe(element)
+    onCleanup(() => observer.disconnect())
+  },
+  { flush: 'post' },
+)
 </script>
 
 <template>
   <div class="cp">
     <div class="cp__tabs">
-      <select ref="selector" @pointerdown="emit('inspect')" @keydown.enter="emit('inspect')" @keydown.space="emit('inspect')" v-model="language" class="cp__lang" aria-label="选择代码语言">
-        <option v-for="item in languages" :key="item.id" :value="item.id" :disabled="item.id === 'c' && !listings.c">
+      <select
+        ref="selector"
+        @pointerdown="emit('inspect')"
+        @keydown.enter="emit('inspect')"
+        @keydown.space="emit('inspect')"
+        v-model="language"
+        class="cp__lang"
+        aria-label="选择代码语言"
+      >
+        <option
+          v-for="item in languages"
+          :key="item.id"
+          :value="item.id"
+          :disabled="item.id === 'c' && !listings.c"
+        >
           {{ item.id === 'c' && !listings.c ? 'C（暂无）' : item.label }}
         </option>
       </select>
       <small v-if="listing" class="cp__tip">点行跳至下次执行</small>
-      <span v-if="listing && currentLine >= 0" class="cp__location">第 {{ currentLine + listing.lineOffset + 1 }} 行</span>
+      <span v-if="listing && currentLine >= 0" class="cp__location"
+        >第 {{ currentLine + listing.lineOffset + 1 }} 行</span
+      >
     </div>
 
     <div v-if="!listing" class="cp__placeholder">
       <p role="status">当前演示暂无 {{ languageLabel }} 代码。</p>
-      <button v-if="listings[returnLanguage]" type="button" class="btn btn--ghost" @click="returnToCode">
+      <button
+        v-if="listings[returnLanguage]"
+        type="button"
+        class="btn btn--ghost"
+        @click="returnToCode"
+      >
         返回 {{ returnLanguage === 'c' ? 'C' : 'C++' }} 代码
       </button>
     </div>
 
     <div v-else ref="body" class="cp__body">
       <div class="cp__gutter">
-        <span v-for="r in rows" :key="r.i" class="cp__num" :class="{ 'is-on': r.on }">{{ r.i + 1 }}</span>
+        <span v-for="r in rows" :key="r.i" class="cp__num" :class="{ 'is-on': r.on }">{{
+          r.i + 1
+        }}</span>
       </div>
       <pre class="cp__code"><code><span
         v-for="(r, k) in rows"
@@ -198,7 +238,11 @@ watch(body, (element, _, onCleanup) => {
   background: var(--bg1);
 }
 
-.cp__location { margin-inline-start: auto; color: var(--text2); font-size: 13px; }
+.cp__location {
+  margin-inline-start: auto;
+  color: var(--text2);
+  font-size: 13px;
+}
 .cp__lang {
   min-width: 88px;
   min-height: 32px;
@@ -268,9 +312,18 @@ watch(body, (element, _, onCleanup) => {
   border-radius: 2px;
 }
 
-.cp__tip { color:var(--text2); margin-inline:6px; font-size:12px; }
-.cp__line[role=button] { cursor:pointer; }
-.cp__line[role=button]:hover { background:var(--primary-soft); text-decoration:underline; }
+.cp__tip {
+  color: var(--text2);
+  margin-inline: 6px;
+  font-size: 12px;
+}
+.cp__line[role='button'] {
+  cursor: pointer;
+}
+.cp__line[role='button']:hover {
+  background: var(--primary-soft);
+  text-decoration: underline;
+}
 .cp__line.is-on {
   background: var(--code-selected-bg);
   box-shadow: -3px 0 0 var(--code-selected-border);
@@ -347,13 +400,5 @@ watch(body, (element, _, onCleanup) => {
 }
 </style>
 
-@media (max-width: 900px) {
-  .cp__code {
-    font-size: 11.5px;
-    line-height: 1.72;
-  }
-
-  .cp__head {
-    padding: 6px 10px;
-  }
-}
+@media (max-width: 900px) { .cp__code { font-size: 11.5px; line-height: 1.72; } .cp__head { padding:
+6px 10px; } }

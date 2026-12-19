@@ -32,8 +32,13 @@ onMounted(() => ui.init())
   >
     <AppHeader />
     <main class="app__main">
-      <NotFoundView v-if="failedNavigation" reason="load-error" :can-return="route.matched.length > 0"
-        @retry="retryNavigation" @return="clearNavigationFailure(route)" />
+      <NotFoundView
+        v-if="failedNavigation"
+        reason="load-error"
+        :can-return="route.matched.length > 0"
+        @retry="retryNavigation"
+        @return="clearNavigationFailure(route)"
+      />
       <router-view v-slot="{ Component }">
         <transition name="fade" mode="out-in">
           <component v-if="Component" :is="Component" v-show="!failedNavigation" />

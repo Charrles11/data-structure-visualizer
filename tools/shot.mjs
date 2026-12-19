@@ -45,7 +45,7 @@ const edge = spawn(
     `--window-size=${W},${H}`,
     'about:blank',
   ],
-  { stdio: 'ignore' }
+  { stdio: 'ignore' },
 )
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -137,8 +137,18 @@ if (tabArg) {
   // --tab=N —— 真实按 N 次 Tab，验证键盘可见焦点（程序化 focus() 不匹配 :focus-visible）
   const n = Number(tabArg.split('=')[1]) || 1
   for (let i = 0; i < n; i++) {
-    await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 })
-    await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 })
+    await send('Input.dispatchKeyEvent', {
+      type: 'rawKeyDown',
+      key: 'Tab',
+      code: 'Tab',
+      windowsVirtualKeyCode: 9,
+    })
+    await send('Input.dispatchKeyEvent', {
+      type: 'keyUp',
+      key: 'Tab',
+      code: 'Tab',
+      windowsVirtualKeyCode: 9,
+    })
     await sleep(90)
   }
   await sleep(400)

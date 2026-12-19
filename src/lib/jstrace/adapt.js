@@ -27,7 +27,10 @@ function fmtVal(v) {
   if (typeof v === 'number' || typeof v === 'boolean') return String(v)
   if (typeof v === 'string') return `"${v}"`
   if (isArr(v)) {
-    const body = v.slice(0, 8).map((x) => (isArr(x) || isPlain(x) ? '…' : String(x))).join(', ')
+    const body = v
+      .slice(0, 8)
+      .map((x) => (isArr(x) || isPlain(x) ? '…' : String(x)))
+      .join(', ')
     return `[${body}${v.length > 8 ? ', …' : ''}]`
   }
   if (isPlain(v)) return `{${Object.keys(v).length} 项}`
@@ -36,7 +39,11 @@ function fmtVal(v) {
 }
 
 function fmtShort(v) {
-  if (isArr(v)) return `[${v.slice(0, 6).map((x) => String(x)).join(', ')}${v.length > 6 ? ', …' : ''}]`
+  if (isArr(v))
+    return `[${v
+      .slice(0, 6)
+      .map((x) => String(x))
+      .join(', ')}${v.length > 6 ? ', …' : ''}]`
   return fmtVal(v)
 }
 
@@ -51,7 +58,9 @@ function buildVarPanel(vars, primary) {
     out.push({ k, v: fmtVal(v), raw: v })
   }
   // 标量在前，容器在后
-  out.sort((a, b) => Number(isArr(a.raw) || isPlain(a.raw)) - Number(isArr(b.raw) || isPlain(b.raw)))
+  out.sort(
+    (a, b) => Number(isArr(a.raw) || isPlain(a.raw)) - Number(isArr(b.raw) || isPlain(b.raw)),
+  )
   return out.slice(0, 6).map(({ k, v }) => ({ k, v }))
 }
 
@@ -102,16 +111,16 @@ const PHASE_TEXT = {
   'loop-init': '初始化循环',
   'fn-call': '调用函数',
   'fn-return': '函数返回',
-  'output': '输出一行',
+  output: '输出一行',
   'arr-set': '写入数组元素',
   'ds-push': '压入元素',
   'ds-pop': '弹出元素',
   'ds-dequeue': '出队',
-  'assign': '更新变量',
-  'declare': '声明变量',
-  'skip': '条件不成立，跳过',
-  'continue': 'continue，进入下一轮',
-  'break': 'break，跳出循环',
+  assign: '更新变量',
+  declare: '声明变量',
+  skip: '条件不成立，跳过',
+  continue: 'continue，进入下一轮',
+  break: 'break，跳出循环',
 }
 
 /** 函数签名：优先用解释器给的 CALL: / FUNC: 标签 */
@@ -136,7 +145,8 @@ function describe(step, prevVars, lines, maxSteps) {
   if (step.phase === 'start') return '开始执行'
   if (step.phase === 'done') return '执行结束'
   if (step.phase === 'limit') return `执行步数到上限（${maxSteps} 步），演示在此截断`
-  if (step.phase === 'fn-block-publish') return `将块内函数 ${fnLabel(step, lines)} 的当前值写入外层绑定`
+  if (step.phase === 'fn-block-publish')
+    return `将块内函数 ${fnLabel(step, lines)} 的当前值写入外层绑定`
   if (step.phase === 'fn-declare') return `函数 ${fnLabel(step, lines)} 在进入作用域时已绑定`
   if (step.phase === 'fn-call') return `调用 ${fnLabel(step, lines)}`
   if (step.phase === 'fn-return') return '函数返回，回到上一层'
@@ -258,7 +268,8 @@ function runtimeHint(error) {
   if (/Cannot read propert|Cannot set propert/i.test(error)) {
     return '访问属性前，先确认对象已赋值，并检查属性名。'
   }
-  if (/Assignment to constant/i.test(error)) return 'const 声明的变量不能重新赋值。需要改变绑定时，请使用 let。'
+  if (/Assignment to constant/i.test(error))
+    return 'const 声明的变量不能重新赋值。需要改变绑定时，请使用 let。'
   if (/is not a function/i.test(error)) return '检查函数名和调用方式，确认要调用的值是函数。'
   if (/assignment to const/i.test(error)) return '检查常量是否被重复赋值。变量需要更新时可用 let。'
   return '查看报错详情，检查这一句用到的变量和输入值。'
@@ -275,7 +286,13 @@ function describeError(error, errorLine) {
       hint: syntaxHint(error),
     }
   }
-  return { kind: 'runtime', line: errorLine ?? null, column: null, message: '运行错误', hint: runtimeHint(error) }
+  return {
+    kind: 'runtime',
+    line: errorLine ?? null,
+    column: null,
+    message: '运行错误',
+    hint: runtimeHint(error),
+  }
 }
 
 /** 执行结果保留源代码、可播帧、结构化诊断与预算状态。诊断行列均从 1 开始。 */
@@ -284,7 +301,13 @@ export function runCode(source, { maxSteps = MAX_STEPS } = {}) {
   const codeLines = code.split('\n')
   if (!code.trim()) {
     const error = '代码是空的'
-    const diagnostic = { kind: 'empty', line: null, column: null, message: error, hint: '写几行 JavaScript，或选择一个示例再运行。' }
+    const diagnostic = {
+      kind: 'empty',
+      line: null,
+      column: null,
+      message: error,
+      hint: '写几行 JavaScript，或选择一个示例再运行。',
+    }
     return { frames: [], codeLines, error, diagnostic, truncated: false }
   }
 

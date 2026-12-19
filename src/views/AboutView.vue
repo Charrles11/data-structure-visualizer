@@ -7,15 +7,29 @@
 import { RouterLink } from 'vue-router'
 import { bfsWorkbench } from '@/router/locations'
 import {
-  ArrowLeft, Boxes, GitBranch, Layers, Radar, Atom, Route, Database,
-  Zap, Shapes, PenTool, ArrowRight,
+  ArrowLeft,
+  Boxes,
+  GitBranch,
+  Layers,
+  Radar,
+  Atom,
+  Route,
+  Database,
+  Zap,
+  Shapes,
+  PenTool,
+  ArrowRight,
 } from 'lucide-vue-next'
 import { totalCount, categories } from '@/data/algorithms'
 
 const stack = [
   { k: 'Vue 3', icon: Atom, v: '组合式 API + <script setup>，全站 SFC' },
   { k: 'Vue Router 4', icon: Route, v: '历史模式支持直接访问课程与指定步骤。' },
-  { k: 'Pinia', icon: Database, v: '管理通用工作台与练习的状态。BFS 播放器为各次演示维护独立游标。' },
+  {
+    k: 'Pinia',
+    icon: Database,
+    v: '管理通用工作台与练习的状态。BFS 播放器为各次演示维护独立游标。',
+  },
   { k: 'Vite 5', icon: Zap, v: '构建与开发，产物按需分包' },
   { k: 'lucide-vue-next', icon: Shapes, v: '图标库，全部离线内联，无外部请求' },
   { k: '原生 SVG', icon: PenTool, v: '共享渲染器用于数组、链表、树、图、字符串、矩阵与哈希表。' },
@@ -56,10 +70,26 @@ const arsenal = [
 ]
 
 const checks = [
-  { text: 'BFS 逐步观察队列，预测下一次出队，提交后查看对应代码和解释。', to: bfsWorkbench, label: '打开 BFS' },
-  { text: '访问 BFS 的第 7 步深链接，刷新后核对课程和步号。', to: { ...bfsWorkbench, query: { step: '7' } }, label: '打开第 7 步' },
-  { text: '运行编辑器的 JavaScript 示例，暂停后点击下一帧。', to: { name: 'editor' }, label: '打开编辑器' },
-  { text: '进入练习记录，刷新后查找本机已保存的作答。', to: { name: 'practice' }, label: '查看练习记录' },
+  {
+    text: 'BFS 逐步观察队列，预测下一次出队，提交后查看对应代码和解释。',
+    to: bfsWorkbench,
+    label: '打开 BFS',
+  },
+  {
+    text: '访问 BFS 的第 7 步深链接，刷新后核对课程和步号。',
+    to: { ...bfsWorkbench, query: { step: '7' } },
+    label: '打开第 7 步',
+  },
+  {
+    text: '运行编辑器的 JavaScript 示例，暂停后点击下一帧。',
+    to: { name: 'editor' },
+    label: '打开编辑器',
+  },
+  {
+    text: '进入练习记录，刷新后查找本机已保存的作答。',
+    to: { name: 'practice' },
+    label: '查看练习记录',
+  },
 ]
 
 const numbers = [
@@ -82,7 +112,8 @@ const numbers = [
         <span class="head__eyebrow">前端开发实训 · 期末大作业</span>
         <h1>图栈 · 数据结构与算法可视化平台</h1>
         <p class="head__lead">
-          在画布上观察数据结构随算法执行而变化。目录包含 {{ totalCount }} 个条目，BFS 引导课支持自定义图、预测、回放和续学。
+          在画布上观察数据结构随算法执行而变化。目录包含 {{ totalCount }} 个条目，BFS
+          引导课支持自定义图、预测、回放和续学。
         </p>
         <div class="head__meta">
           <span>五人小组前端项目</span>
@@ -169,7 +200,9 @@ const numbers = [
           <li v-for="(c, i) in checks" :key="c.label">
             <span class="checks__n">{{ String(i + 1).padStart(2, '0') }}</span>
             <span class="checks__t">{{ c.text }}</span>
-            <RouterLink :to="c.to" class="checks__ok">{{ c.label }} <ArrowRight :size="13" aria-hidden="true" /></RouterLink>
+            <RouterLink :to="c.to" class="checks__ok"
+              >{{ c.label }} <ArrowRight :size="13" aria-hidden="true"
+            /></RouterLink>
           </li>
         </ol>
       </section>
@@ -194,7 +227,9 @@ const numbers = [
   margin-bottom: 26px;
   font-size: 13px;
   color: var(--text3);
-  transition: color 0.2s ease, gap 0.2s ease;
+  transition:
+    color 0.2s ease,
+    gap 0.2s ease;
 }
 
 .back:hover {
@@ -349,7 +384,9 @@ const numbers = [
   border: 1px solid var(--border);
   border-radius: 14px;
   background: var(--bg1);
-  transition: border-color 0.2s ease, transform 0.2s ease;
+  transition:
+    border-color 0.2s ease,
+    transform 0.2s ease;
 }
 
 .lay:hover .lay__body {
@@ -513,7 +550,7 @@ const numbers = [
   gap: 4px;
   color: var(--primary);
   text-decoration: underline;
-  text-underline-offset: .18em;
+  text-underline-offset: 0.18em;
 }
 
 .checks__ok:focus-visible {

@@ -2,14 +2,21 @@ import type { BfsAction, BfsStep } from './bfs'
 
 export function bfsActionLabel(action: BfsAction): string {
   switch (action.kind) {
-    case 'init': return '初始状态'
+    case 'init':
+      return '初始状态'
     case 'enqueue':
-    case 'discover': return `${action.node} 入队`
-    case 'dequeue': return `${action.node} 出队`
-    case 'check': return `检查 ${action.from}–${action.node}`
-    case 'skip': return `跳过 ${action.node}`
-    case 'processed': return `${action.node} 处理完成`
-    case 'finish': return '遍历完成'
+    case 'discover':
+      return `${action.node} 入队`
+    case 'dequeue':
+      return `${action.node} 出队`
+    case 'check':
+      return `检查 ${action.from}–${action.node}`
+    case 'skip':
+      return `跳过 ${action.node}`
+    case 'processed':
+      return `${action.node} 处理完成`
+    case 'finish':
+      return '遍历完成'
   }
 }
 
@@ -23,9 +30,9 @@ export function bfsPacing(step: BfsStep) {
 }
 
 export function bfsMilestones(steps: readonly BfsStep[]) {
-  return steps.flatMap((step, index) => step.milestone
-    ? [{ index, label: step.milestone.label, action: step.action }]
-    : [])
+  return steps.flatMap((step, index) =>
+    step.milestone ? [{ index, label: step.milestone.label, action: step.action }] : [],
+  )
 }
 
 export function bfsTimelineMarks(steps: readonly BfsStep[]) {
@@ -35,15 +42,19 @@ export function bfsTimelineMarks(steps: readonly BfsStep[]) {
   // Keep enough distance between buttons even when several events are adjacent.
   function add(mark: (typeof marks)[number] | undefined) {
     if (!mark || selected.length >= 5) return
-    if (selected.every(({ index }) => Math.abs(index - mark.index) / last >= .14)) {
+    if (selected.every(({ index }) => Math.abs(index - mark.index) / last >= 0.14)) {
       selected.push(mark)
     }
   }
 
   add(marks.find(({ action }) => action.kind === 'enqueue'))
   add(marks.find(({ action }) => action.kind === 'finish'))
-  add(marks.find(({ action, index }) => action.kind === 'skip'
-    && steps[index].snapshot.queue.includes(action.node)))
+  add(
+    marks.find(
+      ({ action, index }) =>
+        action.kind === 'skip' && steps[index].snapshot.queue.includes(action.node),
+    ),
+  )
   for (const mark of marks) {
     if (mark.action.kind === 'dequeue') add(mark)
   }

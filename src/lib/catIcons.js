@@ -4,7 +4,15 @@
  * 不在各组件里各写一套，避免同一个分类在不同页面出现不同图形。
  */
 import {
-  ListOrdered, Boxes, Grid3x3, Type, GitBranch, Share2, Search, ArrowUpDown, LayoutGrid,
+  ListOrdered,
+  Boxes,
+  Grid3x3,
+  Type,
+  GitBranch,
+  Share2,
+  Search,
+  ArrowUpDown,
+  LayoutGrid,
 } from 'lucide-vue-next'
 
 export const CAT_ICON = {

@@ -37,16 +37,21 @@ function readLegacy() {
 }
 
 function storedKeys() {
-  return Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index))
-    .filter((key) => key?.startsWith(recordPrefix))
+  return Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index)).filter(
+    (key) => key?.startsWith(recordPrefix),
+  )
 }
 
 function savedTime(record) {
-  return Number.isFinite(record.savedAt) ? record.savedAt : Date.parse(record.date + 'T' + record.time) || 0
+  return Number.isFinite(record.savedAt)
+    ? record.savedAt
+    : Date.parse(record.date + 'T' + record.time) || 0
 }
 
 export function isAnswerStorageKey(key) {
-  return key == null || key.startsWith(recordPrefix) || legacyKeys.some(([, legacy]) => key === legacy)
+  return (
+    key == null || key.startsWith(recordPrefix) || legacyKeys.some(([, legacy]) => key === legacy)
+  )
 }
 
 export const useAnswerStore = defineStore('practiceAnswerRecords', {

@@ -143,7 +143,7 @@ const items = computed(() =>
       hot: (props.state?.path || []).includes(n.id),
       tone: n.tone || '',
     }
-  })
+  }),
 )
 
 const byId = computed(() => new Map(items.value.map((n) => [n.id, n])))
@@ -195,19 +195,25 @@ const edges = computed(() => {
 const threads = computed(() => {
   const out = []
   for (const node of items.value) {
-    for (const [side, id] of [['前驱', node.leftThread], ['后继', node.thread]]) {
+    for (const [side, id] of [
+      ['前驱', node.leftThread],
+      ['后继', node.thread],
+    ]) {
       const target = byId.value.get(id)
       if (!target) continue
       const dx = target.cx - node.cx
       const dy = target.cy - node.cy
       const length = Math.hypot(dx, dy)
-      const x = (node.cx + target.cx) / 2 - dy / length * 65
-      const y = (node.cy + target.cy) / 2 + dx / length * 65
+      const x = (node.cx + target.cx) / 2 - (dy / length) * 65
+      const y = (node.cy + target.cy) / 2 + (dx / length) * 65
       const endAngle = Math.atan2(target.cy - y, target.cx - x)
       const endX = target.cx - (R + 3) * Math.cos(endAngle)
       const endY = target.cy - (R + 3) * Math.sin(endAngle)
-      out.push({ key: side + node.id, label: `${node.val} 的${side}为 ${target.val}`,
-        d: `M${node.cx},${node.cy} Q${x},${y} ${endX},${endY}` })
+      out.push({
+        key: side + node.id,
+        label: `${node.val} 的${side}为 ${target.val}`,
+        d: `M${node.cx},${node.cy} Q${x},${y} ${endX},${endY}`,
+      })
     }
   }
   return out
@@ -226,25 +232,60 @@ const hints = computed(() => {
 </script>
 
 <template>
-  <svg v-if="items.length || state?.note" class="cv" :viewBox="`0 0 ${VB_W} ${VB_H}`" preserveAspectRatio="xMidYMid meet">
+  <svg
+    v-if="items.length || state?.note"
+    class="cv"
+    :viewBox="`0 0 ${VB_W} ${VB_H}`"
+    preserveAspectRatio="xMidYMid meet"
+  >
     <defs>
-      <marker id="treeArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <marker
+        id="treeArrow"
+        viewBox="0 0 10 10"
+        refX="9"
+        refY="5"
+        markerWidth="6"
+        markerHeight="6"
+        orient="auto-start-reverse"
+      >
         <path d="M0,0 L10,5 L0,10 z" fill="var(--cv-ink-82)" />
       </marker>
     </defs>
 
     <text v-if="state?.note" :x="VB_W / 2" y="42" class="cv__note">{{ state.note }}</text>
 
-    <line v-for="e in edges" :key="e.key" :x1="e.x1" :y1="e.y1" :x2="e.x2" :y2="e.y2" class="cv__edge" :class="{ 'is-hot': e.hot, 'is-related': e.related }" />
+    <line
+      v-for="e in edges"
+      :key="e.key"
+      :x1="e.x1"
+      :y1="e.y1"
+      :x2="e.x2"
+      :y2="e.y2"
+      class="cv__edge"
+      :class="{ 'is-hot': e.hot, 'is-related': e.related }"
+    />
 
-    <path v-for="t in threads" :key="t.key" :d="t.d" fill="none"
-      class="cv__thread" marker-end="url(#treeArrow)">
+    <path
+      v-for="t in threads"
+      :key="t.key"
+      :d="t.d"
+      fill="none"
+      class="cv__thread"
+      marker-end="url(#treeArrow)"
+    >
       <title>{{ t.label }}</title>
     </path>
 
     <g v-for="n in items" :key="n.id" v-bind="nodeProps(n, n.keys?.join('、') ?? n.val ?? n.id)">
-      <rect v-if="n.keys" :x="n.cx - n.w / 2 - 6" :y="n.cy - n.h / 2 - 6"
-        :width="n.w + 12" :height="n.h + 12" rx="12" class="selection-ring" />
+      <rect
+        v-if="n.keys"
+        :x="n.cx - n.w / 2 - 6"
+        :y="n.cy - n.h / 2 - 6"
+        :width="n.w + 12"
+        :height="n.h + 12"
+        rx="12"
+        class="selection-ring"
+      />
       <circle v-else :cx="n.cx" :cy="n.cy" :r="R + 7" class="selection-ring" />
       <!-- B 树：多关键字矩形节点 -->
       <template v-if="n.keys">
@@ -255,7 +296,10 @@ const hints = computed(() => {
           :height="n.h"
           rx="8"
           class="cv__keys"
-          :class="[{ 'is-on': n.on, 'is-done': n.done, 'is-hot': n.hot }, n.tone && `tone-${n.tone}`]"
+          :class="[
+            { 'is-on': n.on, 'is-done': n.done, 'is-hot': n.hot },
+            n.tone && `tone-${n.tone}`,
+          ]"
         />
         <line
           v-for="(k, ki) in n.keys.slice(0, -1)"
@@ -272,20 +316,32 @@ const hints = computed(() => {
           :x="n.cx - n.w / 2 + ((ki + 0.5) * n.w) / n.keys.length"
           :y="n.cy + 6"
           class="cv__val"
-        >{{ k }}</text>
+        >
+          {{ k }}
+        </text>
       </template>
 
       <!-- 普通二叉树节点 -->
       <template v-else>
-        <circle v-if="n.on && (n.tone === 'black' || n.tone === 'red')"
-          :cx="n.cx" :cy="n.cy" :r="R + 5" class="cv__focus-ring"
-          fill="none" stroke="var(--cv-amber)" stroke-width="3" />
+        <circle
+          v-if="n.on && (n.tone === 'black' || n.tone === 'red')"
+          :cx="n.cx"
+          :cy="n.cy"
+          :r="R + 5"
+          class="cv__focus-ring"
+          fill="none"
+          stroke="var(--cv-amber)"
+          stroke-width="3"
+        />
         <circle
           :cx="n.cx"
           :cy="n.cy"
           :r="R"
           class="cv__node"
-          :class="[{ 'is-on': n.on, 'is-done': n.done, 'is-hot': n.hot }, n.tone && `tone-${n.tone}`]"
+          :class="[
+            { 'is-on': n.on, 'is-done': n.done, 'is-hot': n.hot },
+            n.tone && `tone-${n.tone}`,
+          ]"
         />
         <text :x="n.cx" :y="n.cy + 6" class="cv__val">{{ n.val }}</text>
       </template>
@@ -336,7 +392,9 @@ const hints = computed(() => {
   fill: var(--cv-fill-10);
   stroke: var(--cv-ink-70);
   stroke-width: 1.5;
-  transition: fill 0.22s ease, stroke 0.22s ease;
+  transition:
+    fill 0.22s ease,
+    stroke 0.22s ease;
 }
 
 .cv__node.is-hot {
@@ -385,7 +443,9 @@ const hints = computed(() => {
   fill: var(--cv-fill-10);
   stroke: var(--cv-ink-75);
   stroke-width: 1.6;
-  transition: fill 0.22s ease, stroke 0.22s ease;
+  transition:
+    fill 0.22s ease,
+    stroke 0.22s ease;
 }
 
 .cv__keys.is-hot {

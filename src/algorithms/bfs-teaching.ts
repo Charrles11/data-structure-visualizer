@@ -6,7 +6,9 @@ import { bfsPresets } from './bfs-presets.ts'
 export function createBfsPracticeScenarios() {
   const guidedInput: BfsInput = { ...bfsPresets[0], order: 'asc' }
   const guidedSteps = createBfsSteps(guidedInput)
-  const guidedIndex = guidedSteps.findIndex((step) => step.checkpointId === BFS_NEXT_DEQUEUE_CHECKPOINT)
+  const guidedIndex = guidedSteps.findIndex(
+    (step) => step.checkpointId === BFS_NEXT_DEQUEUE_CHECKPOINT,
+  )
   const nextStep = guidedSteps[guidedIndex + 1]
   if (guidedIndex < 0 || nextStep?.action.kind !== 'dequeue') {
     throw new Error('BFS guided practice is missing its dequeue event.')
@@ -14,14 +16,21 @@ export function createBfsPracticeScenarios() {
 
   const transferInput: BfsInput = { ...bfsPresets[2], order: 'asc' }
   const transferSteps = createBfsSteps(transferInput)
-  const checkIndex = transferSteps.findIndex(({ action }) =>
-    action.kind === 'check' && action.from === 'R' && action.node === 'X')
+  const checkIndex = transferSteps.findIndex(
+    ({ action }) => action.kind === 'check' && action.from === 'R' && action.node === 'X',
+  )
   const skip = transferSteps[checkIndex + 1]
-  const dequeueIndex = transferSteps.findIndex(({ action }, index) =>
-    index > checkIndex && action.kind === 'dequeue')
+  const dequeueIndex = transferSteps.findIndex(
+    ({ action }, index) => index > checkIndex && action.kind === 'dequeue',
+  )
   const dequeue = transferSteps[dequeueIndex]
-  if (checkIndex < 1 || skip?.action.kind !== 'skip' || skip.action.node !== 'X'
-      || dequeue?.action.kind !== 'dequeue' || dequeue.action.node !== 'P') {
+  if (
+    checkIndex < 1 ||
+    skip?.action.kind !== 'skip' ||
+    skip.action.node !== 'X' ||
+    dequeue?.action.kind !== 'dequeue' ||
+    dequeue.action.node !== 'P'
+  ) {
     throw new Error('BFS transfer practice is missing its skip or dequeue event.')
   }
 
@@ -43,7 +52,8 @@ export function createBfsPracticeScenarios() {
         { text: '检查 R–X 后', stepIndex: checkIndex + 1, queue: skip.snapshot.queue },
         { text: 'P 刚出队后', stepIndex: dequeueIndex, queue: dequeue.snapshot.queue },
       ],
-      explanation: 'L 首次发现 X 时已经把它标记并加入队尾，因此 R 检查到 X 时跳过。随后从队首移出 P，留下 X。',
+      explanation:
+        'L 首次发现 X 时已经把它标记并加入队尾，因此 R 检查到 X 时跳过。随后从队首移出 P，留下 X。',
     },
   }
 }

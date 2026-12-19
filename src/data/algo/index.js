@@ -41,7 +41,13 @@ export function hasDemo(key) {
 export function demoMeta(key) {
   const d = demos[key]
   if (!d) return null
-  return { code: d.code, def: d.def || [], input: d.input ?? '', noInput: Boolean(d.noInput), parseInput: d.parseInput }
+  return {
+    code: d.code,
+    def: d.def || [],
+    input: d.input ?? '',
+    noInput: Boolean(d.noInput),
+    parseInput: d.parseInput,
+  }
 }
 
 /**

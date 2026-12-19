@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 const quiz = (page) => page.locator('.guided-quiz')
-const tapOrClick = (locator, mobile) => mobile ? locator.tap() : locator.click()
+const tapOrClick = (locator, mobile) => (mobile ? locator.tap() : locator.click())
 const rows = (page, title) => page.locator('.row').filter({ hasText: title })
 
 async function openExercise(page, title, mobile) {
@@ -21,7 +21,11 @@ async function closeResult(page, mobile) {
   await expect(page).toHaveURL(/\/practice$/)
 }
 
-test('预先打开的两个标签页交错提交同一道 BFS 题，各保留一条记录', async ({ page, context, isMobile }) => {
+test('预先打开的两个标签页交错提交同一道 BFS 题，各保留一条记录', async ({
+  page,
+  context,
+  isMobile,
+}) => {
   const other = await context.newPage()
   for (const tab of [page, other]) {
     await tab.goto('/practice')
@@ -38,7 +42,11 @@ test('预先打开的两个标签页交错提交同一道 BFS 题，各保留一
   }
 })
 
-test('另一个标签页提交 BFS 后，已完成的 Lomuto 错题保持完成', async ({ page, context, isMobile }) => {
+test('另一个标签页提交 BFS 后，已完成的 Lomuto 错题保持完成', async ({
+  page,
+  context,
+  isMobile,
+}) => {
   await page.goto('/practice')
   await openExercise(page, 'Lomuto 快排 · 基准归位', isMobile)
   await submit(page, '3', isMobile)
@@ -104,7 +112,6 @@ test('从对象历史返回时还原帧和画布元素焦点', async ({ page, is
   await expect(page.getByRole('group', { name: '播放控制' }).locator('output')).toHaveText(/^1 \/ /)
   await expect(cell).toBeFocused()
 })
-
 
 test('对象在原帧尚未出现时，回到步骤说明的焦点', async ({ page, isMobile }) => {
   await page.goto('/algorithms/list/linked-list-insert')

@@ -29,11 +29,11 @@ function buildStore() {
   const L = 4
   const base = 1000
   const value = (i, j) => i * cols + j
-  const labels = length => Array.from({ length }, (_, i) => String(i))
+  const labels = (length) => Array.from({ length }, (_, i) => String(i))
 
   function snapshot(note, start = -1, length = 1, column = false) {
-    const index = (i, j) => column ? j * rows + i : i * cols + j
-    const selected = k => k >= start && k < start + length
+    const index = (i, j) => (column ? j * rows + i : i * cols + j)
+    const selected = (k) => k >= start && k < start + length
     const linear = []
     const cells = mkCells(rows, cols, (i, j) => {
       const k = index(i, j)
@@ -42,15 +42,28 @@ function buildStore() {
       return { v, state: selected(k) ? 'on' : k < start ? 'hi' : '' }
     })
     return {
-      kind: 'matrix', rows, cols, cells, linear, note,
-      rowLabels: labels(rows), colLabels: labels(cols),
+      kind: 'matrix',
+      rows,
+      cols,
+      cells,
+      linear,
+      note,
+      rowLabels: labels(rows),
+      colLabels: labels(cols),
       linearTitle: column ? '列优先' : '行优先',
     }
   }
 
-  r.add(1, `数组有 ${rows} 行 ${cols} 列，每个元素占 ${L} 字节，起始地址为 ${base}。行优先存储时，每行连续存放 n 个元素。`,
+  r.add(
+    1,
+    `数组有 ${rows} 行 ${cols} 列，每个元素占 ${L} 字节，起始地址为 ${base}。行优先存储时，每行连续存放 n 个元素。`,
     snapshot('行优先，先排第 0 行，再排第 1 行'),
-    [{ k: 'base', v: String(base) }, { k: 'L', v: String(L) }, { k: 'n', v: String(cols) }])
+    [
+      { k: 'base', v: String(base) },
+      { k: 'L', v: String(L) },
+      { k: 'n', v: String(cols) },
+    ],
+  )
 
   function locate(i, j, column = false) {
     const k = column ? j * rows + i : i * cols + j
@@ -58,9 +71,16 @@ function buildStore() {
     const address = base + k * L
     const name = `a[${i}][${j}]`
     const order = column ? '列优先' : '行优先'
-    r.add(column ? 9 : 5, `${order}存储时，${name} 的一维下标为 ${formula} = ${k}，地址 = ${base} + ${k} × ${L} = ${address}。`,
+    r.add(
+      column ? 9 : 5,
+      `${order}存储时，${name} 的一维下标为 ${formula} = ${k}，地址 = ${base} + ${k} × ${L} = ${address}。`,
       snapshot(`${name} → 下标 ${k} → 地址 ${address}`, k, 1, column),
-      [{ k: 'i,j', v: `${i},${j}` }, { k: '一维下标', v: String(k) }, { k: '地址', v: String(address) }])
+      [
+        { k: 'i,j', v: `${i},${j}` },
+        { k: '一维下标', v: String(k) },
+        { k: '地址', v: String(address) },
+      ],
+    )
   }
   locate(0, 0)
   locate(1, 2)
@@ -70,14 +90,26 @@ function buildStore() {
   for (let i = 0; i < rows; i += 1) {
     const start = i * cols
     const end = start + cols - 1
-    r.add(5, `按行优先，第 ${i} 行之前已有 ${start} 个元素。本行 j 从 0 到 ${cols - 1}，对应一维下标 ${start} 到 ${end}。`,
+    r.add(
+      5,
+      `按行优先，第 ${i} 行之前已有 ${start} 个元素。本行 j 从 0 到 ${cols - 1}，对应一维下标 ${start} 到 ${end}。`,
       snapshot(`第 ${i} 行 → 一维 [${start} … ${end}]`, start, cols),
-      [{ k: '当前行', v: String(i) }, { k: '已有元素', v: String(start) }])
+      [
+        { k: '当前行', v: String(i) },
+        { k: '已有元素', v: String(start) },
+      ],
+    )
   }
 
-  r.add(9, '两种映射的完整对照。a[1][2] 的值始终是 6，行优先下标为 6、地址为 1024，列优先下标为 7、地址为 1028。',
+  r.add(
+    9,
+    '两种映射的完整对照。a[1][2] 的值始终是 6，行优先下标为 6、地址为 1024，列优先下标为 7、地址为 1028。',
     snapshot('行优先 i × n + j ｜ 列优先 j × m + i', 7, 1, true),
-    [{ k: '行优先', v: '1×4+2 = 6' }, { k: '列优先', v: '2×3+1 = 7' }])
+    [
+      { k: '行优先', v: '1×4+2 = 6' },
+      { k: '列优先', v: '2×3+1 = 7' },
+    ],
+  )
   return r.frames
 }
 
@@ -103,12 +135,7 @@ function buildSym() {
   const cells = (hi, hj) =>
     mkCells(n, n, (i, j) => ({
       v: (i + 1) * 10 + (j + 1),
-      state:
-        hi !== null && i === hi && j === hj
-          ? 'on'
-          : i >= j
-            ? 'hi'
-            : 'dim',
+      state: hi !== null && i === hi && j === hj ? 'on' : i >= j ? 'hi' : 'dim',
     }))
 
   // 一维条按「行优先、只取下三角」的真实值铺开：k = i(i-1)/2 + j（i,j 从 1 起）
@@ -123,29 +150,49 @@ function buildSym() {
     return out
   }
 
-  r.add(1, `对称矩阵满足 a[i][j] == a[j][i]，存两遍是浪费。只留下三角（含对角线）就够，需要 ${n}×${(n + 1)}/2 = ${(n * (n + 1)) / 2} 个单元。`, {
-    kind: 'matrix',
-    rows: n,
-    cols: n,
-    cells: cells(null, null),
-    rowLabels: ['1', '2', '3', '4'],
-    colLabels: ['1', '2', '3', '4'],
-    note: '浅色是下三角（要存的），灰色是上三角（靠对称取）',
-    linear: linear(-1),
-  }, [{ k: 'n', v: String(n) }, { k: '空间', v: `${(n * (n + 1)) / 2}` }])
-
-  ;[[2, 1], [3, 3], [4, 2]].forEach(([i, j]) => {
-    const k = (i * (i - 1)) / 2 + j
-    r.add(4, `取 a[${i}][${j}]：i≥j 在下三角，k = ${i}*${i - 1}/2 + ${j} = ${k}。`, {
+  r.add(
+    1,
+    `对称矩阵满足 a[i][j] == a[j][i]，存两遍是浪费。只留下三角（含对角线）就够，需要 ${n}×${n + 1}/2 = ${(n * (n + 1)) / 2} 个单元。`,
+    {
       kind: 'matrix',
       rows: n,
       cols: n,
-      cells: cells(i, j),
+      cells: cells(null, null),
       rowLabels: ['1', '2', '3', '4'],
       colLabels: ['1', '2', '3', '4'],
-      note: `a[${i}][${j}] → B[${k}]`,
-      linear: linear(k),
-    }, [{ k: 'i,j', v: `${i},${j}` }, { k: 'k', v: String(k) }])
+      note: '浅色是下三角（要存的），灰色是上三角（靠对称取）',
+      linear: linear(-1),
+    },
+    [
+      { k: 'n', v: String(n) },
+      { k: '空间', v: `${(n * (n + 1)) / 2}` },
+    ],
+  )
+
+  ;[
+    [2, 1],
+    [3, 3],
+    [4, 2],
+  ].forEach(([i, j]) => {
+    const k = (i * (i - 1)) / 2 + j
+    r.add(
+      4,
+      `取 a[${i}][${j}]：i≥j 在下三角，k = ${i}*${i - 1}/2 + ${j} = ${k}。`,
+      {
+        kind: 'matrix',
+        rows: n,
+        cols: n,
+        cells: cells(i, j),
+        rowLabels: ['1', '2', '3', '4'],
+        colLabels: ['1', '2', '3', '4'],
+        note: `a[${i}][${j}] → B[${k}]`,
+        linear: linear(k),
+      },
+      [
+        { k: 'i,j', v: `${i},${j}` },
+        { k: 'k', v: String(k) },
+      ],
+    )
   })
 
   /* ---------- 逐行压入：看清 1、2、3… 这种三角数是怎么来的 ---------- */
@@ -153,34 +200,51 @@ function buildSym() {
   for (let i = 1; i <= n; i += 1) {
     const from = acc + 1
     acc += i
-    r.add(5, `铺第 ${i} 行：这一行有 ${i} 个元素，排进 B[${from} … ${acc}]。前面 ${i - 1} 行一共占了 ${from - 1} 个位置，也就是 1+2+…+${i - 1} = ${from - 1}，这正是公式里 i(i−1)/2 的由来——三角数的累加。`, {
+    r.add(
+      5,
+      `铺第 ${i} 行：这一行有 ${i} 个元素，排进 B[${from} … ${acc}]。前面 ${i - 1} 行一共占了 ${from - 1} 个位置，也就是 1+2+…+${i - 1} = ${from - 1}，这正是公式里 i(i−1)/2 的由来——三角数的累加。`,
+      {
+        kind: 'matrix',
+        rows: n,
+        cols: n,
+        cells: mkCells(n, n, (ri, cj) => ({
+          v: (ri + 1) * 10 + (cj + 1),
+          state: ri + 1 === i && cj + 1 <= i ? 'on' : ri >= cj ? 'hi' : 'dim',
+        })),
+        rowLabels: ['1', '2', '3', '4'],
+        colLabels: ['1', '2', '3', '4'],
+        note: `第 ${i} 行 → B[${from} … ${acc}]`,
+        linear: linear(-1),
+      },
+      [
+        { k: '当前行', v: String(i) },
+        { k: '行起点', v: String(from) },
+        { k: '累计', v: String(acc) },
+      ],
+    )
+  }
+
+  r.add(
+    7,
+    `取 a[1][4]：i<j 在上三角，不能直接算。交换下标用 a[4][1]，k = 4*3/2 + 1 = 7。这就是 else 分支存在的理由。`,
+    {
       kind: 'matrix',
       rows: n,
       cols: n,
-      cells: mkCells(n, n, (ri, cj) => ({
-        v: (ri + 1) * 10 + (cj + 1),
-        state: ri + 1 === i && cj + 1 <= i ? 'on' : ri >= cj ? 'hi' : 'dim',
+      cells: mkCells(n, n, (i, j) => ({
+        v: (i + 1) * 10 + (j + 1),
+        state: (i === 0 && j === 3) || (i === 3 && j === 0) ? 'on' : i >= j ? 'hi' : 'dim',
       })),
       rowLabels: ['1', '2', '3', '4'],
       colLabels: ['1', '2', '3', '4'],
-      note: `第 ${i} 行 → B[${from} … ${acc}]`,
-      linear: linear(-1),
-    }, [{ k: '当前行', v: String(i) }, { k: '行起点', v: String(from) }, { k: '累计', v: String(acc) }])
-  }
-
-  r.add(7, `取 a[1][4]：i<j 在上三角，不能直接算。交换下标用 a[4][1]，k = 4*3/2 + 1 = 7。这就是 else 分支存在的理由。`, {
-    kind: 'matrix',
-    rows: n,
-    cols: n,
-    cells: mkCells(n, n, (i, j) => ({
-      v: (i + 1) * 10 + (j + 1),
-      state: (i === 0 && j === 3) || (i === 3 && j === 0) ? 'on' : i >= j ? 'hi' : 'dim',
-    })),
-    rowLabels: ['1', '2', '3', '4'],
-    colLabels: ['1', '2', '3', '4'],
-    note: 'a[1][4] 与 a[4][1] 是同一个值',
-    linear: linear(7),
-  }, [{ k: 'a[1][4]', v: '= a[4][1]' }, { k: 'k', v: '7' }])
+      note: 'a[1][4] 与 a[4][1] 是同一个值',
+      linear: linear(7),
+    },
+    [
+      { k: 'a[1][4]', v: '= a[4][1]' },
+      { k: 'k', v: '7' },
+    ],
+  )
 
   return r.frames
 }
@@ -221,32 +285,52 @@ function buildTri() {
     return out
   }
 
-  r.add(1, `上三角矩阵的上三角部分是有效数据，下三角全是同一个常数。所以只存上三角 ${(n * (n + 1)) / 2} 个加 1 个常数位。`, {
-    kind: 'matrix',
-    rows: n,
-    cols: n,
-    cells: cells(null, null),
-    rowLabels: ['1', '2', '3', '4'],
-    colLabels: ['1', '2', '3', '4'],
-    note: '左下角的 0 全部相同，只留一个常数位',
-    linear: linear(-1),
-  }, [{ k: 'n', v: String(n) }, { k: '空间', v: `${(n * (n + 1)) / 2 + 1}` }])
-
-  ;[[1, 3], [2, 4], [4, 1]].forEach(([i, j]) => {
-    const up = i <= j
-    const k = up ? (i - 1) * n - ((i - 1) * i) / 2 + j - 1 : (n * (n + 1)) / 2
-    r.add(4, up
-      ? `取 a[${i}][${j}]：在上三角，按行累加 k = ${k}。`
-      : `取 a[${i}][${j}]：在下三角，不用算，直接读最后一个常数位。`, {
+  r.add(
+    1,
+    `上三角矩阵的上三角部分是有效数据，下三角全是同一个常数。所以只存上三角 ${(n * (n + 1)) / 2} 个加 1 个常数位。`,
+    {
       kind: 'matrix',
       rows: n,
       cols: n,
-      cells: cells(i, j),
+      cells: cells(null, null),
       rowLabels: ['1', '2', '3', '4'],
       colLabels: ['1', '2', '3', '4'],
-      note: up ? `a[${i}][${j}] → B[${k}]` : '下三角 → 常数区',
-      linear: linear(k),
-    }, [{ k: '位置', v: up ? '上三角' : '下三角' }, { k: 'k', v: String(k) }])
+      note: '左下角的 0 全部相同，只留一个常数位',
+      linear: linear(-1),
+    },
+    [
+      { k: 'n', v: String(n) },
+      { k: '空间', v: `${(n * (n + 1)) / 2 + 1}` },
+    ],
+  )
+
+  ;[
+    [1, 3],
+    [2, 4],
+    [4, 1],
+  ].forEach(([i, j]) => {
+    const up = i <= j
+    const k = up ? (i - 1) * n - ((i - 1) * i) / 2 + j - 1 : (n * (n + 1)) / 2
+    r.add(
+      4,
+      up
+        ? `取 a[${i}][${j}]：在上三角，按行累加 k = ${k}。`
+        : `取 a[${i}][${j}]：在下三角，不用算，直接读最后一个常数位。`,
+      {
+        kind: 'matrix',
+        rows: n,
+        cols: n,
+        cells: cells(i, j),
+        rowLabels: ['1', '2', '3', '4'],
+        colLabels: ['1', '2', '3', '4'],
+        note: up ? `a[${i}][${j}] → B[${k}]` : '下三角 → 常数区',
+        linear: linear(k),
+      },
+      [
+        { k: '位置', v: up ? '上三角' : '下三角' },
+        { k: 'k', v: String(k) },
+      ],
+    )
   })
 
   /* ---------- 逐行压入：看清 k 是怎么一行一行累加出来的 ---------- */
@@ -254,19 +338,28 @@ function buildTri() {
   for (let i = 1; i <= n; i += 1) {
     const from = rowStart(i)
     const cnt = n - i + 1
-    r.add(5, `铺第 ${i} 行：这一行有 ${cnt} 个元素（第 ${i} 列到第 ${n} 列），它们的下标从 ${from} 连续排到 ${from + cnt - 1}。前面 ${i - 1} 行一共占了 ${from} 个位置，所以这一行的起点就是 ${from}。`, {
-      kind: 'matrix',
-      rows: n,
-      cols: n,
-      cells: mkCells(n, n, (ri, cj) => ({
-        v: ri <= cj ? (ri + 1) * 10 + (cj + 1) : 0,
-        state: ri === i && cj >= i ? 'on' : ri <= cj ? 'hi' : 'dim',
-      })),
-      rowLabels: ['1', '2', '3', '4'],
-      colLabels: ['1', '2', '3', '4'],
-      note: `第 ${i} 行压入 B[${from} … ${from + cnt - 1}]`,
-      linear: linear(-1),
-    }, [{ k: '当前行', v: String(i) }, { k: '行起点', v: String(from) }, { k: '本行元素', v: String(cnt) }])
+    r.add(
+      5,
+      `铺第 ${i} 行：这一行有 ${cnt} 个元素（第 ${i} 列到第 ${n} 列），它们的下标从 ${from} 连续排到 ${from + cnt - 1}。前面 ${i - 1} 行一共占了 ${from} 个位置，所以这一行的起点就是 ${from}。`,
+      {
+        kind: 'matrix',
+        rows: n,
+        cols: n,
+        cells: mkCells(n, n, (ri, cj) => ({
+          v: ri <= cj ? (ri + 1) * 10 + (cj + 1) : 0,
+          state: ri === i && cj >= i ? 'on' : ri <= cj ? 'hi' : 'dim',
+        })),
+        rowLabels: ['1', '2', '3', '4'],
+        colLabels: ['1', '2', '3', '4'],
+        note: `第 ${i} 行压入 B[${from} … ${from + cnt - 1}]`,
+        linear: linear(-1),
+      },
+      [
+        { k: '当前行', v: String(i) },
+        { k: '行起点', v: String(from) },
+        { k: '本行元素', v: String(cnt) },
+      ],
+    )
   }
 
   /* ---------- 反推：给 k 求 i、j ---------- */
@@ -278,16 +371,24 @@ function buildTri() {
     ri += 1
   }
   const rj = ri + (sample - acc)
-  r.add(5, `考试常考反推：已知存进 B[${sample}]，问对应矩阵的哪一行哪一列？做法是从第 1 行开始减，减掉 ${ri - 1} 行（共 ${acc} 个）还剩 ${sample - acc}，落在第 ${ri} 行，再往后数 ${sample - acc} 个就是第 ${rj} 列。`, {
-    kind: 'matrix',
-    rows: n,
-    cols: n,
-    cells: cells(ri, rj),
-    rowLabels: ['1', '2', '3', '4'],
-    colLabels: ['1', '2', '3', '4'],
-    note: `B[${sample}] 反推 → a[${ri}][${rj}]`,
-    linear: linear(sample),
-  }, [{ k: 'k', v: String(sample) }, { k: '反推', v: `a[${ri}][${rj}]` }])
+  r.add(
+    5,
+    `考试常考反推：已知存进 B[${sample}]，问对应矩阵的哪一行哪一列？做法是从第 1 行开始减，减掉 ${ri - 1} 行（共 ${acc} 个）还剩 ${sample - acc}，落在第 ${ri} 行，再往后数 ${sample - acc} 个就是第 ${rj} 列。`,
+    {
+      kind: 'matrix',
+      rows: n,
+      cols: n,
+      cells: cells(ri, rj),
+      rowLabels: ['1', '2', '3', '4'],
+      colLabels: ['1', '2', '3', '4'],
+      note: `B[${sample}] 反推 → a[${ri}][${rj}]`,
+      linear: linear(sample),
+    },
+    [
+      { k: 'k', v: String(sample) },
+      { k: '反推', v: `a[${ri}][${rj}]` },
+    ],
+  )
 
   return r.frames
 }
@@ -325,44 +426,69 @@ function buildTriDiag() {
     return out
   }
 
-  r.add(1, `三对角矩阵只有 a[i][i-1]、a[i][i]、a[i][i+1] 三条线非零，共 3×${n} − 2 = ${3 * n - 2} 个。其余全是 0，一个都不用存。`, {
-    kind: 'matrix',
-    rows: n,
-    cols: n,
-    cells: cells(null, null),
-    rowLabels: ['1', '2', '3', '4', '5'],
-    colLabels: ['1', '2', '3', '4', '5'],
-    note: '只有中间三条带是数据',
-    linear: linear(-1),
-  }, [{ k: 'n', v: String(n) }, { k: '非零个数', v: String(3 * n - 2) }])
-
-  ;[[2, 2], [3, 4], [4, 3]].forEach(([i, j]) => {
-    const k = 2 * i + j - 2
-    r.add(5, `取 a[${i}][${j}]：|${i}−${j}| ≤ 1 在带内，k = 2*${i} + ${j} − 2 = ${k}。`, {
+  r.add(
+    1,
+    `三对角矩阵只有 a[i][i-1]、a[i][i]、a[i][i+1] 三条线非零，共 3×${n} − 2 = ${3 * n - 2} 个。其余全是 0，一个都不用存。`,
+    {
       kind: 'matrix',
       rows: n,
       cols: n,
-      cells: cells(i, j),
+      cells: cells(null, null),
       rowLabels: ['1', '2', '3', '4', '5'],
       colLabels: ['1', '2', '3', '4', '5'],
-      note: `a[${i}][${j}] → B[${k}]`,
-      linear: linear(k),
-    }, [{ k: 'i,j', v: `${i},${j}` }, { k: 'k', v: String(k) }])
+      note: '只有中间三条带是数据',
+      linear: linear(-1),
+    },
+    [
+      { k: 'n', v: String(n) },
+      { k: '非零个数', v: String(3 * n - 2) },
+    ],
+  )
+
+  ;[
+    [2, 2],
+    [3, 4],
+    [4, 3],
+  ].forEach(([i, j]) => {
+    const k = 2 * i + j - 2
+    r.add(
+      5,
+      `取 a[${i}][${j}]：|${i}−${j}| ≤ 1 在带内，k = 2*${i} + ${j} − 2 = ${k}。`,
+      {
+        kind: 'matrix',
+        rows: n,
+        cols: n,
+        cells: cells(i, j),
+        rowLabels: ['1', '2', '3', '4', '5'],
+        colLabels: ['1', '2', '3', '4', '5'],
+        note: `a[${i}][${j}] → B[${k}]`,
+        linear: linear(k),
+      },
+      [
+        { k: 'i,j', v: `${i},${j}` },
+        { k: 'k', v: String(k) },
+      ],
+    )
   })
 
-  r.add(3, '带外的元素（比如 a[1][4]）连算都不用算，直接返回 0。压缩存储的关键就是：先判在不在存储范围内，再套公式。', {
-    kind: 'matrix',
-    rows: n,
-    cols: n,
-    cells: mkCells(n, n, (i, j) => ({
-      v: Math.abs(i - j) > 1 ? 0 : (i + 1) * 10 + (j + 1),
-      state: i === 0 && j === 3 ? 'on' : Math.abs(i - j) <= 1 ? 'hi' : 'dim',
-    })),
-    rowLabels: ['1', '2', '3', '4', '5'],
-    colLabels: ['1', '2', '3', '4', '5'],
-    note: 'a[1][4]：|1−4| = 3 > 1，直接返回 0',
-    linear: linear(-1),
-  }, [{ k: 'a[1][4]', v: '0' }])
+  r.add(
+    3,
+    '带外的元素（比如 a[1][4]）连算都不用算，直接返回 0。压缩存储的关键就是：先判在不在存储范围内，再套公式。',
+    {
+      kind: 'matrix',
+      rows: n,
+      cols: n,
+      cells: mkCells(n, n, (i, j) => ({
+        v: Math.abs(i - j) > 1 ? 0 : (i + 1) * 10 + (j + 1),
+        state: i === 0 && j === 3 ? 'on' : Math.abs(i - j) <= 1 ? 'hi' : 'dim',
+      })),
+      rowLabels: ['1', '2', '3', '4', '5'],
+      colLabels: ['1', '2', '3', '4', '5'],
+      note: 'a[1][4]：|1−4| = 3 > 1，直接返回 0',
+      linear: linear(-1),
+    },
+    [{ k: 'a[1][4]', v: '0' }],
+  )
 
   return r.frames
 }
@@ -394,7 +520,12 @@ function buildSparse() {
   const r = recorder()
   const rows = 4
   const cols = 5
-  const nz = [[1, 2, 12], [2, 4, 7], [3, 1, -3], [4, 5, 9]]
+  const nz = [
+    [1, 2, 12],
+    [2, 4, 7],
+    [3, 1, -3],
+    [4, 5, 9],
+  ]
 
   const cells = (hi) =>
     mkCells(rows, cols, (i, j) => {
@@ -405,41 +536,59 @@ function buildSparse() {
       }
     })
 
-  r.add(1, `${rows}×${cols} 的矩阵一共 ${rows * cols} 个格子，非零的只有 ${nz.length} 个。存全表浪费 ${rows * cols - nz.length} 个 0。`, {
-    kind: 'matrix',
-    rows,
-    cols,
-    cells: cells(-1),
-    rowLabels: ['1', '2', '3', '4'],
-    colLabels: ['1', '2', '3', '4', '5'],
-    note: '只有 4 个非零元素',
-  }, [{ k: 'mu × nu', v: `${rows} × ${cols}` }, { k: 'tu', v: String(nz.length) }])
-
-  nz.forEach(([i, j, v], k) => {
-    r.add(2, `第 ${k + 1} 个非零元素是 (${i}, ${j}, ${v})，记成一条三元组。`, {
+  r.add(
+    1,
+    `${rows}×${cols} 的矩阵一共 ${rows * cols} 个格子，非零的只有 ${nz.length} 个。存全表浪费 ${rows * cols - nz.length} 个 0。`,
+    {
       kind: 'matrix',
       rows,
       cols,
-      cells: cells(k),
+      cells: cells(-1),
       rowLabels: ['1', '2', '3', '4'],
       colLabels: ['1', '2', '3', '4', '5'],
-      note: `三元组：(${i}, ${j}, ${v})`,
-      linear: nz.map((t, t2) => ({ i: t2, v: `${t[0]},${t[1]},${t[2]}`, on: t2 === k })),
-    }, [{ k: '当前', v: `(${i}, ${j}, ${v})` }])
+      note: '只有 4 个非零元素',
+    },
+    [
+      { k: 'mu × nu', v: `${rows} × ${cols}` },
+      { k: 'tu', v: String(nz.length) },
+    ],
+  )
+
+  nz.forEach(([i, j, v], k) => {
+    r.add(
+      2,
+      `第 ${k + 1} 个非零元素是 (${i}, ${j}, ${v})，记成一条三元组。`,
+      {
+        kind: 'matrix',
+        rows,
+        cols,
+        cells: cells(k),
+        rowLabels: ['1', '2', '3', '4'],
+        colLabels: ['1', '2', '3', '4', '5'],
+        note: `三元组：(${i}, ${j}, ${v})`,
+        linear: nz.map((t, t2) => ({ i: t2, v: `${t[0]},${t[1]},${t[2]}`, on: t2 === k })),
+      },
+      [{ k: '当前', v: `(${i}, ${j}, ${v})` }],
+    )
   })
 
-  r.add(12, '转置时按列扫描原三元组：先挑出所有第 1 列的非零元，再第 2 列……这样放进新表天然就是按行有序的。', {
-    kind: 'matrix',
-    rows: cols,
-    cols: rows,
-    cells: mkCells(cols, rows, (i, j) => {
-      const hit = nz.find((t) => t[0] === j + 1 && t[1] === i + 1)
-      return { v: hit ? hit[2] : 0, state: hit ? 'hi' : 'dim' }
-    }),
-    rowLabels: ['1', '2', '3', '4', '5'],
-    colLabels: ['1', '2', '3', '4'],
-    note: '转置后：行列互换，非零元跟着搬',
-  }, [{ k: '转置后', v: `${cols} × ${rows}` }])
+  r.add(
+    12,
+    '转置时按列扫描原三元组：先挑出所有第 1 列的非零元，再第 2 列……这样放进新表天然就是按行有序的。',
+    {
+      kind: 'matrix',
+      rows: cols,
+      cols: rows,
+      cells: mkCells(cols, rows, (i, j) => {
+        const hit = nz.find((t) => t[0] === j + 1 && t[1] === i + 1)
+        return { v: hit ? hit[2] : 0, state: hit ? 'hi' : 'dim' }
+      }),
+      rowLabels: ['1', '2', '3', '4', '5'],
+      colLabels: ['1', '2', '3', '4'],
+      note: '转置后：行列互换，非零元跟着搬',
+    },
+    [{ k: '转置后', v: `${cols} × ${rows}` }],
+  )
 
   return r.frames
 }

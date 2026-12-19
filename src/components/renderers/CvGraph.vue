@@ -26,12 +26,12 @@ const props = defineProps({
 })
 
 const compact = computed(() => props.state?.compact === true)
-const VB_W = computed(() => compact.value ? 520 : 1000)
-const VB_H = computed(() => compact.value ? 310 : 520)
-const R = computed(() => compact.value ? 23 : 22)
-const padX = computed(() => compact.value ? 43 : 90)
-const padTop = computed(() => compact.value ? 34 : 70)
-const padBottom = computed(() => compact.value ? 44 : 100)
+const VB_W = computed(() => (compact.value ? 520 : 1000))
+const VB_H = computed(() => (compact.value ? 310 : 520))
+const R = computed(() => (compact.value ? 23 : 22))
+const padX = computed(() => (compact.value ? 43 : 90))
+const padTop = computed(() => (compact.value ? 34 : 70))
+const padBottom = computed(() => (compact.value ? 44 : 100))
 
 const nodes = computed(() => props.state?.nodes || [])
 const { selected, nodeProps, incident } = useNodeSelection(nodes, emit, props)
@@ -60,9 +60,10 @@ const items = computed(() =>
       on: n.id === props.state?.current,
       done: visited.value.has(n.id),
       scan: scanning.value.has(n.id),
-      queued: discovered.value.has(n.id) && !visited.value.has(n.id) && n.id !== props.state?.current,
+      queued:
+        discovered.value.has(n.id) && !visited.value.has(n.id) && n.id !== props.state?.current,
     }
-  })
+  }),
 )
 
 const byId = computed(() => new Map(items.value.map((n) => [n.id, n])))
@@ -91,7 +92,7 @@ const edges = computed(() =>
         directed: Boolean(props.state?.directed),
       }
     })
-    .filter(Boolean)
+    .filter(Boolean),
 )
 
 const labels = computed(() => {
@@ -115,12 +116,33 @@ const bar = computed(() => {
 </script>
 
 <template>
-  <svg v-if="items.length" class="cv" :viewBox="`0 0 ${VB_W} ${VB_H}`" preserveAspectRatio="xMidYMid meet">
+  <svg
+    v-if="items.length"
+    class="cv"
+    :viewBox="`0 0 ${VB_W} ${VB_H}`"
+    preserveAspectRatio="xMidYMid meet"
+  >
     <defs>
-      <marker id="gArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <marker
+        id="gArrow"
+        viewBox="0 0 10 10"
+        refX="9"
+        refY="5"
+        markerWidth="6"
+        markerHeight="6"
+        orient="auto-start-reverse"
+      >
         <path d="M0,0 L10,5 L0,10 z" fill="var(--cv-ink-75)" />
       </marker>
-      <marker id="gArrowHot" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <marker
+        id="gArrowHot"
+        viewBox="0 0 10 10"
+        refX="9"
+        refY="5"
+        markerWidth="6"
+        markerHeight="6"
+        orient="auto-start-reverse"
+      >
         <path d="M0,0 L10,5 L0,10 z" fill="var(--cv-amber)" />
       </marker>
     </defs>
@@ -137,21 +159,49 @@ const bar = computed(() => {
         :y2="e.y2"
         class="cv__edge"
         :class="[`is-${e.cls || 'plain'}`, { 'is-related': incident(e.u, e.v) }]"
-        :marker-end="state?.directed === false ? undefined : e.cls === 'hot' ? 'url(#gArrowHot)' : 'url(#gArrow)'"
+        :marker-end="
+          state?.directed === false
+            ? undefined
+            : e.cls === 'hot'
+              ? 'url(#gArrowHot)'
+              : 'url(#gArrow)'
+        "
       />
-      <text v-for="(e, k) in edges" :key="'w' + k" :x="e.mx" :y="e.my" class="cv__w" :class="`is-${e.cls || 'plain'}`">
+      <text
+        v-for="(e, k) in edges"
+        :key="'w' + k"
+        :x="e.mx"
+        :y="e.my"
+        class="cv__w"
+        :class="`is-${e.cls || 'plain'}`"
+      >
         {{ e.w }}
       </text>
     </g>
 
     <g v-for="n in items" :key="n.id" :data-graph-node="n.id" v-bind="nodeProps(n, n.id)">
       <circle :cx="n.cx" :cy="n.cy" :r="R + 7" class="selection-ring" />
-      <circle :cx="n.cx" :cy="n.cy" :r="R" class="cv__node node-body" :class="{ 'is-on': n.on, 'is-done': n.done, 'is-scan': n.scan, 'is-queued': n.queued }" />
-      <text :x="n.cx" :y="n.cy + 6" class="cv__val" :class="{ 'is-long': compact && n.id.length > 4 }">{{ n.id }}</text>
+      <circle
+        :cx="n.cx"
+        :cy="n.cy"
+        :r="R"
+        class="cv__node node-body"
+        :class="{ 'is-on': n.on, 'is-done': n.done, 'is-scan': n.scan, 'is-queued': n.queued }"
+      />
+      <text
+        :x="n.cx"
+        :y="n.cy + 6"
+        class="cv__val"
+        :class="{ 'is-long': compact && n.id.length > 4 }"
+      >
+        {{ n.id }}
+      </text>
     </g>
 
     <g pointer-events="none" v-for="(l, k) in labels" :key="'l' + k">
-      <text :x="l.x" :y="l.y" class="cv__label" :class="`tone-${l.tone || 'gold'}`">{{ l.text }}</text>
+      <text :x="l.x" :y="l.y" class="cv__label" :class="`tone-${l.tone || 'gold'}`">
+        {{ l.text }}
+      </text>
     </g>
 
     <!-- 队列 / 栈条 -->
@@ -159,7 +209,15 @@ const bar = computed(() => {
       <rect x="0" y="0" width="320" height="34" rx="4" class="cv__barBox" />
       <text x="10" y="22" class="cv__barTitle">{{ bar.title }}</text>
       <g v-for="(v, k) in bar.list" :key="k">
-        <rect :x="66 + k * 34" y="5" width="28" height="24" rx="3" class="cv__barItem" :class="[`tone-${bar.tone}`, { 'is-related': selected === v }]" />
+        <rect
+          :x="66 + k * 34"
+          y="5"
+          width="28"
+          height="24"
+          rx="3"
+          class="cv__barItem"
+          :class="[`tone-${bar.tone}`, { 'is-related': selected === v }]"
+        />
         <text :x="80 + k * 34" y="22" class="cv__barVal">{{ v }}</text>
       </g>
       <text v-if="!bar.list.length" x="72" y="22" class="cv__barEmpty">空</text>
@@ -187,7 +245,9 @@ const bar = computed(() => {
 .cv__edge {
   stroke: var(--cv-ink-45);
   stroke-width: 1.5;
-  transition: stroke 0.22s ease, stroke-width 0.22s ease;
+  transition:
+    stroke 0.22s ease,
+    stroke-width 0.22s ease;
 }
 
 .cv__edge.is-tree {

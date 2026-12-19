@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict'
 import {
-  DRAFT_KEY, LAST_SUCCESS_KEY, MAX_SOURCE_LENGTH, isSampleSource, loadEditorSource, saveEditorSource,
+  DRAFT_KEY,
+  LAST_SUCCESS_KEY,
+  MAX_SOURCE_LENGTH,
+  isSampleSource,
+  loadEditorSource,
+  saveEditorSource,
 } from '../src/editor/editorDraft.ts'
 import { samples, defaultSample } from '../src/data/editorSamples.js'
 import { MAX_STEPS, runCode } from '../src/lib/jstrace/adapt.js'
@@ -51,9 +56,15 @@ test('沿用旧 UI 草稿，且保存的新草稿优先于旧版本', () => {
 
 test('草稿、时间和所选示例可以完整往返，最近成功独立保存', () => {
   const storage = memoryStorage()
-  assert.equal(saveEditorSource(DRAFT_KEY, source, storage, () => new Date(instant)), 'saved')
+  assert.equal(
+    saveEditorSource(DRAFT_KEY, source, storage, () => new Date(instant)),
+    'saved',
+  )
   const example = { code: defaultSample.code, sampleId: defaultSample.id }
-  assert.equal(saveEditorSource(LAST_SUCCESS_KEY, example, storage, () => new Date(instant)), 'saved')
+  assert.equal(
+    saveEditorSource(LAST_SUCCESS_KEY, example, storage, () => new Date(instant)),
+    'saved',
+  )
   assert.deepEqual(loadEditorSource(DRAFT_KEY, storage), { status: 'ok', record })
   assert.equal(loadEditorSource(LAST_SUCCESS_KEY, storage).record.code, defaultSample.code)
 })
@@ -64,7 +75,11 @@ for (const [name, raw, reason] of [
   ['代码类型错误', JSON.stringify({ ...record, code: 57 }), 'shape'],
   ['示例已不存在', JSON.stringify({ ...record, sampleId: 'unknown-example' }), 'shape'],
   ['保存时间不合法', JSON.stringify({ ...record, updatedAt: 'no-date' }), 'shape'],
-  ['保存的内容过大', JSON.stringify({ ...record, code: 'a'.repeat(MAX_SOURCE_LENGTH + 1) }), 'too-large'],
+  [
+    '保存的内容过大',
+    JSON.stringify({ ...record, code: 'a'.repeat(MAX_SOURCE_LENGTH + 1) }),
+    'too-large',
+  ],
 ]) {
   test(name + '时清理损坏记录', () => {
     const storage = memoryStorage(raw)
@@ -77,12 +92,17 @@ test('上限内可保存，超过上限保留旧记录', () => {
   const storage = memoryStorage()
   const boundary = { ...source, code: '\u0000'.repeat(MAX_SOURCE_LENGTH) }
   assert.equal(saveEditorSource(DRAFT_KEY, boundary, storage), 'saved')
-  assert.equal(saveEditorSource(DRAFT_KEY, { ...boundary, code: boundary.code + 'x' }, storage), 'too-large')
+  assert.equal(
+    saveEditorSource(DRAFT_KEY, { ...boundary, code: boundary.code + 'x' }, storage),
+    'too-large',
+  )
   assert.equal(loadEditorSource(DRAFT_KEY, storage).record.code, boundary.code)
 })
 
 test('禁用存储、读写异常和清理异常均不会抛出', () => {
-  const fail = () => { throw new Error('Storage unavailable') }
+  const fail = () => {
+    throw new Error('Storage unavailable')
+  }
   const writeFail = { ...memoryStorage(), setItem: fail }
   const readFail = { ...memoryStorage(), getItem: fail }
   const cleanupFail = { ...memoryStorage('{bad json'), removeItem: fail }
@@ -101,7 +121,8 @@ test('禁用存储、读写异常和清理异常均不会抛出', () => {
 
 test('仅把逐字相同的示例当作原文', () => {
   for (const item of samples) assert.equal(isSampleSource(item.code), true)
-  for (const code of ['', source.code, defaultSample.code + '\n']) assert.equal(isSampleSource(code), false)
+  for (const code of ['', source.code, defaultSample.code + '\n'])
+    assert.equal(isSampleSource(code), false)
 })
 
 test('所有内置示例仍能成功生成轨迹', () => {
@@ -136,7 +157,9 @@ test('语法错误带 1 基行列和修改建议，包含文件末尾缺符号',
 })
 
 test('运行错误定位到内层语句，保留中止前的数组和输出', () => {
-  const result = runCode('let list = [2]\nif (true) {\n  list.push(7)\n  console.log(list)\n  let first = later\n}\nlet later = 1')
+  const result = runCode(
+    'let list = [2]\nif (true) {\n  list.push(7)\n  console.log(list)\n  let first = later\n}\nlet later = 1',
+  )
   assert.equal(result.diagnostic.kind, 'runtime')
   assert.equal(result.diagnostic.line, 5)
   assert.equal(result.diagnostic.column, null)
@@ -171,20 +194,32 @@ test('空值属性读写和未声明变量报错并保留真实执行轨迹', ()
 })
 
 test('合法的 undefined、内置方法和可捕获的运行错误仍然正常', () => {
-  const result = runCode([
-    'console.log(typeof missingVariable, ({}).missing, later)',
-    'var later = 1',
-    'console.log(Math.max(1, 2), Object.keys({ a: 1 }), typeof Infinity, typeof NaN)',
-    'try { console.log(null.x) } catch (error) { console.log(error.name) }',
-    'try { console.log(missingVariable) } catch (error) { console.log(error.name) }',
-  ].join('\n'))
+  const result = runCode(
+    [
+      'console.log(typeof missingVariable, ({}).missing, later)',
+      'var later = 1',
+      'console.log(Math.max(1, 2), Object.keys({ a: 1 }), typeof Infinity, typeof NaN)',
+      'try { console.log(null.x) } catch (error) { console.log(error.name) }',
+      'try { console.log(missingVariable) } catch (error) { console.log(error.name) }',
+    ].join('\n'),
+  )
   assert.equal(result.diagnostic, null)
-  assert.deepEqual(result.output, ['undefined undefined undefined', '2 ["a"] number number', 'TypeError', 'ReferenceError'])
+  assert.deepEqual(result.output, [
+    'undefined undefined undefined',
+    '2 ["a"] number number',
+    'TypeError',
+    'ReferenceError',
+  ])
   const tdz = runCode('console.log(typeof later)\nlet later = 1')
   assert.match(tdz.error, /ReferenceError.*before initialization/)
 })
 
-for (const code of ['while(true){}', 'for(;;){}', 'do {} while(true)', 'try { while(true){} } catch (e) { console.log("caught") }']) {
+for (const code of [
+  'while(true){}',
+  'for(;;){}',
+  'do {} while(true)',
+  'try { while(true){} } catch (e) { console.log("caught") }',
+]) {
   test(code + ' 统一按预算截断，先前帧仍可播放', () => {
     const result = runCode(code)
     assert.equal(result.truncated, true)
@@ -226,16 +261,18 @@ test('const 绑定拒绝赋值和递增，保留之前的有效帧和错误位�
 })
 
 test('内部可变绑定可遮蔽外层 const，const 对象属性仍可更新', () => {
-  const result = runCode([
-    'const i = 7',
-    'const arr = [1, 2]',
-    'if (true) { let i = 0; arr[i++] = 5; }',
-    'function set(i) { i++; arr[1] = i; }',
-    'set(8)',
-    'for (let i = 0; i < 1; i++) { arr[0]++; }',
-    'for (const value of arr) { arr[1] = value; }',
-    'console.log(arr, i)',
-  ].join('\n'))
+  const result = runCode(
+    [
+      'const i = 7',
+      'const arr = [1, 2]',
+      'if (true) { let i = 0; arr[i++] = 5; }',
+      'function set(i) { i++; arr[1] = i; }',
+      'set(8)',
+      'for (let i = 0; i < 1; i++) { arr[0]++; }',
+      'for (const value of arr) { arr[1] = value; }',
+      'console.log(arr, i)',
+    ].join('\n'),
+  )
   assert.equal(result.error, null)
   assert.deepEqual(result.output, ['[6,6] 7'])
   for (const code of [
@@ -250,23 +287,27 @@ test('内部可变绑定可遮蔽外层 const，const 对象属性仍可更新',
 })
 
 test('写入复用带副作用的对象与下标，沿用 JavaScript 左到右的求值顺序', () => {
-  const result = runCode([
-    'const arr = [10, 20, 30]',
-    'let i = 0',
-    'arr[i++] += i + 4',
-    'const old = arr[i++]++',
-    'arr[i++] = i',
-    'console.log(arr, i, old)',
-  ].join('\n'))
+  const result = runCode(
+    [
+      'const arr = [10, 20, 30]',
+      'let i = 0',
+      'arr[i++] += i + 4',
+      'const old = arr[i++]++',
+      'arr[i++] = i',
+      'console.log(arr, i, old)',
+    ].join('\n'),
+  )
   assert.equal(result.error, null)
   assert.deepEqual(result.output, ['[15,21,3] 3 20'])
-  assert.ok(result.frames.some(frame => frame.state.arr?.join(',') === '15,20,30'))
-  const nested = runCode([
-    'const holder = { data: [[1, 2], [3, 4]] }',
-    'let i = 0',
-    'holder.data[i++][0] *= 5',
-    'console.log(holder.data, i)',
-  ].join('\n'))
+  assert.ok(result.frames.some((frame) => frame.state.arr?.join(',') === '15,20,30'))
+  const nested = runCode(
+    [
+      'const holder = { data: [[1, 2], [3, 4]] }',
+      'let i = 0',
+      'holder.data[i++][0] *= 5',
+      'console.log(holder.data, i)',
+    ].join('\n'),
+  )
   assert.equal(nested.error, null)
   assert.deepEqual(nested.output, ['[[5,2],[3,4]] 1'])
 })
@@ -278,10 +319,14 @@ test('for...of 按轮写入数组元素并执行循环体，带副作用的目�
   assert.equal(plain.error, null)
   assert.deepEqual(plain.output, ['[4,8,12] 3 3'])
   for (const array of ['4,0,0', '4,8,0', '4,8,12']) {
-    assert.ok(plain.frames.some(frame => frame.state.arr?.join(',') === array), array)
+    assert.ok(
+      plain.frames.some((frame) => frame.state.arr?.join(',') === array),
+      array,
+    )
   }
-  const callback = runCode([...input, `[0].forEach(() => { ${statement} });`, 'console.log(data, i, runs)']
-    .join(';\n'))
+  const callback = runCode(
+    [...input, `[0].forEach(() => { ${statement} });`, 'console.log(data, i, runs)'].join(';\n'),
+  )
   assert.equal(callback.error, null)
   assert.deepEqual(callback.output, plain.output)
   const keys = runCode('const out = [""]\nfor (out[0] in {a: 1, b: 2}) {}\nconsole.log(out)')
@@ -290,38 +335,44 @@ test('for...of 按轮写入数组元素并执行循环体，带副作用的目�
 })
 
 test('逐帧函数和回调使用声明处绑定，调用处同名 const 保持原值', () => {
-  const result = runCode([
-    'let x = 0;',
-    'const arr = [0];',
-    'function set(value = x + 1) { arr[0] = x = value; return x; }',
-    '{ const x = 99; const first = set(); console.log(first, x); set(); }',
-    'const third = [0].map(() => set());',
-    'console.log(arr, x, third);',
-  ].join('\n'))
+  const result = runCode(
+    [
+      'let x = 0;',
+      'const arr = [0];',
+      'function set(value = x + 1) { arr[0] = x = value; return x; }',
+      '{ const x = 99; const first = set(); console.log(first, x); set(); }',
+      'const third = [0].map(() => set());',
+      'console.log(arr, x, third);',
+    ].join('\n'),
+  )
   assert.equal(result.error, null)
   assert.deepEqual(result.output, ['1 99', '[3] 3 [3]'])
-  const closures = runCode([
-    'const callbacks = [];',
-    'for (let i = 0; i < 3; i++) callbacks.push(() => i);',
-    'function counter(start) { let n = start; return () => ++n; }',
-    'const next = counter(4);',
-    'console.log(callbacks.map(f => f()), next(), next());',
-  ].join('\n'))
+  const closures = runCode(
+    [
+      'const callbacks = [];',
+      'for (let i = 0; i < 3; i++) callbacks.push(() => i);',
+      'function counter(start) { let n = start; return () => ++n; }',
+      'const next = counter(4);',
+      'console.log(callbacks.map(f => f()), next(), next());',
+    ].join('\n'),
+  )
   assert.equal(closures.error, null)
   assert.deepEqual(closures.output, ['[0,1,2] 5 6'])
 })
 
 test('catch 参数可修改且不泄漏，逐帧、回调和回调内循环均尊重外层常量', () => {
-  const result = runCode([
-    'const err = 1;',
-    'let clean = 0;',
-    'try { throw 2; } catch (err) { err++; console.log(err); }',
-    'const value = [0].map(() => {',
-    '  try { throw 2; } catch (err) { err++; return err; } finally { clean++; }',
-    '});',
-    'const perLoop = [0].map(() => { for (let err = 0; err < 1; err++) {} return err; });',
-    'console.log(value, err, clean, perLoop);',
-  ].join('\n'))
+  const result = runCode(
+    [
+      'const err = 1;',
+      'let clean = 0;',
+      'try { throw 2; } catch (err) { err++; console.log(err); }',
+      'const value = [0].map(() => {',
+      '  try { throw 2; } catch (err) { err++; return err; } finally { clean++; }',
+      '});',
+      'const perLoop = [0].map(() => { for (let err = 0; err < 1; err++) {} return err; });',
+      'console.log(value, err, clean, perLoop);',
+    ].join('\n'),
+  )
   assert.equal(result.error, null)
   assert.deepEqual(result.output, ['3', '[3] 1 1 [1]'])
 })
@@ -339,14 +390,16 @@ test('const 的数组、对象与嵌套解构写入会报错，合法解构仍�
       assert.deepEqual(result.output, [])
     }
   }
-  const legal = runCode([
-    'let a = 0, b = 0, rest = [];',
-    'const arr = [1, 2];',
-    '[arr[1], a] = arr;',
-    '({ b = 3 } = {});',
-    '[, ...rest] = [4, 5, 6];',
-    'console.log(arr, a, b, rest);',
-  ].join('\n'))
+  const legal = runCode(
+    [
+      'let a = 0, b = 0, rest = [];',
+      'const arr = [1, 2];',
+      '[arr[1], a] = arr;',
+      '({ b = 3 } = {});',
+      '[, ...rest] = [4, 5, 6];',
+      'console.log(arr, a, b, rest);',
+    ].join('\n'),
+  )
   assert.equal(legal.error, null)
   assert.deepEqual(legal.output, ['[1,1] 1 3 [5,6]'])
 })
@@ -386,23 +439,25 @@ test('普通函数在声明行之前可调用，仍逐帧进入函数体', () =>
 })
 
 test('函数提升适用于每次函数调用、回调和块，遵守遮蔽和初始化边界', () => {
-  const result = runCode([
-    '"use strict";',
-    'const arr = [];',
-    'function outer(value) {',
-    '  arr.push(inner());',
-    '  function inner() { return value + 1; }',
-    '}',
-    'outer(1);',
-    'outer(2);',
-    'const mapped = [3].map(value => {',
-    '  return inner();',
-    '  function inner() { return value + 1; }',
-    '});',
-    'arr.push(mapped[0]);',
-    '{ arr.push(inner()); function inner() { return 5; } }',
-    'console.log(arr, typeof inner);',
-  ].join('\n'))
+  const result = runCode(
+    [
+      '"use strict";',
+      'const arr = [];',
+      'function outer(value) {',
+      '  arr.push(inner());',
+      '  function inner() { return value + 1; }',
+      '}',
+      'outer(1);',
+      'outer(2);',
+      'const mapped = [3].map(value => {',
+      '  return inner();',
+      '  function inner() { return value + 1; }',
+      '});',
+      'arr.push(mapped[0]);',
+      '{ arr.push(inner()); function inner() { return 5; } }',
+      'console.log(arr, typeof inner);',
+    ].join('\n'),
+  )
   assert.equal(result.error, null)
   assert.deepEqual(result.output, ['[2,3,4,5] undefined'])
 
@@ -415,18 +470,20 @@ test('函数提升适用于每次函数调用、回调和块，遵守遮蔽和�
 })
 
 test('遇到声明语句时不会重绑已提升或后来被修改的函数', () => {
-  const result = runCode([
-    'const arr = [];',
-    'var f;',
-    'const first = f;',
-    'arr.push(f());',
-    'function f() { return 1; }',
-    'arr.push(first === f ? 1 : 0);',
-    'f = () => 3;',
-    'function f() { return 2; }',
-    'arr.push(f());',
-    'console.log(arr);',
-  ].join('\n'))
+  const result = runCode(
+    [
+      'const arr = [];',
+      'var f;',
+      'const first = f;',
+      'arr.push(f());',
+      'function f() { return 1; }',
+      'arr.push(first === f ? 1 : 0);',
+      'f = () => 3;',
+      'function f() { return 2; }',
+      'arr.push(f());',
+      'console.log(arr);',
+    ].join('\n'),
+  )
   assert.equal(result.error, null)
   assert.deepEqual(result.output, ['[2,1,3]'])
 })
@@ -447,7 +504,7 @@ test('非严格块在进入时可以调用，执行声明后才更新外层绑�
   const result = runCode(source)
   assert.equal(result.error, null)
   assert.deepEqual(result.output, ['undefined', 'undefined', '[7] 7'])
-  const publication = result.frames.find(frame => frame.line === 6)
+  const publication = result.frames.find((frame) => frame.line === 6)
   assert.match(publication?.desc, /写入外层绑定/)
 })
 
@@ -456,8 +513,14 @@ test('未执行的声明保持外层 undefined，已跳过的声明不覆盖现�
     ['if (false) { function f() { return 7; } } console.log(f);', ['undefined']],
     ['try { throw 1; function f() { return 7; } } catch (err) {} console.log(f);', ['undefined']],
     ['var f = 3; if (false) { function f() { return 7; } } console.log(f);', ['3']],
-    ['switch (1) { case 1: console.log(f()); break; case 2: function f() { return 7; } } console.log(f);', ['7', 'undefined']],
-    ['if (true) function f() { return 7; } else function g() { return 8; } console.log(f(), g);', ['7 undefined']],
+    [
+      'switch (1) { case 1: console.log(f()); break; case 2: function f() { return 7; } } console.log(f);',
+      ['7', 'undefined'],
+    ],
+    [
+      'if (true) function f() { return 7; } else function g() { return 8; } console.log(f(), g);',
+      ['7 undefined'],
+    ],
   ]
   for (const [source, expected] of cases) {
     const result = runCode(source)
@@ -468,14 +531,32 @@ test('未执行的声明保持外层 undefined，已跳过的声明不覆盖现�
 
 test('非严格块的外层绑定留在所属函数，参数与词法绑定不会被覆盖', () => {
   const cases = [
-    ['const a = [0].map(() => { if (true) { function f() { return 7; } } return f(); }); console.log(a, typeof f);', ['[7] undefined']],
-    ['function g() { let n = 3; var f = 1; { function f() { return n + 4; } } return f(); } const v = g(); console.log(v, typeof f);', ['7 undefined']],
+    [
+      'const a = [0].map(() => { if (true) { function f() { return 7; } } return f(); }); console.log(a, typeof f);',
+      ['[7] undefined'],
+    ],
+    [
+      'function g() { let n = 3; var f = 1; { function f() { return n + 4; } } return f(); } const v = g(); console.log(v, typeof f);',
+      ['7 undefined'],
+    ],
     ['function g(f) { { function f() { return 7; } } return f; } console.log(g(5));', ['5']],
     ['const f = 3; { function f() { return 7; } console.log(f()); } console.log(f);', ['7', '3']],
-    ['{ let f = 3; { function f() { return 7; } } console.log(f); } console.log(typeof f);', ['3', 'undefined']],
-    ['for (let f of [3]) { { function f() { return 7; } } console.log(f); } console.log(typeof f);', ['3', 'undefined']],
-    ['try { throw 3; } catch (f) { { function f() { return 7; } } console.log(f); } console.log(f());', ['3', '7']],
-    ['try { throw {f: 3}; } catch ({f}) { { function f() { return 7; } } console.log(f); } console.log(typeof f);', ['3', 'undefined']],
+    [
+      '{ let f = 3; { function f() { return 7; } } console.log(f); } console.log(typeof f);',
+      ['3', 'undefined'],
+    ],
+    [
+      'for (let f of [3]) { { function f() { return 7; } } console.log(f); } console.log(typeof f);',
+      ['3', 'undefined'],
+    ],
+    [
+      'try { throw 3; } catch (f) { { function f() { return 7; } } console.log(f); } console.log(f());',
+      ['3', '7'],
+    ],
+    [
+      'try { throw {f: 3}; } catch ({f}) { { function f() { return 7; } } console.log(f); } console.log(typeof f);',
+      ['3', 'undefined'],
+    ],
     ['{ f = () => 9; function f() { return 7; } } console.log(f());', ['9']],
   ]
   for (const [source, expected] of cases) {
@@ -487,10 +568,22 @@ test('非严格块的外层绑定留在所属函数，参数与词法绑定不�
 
 test('严格脚本、带指令的函数和继承严格模式的回调均保留块级作用域', () => {
   const cases = [
-    ['"use strict"; { console.log(f()); function f() { return 7; } } console.log(typeof f);', ['7', 'undefined']],
-    ['function g() { "use strict"; { function f() { return 7; } } return typeof f; } console.log(g());', ['undefined']],
-    ['"use strict"; const a = [0].map(() => { { function f() { return 7; } } return typeof f; }); console.log(a);', ['["undefined"]']],
-    ['class Demo { run() { { function f() { return 7; } } return typeof f; } } const d = new Demo(); console.log(d.run());', ['undefined']],
+    [
+      '"use strict"; { console.log(f()); function f() { return 7; } } console.log(typeof f);',
+      ['7', 'undefined'],
+    ],
+    [
+      'function g() { "use strict"; { function f() { return 7; } } return typeof f; } console.log(g());',
+      ['undefined'],
+    ],
+    [
+      '"use strict"; const a = [0].map(() => { { function f() { return 7; } } return typeof f; }); console.log(a);',
+      ['["undefined"]'],
+    ],
+    [
+      'class Demo { run() { { function f() { return 7; } } return typeof f; } } const d = new Demo(); console.log(d.run());',
+      ['undefined'],
+    ],
   ]
   for (const [source, expected] of cases) {
     const result = runCode(source)

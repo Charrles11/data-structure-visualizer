@@ -77,7 +77,7 @@ const cells = computed(() =>
       blank: emp.value.has(i),
       moving: moved.value.has(props.state?.elementIds?.[i]),
     }
-  })
+  }),
 )
 
 const markers = computed(() => {
@@ -107,30 +107,43 @@ function barHeight(cell) {
   return Math.max(2, (Math.abs(Number(cell.v) || 0) / maxVal.value) * 260)
 }
 
-watch(() => props.motion, (motion, _previous, onCleanup) => {
-  if (!motion || !itemLayer.value) return
-  const moves = props.change?.moves ?? []
-  const elements = new Map([...itemLayer.value.querySelectorAll('[data-sort-item]')]
-    .map((element) => [element.dataset.sortItem, element]))
-  const animations = []
+watch(
+  () => props.motion,
+  (motion, _previous, onCleanup) => {
+    if (!motion || !itemLayer.value) return
+    const moves = props.change?.moves ?? []
+    const elements = new Map(
+      [...itemLayer.value.querySelectorAll('[data-sort-item]')].map((element) => [
+        element.dataset.sortItem,
+        element,
+      ]),
+    )
+    const animations = []
 
-  for (const move of moves) {
-    const node = elements.get(String(move.id))
-    if (!node?.animate) continue
-    const offset = (move.from - move.to) * layout.value.slot
-    const height = Math.min(66, 30 + Math.abs(offset) * .08)
-    const lift = offset < 0 ? -height : height * .55
-    animations.push(node.animate([
-      { transform: `translateX(${offset}px)` },
-      { transform: `translate(${offset * .8}px, ${lift * .7}px)`, offset: .25 },
-      { transform: `translate(${offset / 2}px, ${lift}px)`, offset: .5 },
-      { transform: `translate(${offset * .2}px, ${lift * .7}px)`, offset: .75 },
-      { transform: 'translate(0)' },
-    ], { duration: motion.duration, easing: 'ease-in-out' }))
-  }
+    for (const move of moves) {
+      const node = elements.get(String(move.id))
+      if (!node?.animate) continue
+      const offset = (move.from - move.to) * layout.value.slot
+      const height = Math.min(66, 30 + Math.abs(offset) * 0.08)
+      const lift = offset < 0 ? -height : height * 0.55
+      animations.push(
+        node.animate(
+          [
+            { transform: `translateX(${offset}px)` },
+            { transform: `translate(${offset * 0.8}px, ${lift * 0.7}px)`, offset: 0.25 },
+            { transform: `translate(${offset / 2}px, ${lift}px)`, offset: 0.5 },
+            { transform: `translate(${offset * 0.2}px, ${lift * 0.7}px)`, offset: 0.75 },
+            { transform: 'translate(0)' },
+          ],
+          { duration: motion.duration, easing: 'ease-in-out' },
+        ),
+      )
+    }
 
-  onCleanup(() => animations.forEach((animation) => animation.cancel()))
-}, { flush: 'post' })
+    onCleanup(() => animations.forEach((animation) => animation.cancel()))
+  },
+  { flush: 'post' },
+)
 
 /* 栈 / 队列的边界框 */
 const frame = computed(() => {
@@ -145,18 +158,51 @@ const frame = computed(() => {
 </script>
 
 <template>
-  <svg v-if="arr.length" class="cv" :viewBox="`0 0 ${VB_W} ${VB_H}`" preserveAspectRatio="xMidYMid meet">
+  <svg
+    v-if="arr.length"
+    class="cv"
+    :viewBox="`0 0 ${VB_W} ${VB_H}`"
+    preserveAspectRatio="xMidYMid meet"
+  >
     <!-- 提示 -->
     <text v-if="state?.note" :x="VB_W / 2" y="46" class="cv__note">{{ state.note }}</text>
 
     <!-- 柱状图模式 -->
     <g v-if="bars" ref="itemLayer">
-      <g v-for="c in cells" :key="c.id ?? `slot-${c.i}`" :data-sort-item="c.id" :class="{ 'is-excluded': state?.excluded?.includes(c.i) }">
-        <rect v-if="!c.blank" :x="c.x" :y="c.baseY - barHeight(c)" :width="c.boxW" :height="barHeight(c)"
-          rx="3" class="cv__bar" :class="{ 'is-on': c.on, 'is-hot': c.hot, 'is-done': c.done, 'is-moved': c.moving }" />
-        <text v-if="!c.blank" :x="c.cx" :y="c.baseY - barHeight(c) - 10" class="cv__barnum"
-          :class="{ 'is-on': c.on || c.hot || c.moving }">{{ c.v }}</text>
-        <rect v-else :x="c.x" :y="c.baseY - 20" :width="c.boxW" height="20" rx="3" class="cv__bar-slot" />
+      <g
+        v-for="c in cells"
+        :key="c.id ?? `slot-${c.i}`"
+        :data-sort-item="c.id"
+        :class="{ 'is-excluded': state?.excluded?.includes(c.i) }"
+      >
+        <rect
+          v-if="!c.blank"
+          :x="c.x"
+          :y="c.baseY - barHeight(c)"
+          :width="c.boxW"
+          :height="barHeight(c)"
+          rx="3"
+          class="cv__bar"
+          :class="{ 'is-on': c.on, 'is-hot': c.hot, 'is-done': c.done, 'is-moved': c.moving }"
+        />
+        <text
+          v-if="!c.blank"
+          :x="c.cx"
+          :y="c.baseY - barHeight(c) - 10"
+          class="cv__barnum"
+          :class="{ 'is-on': c.on || c.hot || c.moving }"
+        >
+          {{ c.v }}
+        </text>
+        <rect
+          v-else
+          :x="c.x"
+          :y="c.baseY - 20"
+          :width="c.boxW"
+          height="20"
+          rx="3"
+          class="cv__bar-slot"
+        />
       </g>
       <text v-for="c in cells" :key="'bx' + c.i" :x="c.cx" :y="c.baseY + 20" class="cv__idx">
         {{ c.i }}
@@ -167,8 +213,15 @@ const frame = computed(() => {
     <g v-if="state.buffer" class="merge-buffer">
       <text :x="layout.startX - 14" y="476" class="cv__val">B</text>
       <g v-for="cell in cells" :key="cell.i">
-        <rect :x="cell.x" y="442" :width="cell.boxW" height="78" rx="8" class="cv__cell"
-          :class="{ 'is-on': state.bufferSlot === cell.i }" />
+        <rect
+          :x="cell.x"
+          y="442"
+          :width="cell.boxW"
+          height="78"
+          rx="8"
+          class="cv__cell"
+          :class="{ 'is-on': state.bufferSlot === cell.i }"
+        />
         <template v-if="state.buffer[cell.i]">
           <text :x="cell.cx" y="474" class="cv__val">{{ state.buffer[cell.i].value }}</text>
           <text :x="cell.cx" y="501" class="cv__idx">原 {{ state.buffer[cell.i].origin }}</text>
@@ -178,7 +231,12 @@ const frame = computed(() => {
 
     <!-- 方格模式 -->
     <g v-if="!bars" ref="itemLayer">
-      <g v-for="c in cells" :key="c.id ?? `slot-${c.i}`" :data-sort-item="c.id" :class="{ 'is-excluded': state?.excluded?.includes(c.i) }">
+      <g
+        v-for="c in cells"
+        :key="c.id ?? `slot-${c.i}`"
+        :data-sort-item="c.id"
+        :class="{ 'is-excluded': state?.excluded?.includes(c.i) }"
+      >
         <rect
           :x="c.x"
           :y="c.baseY - c.boxH / 2"
@@ -186,13 +244,27 @@ const frame = computed(() => {
           :height="c.boxH"
           :rx="c.boxH > 70 ? 6 : 3"
           class="cv__cell"
-          :class="{ 'is-on': c.on, 'is-hot': c.hot, 'is-done': c.done, 'is-blank': c.blank, 'is-moved': c.moving }"
+          :class="{
+            'is-on': c.on,
+            'is-hot': c.hot,
+            'is-done': c.done,
+            'is-blank': c.blank,
+            'is-moved': c.moving,
+          }"
         />
         <text v-if="!c.blank" :x="c.cx" :y="c.baseY + 8" class="cv__val">
           {{ c.v }}
         </text>
       </g>
-      <text v-for="c in cells" :key="'cx' + c.i" :x="c.cx" :y="c.baseY + c.boxH / 2 + 26" class="cv__idx">{{ c.i }}</text>
+      <text
+        v-for="c in cells"
+        :key="'cx' + c.i"
+        :x="c.cx"
+        :y="c.baseY + c.boxH / 2 + 26"
+        class="cv__idx"
+      >
+        {{ c.i }}
+      </text>
     </g>
 
     <!-- 指针标记 -->
@@ -209,13 +281,28 @@ const frame = computed(() => {
 
     <!-- 栈 / 队列外壳 -->
     <g v-if="frame">
-      <text v-if="frame.stackTop !== null" :x="cells[frame.stackTop]?.cx ?? 0" :y="layout.baseY - layout.boxH / 2 - 14" class="cv__badge">
+      <text
+        v-if="frame.stackTop !== null"
+        :x="cells[frame.stackTop]?.cx ?? 0"
+        :y="layout.baseY - layout.boxH / 2 - 14"
+        class="cv__badge"
+      >
         top
       </text>
-      <text v-if="frame.front !== null" :x="cells[frame.front]?.cx ?? 0" :y="layout.baseY + 96" class="cv__badge tone-gold">
+      <text
+        v-if="frame.front !== null"
+        :x="cells[frame.front]?.cx ?? 0"
+        :y="layout.baseY + 96"
+        class="cv__badge tone-gold"
+      >
         front
       </text>
-      <text v-if="frame.rear !== null" :x="cells[frame.rear]?.cx ?? VB_W - 52" :y="layout.baseY + 118" class="cv__badge tone-cyan">
+      <text
+        v-if="frame.rear !== null"
+        :x="cells[frame.rear]?.cx ?? VB_W - 52"
+        :y="layout.baseY + 118"
+        class="cv__badge tone-cyan"
+      >
         {{ frame.rear === cells.length ? 'rear=' + frame.rear : 'rear' }}
       </text>
     </g>
@@ -226,11 +313,26 @@ const frame = computed(() => {
       <text x="135" y="102" class="cv__ghostText">{{ state.ghostText }}</text>
     </g>
     <g v-if="interactive" class="slots">
-      <g v-for="c in cells" :key="c.i" :data-array-index="c.i" role="button" tabindex="0"
+      <g
+        v-for="c in cells"
+        :key="c.i"
+        :data-array-index="c.i"
+        role="button"
+        tabindex="0"
         :aria-label="(prediction ? '预测基准归位到下标 ' : '查看数组下标 ') + c.i + '，值 ' + c.v"
-        :aria-pressed="selection === c.i" @click="pick(c.i)" @keydown.enter.prevent="pick(c.i)" @keydown.space.stop.prevent="pick(c.i)">
-        <rect :x="c.x - 4" :y="bars ? 94 : c.baseY - c.boxH / 2 - 8" :width="c.boxW + 8"
-          :height="bars ? 332 : c.boxH + 40" rx="10" class="slot-hit" />
+        :aria-pressed="selection === c.i"
+        @click="pick(c.i)"
+        @keydown.enter.prevent="pick(c.i)"
+        @keydown.space.stop.prevent="pick(c.i)"
+      >
+        <rect
+          :x="c.x - 4"
+          :y="bars ? 94 : c.baseY - c.boxH / 2 - 8"
+          :width="c.boxW + 8"
+          :height="bars ? 332 : c.boxH + 40"
+          rx="10"
+          class="slot-hit"
+        />
       </g>
     </g>
   </svg>
@@ -241,9 +343,22 @@ const frame = computed(() => {
 </template>
 
 <style scoped>
-.slot-hit { fill: transparent; stroke: transparent; cursor: pointer; vector-effect: non-scaling-stroke; }
-.slots g:hover rect, .slots g:focus-visible rect { stroke: var(--cv-ink-75); stroke-dasharray: 4 3; }
-.slots g[aria-pressed=true] rect { fill: var(--cv-fill-09); stroke: var(--cv-cyan); stroke-width: 2.5; }
+.slot-hit {
+  fill: transparent;
+  stroke: transparent;
+  cursor: pointer;
+  vector-effect: non-scaling-stroke;
+}
+.slots g:hover rect,
+.slots g:focus-visible rect {
+  stroke: var(--cv-ink-75);
+  stroke-dasharray: 4 3;
+}
+.slots g[aria-pressed='true'] rect {
+  fill: var(--cv-fill-09);
+  stroke: var(--cv-cyan);
+  stroke-width: 2.5;
+}
 .cv {
   width: 100%;
   height: 100%;
@@ -256,13 +371,17 @@ const frame = computed(() => {
   text-anchor: middle;
 }
 
-.is-excluded { opacity: 0.45; }
+.is-excluded {
+  opacity: 0.45;
+}
 
 .cv__cell {
   fill: var(--cv-fill-09);
   stroke: var(--cv-ink-55);
   stroke-width: 1.2;
-  transition: fill 0.22s ease, stroke 0.22s ease;
+  transition:
+    fill 0.22s ease,
+    stroke 0.22s ease;
 }
 
 .cv__cell.is-on {
@@ -275,7 +394,10 @@ const frame = computed(() => {
   stroke: var(--cv-amber);
 }
 
-.cv__cell.is-moved { stroke: var(--cv-emph-stroke); stroke-width: 2; }
+.cv__cell.is-moved {
+  stroke: var(--cv-emph-stroke);
+  stroke-width: 2;
+}
 
 .cv__cell.is-done {
   fill: var(--cv-green-soft);

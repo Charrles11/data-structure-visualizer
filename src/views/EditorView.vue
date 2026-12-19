@@ -8,13 +8,7 @@
  * 只用浏览器本地执行，代码不外传；步数封顶 900 步，死循环会自己停。
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import {
-  Play,
-  ChevronDown,
-  Terminal,
-  CircleAlert,
-  Eraser,
-} from 'lucide-vue-next'
+import { Play, ChevronDown, Terminal, CircleAlert, Eraser } from 'lucide-vue-next'
 import VisualCanvas from '@/components/VisualCanvas.vue'
 import FrameVariables from '@/components/FrameVariables.vue'
 import { nextMatch } from '@/workbench/inspection'
@@ -24,7 +18,12 @@ import { samples, defaultSample } from '@/data/editorSamples'
 import { usePlayerStore } from '@/stores/player'
 import { useUiStore } from '@/stores/ui'
 import {
-  DRAFT_KEY, LAST_SUCCESS_KEY, MAX_SOURCE_LENGTH, isSampleSource, loadEditorSource, saveEditorSource,
+  DRAFT_KEY,
+  LAST_SUCCESS_KEY,
+  MAX_SOURCE_LENGTH,
+  isSampleSource,
+  loadEditorSource,
+  saveEditorSource,
 } from '@/editor/editorDraft'
 
 const player = usePlayerStore()
@@ -38,15 +37,20 @@ const draftStatus = ref(loadedDraft.status)
 const successStatus = ref(loadedSuccess.status === 'ok' ? 'saved' : loadedSuccess.status)
 const canRestoreSuccess = computed(() => lastSuccess.value && code.value !== lastSuccess.value.code)
 const storageMessage = computed(() => {
-  if (code.value.length > MAX_SOURCE_LENGTH) return '草稿超过 32,768 字符，当前内容未保存。请复制备份。'
+  if (code.value.length > MAX_SOURCE_LENGTH)
+    return '草稿超过 32,768 字符，当前内容未保存。请复制备份。'
   if (draftStatus.value === 'unavailable' || successStatus.value === 'unavailable') {
     return '浏览器存储不可用或已满。请复制需要保留的代码。'
   }
-  if (successStatus.value === 'too-large') return '上次成功运行的代码超过保存上限，关闭页面后无法恢复本次成功记录。'
+  if (successStatus.value === 'too-large')
+    return '上次成功运行的代码超过保存上限，关闭页面后无法恢复本次成功记录。'
   return draftStatus.value === 'invalid' ? '本地草稿无法读取，已打开默认示例。' : ''
 })
 let draftTimer = null
-const selectedSample = computed(() => samples.find((sample) => sample.id === sampleId.value && sample.code === code.value)?.id ?? '')
+const selectedSample = computed(
+  () =>
+    samples.find((sample) => sample.id === sampleId.value && sample.code === code.value)?.id ?? '',
+)
 const undoDraft = ref(null)
 const diagnostic = ref(null)
 const diagnosticHeading = ref(null)
@@ -57,7 +61,9 @@ const dirty = computed(() => renderedCode.value !== null && code.value !== rende
 const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
 const systemReducedMotion = ref(motionQuery.matches)
 const reducedMotion = computed(() => systemReducedMotion.value || ui.reduceMotion)
-const updateMotion = (event) => { systemReducedMotion.value = event.matches }
+const updateMotion = (event) => {
+  systemReducedMotion.value = event.matches
+}
 
 const taEl = ref(null)
 const preEl = ref(null)
@@ -68,14 +74,18 @@ const gutterEl = ref(null)
 const narrow = ref(false)
 const pane = ref('code')
 let mq = null
-const onMq = () => { narrow.value = Boolean(mq?.matches) }
+const onMq = () => {
+  narrow.value = Boolean(mq?.matches)
+}
 
 const lines = computed(() => code.value.split('\n'))
 const lineCount = computed(() => lines.value.length)
 const curLine = computed(() => (!dirty.value && player.frames.length ? player.currentLine : -1))
 const logs = computed(() => player.frame?.output || [])
 const hasArray = computed(() => Boolean(player.frame?.hasArray))
-const tracedLines = computed(() => new Set(dirty.value ? [] : player.frames.map(frame => frame.line)))
+const tracedLines = computed(
+  () => new Set(dirty.value ? [] : player.frames.map((frame) => frame.line)),
+)
 function onLineChange(event) {
   visitLine(Number(event.target.value))
   event.target.value = ''
@@ -83,7 +93,7 @@ function onLineChange(event) {
 
 function visitLine(line) {
   if (!tracedLines.value.has(line)) return
-  const index = nextMatch(player.frames, player.cursor, frame => frame.line === line)
+  const index = nextMatch(player.frames, player.cursor, (frame) => frame.line === line)
   if (index >= 0) {
     player.seek(index)
     pane.value = 'result'
@@ -98,13 +108,13 @@ function inspectLastFrame() {
 /* ---------------- 语法高亮（够用的极简分词，不引第三方） ---------------- */
 const KW = new Set(
   'let const var function return if else for while do break continue new typeof instanceof in of class extends this null undefined true false try catch throw switch case default delete void'.split(
-    ' '
-  )
+    ' ',
+  ),
 )
 const BUILTIN = new Set(
   'Math console Array Object String Number Boolean JSON Map Set Promise parseInt parseFloat isNaN push pop shift unshift splice slice concat join reverse sort map filter reduce forEach indexOf includes length charCodeAt split'.split(
-    ' '
-  )
+    ' ',
+  ),
 )
 
 function tokenize(line) {
@@ -167,8 +177,12 @@ function tokenize(line) {
 
 const rows = computed(() =>
   lines.value.map((text, i) => ({
-    i, text, tokens: tokenize(text), on: i === curLine.value, error: diagnostic.value?.error && i + 1 === diagnostic.value.line,
-  }))
+    i,
+    text,
+    tokens: tokenize(text),
+    on: i === curLine.value,
+    error: diagnostic.value?.error && i + 1 === diagnostic.value.line,
+  })),
 )
 
 /* ---------------- 运行 ---------------- */
@@ -184,17 +198,33 @@ function run() {
       renderedCode.value = source.code
       player.loadFrames(res.frames, res.codeLines)
     }
-    diagnostic.value = { label: message, hint, line, column, detail: res.error, error: true, partialFrames }
+    diagnostic.value = {
+      label: message,
+      hint,
+      line,
+      column,
+      detail: res.error,
+      error: true,
+      partialFrames,
+    }
     pane.value = 'code'
     nextTick(() => diagnosticHeading.value?.focus())
     return
   }
 
   diagnostic.value = res.truncated
-    ? { label: `已到 ${MAX_STEPS} 步上限`, hint: '可播放已生成的帧。减少循环次数或检查循环结束条件后再运行。', line: res.limitLine }
+    ? {
+        label: `已到 ${MAX_STEPS} 步上限`,
+        hint: '可播放已生成的帧。减少循环次数或检查循环结束条件后再运行。',
+        line: res.limitLine,
+      }
     : null
-  if (!res.truncated && (lastSuccess.value?.code !== source.code ||
-      lastSuccess.value?.sampleId !== source.sampleId || successStatus.value !== 'saved')) {
+  if (
+    !res.truncated &&
+    (lastSuccess.value?.code !== source.code ||
+      lastSuccess.value?.sampleId !== source.sampleId ||
+      successStatus.value !== 'saved')
+  ) {
     lastSuccess.value = source
     successStatus.value = saveEditorSource(LAST_SUCCESS_KEY, source)
   }
@@ -267,13 +297,22 @@ function revealPosition(field, position) {
   const style = getComputedStyle(field)
   const mirror = document.createElement('div')
   Object.assign(mirror.style, {
-    position: 'fixed', visibility: 'hidden', left: '-10000px', top: '0',
-    width: `${field.clientWidth}px`, boxSizing: 'border-box', padding: style.padding,
-    font: style.font, whiteSpace: style.whiteSpace, wordBreak: style.wordBreak,
-    overflowWrap: style.overflowWrap, tabSize: style.tabSize,
+    position: 'fixed',
+    visibility: 'hidden',
+    left: '-10000px',
+    top: '0',
+    width: `${field.clientWidth}px`,
+    boxSizing: 'border-box',
+    padding: style.padding,
+    font: style.font,
+    whiteSpace: style.whiteSpace,
+    wordBreak: style.wordBreak,
+    overflowWrap: style.overflowWrap,
+    tabSize: style.tabSize,
   })
   const marker = document.createElement('span')
-  marker.textContent = field.value[position] === '\n' ? '\u200b' : field.value[position] ?? '\u200b'
+  marker.textContent =
+    field.value[position] === '\n' ? '\u200b' : (field.value[position] ?? '\u200b')
   const after = field.value[position] === '\n' ? position : position + 1
   mirror.append(field.value.slice(0, position), marker, field.value.slice(after))
   document.body.append(mirror)
@@ -309,8 +348,15 @@ let tabExits = false
 
 /* 全局快捷键：不在输入框里时接管方向键与空格 */
 function onGlobalKey(e) {
-  if (confirmDialog.value?.open || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey
-      || e.target?.closest?.('input, textarea, select, button, a, summary, [contenteditable]')) return
+  if (
+    confirmDialog.value?.open ||
+    e.defaultPrevented ||
+    e.altKey ||
+    e.ctrlKey ||
+    e.metaKey ||
+    e.target?.closest?.('input, textarea, select, button, a, summary, [contenteditable]')
+  )
+    return
   if (e.key === 'ArrowRight') {
     player.stepForward()
     e.preventDefault()
@@ -340,15 +386,23 @@ function flushDraft() {
   draftStatus.value = saveEditorSource(DRAFT_KEY, { code: code.value, sampleId: sampleId.value })
 }
 
-watch([code, sampleId], () => {
-  clearTimeout(draftTimer)
-  draftTimer = setTimeout(flushDraft, 350)
-}, { flush: 'sync' })
-watch(code, () => {
-  diagnostic.value = null
-  player.pause()
-  nextTick(syncScroll)
-}, { flush: 'sync' })
+watch(
+  [code, sampleId],
+  () => {
+    clearTimeout(draftTimer)
+    draftTimer = setTimeout(flushDraft, 350)
+  },
+  { flush: 'sync' },
+)
+watch(
+  code,
+  () => {
+    diagnostic.value = null
+    player.pause()
+    nextTick(syncScroll)
+  },
+  { flush: 'sync' },
+)
 
 onMounted(() => {
   window.addEventListener('keydown', onGlobalKey)
@@ -391,7 +445,12 @@ onBeforeUnmount(() => {
           <ChevronDown :size="14" class="ed__picker-ico" />
         </div>
 
-        <button class="ed__btn ed__btn--ghost" type="button" :disabled="!code" @click="requestReplacement({ code: '', sampleId })">
+        <button
+          class="ed__btn ed__btn--ghost"
+          type="button"
+          :disabled="!code"
+          @click="requestReplacement({ code: '', sampleId })"
+        >
           <Eraser :size="15" />
           <span>清空</span>
         </button>
@@ -406,16 +465,40 @@ onBeforeUnmount(() => {
     <div class="ed__status">
       <div v-if="narrow" class="ed__tabs" role="group" aria-label="代码实验视图">
         <button type="button" :aria-pressed="pane === 'code'" @click="pane = 'code'">代码</button>
-        <button type="button" :aria-pressed="pane === 'result'" @click="pane = 'result'">结果</button>
+        <button type="button" :aria-pressed="pane === 'result'" @click="pane = 'result'">
+          结果
+        </button>
       </div>
-      <span role="status">{{ dirty ? '代码已改，重新运行后更新结果' : player.total ? `已生成 ${player.total} 帧` : '运行后可单步查看结果' }}</span>
-      <button v-if="undoDraft" type="button" class="ed__text-action" @click="restoreDraft">撤销替换</button>
-      <button v-if="canRestoreSuccess" type="button" class="ed__text-action" @click="restoreSuccess">回到上次能运行的代码</button>
-      <span v-if="storageMessage" class="ed__storage-message" role="status">{{ storageMessage }}</span>
+      <span role="status">{{
+        dirty
+          ? '代码已改，重新运行后更新结果'
+          : player.total
+            ? `已生成 ${player.total} 帧`
+            : '运行后可单步查看结果'
+      }}</span>
+      <button v-if="undoDraft" type="button" class="ed__text-action" @click="restoreDraft">
+        撤销替换
+      </button>
+      <button
+        v-if="canRestoreSuccess"
+        type="button"
+        class="ed__text-action"
+        @click="restoreSuccess"
+      >
+        回到上次能运行的代码
+      </button>
+      <span v-if="storageMessage" class="ed__storage-message" role="status">{{
+        storageMessage
+      }}</span>
     </div>
 
     <div class="ed__main" :class="{ 'ed__main--diagnostic': diagnostic }">
-      <section v-if="diagnostic" class="ed__diagnostic" :class="{ 'is-error': diagnostic.error }" aria-label="运行反馈">
+      <section
+        v-if="diagnostic"
+        class="ed__diagnostic"
+        :class="{ 'is-error': diagnostic.error }"
+        aria-label="运行反馈"
+      >
         <h2 ref="diagnosticHeading" tabindex="-1">
           <CircleAlert :size="15" aria-hidden="true" /> {{ diagnostic.label }}
           <span v-if="diagnostic.line"> · 第 {{ diagnostic.line }} 行</span>
@@ -423,8 +506,22 @@ onBeforeUnmount(() => {
         </h2>
         <p>{{ diagnostic.hint }}</p>
         <p v-if="diagnostic.partialFrames">已保留出错前的执行轨迹，可在结果区继续单步查看。</p>
-        <button v-if="diagnostic.partialFrames && !dirty" type="button" class="ed__text-action" @click="inspectLastFrame">查看出错前一步</button>
-        <button v-if="diagnostic.line" type="button" class="ed__text-action" @click="locateDiagnostic">定位到代码</button>
+        <button
+          v-if="diagnostic.partialFrames && !dirty"
+          type="button"
+          class="ed__text-action"
+          @click="inspectLastFrame"
+        >
+          查看出错前一步
+        </button>
+        <button
+          v-if="diagnostic.line"
+          type="button"
+          class="ed__text-action"
+          @click="locateDiagnostic"
+        >
+          定位到代码
+        </button>
         <details v-if="diagnostic.detail && diagnostic.label !== '代码是空的'">
           <summary>查看原始错误</summary>
           <code>{{ diagnostic.detail }}</code>
@@ -435,10 +532,20 @@ onBeforeUnmount(() => {
         <div class="ed__file">
           <span class="ed__dot" />
           <strong>main.js</strong>
-          <select v-if="tracedLines.size" aria-label="跳至执行行" class="line-picker"
-            @change="onLineChange">
+          <select
+            v-if="tracedLines.size"
+            aria-label="跳至执行行"
+            class="line-picker"
+            @change="onLineChange"
+          >
             <option value="" disabled selected>跳至执行行</option>
-            <option v-for="i in [...tracedLines].filter(i => i >= 0).sort((a,b) => a-b)" :key="i" :value="i">第 {{ i+1 }} 行</option>
+            <option
+              v-for="i in [...tracedLines].filter((i) => i >= 0).sort((a, b) => a - b)"
+              :key="i"
+              :value="i"
+            >
+              第 {{ i + 1 }} 行
+            </option>
           </select>
           <span class="ed__file-meta">{{ lineCount }} 行</span>
         </div>
@@ -446,8 +553,14 @@ onBeforeUnmount(() => {
         <div class="ed__editor">
           <div v-if="!narrow" class="ed__gutter">
             <div ref="gutterEl" class="ed__gutter-inner">
-              <span v-for="r in rows" :key="r.i" :class="{ 'is-on': r.on, 'is-error': r.error, executable:tracedLines.has(r.i) }"
-                :title="tracedLines.has(r.i) ? '跳至该行下次执行' : undefined" @click="visitLine(r.i)">{{ r.i + 1 }}</span>
+              <span
+                v-for="r in rows"
+                :key="r.i"
+                :class="{ 'is-on': r.on, 'is-error': r.error, executable: tracedLines.has(r.i) }"
+                :title="tracedLines.has(r.i) ? '跳至该行下次执行' : undefined"
+                @click="visitLine(r.i)"
+                >{{ r.i + 1 }}</span
+              >
             </div>
           </div>
 
@@ -481,58 +594,88 @@ onBeforeUnmount(() => {
       </section>
 
       <!-- 右：动画（视图卡 + 信息卡，两块，不是四个薄片） -->
-      <section v-show="!narrow || pane === 'result'" class="ed__pane ed__pane--viz" :class="{ 'is-reduced': reducedMotion }">
+      <section
+        v-show="!narrow || pane === 'result'"
+        class="ed__pane ed__pane--viz"
+        :class="{ 'is-reduced': reducedMotion }"
+      >
         <div class="ed__view">
-        <div class="ed__canvas">
-          <VisualCanvas v-if="player.total" kind="array" :state="player.canvasState" />
+          <div class="ed__canvas">
+            <VisualCanvas v-if="player.total" kind="array" :state="player.canvasState" />
 
-          <p v-if="player.description" class="ed__desc">
-            <span class="ed__desc-idx">{{ player.cursor + 1 }}</span>{{ player.description }}
-          </p>
+            <p v-if="player.description" class="ed__desc">
+              <span class="ed__desc-idx">{{ player.cursor + 1 }}</span>{{ player.description }}
+            </p>
 
-          <div v-if="!player.frames.length" class="ed__blank">
-            <p>点击「运行代码」生成执行步骤</p>
+            <div v-if="!player.frames.length" class="ed__blank">
+              <p>点击「运行代码」生成执行步骤</p>
+            </div>
+            <div v-else-if="!hasArray" class="ed__noarr">
+              这一帧里没有数组变量，下方「变量」条看标量变化
+            </div>
           </div>
-          <div v-else-if="!hasArray" class="ed__noarr">
-            这一帧里没有数组变量，下方「变量」条看标量变化
-          </div>
-
-        </div>
         </div>
 
         <div class="ed__info">
           <FrameVariables v-if="!dirty" :narrow="narrow" :reduced="reducedMotion" />
 
-        <div class="ed__console">
-          <header>
-            <Terminal :size="14" />
-            <span>console 输出</span>
-            <em>{{ logs.length }}</em>
-          </header>
-          <div class="ed__log">
-            <div v-if="!logs.length" class="ed__log-empty">
-              <span class="ed__log-kicker">console 还没有输出</span>
-              <p>程序里加一行 <code>console.log(arr)</code>，每一帧的值会打印到这里。</p>
-              <p class="ed__log-tip">当前共 {{ player.frames.length }} 帧 · {{ player.code.length }} 行代码</p>
+          <div class="ed__console">
+            <header>
+              <Terminal :size="14" />
+              <span>console 输出</span>
+              <em>{{ logs.length }}</em>
+            </header>
+            <div class="ed__log">
+              <div v-if="!logs.length" class="ed__log-empty">
+                <span class="ed__log-kicker">console 还没有输出</span>
+                <p>程序里加一行 <code>console.log(arr)</code>，每一帧的值会打印到这里。</p>
+                <p class="ed__log-tip">
+                  当前共 {{ player.frames.length }} 帧 · {{ player.code.length }} 行代码
+                </p>
+              </div>
+              <p v-for="(l, i) in logs" :key="i" class="ed__log-line">
+                <span class="ed__log-i">{{ i + 1 }}</span>{{ l }}
+              </p>
             </div>
-            <p v-for="(l, i) in logs" :key="i" class="ed__log-line">
-              <span class="ed__log-i">{{ i + 1 }}</span>{{ l }}
-            </p>
           </div>
-        </div>
         </div>
       </section>
     </div>
-    <PlayerControls v-if="player.total" docked :reduced-motion="reducedMotion"
-      :system-reduced-motion="systemReducedMotion" @reduce="ui.setReducedMotion" />
+    <PlayerControls
+      v-if="player.total"
+      docked
+      :reduced-motion="reducedMotion"
+      :system-reduced-motion="systemReducedMotion"
+      @reduce="ui.setReducedMotion"
+    />
 
-    <dialog ref="confirmDialog" class="ed__confirm" aria-labelledby="editor-confirm-title"
-      aria-describedby="editor-confirm-description" @close="!confirmDialog.open && (pendingReplacement = null)">
-      <h2 id="editor-confirm-title">{{ pendingReplacement?.label ? `切换到「${pendingReplacement.label}」？` : '清空当前代码？' }}</h2>
-      <p id="editor-confirm-description">此操作会替换当前草稿。确认后仍可通过「撤销替换」找回它。</p>
+    <dialog
+      ref="confirmDialog"
+      class="ed__confirm"
+      aria-labelledby="editor-confirm-title"
+      aria-describedby="editor-confirm-description"
+      @close="!confirmDialog.open && (pendingReplacement = null)"
+    >
+      <h2 id="editor-confirm-title">
+        {{
+          pendingReplacement?.label ? `切换到「${pendingReplacement.label}」？` : '清空当前代码？'
+        }}
+      </h2>
+      <p id="editor-confirm-description">
+        此操作会替换当前草稿。确认后仍可通过「撤销替换」找回它。
+      </p>
       <div class="ed__confirm-actions">
-        <button type="button" autofocus class="ed__btn ed__btn--ghost" @click="confirmDialog.close()">保留草稿</button>
-        <button type="button" class="ed__btn ed__btn--run" @click="confirmReplacement">{{ pendingReplacement?.label ? '切换示例' : '清空代码' }}</button>
+        <button
+          type="button"
+          autofocus
+          class="ed__btn ed__btn--ghost"
+          @click="confirmDialog.close()"
+        >
+          保留草稿
+        </button>
+        <button type="button" class="ed__btn ed__btn--run" @click="confirmReplacement">
+          {{ pendingReplacement?.label ? '切换示例' : '清空代码' }}
+        </button>
       </div>
     </dialog>
   </div>
@@ -650,7 +793,10 @@ onBeforeUnmount(() => {
   border-radius: 10px;
   font-size: 13px;
   font-weight: 500;
-  transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.12s ease;
+  transition:
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    transform 0.12s ease;
 }
 
 .ed__btn:active {
@@ -689,20 +835,80 @@ onBeforeUnmount(() => {
   padding: 14px 26px 16px;
 }
 
-.ed__main--diagnostic { grid-template-rows: auto minmax(0, 1fr); }
-.ed__pane--viz.is-reduced :deep(*) { transition: none !important; }
-.ed__status { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; padding: 6px 26px 0; color: var(--text2); font-size: .83rem; }
-.ed__tabs { display: flex; gap: 3px; padding: 2px; border-radius: var(--radius-xs); background: var(--bg3); }
-.ed__tabs button { min-height: 36px; padding: 0 12px; border-radius: var(--radius-xs); }
-.ed__tabs [aria-pressed='true'] { background: var(--tab-on-bg); color: var(--tab-on-fg); font-weight: 650; }
-.ed__text-action { min-height: 32px; color: var(--primary-deep); text-decoration: underline; }
-.ed__diagnostic { grid-column: 1 / -1; padding: 9px 13px; border: 1px solid var(--border); border-inline-start: 3px solid var(--primary); border-radius: var(--radius-xs); background: var(--bg2); overflow-wrap: anywhere; overflow: auto; max-height: 23dvh; }
-.ed__diagnostic.is-error { border-inline-start-color: var(--error); }
-.ed__diagnostic h2 { display: flex; align-items: center; gap: 5px; margin: 0; font-size: .93rem; }
-.ed__diagnostic p, .ed__diagnostic details { margin: 3px 0; color: var(--text2); font-size: .83rem; }
-.ed :is(button, summary, select, textarea):focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
-.ed__btn:disabled { opacity: .5; }
-.ed__storage-message { width: 100%; }
+.ed__main--diagnostic {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.ed__pane--viz.is-reduced :deep(*) {
+  transition: none !important;
+}
+.ed__status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding: 6px 26px 0;
+  color: var(--text2);
+  font-size: 0.83rem;
+}
+.ed__tabs {
+  display: flex;
+  gap: 3px;
+  padding: 2px;
+  border-radius: var(--radius-xs);
+  background: var(--bg3);
+}
+.ed__tabs button {
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: var(--radius-xs);
+}
+.ed__tabs [aria-pressed='true'] {
+  background: var(--tab-on-bg);
+  color: var(--tab-on-fg);
+  font-weight: 650;
+}
+.ed__text-action {
+  min-height: 32px;
+  color: var(--primary-deep);
+  text-decoration: underline;
+}
+.ed__diagnostic {
+  grid-column: 1 / -1;
+  padding: 9px 13px;
+  border: 1px solid var(--border);
+  border-inline-start: 3px solid var(--primary);
+  border-radius: var(--radius-xs);
+  background: var(--bg2);
+  overflow-wrap: anywhere;
+  overflow: auto;
+  max-height: 23dvh;
+}
+.ed__diagnostic.is-error {
+  border-inline-start-color: var(--error);
+}
+.ed__diagnostic h2 {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  font-size: 0.93rem;
+}
+.ed__diagnostic p,
+.ed__diagnostic details {
+  margin: 3px 0;
+  color: var(--text2);
+  font-size: 0.83rem;
+}
+.ed :is(button, summary, select, textarea):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+.ed__btn:disabled {
+  opacity: 0.5;
+}
+.ed__storage-message {
+  width: 100%;
+}
 
 .ed__confirm {
   width: min(360px, calc(100% - 32px));
@@ -714,10 +920,24 @@ onBeforeUnmount(() => {
   box-shadow: var(--shadow-lg);
 }
 
-.ed__confirm::backdrop { background: rgba(0, 0, 0, .54); }
-.ed__confirm h2 { margin: 0; font-size: 1rem; }
-.ed__confirm p { margin: 6px 0 14px; color: var(--text2); font-size: .85rem; }
-.ed__confirm-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.ed__confirm::backdrop {
+  background: rgba(0, 0, 0, 0.54);
+}
+.ed__confirm h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+.ed__confirm p {
+  margin: 6px 0 14px;
+  color: var(--text2);
+  font-size: 0.85rem;
+}
+.ed__confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
 
 .ed__pane {
   min-width: 0;
@@ -947,7 +1167,10 @@ onBeforeUnmount(() => {
     radial-gradient(120% 90% at 50% 0%, rgba(91, 77, 240, 0.28), transparent 70%),
     linear-gradient(var(--am-grid) 1px, transparent 1px),
     linear-gradient(90deg, var(--am-grid) 1px, transparent 1px);
-  background-size: 100% 100%, 21px 21px, 21px 21px;
+  background-size:
+    100% 100%,
+    21px 21px,
+    21px 21px;
 }
 
 :root[data-theme='light'] .ed__canvas {
@@ -955,11 +1178,25 @@ onBeforeUnmount(() => {
     radial-gradient(110% 80% at 50% 0%, rgba(91, 77, 240, 0.08), transparent 68%),
     linear-gradient(var(--am-grid) 1px, transparent 1px),
     linear-gradient(90deg, var(--am-grid) 1px, transparent 1px);
-  background-size: 100% 100%, 21px 21px, 21px 21px;
+  background-size:
+    100% 100%,
+    21px 21px,
+    21px 21px;
 }
 
-.line-picker { color:var(--text1); background:var(--bg2); font-size:12px; border:1px solid var(--border); padding:4px; border-radius:6px; }
-.ed__gutter-inner .executable { cursor:pointer; text-decoration:underline dotted; pointer-events:auto; }
+.line-picker {
+  color: var(--text1);
+  background: var(--bg2);
+  font-size: 12px;
+  border: 1px solid var(--border);
+  padding: 4px;
+  border-radius: 6px;
+}
+.ed__gutter-inner .executable {
+  cursor: pointer;
+  text-decoration: underline dotted;
+  pointer-events: auto;
+}
 
 .ed__desc {
   position: absolute;
@@ -1118,7 +1355,9 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 900px) {
-  .ed__status { padding: 6px 12px 0; }
+  .ed__status {
+    padding: 6px 12px 0;
+  }
 
   .ed__bar {
     flex-wrap: wrap;
@@ -1214,8 +1453,5 @@ onBeforeUnmount(() => {
     height: 36px;
     padding: 0 12px;
   }
-
-
-
 }
 </style>

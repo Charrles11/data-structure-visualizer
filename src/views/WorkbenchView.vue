@@ -22,8 +22,13 @@ import { predictPlacement, nextTarget } from '@/practice/prediction'
 import { createAttemptId } from '@/practice/bfsQuiz'
 import { useAnswerStore } from '@/practice/answerRecords'
 import {
-  buildTrackAnswerRecord, makeLinkedCourseQuiz, makeLomutoCourseQuiz,
-  readTrackQuiz, trackQuizLocation, trackQuizPlayback, trackQuizzes,
+  buildTrackAnswerRecord,
+  makeLinkedCourseQuiz,
+  makeLomutoCourseQuiz,
+  readTrackQuiz,
+  trackQuizLocation,
+  trackQuizPlayback,
+  trackQuizzes,
 } from '@/practice/trackQuiz'
 import { linkedInsertSample } from '@/algorithms/linked-list-insert'
 import { findAlgorithm } from '@/data/algorithms'
@@ -45,16 +50,30 @@ const courseSession = shallowRef(null)
 const linkedSetup = shallowRef({ mode: 'correct', input: linkedInsertSample })
 const canvasPane = ref(null)
 const predictButton = ref(null)
-const routeTrack = computed(() => readTrackQuiz(
-  route.params.category, route.params.slug, route.query.practice, route.query.review, route.query.input,
-))
-const trackPractice = computed(() => courseSession.value
-  ? { question: courseSession.value.question, mode: 'practice' }
-  : routeTrack.value)
+const routeTrack = computed(() =>
+  readTrackQuiz(
+    route.params.category,
+    route.params.slug,
+    route.query.practice,
+    route.query.review,
+    route.query.input,
+  ),
+)
+const trackPractice = computed(() =>
+  courseSession.value
+    ? { question: courseSession.value.question, mode: 'practice' }
+    : routeTrack.value,
+)
 const practicing = computed(() => trackPractice.value?.mode === 'practice')
-const returnTo = computed(() => routeTrack.value ? { name: 'practice' } : ui.catalogLocation)
+const returnTo = computed(() => (routeTrack.value ? { name: 'practice' } : ui.catalogLocation))
 const lessonPrediction = computed(() => {
-  if (routeTrack.value || courseSession.value || !player.total || player.algoKey !== route.params.slug) return null
+  if (
+    routeTrack.value ||
+    courseSession.value ||
+    !player.total ||
+    player.algoKey !== route.params.slug
+  )
+    return null
   const track = { frames: player.frames, code: player.codeLines }
   if (player.algoKey === 'linked-list-insert') {
     const { mode, input } = linkedSetup.value
@@ -66,36 +85,54 @@ const lessonPrediction = computed(() => {
 const answerStore = useAnswerStore()
 const answer = ref(null)
 const choice = ref('')
-const choosing = computed(() => practicing.value && answer.value === null &&
-  player.cursor === trackPractice.value.question.reach)
-const linkedSource = computed(() => player.canvasState?.pointers?.find(p => p.label === 'node')?.id)
+const choosing = computed(
+  () =>
+    practicing.value &&
+    answer.value === null &&
+    player.cursor === trackPractice.value.question.reach,
+)
+const linkedSource = computed(
+  () => player.canvasState?.pointers?.find((p) => p.label === 'node')?.id,
+)
 const linkChoices = computed(() => trackPractice.value?.question.linkOptions ?? [])
 const picked = computed(() => {
   if (!choosing.value || !choice.value) return null
-  return kind.value === 'array' ? Number(choice.value) : linkChoices.value.find(x => x.option === choice.value)?.id
+  return kind.value === 'array'
+    ? Number(choice.value)
+    : linkChoices.value.find((x) => x.option === choice.value)?.id
 })
 const outcome = computed(() => {
   if (answer.value === null || !trackPractice.value) return null
   const q = trackPractice.value.question
   const before = q.frames[q.reach].state
-  if (before.kind === 'array') return {
-    predicted: '基准 → 下标 ' + answer.value + ' · ' + predictPlacement(before.arr, before.high, Number(answer.value)),
-    actual: '基准 → 下标 ' + q.answer + ' · [' + q.frames[q.revealAt].state.arr.join(', ') + ']',
-  }
-  const source = before.nodes.find(n => n.id === before.pointers.find(p => p.label === 'node')?.id)?.val
+  if (before.kind === 'array')
+    return {
+      predicted:
+        '基准 → 下标 ' +
+        answer.value +
+        ' · ' +
+        predictPlacement(before.arr, before.high, Number(answer.value)),
+      actual: '基准 → 下标 ' + q.answer + ' · [' + q.frames[q.revealAt].state.arr.join(', ') + ']',
+    }
+  const source = before.nodes.find(
+    (n) => n.id === before.pointers.find((p) => p.label === 'node')?.id,
+  )?.val
   return { predicted: nextTarget(answer.value, source), actual: nextTarget(q.answer, source) }
 })
 function pickCanvas(id, trigger) {
   if (!practicing.value) return inspectObject(id, trigger)
   if (!choosing.value) return
-  const selected = kind.value === 'array' ? String(id) : linkChoices.value.find(x => x.id === id)?.option
+  const selected =
+    kind.value === 'array' ? String(id) : linkChoices.value.find((x) => x.id === id)?.option
   choice.value = selected ?? ''
 }
 const quizPanel = ref(null)
 const stepDetail = ref(null)
 const attemptId = ref('')
 let startedAt = 0
-const nextQuiz = computed(() => trackQuizzes.find(({ slug }) => slug !== trackPractice.value?.question.slug))
+const nextQuiz = computed(() =>
+  trackQuizzes.find(({ slug }) => slug !== trackPractice.value?.question.slug),
+)
 
 const kind = computed(() => player.canvasState?.kind || 'array')
 
@@ -103,7 +140,12 @@ const target = shallowRef(null)
 const canvasSurface = ref(null)
 const dataBar = ref(null)
 const listing = ref(null)
-watch(() => player.frames, () => { target.value = null })
+watch(
+  () => player.frames,
+  () => {
+    target.value = null
+  },
+)
 const selection = computed(() => {
   if (practicing.value) return picked.value
   const item = target.value
@@ -113,15 +155,26 @@ const selection = computed(() => {
 })
 function inspectObject(id, trigger) {
   const s = player.canvasState
-  if (id == null) { target.value = null; return }
+  if (id == null) {
+    target.value = null
+    return
+  }
   const origin = target.value?.origin ?? player.cursor
   if (s.kind === 'array') {
     const identity = s.elementIds?.[id]
     if (s.elementIds && identity == null) return
-    target.value = { array: true, index:id, id:identity, origin, trigger, name: identity == null ? '下标 ' + id : '元素 ' + s.arr[id] }
+    target.value = {
+      array: true,
+      index: id,
+      id: identity,
+      origin,
+      trigger,
+      name: identity == null ? '下标 ' + id : '元素 ' + s.arr[id],
+    }
   } else {
-    const n = s.nodes?.find(n => n.id === id)
-    if (n) target.value = { id, origin, trigger, name: '节点 ' + (n.keys?.join('、') ?? n.val ?? id) }
+    const n = s.nodes?.find((n) => n.id === id)
+    if (n)
+      target.value = { id, origin, trigger, name: '节点 ' + (n.keys?.join('、') ?? n.val ?? id) }
   }
 }
 async function closeObjectHistory() {
@@ -143,7 +196,7 @@ async function closeObjectHistory() {
 }
 
 function visitLine(line) {
-  const i = nextMatch(player.frames, player.cursor, frame => frame.line === line)
+  const i = nextMatch(player.frames, player.cursor, (frame) => frame.line === line)
   if (i >= 0) player.seek(i)
 }
 async function showCode() {
@@ -257,8 +310,14 @@ function boot() {
 
 function submitPrediction(selected) {
   const question = trackPractice.value?.question
-  if (!practicing.value || !question || answer.value !== null || player.cursor !== question.reach) return
-  const record = buildTrackAnswerRecord(question, selected, attemptId.value, (Date.now() - startedAt) / 1000)
+  if (!practicing.value || !question || answer.value !== null || player.cursor !== question.reach)
+    return
+  const record = buildTrackAnswerRecord(
+    question,
+    selected,
+    attemptId.value,
+    (Date.now() - startedAt) / 1000,
+  )
   if (!record) return
   answer.value = record.selected
   answerStore.add(record)
@@ -292,9 +351,23 @@ function closePrediction() {
  * 2) 输入框里的方向键和光标移动不能被抢，所以 input/textarea/select 直接放行。
  * BFS 页由 BfsPlayer 自己处理（它整块可聚焦，还写了 aria-label 说明）。 */
 function onKey(e) {
-  if (isBfs.value || !supported.value || document.querySelector('dialog[open]') || e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented) return
+  if (
+    isBfs.value ||
+    !supported.value ||
+    document.querySelector('dialog[open]') ||
+    e.altKey ||
+    e.ctrlKey ||
+    e.metaKey ||
+    e.defaultPrevented
+  )
+    return
   const target = e.target instanceof Element ? e.target : null
-  if (target?.closest('input, textarea, select, summary, [contenteditable], .side, .pl__settings-panel')) return
+  if (
+    target?.closest(
+      'input, textarea, select, summary, [contenteditable], .side, .pl__settings-panel',
+    )
+  )
+    return
   const spaceOwned = target?.closest('button, a, [role="button"]')
 
   if (e.key === 'ArrowRight') {
@@ -333,8 +406,12 @@ const syncNarrow = () => {
 syncNarrow()
 watch(
   [
-    () => route.params.category, () => route.params.slug, () => route.query.practice,
-    () => route.query.review, () => route.query.input, () => route.query.step,
+    () => route.params.category,
+    () => route.params.slug,
+    () => route.query.practice,
+    () => route.query.review,
+    () => route.query.input,
+    () => route.query.step,
   ],
   boot,
   { immediate: true },
@@ -345,24 +422,29 @@ const systemReducedMotion = ref(motionPreference.matches)
 const reducedMotion = computed(() => systemReducedMotion.value || ui.reduceMotion)
 const visibleCanvas = computed(() => !isBfs.value && (!narrow.value || pane.value === 'canvas'))
 const visibleCode = computed(() => !zoomed.value && (!narrow.value || pane.value === 'code'))
-const change = computed(() => describeFrameChange(player.frames[player.cursor - 1]?.state, player.canvasState))
+const change = computed(() =>
+  describeFrameChange(player.frames[player.cursor - 1]?.state, player.canvasState),
+)
 const showReplay = computed(() => kind.value === 'linked' || !!player.canvasState?.elementIds)
 const motion = shallowRef(null)
 let lastRequestAt = -Infinity
 let motionEndsAt = 0
 
-watch([() => player.motionRequest, visibleCanvas, reducedMotion], ([request, visible, reduced], [previous]) => {
-  const now = performance.now()
-  const skipMotion = now < motionEndsAt || now - lastRequestAt < 180
-  motion.value = null
-  motionEndsAt = 0
-  if (!request || request === previous) return
-  lastRequestAt = now
-  if (!visible || reduced || !change.value || (skipMotion && !request.replay)) return
-  const duration = 340 / player.speed
-  motionEndsAt = now + duration
-  motion.value = { duration }
-})
+watch(
+  [() => player.motionRequest, visibleCanvas, reducedMotion],
+  ([request, visible, reduced], [previous]) => {
+    const now = performance.now()
+    const skipMotion = now < motionEndsAt || now - lastRequestAt < 180
+    motion.value = null
+    motionEndsAt = 0
+    if (!request || request === previous) return
+    lastRequestAt = now
+    if (!visible || reduced || !change.value || (skipMotion && !request.replay)) return
+    const duration = 340 / player.speed
+    motionEndsAt = now + duration
+    motion.value = { duration }
+  },
+)
 
 function syncMotionPreference(event) {
   systemReducedMotion.value = event.matches
@@ -391,17 +473,29 @@ onBeforeUnmount(() => {
   <div class="wb" :class="{ 'wb--bfs': isBfs, 'wb--practice': practicing }">
     <AlgoSidebar />
 
-    <BfsLab v-if="isBfs" :return-to="returnTo" :reduced-motion="reducedMotion"
-      :system-reduced-motion="systemReducedMotion" @reduce="ui.setReducedMotion" />
+    <BfsLab
+      v-if="isBfs"
+      :return-to="returnTo"
+      :reduced-motion="reducedMotion"
+      :system-reduced-motion="systemReducedMotion"
+      @reduce="ui.setReducedMotion"
+    />
     <section v-else class="wb__stage">
       <header class="wb__bar">
         <div class="wb__title-wrap">
-          <RouterLink class="wb__back" :to="returnTo">{{ routeTrack ? '返回练习' : '返回目录' }}</RouterLink>
+          <RouterLink class="wb__back" :to="returnTo">{{
+            routeTrack ? '返回练习' : '返回目录'
+          }}</RouterLink>
           <div class="wb__title-line">
             <h1 class="wb__title">{{ algo?.name || '未找到该算法' }}</h1>
             <span v-if="!supported" class="wb__todo">待接入</span>
-            <button v-if="lessonPrediction" ref="predictButton" type="button" class="btn btn--primary wb__predict"
-              @click="openCoursePrediction">
+            <button
+              v-if="lessonPrediction"
+              ref="predictButton"
+              type="button"
+              class="btn btn--primary wb__predict"
+              @click="openCoursePrediction"
+            >
               {{ lessonPrediction.slug === 'linked-list-insert' ? '预测链表改线' : '预测基准归位' }}
             </button>
           </div>
@@ -409,14 +503,36 @@ onBeforeUnmount(() => {
 
         <div class="wb__tools">
           <div v-if="narrow" class="wb__seg" role="group" aria-label="切换画布与代码">
-            <button type="button" :class="{ 'is-on': pane === 'canvas' }" :aria-pressed="pane === 'canvas'" @click="pane = 'canvas'">画布</button>
-            <button type="button" :class="{ 'is-on': pane === 'code' }" :aria-pressed="pane === 'code'" @click="pane = 'code'">代码</button>
+            <button
+              type="button"
+              :class="{ 'is-on': pane === 'canvas' }"
+              :aria-pressed="pane === 'canvas'"
+              @click="pane = 'canvas'"
+            >
+              画布
+            </button>
+            <button
+              type="button"
+              :class="{ 'is-on': pane === 'code' }"
+              :aria-pressed="pane === 'code'"
+              @click="pane = 'code'"
+            >
+              代码
+            </button>
           </div>
 
-          <SortComparison v-if="!trackPractice && ['bubble-sort', 'quick-sort-lomuto'].includes(player.algoKey)"
-            :values="player.values" @inspect="player.pause()" />
+          <SortComparison
+            v-if="!trackPractice && ['bubble-sort', 'quick-sort-lomuto'].includes(player.algoKey)"
+            :values="player.values"
+            @inspect="player.pause()"
+          />
           <div class="wb__palette">
-            <button type="button" class="wb__pill" :aria-expanded="paletteOpen" @click="paletteOpen = !paletteOpen">
+            <button
+              type="button"
+              class="wb__pill"
+              :aria-expanded="paletteOpen"
+              @click="paletteOpen = !paletteOpen"
+            >
               配色
               <ChevronDown :size="13" />
             </button>
@@ -433,64 +549,143 @@ onBeforeUnmount(() => {
       </header>
 
       <div class="wb__study">
-      <div class="wb__workspace" :class="{ 'wb__workspace--expanded': zoomed }">
-        <div v-show="visibleCanvas" ref="canvasPane" class="wb__pane">
-          <div class="wb__canvas" :class="[`is-${palette}`, { 'is-reduced': reducedMotion, 'wb__canvas--sort': kind === 'array' }]">
-            <div ref="canvasSurface" class="wb__canvas-inner">
-              <VisualCanvas :key="player.algoKey" :interactive="choosing || !practicing" @select="pickCanvas"
-                :selection="selection"
-                :prediction="choosing ? { source: linkedSource, target: picked, choice, options: linkChoices } : null" @inspect="player.pause()" :kind="kind" :state="player.canvasState" :empty="!supported" :change="change" :motion="motion" />
+        <div class="wb__workspace" :class="{ 'wb__workspace--expanded': zoomed }">
+          <div v-show="visibleCanvas" ref="canvasPane" class="wb__pane">
+            <div
+              class="wb__canvas"
+              :class="[
+                `is-${palette}`,
+                { 'is-reduced': reducedMotion, 'wb__canvas--sort': kind === 'array' },
+              ]"
+            >
+              <div ref="canvasSurface" class="wb__canvas-inner">
+                <VisualCanvas
+                  :key="player.algoKey"
+                  :interactive="choosing || !practicing"
+                  @select="pickCanvas"
+                  :selection="selection"
+                  :prediction="
+                    choosing
+                      ? { source: linkedSource, target: picked, choice, options: linkChoices }
+                      : null
+                  "
+                  @inspect="player.pause()"
+                  :kind="kind"
+                  :state="player.canvasState"
+                  :empty="!supported"
+                  :change="change"
+                  :motion="motion"
+                />
+              </div>
+
+              <button
+                type="button"
+                class="wb__full"
+                :title="zoomed ? '还原布局' : '扩大画布'"
+                :aria-pressed="zoomed"
+                @click="toggleZoom"
+              >
+                <Minimize2 v-if="zoomed" :size="15" aria-hidden="true" />
+                <Maximize2 v-else :size="15" aria-hidden="true" />
+              </button>
             </div>
 
-            <button type="button" class="wb__full" :title="zoomed ? '还原布局' : '扩大画布'"
-              :aria-pressed="zoomed" @click="toggleZoom">
-              <Minimize2 v-if="zoomed" :size="15" aria-hidden="true" />
-              <Maximize2 v-else :size="15" aria-hidden="true" />
-            </button>
-          </div>
-
-          <ObjectHistory v-if="target && !practicing" :target="target" @close="closeObjectHistory" @code="showCode"
-            @edit="dataBar?.replaceValues($event)" />
-          <FrameVariables v-if="supported && (!practicing || !choosing)" :narrow="narrow" :reduced="reducedMotion" />
-          <div v-if="choosing" class="wb__prompt" role="status">
-            <template v-if="kind === 'linked'">
-              选择 next 指向的节点，虚线显示你的预测。
-              <button type="button" :aria-pressed="choice === 'NULL'" @click="choice = 'NULL'">接 NULL</button>
+            <ObjectHistory
+              v-if="target && !practicing"
+              :target="target"
+              @close="closeObjectHistory"
+              @code="showCode"
+              @edit="dataBar?.replaceValues($event)"
+            />
+            <FrameVariables
+              v-if="supported && (!practicing || !choosing)"
+              :narrow="narrow"
+              :reduced="reducedMotion"
+            />
+            <div v-if="choosing" class="wb__prompt" role="status">
+              <template v-if="kind === 'linked'">
+                选择 next 指向的节点，虚线显示你的预测。
+                <button type="button" :aria-pressed="choice === 'NULL'" @click="choice = 'NULL'">
+                  接 NULL
+                </button>
+              </template>
+              <template v-else>点柱子或下标选定基准位置，提交前可改选。</template>
+            </div>
+            <div
+              v-if="supported && player.description"
+              ref="stepDetail"
+              class="wb__step"
+              tabindex="-1"
+              :aria-live="player.playing ? 'off' : 'polite'"
+            >
+              <p class="wb__desc">
+                <span class="wb__desc-idx">{{ player.cursor + 1 }}</span>
+                {{ player.description }}
+              </p>
+              <p v-if="change" class="wb__diff">
+                <span v-if="player.motionRequest?.replay">重看本步 · </span>{{ change.text
+                }}<span v-if="change.links?.some((link) => link.from != null)">
+                  · 虚线为原连接</span
+                >
+              </p>
+            </div>
+            <p v-if="!supported" class="wb__hint">该算法还没有接入演示数据</p>
+            <template v-if="!routeTrack">
+              <LinkedInsertInputBar
+                v-if="route.params.slug === 'linked-list-insert'"
+                v-show="!courseSession"
+                @applied="linkedSetup = $event"
+              />
+              <DataInputBar ref="dataBar" v-else-if="supported" v-show="!courseSession" />
             </template>
-            <template v-else>点柱子或下标选定基准位置，提交前可改选。</template>
           </div>
-          <div v-if="supported && player.description" ref="stepDetail" class="wb__step" tabindex="-1"
-            :aria-live="player.playing ? 'off' : 'polite'">
-            <p class="wb__desc">
-              <span class="wb__desc-idx">{{ player.cursor + 1 }}</span>
-              {{ player.description }}
-            </p>
-            <p v-if="change" class="wb__diff">
-              <span v-if="player.motionRequest?.replay">重看本步 · </span>{{ change.text }}<span v-if="change.links?.some(link => link.from != null)"> · 虚线为原连接</span>
-            </p>
-          </div>
-          <p v-if="!supported" class="wb__hint">该算法还没有接入演示数据</p>
-          <template v-if="!routeTrack">
-            <LinkedInsertInputBar v-if="route.params.slug === 'linked-list-insert'" v-show="!courseSession"
-              @applied="linkedSetup = $event" />
-            <DataInputBar ref="dataBar" v-else-if="supported" v-show="!courseSession" />
-          </template>
-        </div>
 
-        <CodePanel ref="listing" :cursor="player.cursor" :frames="player.frames" @visit="visitLine" @inspect="player.pause()" v-show="visibleCode" class="wb__code" :visible="visibleCode"
-          :lesson="String(route.params.slug)" :lines="player.codeLines" :current-line="supported ? player.currentLine : -1" />
+          <CodePanel
+            ref="listing"
+            :cursor="player.cursor"
+            :frames="player.frames"
+            @visit="visitLine"
+            @inspect="player.pause()"
+            v-show="visibleCode"
+            class="wb__code"
+            :visible="visibleCode"
+            :lesson="String(route.params.slug)"
+            :lines="player.codeLines"
+            :current-line="supported ? player.currentLine : -1"
+          />
+        </div>
+        <PracticeQuiz
+          v-model:selected="choice"
+          :outcome="outcome"
+          v-if="practicing && trackPractice"
+          :key="attemptId"
+          ref="quizPanel"
+          class="wb__quiz"
+          :title="trackPractice.question.title"
+          :question="trackPractice.question"
+          :answer="answer"
+          :at-checkpoint="player.cursor === trackPractice.question.reach"
+          :next-to="!courseSession && nextQuiz ? trackQuizLocation(nextQuiz) : undefined"
+          :next-label="courseSession ? '继续演示' : '换一题'"
+          @submit="submitPrediction"
+          @checkpoint="player.seek(trackPractice.question.reach)"
+          @replay="replayAnswer"
+          @close="closePrediction"
+          @next="leaveCoursePrediction(true)"
+        />
       </div>
-      <PracticeQuiz v-model:selected="choice" :outcome="outcome" v-if="practicing && trackPractice" :key="attemptId" ref="quizPanel" class="wb__quiz"
-        :title="trackPractice.question.title" :question="trackPractice.question" :answer="answer"
-        :at-checkpoint="player.cursor === trackPractice.question.reach"
-        :next-to="!courseSession && nextQuiz ? trackQuizLocation(nextQuiz) : undefined"
-        :next-label="courseSession ? '继续演示' : '换一题'"
-        @submit="submitPrediction" @checkpoint="player.seek(trackPractice.question.reach)"
-        @replay="replayAnswer" @close="closePrediction" @next="leaveCoursePrediction(true)" />
-      </div>
-      <PlayerControls v-if="supported && player.total" docked :show-replay="showReplay" :can-replay="!!change"
-        :limited="practicing && answer === null" :answer-ready="!!choice" @answer="quizPanel?.focusAnswer()"
-        :reduced-motion="reducedMotion" :system-reduced-motion="systemReducedMotion" @reduce="ui.setReducedMotion" />
+      <PlayerControls
+        v-if="supported && player.total"
+        docked
+        :show-replay="showReplay"
+        :can-replay="!!change"
+        :limited="practicing && answer === null"
+        :answer-ready="!!choice"
+        @answer="quizPanel?.focusAnswer()"
+        :reduced-motion="reducedMotion"
+        :system-reduced-motion="systemReducedMotion"
+        @reduce="ui.setReducedMotion"
+      />
     </section>
   </div>
 </template>
@@ -530,7 +725,9 @@ onBeforeUnmount(() => {
   min-height: 0;
 }
 
-.wb__study { display:contents; }
+.wb__study {
+  display: contents;
+}
 .wb__workspace {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(270px, min(38%, var(--code-w)));
@@ -538,14 +735,29 @@ onBeforeUnmount(() => {
   min-height: 0;
 }
 
-.wb__workspace--expanded { grid-template-columns: minmax(0, 1fr); }
+.wb__workspace--expanded {
+  grid-template-columns: minmax(0, 1fr);
+}
 
-.wb__prompt { padding: 4px 14px; background:var(--primary-soft); color:var(--text2); font-size:13px; }
-.wb__prompt button { padding:5px 10px; border-radius:8px; border:1px solid var(--primary); color:var(--text1); }
-.wb__prompt button[aria-pressed=true] { background:var(--tab-on-bg); color:var(--tab-on-fg); }
+.wb__prompt {
+  padding: 4px 14px;
+  background: var(--primary-soft);
+  color: var(--text2);
+  font-size: 13px;
+}
+.wb__prompt button {
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--primary);
+  color: var(--text1);
+}
+.wb__prompt button[aria-pressed='true'] {
+  background: var(--tab-on-bg);
+  color: var(--tab-on-fg);
+}
 .wb__quiz {
   flex: none;
-  margin: .35rem .75rem;
+  margin: 0.35rem 0.75rem;
   max-height: 38dvh;
   overflow: auto;
 }
@@ -568,11 +780,13 @@ onBeforeUnmount(() => {
 
 .wb__back {
   color: var(--primary-deep);
-  font-size: .82rem;
+  font-size: 0.82rem;
   width: fit-content;
 }
 
-.wb__back:hover { text-decoration: underline; }
+.wb__back:hover {
+  text-decoration: underline;
+}
 
 .wb__title-line {
   display: flex;
@@ -699,7 +913,10 @@ onBeforeUnmount(() => {
     radial-gradient(120% 90% at 50% 0%, rgba(91, 77, 240, 0.28), transparent 70%),
     linear-gradient(var(--am-grid) 1px, transparent 1px),
     linear-gradient(90deg, var(--am-grid) 1px, transparent 1px);
-  background-size: 100% 100%, 21px 21px, 21px 21px;
+  background-size:
+    100% 100%,
+    21px 21px,
+    21px 21px;
   transition: background-color 0.3s ease;
 }
 
@@ -722,7 +939,9 @@ onBeforeUnmount(() => {
   transition: transform 0.2s ease;
 }
 
-.wb__canvas.is-reduced :deep(*) { transition: none !important; }
+.wb__canvas.is-reduced :deep(*) {
+  transition: none !important;
+}
 
 /* 步骤说明 */
 .wb__step {
@@ -759,7 +978,7 @@ onBeforeUnmount(() => {
   border-radius: 3px;
   background: var(--primary-soft);
   color: var(--text1);
-  font: .78rem/1.4 var(--font-mono);
+  font: 0.78rem/1.4 var(--font-mono);
 }
 
 /* 右下工具栏 */
@@ -776,7 +995,9 @@ onBeforeUnmount(() => {
   color: var(--cv-ink-90);
   background: var(--cv-pl-bg);
   backdrop-filter: blur(4px);
-  transition: background-color 0.18s ease, color 0.18s ease;
+  transition:
+    background-color 0.18s ease,
+    color 0.18s ease;
 }
 
 .wb__full:hover {
@@ -830,7 +1051,9 @@ onBeforeUnmount(() => {
     padding: 5px 10px;
   }
 
-  .wb__workspace { display: flex; }
+  .wb__workspace {
+    display: flex;
+  }
 
   /* 代码块藏起来后整屏只剩画布，把高度还给画布 */
   .wb__canvas {
@@ -839,36 +1062,90 @@ onBeforeUnmount(() => {
   }
 
   .wb--practice .wb__study {
-    flex:1;
-    min-height:0;
-    display:flex;
-    flex-direction:column;
-    overflow:auto;
-    scroll-padding-block:8px;
-    overscroll-behavior:contain;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: auto;
+    scroll-padding-block: 8px;
+    overscroll-behavior: contain;
   }
-  .wb--practice .wb__workspace, .wb--practice .wb__pane { display:contents; }
-  .wb--practice .wb__code { flex:none; height:36dvh; }
-  .wb--practice .wb__canvas { min-height:140px; height:clamp(140px,24dvh,220px); margin-bottom:4px; }
+  .wb--practice .wb__workspace,
+  .wb--practice .wb__pane {
+    display: contents;
+  }
+  .wb--practice .wb__code {
+    flex: none;
+    height: 36dvh;
+  }
+  .wb--practice .wb__canvas {
+    min-height: 140px;
+    height: clamp(140px, 24dvh, 220px);
+    margin-bottom: 4px;
+  }
   /* 仅放大固定练习的 SVG 标注，避免密集自定义输入互相遮挡。 */
-  .wb--practice .wb__canvas--sort { min-height:176px; }
-  .wb--practice .wb__canvas :deep(.cv__barnum) { font-size:42px; font-weight:700; }
-  .wb--practice .wb__canvas :deep(.cv__idx) { font-size:36px; fill:var(--cv-ink-90); transform:translateY(21px); }
-  .wb--practice .wb__canvas :deep(.cv__ptr) { font-size:20px; }
-  .wb--practice .wb__canvas--sort :deep(.cv__ptr) { font-size:34px; transform:translateY(70px); }
-  .wb--practice .wb__canvas--sort :deep(.cv__ptrArrow) { transform:translateY(53px); }
-  .wb--practice .wb__canvas :deep(.cv__val) { font-size:25px !important; transform:translateY(3px); }
+  .wb--practice .wb__canvas--sort {
+    min-height: 176px;
+  }
+  .wb--practice .wb__canvas :deep(.cv__barnum) {
+    font-size: 42px;
+    font-weight: 700;
+  }
+  .wb--practice .wb__canvas :deep(.cv__idx) {
+    font-size: 36px;
+    fill: var(--cv-ink-90);
+    transform: translateY(21px);
+  }
+  .wb--practice .wb__canvas :deep(.cv__ptr) {
+    font-size: 20px;
+  }
+  .wb--practice .wb__canvas--sort :deep(.cv__ptr) {
+    font-size: 34px;
+    transform: translateY(70px);
+  }
+  .wb--practice .wb__canvas--sort :deep(.cv__ptrArrow) {
+    transform: translateY(53px);
+  }
+  .wb--practice .wb__canvas :deep(.cv__val) {
+    font-size: 25px !important;
+    transform: translateY(3px);
+  }
   .wb--practice .wb__canvas :deep(.cv__nil),
-  .wb--practice .wb__canvas :deep(.cv__detached) { font-size:19px; }
-  .wb--practice .wb__quiz { max-height:none; overflow:visible; margin:4px 10px; }
-  .wb--practice .wb__step, .wb--practice .wb__pane > :deep(.values) { order:2; }
-  .wb--practice .wb__prompt { font-size:12px; background:none; }
-  .wb--practice .wb__prompt button { min-height:36px; }
-  .wb--practice .wb__quiz :deep(.guided-quiz__head h2) { font-size:14px; }
-  .wb--practice .wb__quiz :deep(.guided-quiz__head) { gap:2px; }
-  .wb--practice .wb__quiz :deep(legend) { font-size:14px; }
-  .wb--practice .wb__quiz :deep(.guided-quiz__options label) { padding:4px 7px; font-size:14px; }
-  .wb--practice .wb__quiz :deep(.guided-quiz__options) { gap:5px; }
+  .wb--practice .wb__canvas :deep(.cv__detached) {
+    font-size: 19px;
+  }
+  .wb--practice .wb__quiz {
+    max-height: none;
+    overflow: visible;
+    margin: 4px 10px;
+  }
+  .wb--practice .wb__step,
+  .wb--practice .wb__pane > :deep(.values) {
+    order: 2;
+  }
+  .wb--practice .wb__prompt {
+    font-size: 12px;
+    background: none;
+  }
+  .wb--practice .wb__prompt button {
+    min-height: 36px;
+  }
+  .wb--practice .wb__quiz :deep(.guided-quiz__head h2) {
+    font-size: 14px;
+  }
+  .wb--practice .wb__quiz :deep(.guided-quiz__head) {
+    gap: 2px;
+  }
+  .wb--practice .wb__quiz :deep(legend) {
+    font-size: 14px;
+  }
+  .wb--practice .wb__quiz :deep(.guided-quiz__options label) {
+    padding: 4px 7px;
+    font-size: 14px;
+  }
+  .wb--practice .wb__quiz :deep(.guided-quiz__options) {
+    gap: 5px;
+  }
 
   /* 分段开关：手机上只有它，没有别的入口能切到代码 */
   .wb__seg {
@@ -903,8 +1180,6 @@ onBeforeUnmount(() => {
     border-left: none;
     border-top: 1px solid var(--border);
   }
-
-
 
   /* 手机上全屏按钮没用，还会压在步骤说明的右上角 */
   .wb__full {

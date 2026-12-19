@@ -22,7 +22,7 @@ watch(
     error.value = ''
     text.value = meta.value?.input || (meta.value?.def || []).join(',')
   },
-  { immediate: true }
+  { immediate: true },
 )
 
 function apply(source = text.value) {
@@ -49,8 +49,9 @@ defineExpose({
 function randomize() {
   // Use the course's known valid sample length. Draw without replacement for tree keys.
   const pool = Array.from({ length: 90 }, (_, index) => index + 10)
-  const values = Array.from({ length: meta.value.def.length }, () =>
-    pool.splice(Math.floor(Math.random() * pool.length), 1)[0]
+  const values = Array.from(
+    { length: meta.value.def.length },
+    () => pool.splice(Math.floor(Math.random() * pool.length), 1)[0],
   )
   const source = values.join(',')
   if (apply(source)) text.value = source
@@ -104,7 +105,7 @@ function onKey(e) {
   padding: 8px 12px;
   border-top: 1px solid var(--border);
   color: var(--text2);
-  font-size: .82rem;
+  font-size: 0.82rem;
 }
 .di {
   display: flex;
@@ -127,12 +128,23 @@ function onKey(e) {
   font-family: var(--font-mono);
   font-size: 13px;
   outline: none;
-  transition: border-color 0.2s ease, background-color 0.2s ease;
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease;
 }
 
-.di--invalid { flex-wrap: wrap; }
-.di__input[aria-invalid='true'] { border-color: var(--error); }
-.di__error { flex: 1 0 100%; margin: 0; color: var(--error); font-size: 13px; }
+.di--invalid {
+  flex-wrap: wrap;
+}
+.di__input[aria-invalid='true'] {
+  border-color: var(--error);
+}
+.di__error {
+  flex: 1 0 100%;
+  margin: 0;
+  color: var(--error);
+  font-size: 13px;
+}
 
 .di__input:focus {
   background: var(--bg1);
