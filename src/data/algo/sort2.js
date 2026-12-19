@@ -29,7 +29,7 @@ function buildQuickSort(vals) {
   const r = recorder()
   const sorted = new Set()
 
-  const push = (line, desc, extra) => {
+  const push = (line, desc, extra, vars) => {
     r.add(
       line,
       desc,
@@ -43,17 +43,21 @@ function buildQuickSort(vals) {
         markers: [
           { i: Math.min(extra.low ?? 0, n - 1), label: 'low', tone: 'pri' },
           { i: Math.min(extra.high ?? n - 1, n - 1), label: 'high', tone: 'gold' },
+          ...(extra.pivot != null
+            ? [{ i: Math.min(extra.low ?? 0, n - 1), label: 'p', tone: 'gold' }]
+            : []),
         ],
+        pivot: extra.pivot ?? null,
         highlight: extra.highlight || [],
         ...(extra.state || {}),
       }),
-      extra.vars,
+      vars,
     )
   }
 
   push(
     1,
-    `序列 ${arr.join(', ')}。快排的核心是划分：选一个枢轴，让左边都比它小、右边都比它大，然后对两半递归。`,
+    `序列 ${arr.join(', ')}。快排的核心是划分：选一个枢轴 p，让左边都不大于它、右边都不小于它，然后对两半递归。每帧都标出 low、high、p。`,
     {
       low: 0,
       high: n - 1,
@@ -62,11 +66,15 @@ function buildQuickSort(vals) {
     [
       { k: 'low', v: '0' },
       { k: 'high', v: String(n - 1) },
+      { k: 'p', v: '待取' },
     ],
   )
 
+  let currentPivot = null
+  let lastMeet = null // 最后一次划分的 low/high 相遇位置，供全局完成帧沿用
   function partition(low, high) {
     const p = arr[low]
+    currentPivot = p
     const pivotId = elementIds[low]
     elementIds[low] = null
     const pivot = { ghostText: `枢轴 p = ${p}` }
@@ -79,23 +87,33 @@ function buildQuickSort(vals) {
         note: `${low} 位空出`,
         highlight: [low],
         state: pivot,
+        pivot: p,
       },
-      [{ k: 'p', v: String(p) }],
+      [
+        { k: 'low', v: String(low) },
+        { k: 'high', v: String(high) },
+        { k: 'p', v: String(p) },
+      ],
     )
 
     while (low < high) {
       while (low < high && arr[high] >= p) {
         push(
           4,
-          `A[${high}] = ${arr[high]} ≥ 枢轴 ${p}，它本就该在右边，high 左移。`,
+          `A[${high}] = ${arr[high]} ≥ 枢轴 ${p}（等值也留在右边），high 左移。`,
           {
             low,
             high,
             note: `A[${high}] = ${arr[high]} ≥ ${p}，high--`,
             highlight: [high],
             state: pivot,
+            pivot: p,
           },
-          [{ k: 'high', v: String(high) }],
+          [
+            { k: 'low', v: String(low) },
+            { k: 'high', v: String(high) },
+            { k: 'p', v: String(p) },
+          ],
         )
         high -= 1
       }
@@ -112,22 +130,33 @@ function buildQuickSort(vals) {
             note: `${arr[low]} 挪到左边`,
             highlight: [low],
             state: pivot,
+            pivot: p,
           },
-          [{ k: '移动', v: `${arr[low]} → [${low}]` }],
+          [
+            { k: 'low', v: String(low) },
+            { k: 'high', v: String(high) },
+            { k: 'p', v: String(p) },
+            { k: '移动', v: `${arr[low]} → [${low}]` },
+          ],
         )
       }
       while (low < high && arr[low] <= p) {
         push(
           6,
-          `A[${low}] = ${arr[low]} ≤ 枢轴 ${p}，它本就该在左边，low 右移。`,
+          `A[${low}] = ${arr[low]} ≤ 枢轴 ${p}（等值也留在左边），low 右移。`,
           {
             low,
             high,
             note: `A[${low}] = ${arr[low]} ≤ ${p}，low++`,
             highlight: [low],
             state: pivot,
+            pivot: p,
           },
-          [{ k: 'low', v: String(low) }],
+          [
+            { k: 'low', v: String(low) },
+            { k: 'high', v: String(high) },
+            { k: 'p', v: String(p) },
+          ],
         )
         low += 1
       }
@@ -144,8 +173,14 @@ function buildQuickSort(vals) {
             note: `${arr[high]} 挪到右边`,
             highlight: [high],
             state: pivot,
+            pivot: p,
           },
-          [{ k: '移动', v: `${arr[high]} → [${high}]` }],
+          [
+            { k: 'low', v: String(low) },
+            { k: 'high', v: String(high) },
+            { k: 'p', v: String(p) },
+            { k: '移动', v: `${arr[high]} → [${high}]` },
+          ],
         )
       }
     }
@@ -153,16 +188,23 @@ function buildQuickSort(vals) {
     arr[low] = p
     elementIds[low] = pivotId
     sorted.add(low)
+    lastMeet = low
     push(
       9,
-      `low 与 high 在 ${low} 相遇，枢轴 ${p} 归位。它左边都不大于 ${p}，右边都不小于 ${p}——这个位置定死了，以后不用再动。`,
+      `low 与 high 在 ${low} 相遇，枢轴 ${p} 归位。它左边都不大于 ${p}，右边都不小于 ${p}（允许等值），这个位置定死了。`,
       {
         low,
         high: low,
         note: `枢轴 ${p} 归位到 ${low}`,
         highlight: [low],
+        pivot: p,
       },
-      [{ k: '枢轴', v: `${p} @ ${low}` }],
+      [
+        { k: 'low', v: String(low) },
+        { k: 'high', v: String(high) },
+        { k: 'p', v: String(p) },
+        { k: '枢轴归位', v: `${p} @ ${low}` },
+      ],
     )
     return low
   }
@@ -181,15 +223,21 @@ function buildQuickSort(vals) {
   }
 
   for (let i = 0; i < n; i += 1) sorted.add(i)
+  // 结束帧沿用最后一次划分的相遇位置，不再把 high 拉回 n-1：
+  // 这样 2,2 末帧 low=high=0，和上一帧归位位置一致，不会在 return low 处跳成 high=1。
+  const meet = lastMeet ?? 0
   push(
-    2,
-    `全部子区间长度都 ≤ 1，递归结束。序列 ${arr.join(', ')} 有序。快排平均 O(n log n)，但已经有序时每次划分都只砍掉一个元素，退化成 O(n²)。`,
+    10,
+    `全部子区间长度都 ≤ 1，递归结束。序列 ${arr.join(', ')} 有序（等值允许落在任意一侧）。快排平均 O(n log n)，但已经有序时每次划分都只砍掉一个元素，退化成 O(n²)。`,
     {
-      low: 0,
-      high: n - 1,
-      note: '排序完成',
+      low: meet,
+      high: meet,
+      note: `排序完成（末次划分 low=high=${meet}）`,
     },
     [
+      { k: 'low', v: String(meet) },
+      { k: 'high', v: String(meet) },
+      { k: 'p', v: String(currentPivot ?? '已归位') },
       { k: '平均', v: 'O(n log n)' },
       { k: '最坏', v: 'O(n²)' },
     ],

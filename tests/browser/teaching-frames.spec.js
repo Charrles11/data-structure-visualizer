@@ -484,3 +484,58 @@ test('结构复核 单个输入只入队一次，顺序队列写满后区分前�
     )
   }
 })
+
+test('expression evaluation aligns input, reductions and return on both layouts', async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto('/algorithms/stack/stack-expression')
+  const { step, tab, code } = lesson(page, isMobile)
+  const values = page.locator('.values')
+  if (isMobile) await page.getByRole('button', { name: /查看变量/ }).tap()
+  const value = (label, text) =>
+    expect(values.getByRole('button', { name: new RegExp('^' + label) })).toContainText(text)
+  const checkCode = async (statement) => {
+    await tab('代码')
+    await code(statement)
+    await tab('画布')
+  }
+
+  await step()
+  await value('当前字符', '3')
+  await checkCode('ReadNumber(expr, &i)')
+  await step()
+  await value('当前字符', '+')
+  await checkCode('Push(OPTR, expr[i]); i++;')
+  await step()
+  await value('当前字符', '5')
+  await value('i（下标）', '1 → 2')
+  await tab('代码')
+  const language = page.getByLabel('选择代码语言')
+  await language.selectOption('cpp')
+  await expect(language).toHaveValue('cpp')
+  await code('ReadNumber(expr, &i)')
+  await step('上一步')
+  await step()
+  await code('ReadNumber(expr, &i)')
+  await language.selectOption('c')
+  await expect(language).toHaveValue('c')
+  await code('ReadNumber(expr, &i)')
+  await tab('画布')
+
+  for (const { steps, pointer, operation, description } of [
+    { steps: 4, pointer: '5', operation: '5 * 2 = 10', description: '5*2 在此进入归约' },
+    { steps: 2, pointer: '5', operation: '3 + 10 = 13', description: '3+10 在此进入归约' },
+    { steps: 4, pointer: '7', operation: '13 - 4 = 9', description: '13-4 在此进入归约' },
+  ]) {
+    for (let j = 0; j < steps; j += 1) await step()
+    await value('i（下标）', pointer)
+    await value('计算', operation)
+    await value('归约', description)
+    await checkCode('Push(OPND, Operate(a, theta, b))')
+  }
+
+  await step()
+  await value('结果', '9')
+  await checkCode('return GetTop(OPND)')
+})

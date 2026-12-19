@@ -105,11 +105,11 @@ function buildSeqInsert(vals, pos = 3, val = 25) {
    单链表创建（尾插法）—— 不带头结点 / 带头结点 共用
    ============================================================ */
 const singlyCodeHead = [
-  '// 尾插法建表：带头结点，输入以 999 结束',
+  '// 尾插法建表：带头结点，先读结点个数 n，再按长度读入（999 是普通数据）',
   'LinkList Create_Tail(LinkList pHead) {',
   '    LNode *pNew, *pTail = pHead;      // pTail 始终指向尾节点',
-  '    int x;',
-  '    while (scanf("%d", &x), x != 999) {',
+  '    int n, x;',
+  '    scanf("%d", &n);  for (int k = 0; k < n; k++) { scanf("%d", &x);  // 按长度读，999 也算数据',
   '        pNew = (LNode *)malloc(sizeof(LNode));',
   '        pNew->data = x;',
   '        pTail->next = pNew;           // ① 旧尾巴接上新节点',
@@ -121,11 +121,11 @@ const singlyCodeHead = [
 ]
 
 const singlyCodeNoHead = [
-  '// 尾插法建表：不带头结点，首元节点要单独处理',
+  '// 尾插法建表：不带头结点，先读结点个数 n，首元节点要单独处理（999 是普通数据）',
   'LinkList Create_Tail(LinkList L) {',
   '    LNode *pNew, *pTail = NULL;',
-  '    int x;',
-  '    while (scanf("%d", &x), x != 999) {',
+  '    int n, x;',
+  '    scanf("%d", &n);  for (int k = 0; k < n; k++) { scanf("%d", &x);  // 按长度读，999 也算数据',
   '        pNew = (LNode *)malloc(sizeof(LNode));',
   '        pNew->data = x;',
   '        if (L == NULL) {              // ① 第一个节点',
@@ -161,10 +161,10 @@ function buildSingly(vals, headNode) {
   }
 
   r.add(
-    headNode ? 2 : 2,
+    2,
     headNode
-      ? '建一个头结点，pHead 与 pTail 都指向它。头结点不存数据，只为让插入删除不用特判首元节点。'
-      : '不带头结点，L 初始为 NULL。第一个节点要单独处理，这是它比带头结点麻烦的地方。',
+      ? `建一个头结点，pHead 与 pTail 都指向它。先读入结点个数 n = ${vals.length}，再按长度读 n 个值；999 在这里是普通数据，不是结束标志。`
+      : `不带头结点，L 初始为 NULL。先读入结点个数 n = ${vals.length}，再按长度读 n 个值；第一个节点要单独处理，999 在这里是普通数据。`,
     {
       kind: 'linked',
       nodes: nodes.slice(),
@@ -173,9 +173,10 @@ function buildSingly(vals, headNode) {
       newId: null,
       linkFrom: null,
       linkTo: null,
-      note: '',
+      note: `n = ${vals.length}（按长度读入）`,
     },
     [
+      { k: 'n', v: String(vals.length) },
       { k: 'pHead', v: headNode ? '头结点' : 'NULL' },
       { k: '长度', v: '0' },
     ],
@@ -293,22 +294,31 @@ function buildSingly(vals, headNode) {
   })
 
   const tailId = nodes.length ? nodes[nodes.length - 1].id : null
+  const tailSnapshot = {
+    kind: 'linked',
+    nodes: nodes.slice(),
+    pointers: headNode ? ptrs(0, tailId) : ptrs(nodes[0]?.id ?? null, tailId),
+    active: null,
+    newId: null,
+    linkFrom: null,
+    linkTo: null,
+    note: 'pTail->next = NULL',
+  }
+  // 封口与返回拆成两帧：画布说封口时代码就必须亮封口行，不再错位到 return
+  r.add(headNode ? 10 : 15, '③ 把尾节点的 next 置空。', tailSnapshot, [
+    { k: '长度', v: String(vals.length) },
+    { k: 'pTail', v: '尾节点' },
+  ])
   r.add(
-    headNode ? 10 : 16,
-    '③ 把尾节点的 next 置空。建表完成，从头顺着 next 走一遍就是输入顺序。',
+    headNode ? 11 : 16,
+    '建表完成，返回头指针。从头顺着 next 走一遍就是输入顺序。',
     {
-      kind: 'linked',
-      nodes: nodes.slice(),
-      pointers: headNode ? ptrs(0, tailId) : ptrs(nodes[0]?.id ?? null, tailId),
-      active: null,
-      newId: null,
-      linkFrom: null,
-      linkTo: null,
-      note: 'pTail->next = NULL',
+      ...tailSnapshot,
+      note: headNode ? 'return pHead' : 'return L',
     },
     [
       { k: '长度', v: String(vals.length) },
-      { k: 'pTail', v: '尾节点' },
+      { k: '结果', v: headNode ? 'pHead' : 'L' },
     ],
   )
 

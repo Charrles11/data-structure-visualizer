@@ -46,8 +46,9 @@ function buildBracket() {
     const ch = text[i]
     if ('([{'.includes(ch)) {
       push(ch)
-      r.add(5, `第 ${i + 1} 个是左括号 '${ch}'，压栈。`, snap(i), [
-        { k: 'i', v: String(i + 1) },
+      r.add(5, `代码下标 i = ${i}（第 ${i + 1} 个）是左括号 '${ch}'，压栈。`, snap(i), [
+        { k: 'i（下标）', v: String(i) },
+        { k: '字符序号', v: String(i + 1) },
         { k: '栈深', v: String(stack.length) },
       ])
     } else {
@@ -55,12 +56,14 @@ function buildBracket() {
       const ok =
         (top === '(' && ch === ')') || (top === '[' && ch === ']') || (top === '{' && ch === '}')
       r.add(
-        ok ? 9 : 9,
+        9,
         ok
-          ? `第 ${i + 1} 个是右括号 '${ch}'，弹出栈顶 '${top}'——正好配对，继续。`
-          : `第 ${i + 1} 个是 '${ch}'，栈顶却是 '${top}'，不匹配，直接返回 false。`,
+          ? `代码下标 i = ${i}（第 ${i + 1} 个）是右括号 '${ch}'，弹出栈顶 '${top}'——正好配对，继续。`
+          : `代码下标 i = ${i}（第 ${i + 1} 个）是 '${ch}'，栈顶却是 '${top}'，不匹配，直接返回 false。`,
         snap(i),
         [
+          { k: 'i（下标）', v: String(i) },
+          { k: '字符序号', v: String(i + 1) },
           { k: '弹出', v: top || '—' },
           { k: '配对', v: ok ? '成功' : '失败' },
         ],
@@ -73,6 +76,7 @@ function buildBracket() {
     `串扫完了，栈${stack.length ? '里还有 ' + stack.join('') + '，说明左括号多余' : '为空，说明左右完全配对'}。最后这一步别忘：只看中间过程不够，栈必须清空才算通过。`,
     snap(text.length - 1),
     [
+      { k: 'i（下标）', v: String(text.length) },
       { k: '栈', v: stack.length ? stack.join('') : '空' },
       { k: '结论', v: stack.length ? '不匹配' : '匹配' },
     ],
@@ -83,20 +87,20 @@ function buildBracket() {
 
 /* ======================== 栈-表达式计算 ======================== */
 const exprCode = [
-  '// 中缀转后缀再求值：运算符栈 OPND / 操作数栈 OPTR',
+  '// 中缀直接求值：运算符栈 OPTR（栈底哨兵 #）/ 操作数栈 OPND',
   'double Evaluate(char expr[]) {',
   "    InitStack(OPTR); Push(OPTR, '#');",
-  '    InitStack(OPND);',
+  '    InitStack(OPND); int i = 0;      // 输入指针从 0 开始',
   "    while (expr[i] != '#' || GetTop(OPTR) != '#') {",
   '        if (isdigit(expr[i])) {',
-  '            Push(OPND, ReadNumber());      // 数字直接进操作数栈',
+  '            Push(OPND, ReadNumber(expr, &i)); // 读取数字并按引用推进 i',
   '        } else {',
   '            int cmp = Precede(GetTop(OPTR), expr[i]);',
-  '            if (cmp < 0) Push(OPTR, expr[i]);       // 优先级高，入栈',
+  '            if (cmp < 0) { Push(OPTR, expr[i]); i++; }  // 入栈后 i 推进',
   '            else if (cmp > 0) {                     // 栈顶优先级高，先算',
   '                Pop(OPTR, theta); Pop(OPND, b); Pop(OPND, a);',
-  '                Push(OPND, Operate(a, theta, b));',
-  '            } else { Pop(OPTR, theta); }            // 括号配对，弹出',
+  '                Push(OPND, Operate(a, theta, b));  // 归约时 i 不动',
+  '            } else { Pop(OPTR, theta); i++; }      // 括号配对后 i 推进',
   '        }',
   '    }',
   '    return GetTop(OPND);',
@@ -106,119 +110,120 @@ const exprCode = [
 function buildExpr() {
   const r = recorder()
   const expr = '3+5*2-4'
-  const nums = []
-  const ops = []
-  const state = (note, extra = {}) =>
+  const nums = [] // OPND 操作数栈
+  const ops = ['#'] // OPTR 运算符栈，栈底先压哨兵 #
+  const precedence = { '#': 0, '+': 1, '-': 1, '*': 2, '/': 2, '(': 0 }
+  // 教材 Precede：只有「栈顶 ( 遇 )」或「# 遇 #」才是 =（配对/结束弹栈）；
+  // 其余同级（+ 遇 -）按栈顶优先先归约，不能当括号配对直接弹掉。
+  const precede = (a, b) => {
+    if (a === '(' && b === ')') return '='
+    if (a === '#' && b === '#') return '='
+    return precedence[a] >= precedence[b] ? '>' : '<'
+  }
+
+  // p 是输入指针（0 基下标），读到末尾时 expr[p] 为结束哨兵 '#'
+  const state = (p, note, extra = {}) =>
     arrState(nums.length ? nums : [null], {
-      note,
+      note: `输入指针 i = ${p}，当前 '${expr[p] ?? '#'}'　　OPTR：${ops.join(' ') || '(空)'}　　OPND：${nums.join(' ') || '(空)'}\n${note}`,
       stackTop: nums.length ? nums.length - 1 : null,
       markers: nums.length ? [mk(nums.length - 1, 'OPND 栈顶', 'gold')] : [],
       ...extra,
     })
+  const vars = (p) => [
+    { k: 'i（下标）', v: String(p) },
+    { k: '当前字符', v: expr[p] ?? '#' },
+    { k: 'OPTR', v: ops.join(' ') },
+    { k: 'OPND', v: nums.join(' ') },
+  ]
 
   r.add(
     1,
-    `计算 ${expr}。需要两个栈：OPTR 存运算符，OPND 存数字。核心是「优先级高的先算」。`,
-    state(`表达式：${expr}　　运算符栈：(空)`),
+    `计算 ${expr}。两个栈：OPTR 先压哨兵 #，OPND 存数字。输入指针 i 从 0 开始。规则是「右边优先级更高就入栈，否则拿栈顶先算」。数字由 ReadNumber(expr, &i) 读取并按引用把 i 推进到下一字符；运算符入栈后 i 推进，归约时 i 不动，继续拿同一字符和新栈顶比。输入末尾补一个 #。`,
+    state(0, '初始化：OPTR 压入哨兵 #，i = 0，输入指针指向第一个字符。'),
     [
-      { k: '表达式', v: expr },
-      { k: 'OPTR', v: '空' },
+      { k: '表达式', v: expr + '#' },
+      { k: 'OPTR', v: '#' },
+      { k: 'i（下标）', v: '0' },
     ],
   )
 
-  nums.push(3)
-  r.add(6, '读入数字 3，直接压进 OPND。', state(`表达式：${expr}　　运算符栈：(空)`), [
-    { k: 'OPND', v: '3' },
-    { k: 'OPTR', v: '空' },
-  ])
+  let p = 0
+  let guard = 0
+  while (guard++ < 40) {
+    const ch = expr[p] ?? '#'
+    if (ch === '#' && ops.length === 1 && ops[0] === '#') break
 
-  ops.push('+')
-  r.add(11, '读入「+」。OPTR 空，没有可比的，先压栈。', state(`表达式：${expr}　　运算符栈：+`), [
-    { k: 'OPTR', v: '+' },
-  ])
+    if (/\d/.test(ch)) {
+      nums.push(Number(ch))
+      r.add(
+        6,
+        `i = ${p}，读到数字 '${ch}'，直接压进 OPND。`,
+        state(p, `数字 '${ch}' 入 OPND。`),
+        vars(p),
+      )
+      p += 1
+      continue
+    }
 
-  nums.push(5)
-  r.add(6, '读入数字 5，压进 OPND。', state(`表达式：${expr}　　运算符栈：+`), [
-    { k: 'OPND', v: '3, 5' },
-  ])
+    const top = ops[ops.length - 1]
+    const cmp = precede(top, ch)
+    if (cmp === '<') {
+      // 右边优先级更高 → 入栈（对应代码第 9 行 Push(OPTR)）
+      ops.push(ch)
+      r.add(
+        9,
+        `i = ${p}，读到「${ch}」。OPTR 栈顶 '${top}'，${ch} 优先级更高，压栈。`,
+        state(p, `Precede('${top}', '${ch}') = '<'，${ch} 入 OPTR。`),
+        [...vars(p), { k: '比较', v: `${top} < ${ch}` }],
+      )
+      p += 1
+    } else if (cmp === '>') {
+      // 栈顶优先级高 → 先归约（对应代码第 11 行 Pop 三连 + 第 12 行 Operate 压回）
+      const theta = ops.pop()
+      const b = nums.pop()
+      const a = nums.pop()
+      const val = theta === '+' ? a + b : theta === '-' ? a - b : theta === '*' ? a * b : a / b
+      r.add(
+        11,
+        `i = ${p}，读到「${ch}」。OPTR 栈顶 '${theta}' 优先级更高，弹出 '${theta}' 与操作数 ${a}、${b}。`,
+        state(p, `Precede('${theta}', '${ch}') = '>'，先算栈顶。`),
+        [...vars(p), { k: '弹出', v: `${a} ${theta} ${b}` }],
+      )
+      nums.push(val)
+      r.add(
+        12,
+        `算 ${a} ${theta} ${b} = ${val}，结果压回 OPND；指针 i 不动，继续拿「${ch}」和新的栈顶比。`,
+        state(p, `${a} ${theta} ${b} = ${val} 入 OPND。`),
+        [
+          ...vars(p),
+          { k: '计算', v: `${a} ${theta} ${b} = ${val}` },
+          { k: '归约', v: `${a}${theta}${b} 在此进入归约` },
+        ],
+      )
+    } else {
+      // 同级/括号配对 → 弹栈（对应代码第 13 行）
+      const theta = ops.pop()
+      r.add(
+        13,
+        `OPTR 栈顶 '${top}' 与「${ch}」同优先级或括号配对，弹出 '${theta}'，i 不动。`,
+        state(p, `Precede = '='，弹栈。`),
+        vars(p),
+      )
+    }
+  }
 
+  const result = nums[0]
   r.add(
-    9,
-    '读入「*」。栈顶是「+」，* 的优先级更高，所以先不计算，把 * 压栈。',
-    state(`表达式：${expr}　　运算符栈：+ *`),
-    [
-      { k: 'OPTR', v: '+ *' },
-      { k: '比较', v: '* > +  → 入栈' },
-    ],
-  )
-  ops.push('*')
-
-  nums.push(2)
-  r.add(6, '读入数字 2，压进 OPND。', state(`表达式：${expr}　　运算符栈：+ *`), [
-    { k: 'OPND', v: '3, 5, 2' },
-  ])
-
-  // 遇到 -
-  const b1 = nums.pop()
-  const a1 = nums.pop()
-  ops.pop()
-  nums.push(a1 * b1)
-  r.add(
-    13,
-    `读入「−」。栈顶是 *，优先级更高，先算：5 * 2 = ${a1 * b1}，结果压回 OPND。`,
-    state(`表达式：${expr}　　运算符栈：+`),
-    [
-      { k: '计算', v: `${a1} * ${b1} = ${a1 * b1}` },
-      { k: 'OPND', v: `${nums[0]}, ${a1 * b1}` },
-    ],
-  )
-
-  const b2 = nums.pop()
-  const a2 = nums.pop()
-  ops.pop()
-  nums.push(a2 + b2)
-  r.add(
-    13,
-    `现在栈顶是 +，− 的优先级比它低（同级也算先算），再算：3 + ${b2} = ${a2 + b2}。`,
-    state(`表达式：${expr}　　运算符栈：(空)`),
-    [
-      { k: '计算', v: `${a2} + ${b2} = ${a2 + b2}` },
-      { k: 'OPND', v: String(a2 + b2) },
-    ],
-  )
-
-  ops.push('-')
-  r.add(
-    11,
-    '两个栈都清空了，把「−」压栈。',
-    state(`表达式：${expr}　　运算符栈：-`, { stackTop: 0 }),
-    [{ k: 'OPTR', v: '-' }],
-  )
-
-  nums.push(4)
-  r.add(6, '读入数字 4，压进 OPND。', state(`表达式：${expr}　　运算符栈：-`), [
-    { k: 'OPND', v: `${nums[0]}, 4` },
-  ])
-
-  const b3 = nums.pop()
-  const a3 = nums.pop()
-  ops.pop()
-  nums.push(a3 - b3)
-  r.add(
-    13,
-    `表达式读完，栈里还剩「−」，算最后的 ${a3} − ${b3} = ${a3 - b3}。`,
-    state(`表达式：${expr}　　运算符栈：(空)`),
-    [{ k: '计算', v: `${a3} - ${b3} = ${a3 - b3}` }],
-  )
-
-  r.add(
-    17,
-    `OPTR 空、OPND 只剩一个数，它就是结果：${expr} = ${a3 - b3}。`,
-    state(`结果 = ${a3 - b3}`, {
-      arr: [a3 - b3],
+    16,
+    `OPTR 只剩哨兵 #、OPND 只剩一个数，它就是结果：${expr} = ${result}。`,
+    state(p, `扫描结束，返回 OPND 栈顶。`, {
+      arr: [result],
       sorted: [0],
     }),
-    [{ k: '结果', v: String(a3 - b3) }],
+    [
+      { k: '结果', v: String(result) },
+      { k: 'i（下标）', v: String(p) },
+    ],
   )
 
   return r.frames

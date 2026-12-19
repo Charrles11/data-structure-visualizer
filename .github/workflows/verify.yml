@@ -49,6 +49,13 @@ jobs:
       - name: Verify workbench track integration
         run: npm run verify:workbench-track
 
+      - name: Verify list teaching frames
+        run: npm run verify:round3-list
+      - name: Verify stack teaching frames
+        run: npm run verify:round3-stack
+      - name: Verify sorting teaching frames
+        run: npm run verify:round3-sort
+
       - name: Install Chromium for browser regressions
         run: npx playwright install --with-deps chromium
       - name: Verify practice navigation and focus on desktop and mobile
