@@ -132,19 +132,20 @@ function buildSym() {
   const r = recorder()
   const n = 4
 
+  const value = (i, j) => Math.max(i, j) * 10 + Math.min(i, j)
   const cells = (hi, hj) =>
     mkCells(n, n, (i, j) => ({
-      v: (i + 1) * 10 + (j + 1),
-      state: hi !== null && i === hi && j === hj ? 'on' : i >= j ? 'hi' : 'dim',
+      v: value(i + 1, j + 1),
+      state: hi !== null && i + 1 === hi && j + 1 === hj ? 'on' : i >= j ? 'hi' : 'dim',
     }))
 
   // 一维条按「行优先、只取下三角」的真实值铺开：k = i(i-1)/2 + j（i,j 从 1 起）
-  const linear = (k) => {
+  const linear = (k, last = k) => {
     const out = []
     for (let i = 1; i <= n; i += 1) {
       for (let j = 1; j <= i; j += 1) {
         const pos = (i * (i - 1)) / 2 + j
-        out.push({ i: pos, v: i * 10 + j, on: pos === k })
+        out.push({ i: pos, v: value(i, j), on: pos >= k && pos <= last })
       }
     }
     return out
@@ -176,7 +177,7 @@ function buildSym() {
   ].forEach(([i, j]) => {
     const k = (i * (i - 1)) / 2 + j
     r.add(
-      4,
+      5,
       `取 a[${i}][${j}]：i≥j 在下三角，k = ${i}*${i - 1}/2 + ${j} = ${k}。`,
       {
         kind: 'matrix',
@@ -208,13 +209,13 @@ function buildSym() {
         rows: n,
         cols: n,
         cells: mkCells(n, n, (ri, cj) => ({
-          v: (ri + 1) * 10 + (cj + 1),
+          v: value(ri + 1, cj + 1),
           state: ri + 1 === i && cj + 1 <= i ? 'on' : ri >= cj ? 'hi' : 'dim',
         })),
         rowLabels: ['1', '2', '3', '4'],
         colLabels: ['1', '2', '3', '4'],
         note: `第 ${i} 行 → B[${from} … ${acc}]`,
-        linear: linear(-1),
+        linear: linear(from, acc),
       },
       [
         { k: '当前行', v: String(i) },
@@ -232,7 +233,7 @@ function buildSym() {
       rows: n,
       cols: n,
       cells: mkCells(n, n, (i, j) => ({
-        v: (i + 1) * 10 + (j + 1),
+        v: value(i + 1, j + 1),
         state: (i === 0 && j === 3) || (i === 3 && j === 0) ? 'on' : i >= j ? 'hi' : 'dim',
       })),
       rowLabels: ['1', '2', '3', '4'],
@@ -252,12 +253,12 @@ function buildSym() {
 /* ==================== 压缩存储-三角矩阵 ==================== */
 const triCode = [
   '// 上三角矩阵：只存上三角，下三角全为常数 c',
-  '// 一维数组长度 n(n+1)/2 + 1（多一个放常数）',
+  '// i、j 从 1 开始，B 从 0 开始，长度 n(n+1)/2 + 1（多一个放常数）',
   '',
   'int GetTri(int i, int j) {',
   '    if (i <= j)                                     // 上三角',
-  '        return B[(i - 1) * n - (i - 1) * i / 2 + j];',
-  '    return B[n * (n + 1) / 2 + 1];                  // 常数区',
+  '        return B[(i - 1) * n - (i - 1) * i / 2 + j - 1];',
+  '    return B[n * (n + 1) / 2];                  // 常数区',
   '}',
 ]
 
@@ -265,23 +266,25 @@ function buildTri() {
   const r = recorder()
   const n = 4
 
+  const rowStart = (i) => ((i - 1) * (2 * n - i + 2)) / 2
+  const index = (i, j) => (i <= j ? rowStart(i) + (j - i) : (n * (n + 1)) / 2)
   const cells = (hi, hj) =>
     mkCells(n, n, (i, j) => ({
       v: i <= j ? (i + 1) * 10 + (j + 1) : 0,
-      state: hi !== null && i === hi && j === hj ? 'on' : i <= j ? 'hi' : 'dim',
+      state: hi !== null && i + 1 === hi && j + 1 === hj ? 'on' : i <= j ? 'hi' : 'dim',
     }))
 
   // 上三角按行铺：k = (i-1)*n - (i-1)*i/2 + j - 1，末尾再补一个常数位
-  const linear = (k) => {
+  const linear = (k, last = k) => {
     const out = []
     for (let i = 1; i <= n; i += 1) {
       for (let j = i; j <= n; j += 1) {
-        const pos = (i - 1) * n - ((i - 1) * i) / 2 + j - 1
-        out.push({ i: pos, v: i * 10 + j, on: pos === k })
+        const pos = index(i, j)
+        out.push({ i: pos, v: i * 10 + j, on: pos >= k && pos <= last })
       }
     }
     const cPos = (n * (n + 1)) / 2
-    out.push({ i: cPos, v: 'c', on: cPos === k })
+    out.push({ i: cPos, v: 0, on: cPos === k })
     return out
   }
 
@@ -310,12 +313,12 @@ function buildTri() {
     [4, 1],
   ].forEach(([i, j]) => {
     const up = i <= j
-    const k = up ? (i - 1) * n - ((i - 1) * i) / 2 + j - 1 : (n * (n + 1)) / 2
+    const k = index(i, j)
     r.add(
-      4,
+      up ? 5 : 6,
       up
         ? `取 a[${i}][${j}]：在上三角，按行累加 k = ${k}。`
-        : `取 a[${i}][${j}]：在下三角，不用算，直接读最后一个常数位。`,
+        : `取 a[${i}][${j}]：在下三角，直接读常数位 B[${k}] = 0。`,
       {
         kind: 'matrix',
         rows: n,
@@ -323,7 +326,7 @@ function buildTri() {
         cells: cells(i, j),
         rowLabels: ['1', '2', '3', '4'],
         colLabels: ['1', '2', '3', '4'],
-        note: up ? `a[${i}][${j}] → B[${k}]` : '下三角 → 常数区',
+        note: up ? `a[${i}][${j}] → B[${k}]` : `下三角 → B[${k}] = 0`,
         linear: linear(k),
       },
       [
@@ -334,7 +337,6 @@ function buildTri() {
   })
 
   /* ---------- 逐行压入：看清 k 是怎么一行一行累加出来的 ---------- */
-  const rowStart = (i) => (i - 1) * n - ((i - 1) * i) / 2
   for (let i = 1; i <= n; i += 1) {
     const from = rowStart(i)
     const cnt = n - i + 1
@@ -347,12 +349,12 @@ function buildTri() {
         cols: n,
         cells: mkCells(n, n, (ri, cj) => ({
           v: ri <= cj ? (ri + 1) * 10 + (cj + 1) : 0,
-          state: ri === i && cj >= i ? 'on' : ri <= cj ? 'hi' : 'dim',
+          state: ri + 1 === i && cj >= ri ? 'on' : ri <= cj ? 'hi' : 'dim',
         })),
         rowLabels: ['1', '2', '3', '4'],
         colLabels: ['1', '2', '3', '4'],
         note: `第 ${i} 行压入 B[${from} … ${from + cnt - 1}]`,
-        linear: linear(-1),
+        linear: linear(from, from + cnt - 1),
       },
       [
         { k: '当前行', v: String(i) },
@@ -396,7 +398,7 @@ function buildTri() {
 /* ==================== 压缩存储-三对角矩阵 ==================== */
 const triDiagCode = [
   '// 三对角矩阵：只有主对角线和上下各一条对角线非零',
-  '// 共 3n - 2 个非零元素',
+  '// i、j 和 B 均从 1 开始，共 3n - 2 个非零元素',
   '',
   'int GetTriD(int i, int j) {',
   '    if (abs(i - j) > 1) return 0;          // 三条带之外全是 0',
@@ -411,7 +413,8 @@ function buildTriDiag() {
   const cells = (hi, hj) =>
     mkCells(n, n, (i, j) => ({
       v: Math.abs(i - j) > 1 ? 0 : (i + 1) * 10 + (j + 1),
-      state: hi !== null && i === hi && j === hj ? 'on' : Math.abs(i - j) <= 1 ? 'hi' : 'dim',
+      state:
+        hi !== null && i + 1 === hi && j + 1 === hj ? 'on' : Math.abs(i - j) <= 1 ? 'hi' : 'dim',
     }))
 
   // k = 2i + j - 2（i、j 从 1 起），共 3n-2 个
@@ -472,7 +475,7 @@ function buildTriDiag() {
   })
 
   r.add(
-    3,
+    4,
     '带外的元素（比如 a[1][4]）连算都不用算，直接返回 0。压缩存储的关键就是：先判在不在存储范围内，再套公式。',
     {
       kind: 'matrix',
