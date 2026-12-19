@@ -39,6 +39,10 @@ const questions = [
 function memoryStorage() {
   const data = new Map()
   return {
+    get length() {
+      return data.size
+    },
+    key: (index) => [...data.keys()][index] ?? null,
     getItem: (key) => data.get(key) ?? null,
     setItem: (key, value) => data.set(key, value),
     removeItem: (key) => data.delete(key),
@@ -1679,14 +1683,35 @@ try {
           }
         }
 
+        const bfsCard = (markup) =>
+          markup.match(/<a\b[^>]*data-lesson="bfs"[^>]*>[\s\S]*?<\/a>/)?.[0] ?? ''
         const input = { ...bfsPresets[0], order: 'desc' }
         for (const step of [0, 3, 26]) {
           assert(saveProgress({ input, presetId: 'diamond', step }, storage))
           const page = await render(RouterView)
-          assert(page.includes(step === 26 ? '回看 BFS 演示' : '继续学习 BFS'))
+          assert(page.includes('继续学习 BFS'))
+          assert(bfsCard(page).includes('学习中'))
           assert(page.includes('邻居降序'))
           assert(page.includes(`第 ${step} / 26 步`))
         }
+        // 与跳到末帧对照：真实完成记录决定课程是否已看完。
+        const { useRecordsStore } = await vite.ssrLoadModule('/src/stores/records.js')
+        const records = useRecordsStore(createPinia())
+        records.add({
+          algoKey: 'bfs',
+          algoName: 'BFS',
+          categoryName: '图结构',
+          values: '菱形图',
+          seconds: 10,
+        })
+        const completed = await render(RouterView)
+        assert(completed.includes('回看 BFS 演示'))
+        assert(bfsCard(completed).includes('已看完'))
+        records.clear()
+        const cleared = await render(RouterView)
+        assert(cleared.includes('继续学习 BFS'))
+        assert(cleared.includes('第 26 / 26 步'))
+        assert(bfsCard(cleared).includes('学习中'))
       } finally {
         if (priorWindow === undefined) delete globalThis.window
         else globalThis.window = priorWindow

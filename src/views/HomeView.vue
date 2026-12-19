@@ -1,35 +1,111 @@
 <script setup>
+import { useRecordsStore, isLessonStorageKey } from '@/stores/records'
+import { useAnswerStore, isAnswerStorageKey } from '@/practice/answerRecords'
+import { summarizeAnswers, answerLocation } from '@/practice/quizSummary'
 import { appStorage } from '../lib/appStorage.js'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { RouterLink, onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { ArrowRight, ChevronRight, Search, X } from 'lucide-vue-next'
 import { algorithmModeLabel, allAlgorithms, categories, matchesAlgorithm } from '@/data/algorithms'
 import { catIcon } from '@/lib/catIcons'
 import { workbenchLocation } from '@/router/locations'
-import { BFS_COURSE_ID, progressCourses, readContinueLearning } from '@/progress/learningProgress'
+import {
+  BFS_COURSE_ID,
+  PROGRESS_KEY,
+  progressCourses,
+  readContinueLearning,
+} from '@/progress/learningProgress'
 import { trackSummaries } from '@/progress/trackProgress'
 import { useUiStore } from '@/stores/ui'
 
 const route = useRoute()
 const router = useRouter()
 const ui = useUiStore()
-const bfs = readContinueLearning(appStorage)
-const summaries = trackSummaries()
-if (bfs) summaries.push({ ...bfs, slug: 'bfs', title: 'BFS' })
-const bySlug = new Map(summaries.map((item) => [item.slug, item]))
-const lastLearning = summaries.sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))[0]
-const learningTarget = lastLearning?.to ?? progressCourses[BFS_COURSE_ID].to
+function readSummaries() {
+  const bfs = readContinueLearning(appStorage)
+  const summaries = trackSummaries()
+  if (bfs) summaries.push({ ...bfs, slug: 'bfs', title: 'BFS' })
+  return summaries.sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
+}
+const summaries = shallowRef(readSummaries())
+const bySlug = computed(() => new Map(summaries.value.map((item) => [item.slug, item])))
+const lastLearning = computed(() => summaries.value[0])
+const learningTarget = computed(() => lastLearning.value?.to ?? progressCourses[BFS_COURSE_ID].to)
 const categoriesWithAll = [{ id: '', name: '全部' }, ...categories]
-const featured = ['bfs', 'link-head-node', 'quick-sort']
+// BFS 是默认入门课，其余引导课沿用教材顺序。
+const featured = allAlgorithms
+  .filter((item) => item.learningMode === 'guided')
+  .sort((a, b) => Number(b.slug === 'bfs') - Number(a.slug === 'bfs'))
 const learningPaths = [
-  { name: '线性表与栈队列', to: workbenchLocation('list', 'link-head-node') },
+  { name: '线性表与栈队列', to: workbenchLocation('list', 'linked-list-insert') },
   { name: '树与图', to: workbenchLocation('tree', 'tree-bst') },
-  { name: '查找与排序', to: workbenchLocation('sort', 'quick-sort') },
+  { name: '查找与排序', to: workbenchLocation('sort', 'quick-sort-lomuto') },
 ]
-const catalog = [
-  ...featured.map((slug) => allAlgorithms.find((entry) => entry.slug === slug)),
-  ...allAlgorithms.filter((entry) => !featured.includes(entry.slug)),
-]
+const catalog = [...featured, ...allAlgorithms.filter((entry) => entry.learningMode !== 'guided')]
+
+const lessons = useRecordsStore()
+const answers = useAnswerStore()
+lessons.load()
+answers.load()
+
+function syncRecords({ key }) {
+  if (key == null || key === PROGRESS_KEY || key.startsWith(PROGRESS_KEY + '.')) {
+    summaries.value = readSummaries()
+  }
+  if (isLessonStorageKey(key)) lessons.load()
+  if (isAnswerStorageKey(key)) answers.load()
+}
+
+const filters = {
+  all: '全部状态',
+  new: '未开始',
+  active: '学习中',
+  done: '已看完',
+  practiced: '已练习',
+  retry: '待复习',
+}
+const readStatus = () =>
+  typeof route.query.status === 'string' && Object.hasOwn(filters, route.query.status)
+    ? route.query.status
+    : 'all'
+const status = ref(readStatus())
+const stats = computed(() => summarizeAnswers(answers.records))
+// 末帧只是续学位置，只有正常播放或单步结束才有完成记录。
+const completed = computed(
+  () => new Set(lessons.actual.filter((r) => r.finished).map((r) => r.algoKey)),
+)
+const courses = computed(() => {
+  const started = new Set(lessons.actual.map((r) => r.algoKey))
+  const retries = new Map()
+  for (const record of stats.value.pending) {
+    const group = retries.get(record.algoKey) ?? []
+    group.push(record)
+    retries.set(record.algoKey, group)
+  }
+  return catalog.map((item) => {
+    const slug = item.slug
+    const progress = bySlug.value.get(slug)
+    const pending = retries.get(slug) ?? []
+    const practiced = stats.value.practiced.has(slug)
+    const state = completed.value.has(slug)
+      ? 'done'
+      : progress || started.has(slug) || lessons.started.has(slug)
+        ? 'active'
+        : 'new'
+    return {
+      ...item,
+      progress,
+      pending,
+      practiced,
+      state: state === 'new' && practiced ? 'practiced' : state,
+    }
+  })
+})
+function matchesStatus(item) {
+  if (status.value === 'retry') return item.pending.length > 0
+  if (status.value === 'practiced') return item.practiced
+  return status.value === 'all' || item.state === status.value
+}
 
 function readSearch() {
   return typeof route.query.q === 'string' ? route.query.q : ''
@@ -43,19 +119,26 @@ const keyword = ref(readSearch())
 const category = ref(readCategory())
 const searchField = ref(null)
 const catalogRoot = ref(null)
+const statusFilter = ref(null)
 let activatedLesson = ''
 let restoreFrame
 
 const homeLocation = computed(() => ({
   name: 'home',
-  query: { q: keyword.value || undefined, cat: category.value || undefined },
+  query: {
+    q: keyword.value || undefined,
+    cat: category.value || undefined,
+    status: status.value === 'all' ? undefined : status.value,
+  },
 }))
 
 // The filters are shareable without adding a browser history entry for every keystroke.
-watch([keyword, category], () => {
+watch([keyword, category, status], () => {
   if (
     route.name !== 'home' ||
-    (keyword.value === readSearch() && category.value === readCategory())
+    (keyword.value === readSearch() &&
+      category.value === readCategory() &&
+      status.value === readStatus())
   )
     return
   void router.replace(homeLocation.value)
@@ -67,12 +150,14 @@ watch(
     if (route.name !== 'home') return
     keyword.value = readSearch()
     category.value = readCategory()
+    status.value = readStatus()
   },
 )
 
 const matches = computed(() =>
-  catalog.filter(
+  courses.value.filter(
     (item) =>
+      matchesStatus(item) &&
       (!category.value || item.category === category.value) &&
       matchesAlgorithm(item, keyword.value),
   ),
@@ -80,8 +165,26 @@ const matches = computed(() =>
 
 function clearSearch(resetCategory = false) {
   keyword.value = ''
-  if (resetCategory) category.value = ''
+  if (resetCategory) {
+    category.value = ''
+    status.value = 'all'
+  }
   searchField.value?.focus()
+}
+
+function toggleAllRetries() {
+  const showingAll = status.value === 'retry' && !keyword.value && !category.value
+  keyword.value = ''
+  category.value = ''
+  status.value = showingAll ? 'all' : 'retry'
+}
+
+// 返回目录的信息只跟随当前历史条目，刷新回练页后仍可恢复筛选。
+function retryLocation(item, index) {
+  return {
+    ...answerLocation(item.pending[0], true),
+    state: { catalogRetry: { query: homeLocation.value.query, index } },
+  }
 }
 
 function rememberLesson(event, slug) {
@@ -91,33 +194,58 @@ function rememberLesson(event, slug) {
 }
 
 onBeforeRouteLeave((to) => {
+  const lesson = activatedLesson || document.activeElement?.dataset.lesson
+  const retry = lesson?.startsWith('retry-') ?? false
+  const slug = retry ? lesson.slice(6) : lesson
   ui.catalogReturn =
     to.name === 'workbench'
       ? {
           location: homeLocation.value,
           scrollY: window.scrollY,
-          lesson: activatedLesson || document.activeElement?.dataset.lesson,
+          lesson,
+          retry,
+          slug,
+          index: matches.value.findIndex((item) => item.slug === slug),
         }
       : null
 })
 
 onMounted(() => {
+  window.addEventListener('storage', syncRecords)
   const position = ui.catalogReturn
   if (!position) return
-  const { q = '', cat = '' } = position.location.query
-  if (q !== keyword.value || cat !== category.value) return
+  const { q = '', cat = '', status: previousStatus = 'all' } = position.location.query
+  if (q !== keyword.value || cat !== category.value || previousStatus !== status.value) {
+    ui.catalogReturn = null
+    return
+  }
   // Wait for the previous route's out-in transition before restoring the directory.
   restoreFrame = requestAnimationFrame(() => {
     if (route.name !== 'home' || ui.catalogReturn !== position) return
     const previousLink = [...(catalogRoot.value?.querySelectorAll('[data-lesson]') ?? [])].find(
       (link) => link.dataset.lesson === position.lesson,
     )
-    previousLink?.focus({ preventScroll: true })
-    window.scrollTo({ top: position.scrollY, behavior: 'instant' })
+    if (previousLink) {
+      previousLink.focus({ preventScroll: true })
+      if (position.scrollY != null) window.scrollTo({ top: position.scrollY, behavior: 'instant' })
+      else previousLink.scrollIntoView({ block: 'center', behavior: 'instant' })
+    } else if (position.index >= 0) {
+      // 答对或开始学习后，原入口可能已不符合筛选条件。
+      const links = [...catalogRoot.value.querySelectorAll('.catalog__course')]
+      const target =
+        links.find((link) => link.dataset.lesson === position.slug) ??
+        links[Math.min(position.index, links.length - 1)] ??
+        statusFilter.value
+      target.focus({ preventScroll: true })
+      target.scrollIntoView({ block: 'center', behavior: 'instant' })
+    }
     ui.catalogReturn = null
   })
 })
-onBeforeUnmount(() => cancelAnimationFrame(restoreFrame))
+onBeforeUnmount(() => {
+  window.removeEventListener('storage', syncRecords)
+  cancelAnimationFrame(restoreFrame)
+})
 </script>
 
 <template>
@@ -135,7 +263,9 @@ onBeforeUnmount(() => cancelAnimationFrame(restoreFrame))
       >
         <span>
           <strong v-if="!lastLearning">开始 BFS 引导课</strong>
-          <strong v-else-if="lastLearning.finished">回看 {{ lastLearning.title }} 演示</strong>
+          <strong v-else-if="lastLearning.finished && completed.has(lastLearning.slug)"
+            >回看 {{ lastLearning.title }} 演示</strong
+          >
           <strong v-else>继续学习 {{ lastLearning.title }}</strong>
           <small v-if="lastLearning">
             {{ lastLearning.inputLabel }} ·
@@ -177,9 +307,22 @@ onBeforeUnmount(() => cancelAnimationFrame(restoreFrame))
       </button>
     </div>
 
-    <p class="catalog__count" role="status">共 {{ matches.length }} 项</p>
+    <div class="catalog__count">
+      <span role="status">共 {{ matches.length }} 项</span>
+      <button
+        v-if="stats.pending.length"
+        type="button"
+        :aria-pressed="status === 'retry' && !keyword && !category"
+        @click="toggleAllRetries"
+      >
+        待复习 {{ stats.pending.length }} 题
+      </button>
+      <select ref="statusFilter" v-model="status" aria-label="学习状态">
+        <option v-for="(label, key) in filters" :key="key" :value="key">{{ label }}</option>
+      </select>
+    </div>
     <ul v-if="matches.length" class="catalog__results" aria-label="算法列表">
-      <li v-for="item in matches" :key="item.slug">
+      <li v-for="(item, index) in matches" :key="item.slug">
         <RouterLink
           class="catalog__course"
           :data-lesson="item.slug"
@@ -197,25 +340,53 @@ onBeforeUnmount(() => cancelAnimationFrame(restoreFrame))
                 :class="{ catalog__guided: item.learningMode === 'guided' }"
               >
                 {{ algorithmModeLabel(item) }}
-                <template v-if="bySlug.has(item.slug)">
-                  · {{ bySlug.get(item.slug).finished ? '回看' : '继续' }}
-                  {{ bySlug.get(item.slug).stepLabel }}</template
-                >
               </span>
+              <span class="catalog__state" :data-state="item.state">{{ filters[item.state] }}</span>
             </p>
             <h2>{{ item.name }}</h2>
+            <p
+              v-if="item.progress || (item.practiced && item.state !== 'practiced')"
+              class="catalog__progress"
+            >
+              <span v-if="item.progress"
+                >{{ item.progress.finished && completed.has(item.slug) ? '回看' : '继续' }}
+                {{ item.progress.stepLabel }}</span
+              >
+              <span v-if="item.practiced">已练习</span>
+            </p>
+
             <p class="catalog__description">{{ item.desc }}</p>
           </div>
           <ChevronRight class="catalog__arrow" :size="16" aria-hidden="true" />
         </RouterLink>
+        <RouterLink
+          v-if="item.pending.length"
+          class="catalog__retry"
+          :data-lesson="'retry-' + item.slug"
+          @click="rememberLesson($event, 'retry-' + item.slug)"
+          :to="retryLocation(item, index)"
+          :aria-label="item.name + '，待复习 ' + item.pending.length + ' 题，重做最近错题'"
+        >
+          待复习 {{ item.pending.length }} 题 <span>重做最近错题 →</span>
+        </RouterLink>
       </li>
     </ul>
     <section v-else class="catalog__empty" aria-label="无搜索结果">
-      <h2>没有找到匹配的算法</h2>
-      <p>试试名称、简称，或清除分类筛选。</p>
+      <template v-if="status === 'retry' && !stats.pending.length">
+        <h2>暂无待复习的错题</h2>
+        <p>可以清空筛选，继续学习其他课程。</p>
+      </template>
+      <template v-else>
+        <h2>没有找到匹配的算法</h2>
+        <p>试试其他关键词，或清空分类和学习状态筛选。</p>
+      </template>
       <button type="button" class="btn btn--ghost" @click="clearSearch(true)">清空筛选</button>
     </section>
-    <nav v-if="!keyword && !category" class="catalog__paths" aria-labelledby="catalog-paths-title">
+    <nav
+      v-if="!keyword && !category && status === 'all'"
+      class="catalog__paths"
+      aria-labelledby="catalog-paths-title"
+    >
       <h2 id="catalog-paths-title">学习路径</h2>
       <RouterLink
         v-for="path in learningPaths"
@@ -235,7 +406,7 @@ onBeforeUnmount(() => cancelAnimationFrame(restoreFrame))
   padding: clamp(18px, 4vw, 48px) clamp(14px, 4vw, 30px) 46px;
 }
 
-.catalog :is(a, button):focus-visible {
+.catalog :is(a, button, select):focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 3px;
 }
@@ -370,12 +541,80 @@ onBeforeUnmount(() => cancelAnimationFrame(restoreFrame))
 }
 
 .catalog__count {
-  margin: 16px 0 8px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 8px;
   color: var(--text2);
   font-size: 0.85rem;
   font-variant-numeric: tabular-nums;
 }
 
+.catalog__count select,
+.catalog__count button {
+  min-height: 40px;
+  padding: 0 10px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border);
+  background: var(--bg2);
+  color: var(--text1);
+  font: inherit;
+  cursor: pointer;
+}
+.catalog__count select {
+  margin-left: auto;
+}
+.catalog__count button,
+.catalog__retry {
+  background: rgba(var(--warning-rgb), 0.14);
+  color: var(--text1);
+}
+.catalog__count button[aria-pressed='true'] {
+  border-color: var(--warning);
+}
+.catalog__results li {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.catalog__retry {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 6px 13px;
+  min-height: 44px;
+  font-size: 0.84rem;
+  border-radius: var(--radius-xs);
+}
+.catalog__retry:hover span {
+  text-decoration: underline;
+}
+.catalog__progress {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 3px 0;
+  color: var(--primary-deep);
+  font-size: 0.8rem;
+}
+.catalog__state {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.catalog__state:not([data-state='new'])::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: var(--success);
+}
+.catalog__state[data-state='active']::before {
+  background: var(--primary);
+}
 .catalog__results {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -390,7 +629,7 @@ onBeforeUnmount(() => cancelAnimationFrame(restoreFrame))
   grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 11px;
   align-items: start;
-  height: 100%;
+  flex: 1;
   padding: 13px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -414,6 +653,9 @@ onBeforeUnmount(() => cancelAnimationFrame(restoreFrame))
 }
 
 .catalog__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   margin: 0;
   color: var(--text2);
   font-size: 0.76rem;
