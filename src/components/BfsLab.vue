@@ -21,6 +21,7 @@ import { useLessonRecord, useStudyTime } from '../composables/useStudyTime.js'
 import { findAlgorithm } from '../data/algorithms.js'
 import { useStepPlayback } from '../composables/useStepPlayback'
 import { loadProgress } from '../progress/learningProgress'
+import BfsNodeState from './BfsNodeState.vue'
 import BfsQueueGraph from './BfsQueueGraph.vue'
 import BfsDraft from './BfsDraft.vue'
 import BfsTrace from './BfsTrace.vue'
@@ -61,7 +62,7 @@ const question = computed(() => getBfsQuizQuestion(input.value, steps.value))
 const practiceReturn = shallowRef<BfsPosition | null>(null)
 const practicing = computed(() => practiceReturn.value !== null)
 type TrailOrigin = BfsPosition & {
-  pane: 'graph' | 'code'
+  pane: 'graph' | 'state' | 'code'
   trigger: Element | null
   scrollTop: number
 }
@@ -317,12 +318,10 @@ async function copyStepLink() {
 
 const editing = ref(false)
 
-/* 窄屏「图 / 代码」分段：手机上图、队列、代码上下堆叠，
- * 滚到代码就看不见图，滚回图又看不见代码行。一次只显示一块，位置固定。
- * 播放控制（BfsPlayer）不受切换影响，两种状态都能单步。 */
+// 窄屏在图、状态表和代码间切换，共用当前帧和播放栏。
 const _mq = window.matchMedia('(max-width: 900px)')
 const isNarrow = ref(_mq.matches)
-const pane = ref<'graph' | 'code'>('graph')
+const pane = ref<'graph' | 'state' | 'code'>('graph')
 const onMq = (e: MediaQueryListEvent) => {
   isNarrow.value = e.matches
   if (!e.matches) pane.value = 'graph'
@@ -339,6 +338,7 @@ const errors = ref<BfsInputErrors>({})
 const adjacency = computed(() => adjacencyList(input.value))
 const previousQueue = computed(() => previous.value.snapshot.queue)
 const labGrid = ref<HTMLDivElement>()
+const labActions = ref<HTMLDivElement>()
 const labScroll = ref<HTMLDivElement>()
 const skipButton = ref<HTMLButtonElement>()
 const tracePanel = ref<InstanceType<typeof BfsTrace>>()
@@ -351,7 +351,7 @@ const queueDiff = computed(() => {
   if (previousQueue.value.join(',') === after.join(',')) return ''
   return `[${previousQueue.value.join(', ')}] → [${after.join(', ')}]`
 })
-const showGraph = computed(() => !isNarrow.value || pane.value === 'graph')
+const showQueue = computed(() => !isNarrow.value || pane.value !== 'code')
 watch(reducedMotion, stop, { flush: 'sync' })
 
 async function jumpFromList(index: number) {
@@ -365,6 +365,21 @@ const choosing = computed(
   () => practicing.value && answer.value === null && cursor.value === question.value?.reach,
 )
 const skipped = computed(() => (step.value.action.kind === 'skip' ? step.value.action.node : ''))
+const shortScreen = window.matchMedia(
+  '(min-width:511px) and (max-width:900px) and (max-height:500px)',
+)
+function positionLesson() {
+  if (editing.value || practicing.value || trail.value) return
+  if (shortScreen.matches) labGrid.value?.scrollIntoView({ block: 'start' })
+  else if (isNarrow.value && (window.innerHeight <= 610 || pane.value === 'state'))
+    labActions.value?.scrollIntoView({ block: 'start' })
+}
+async function openPane(view: 'state' | 'graph') {
+  pane.value = view
+  await nextTick()
+  positionLesson()
+}
+
 function showCode() {
   stop()
   pane.value = 'code'
@@ -450,10 +465,10 @@ async function endTrail(event?: KeyboardEvent) {
     trigger !== document.body
   ) {
     trigger.focus({ preventScroll: true })
-  } else if (showGraph.value && skipButton.value) {
+  } else if (showQueue.value && skipButton.value) {
     skipButton.value.focus({ preventScroll: true })
   } else {
-    const fallback = isNarrow.value && showGraph.value ? graphPaneButton.value : stepHeading.value
+    const fallback = isNarrow.value && showQueue.value ? graphPaneButton.value : stepHeading.value
     fallback?.focus()
   }
 }
@@ -513,6 +528,7 @@ async function submitInput() {
   presetId.value = ''
   input.value = result.input
   await closeEditor()
+  positionLesson()
 }
 
 loadPosition()
@@ -526,10 +542,13 @@ watch(
 )
 
 onMounted(() => {
+  if (shortScreen.matches) nextTick(positionLesson)
+  shortScreen.addEventListener('change', positionLesson)
   window.addEventListener('pagehide', stop)
   window.addEventListener('tuzhan:inspect', stop)
 })
 onUnmounted(() => {
+  shortScreen.removeEventListener('change', positionLesson)
   window.removeEventListener('pagehide', stop)
   window.removeEventListener('tuzhan:inspect', stop)
   _mq.removeEventListener?.('change', onMq)
@@ -585,16 +604,24 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <div class="lab-actions">
-        <div v-if="isNarrow" class="bfs-seg" role="group" aria-label="切换图与代码">
+      <div class="lab-actions" ref="labActions">
+        <div v-if="isNarrow" class="bfs-seg" role="group" aria-label="切换图、状态与代码">
           <button
             ref="graphPaneButton"
             type="button"
             :class="{ 'is-on': pane === 'graph' }"
             :aria-pressed="pane === 'graph'"
-            @click="pane = 'graph'"
+            @click="openPane('graph')"
           >
             图与队列
+          </button>
+          <button
+            type="button"
+            :class="{ 'is-on': pane === 'state' }"
+            :aria-pressed="pane === 'state'"
+            @click="openPane('state')"
+          >
+            状态
           </button>
           <button
             type="button"
@@ -707,9 +734,21 @@ onUnmounted(() => {
           :diamond="presetId === 'diamond'"
           :motion="motion"
           :reduced-motion="reducedMotion"
-          :visible="showGraph"
+          :visible="showQueue && pane !== 'state'"
         >
-          <p v-if="queueDiff || replaying" class="queue-diff">
+          <template #queue-label>
+            <span v-if="isNarrow && queueDiff" class="queue-event">{{ actionLabel }}</span>
+            <span v-else>队列</span>
+          </template>
+          <p
+            v-if="isNarrow && showQueue"
+            class="graph-reason"
+            :aria-live="playing ? 'off' : 'polite'"
+          >
+            <span v-if="replaying">重看本步 · </span>{{ step.explanation }}
+          </p>
+          <BfsNodeState v-if="isNarrow && pane === 'state'" :step="step" :nodes="input.nodes" />
+          <p v-if="!isNarrow && (queueDiff || replaying)" class="queue-diff">
             <span v-if="replaying">重看本步 · </span>{{ actionLabel }}
             <span v-if="queueDiff" class="mono">{{ queueDiff }}</span>
           </p>
@@ -717,7 +756,11 @@ onUnmounted(() => {
             <button v-if="skipped && !trail" ref="skipButton" type="button" @click="explainSkip">
               为什么跳过 {{ skipped }}？查看首次入队
             </button>
-            <small v-else-if="!trail">点节点追踪入队、出队和邻居顺序差异</small>
+            <small v-else-if="!trail">{{
+              pane === 'state'
+                ? '高亮行对应本步操作的节点，距离按边数计算。'
+                : '点节点追踪入队、出队和邻居顺序差异'
+            }}</small>
             <BfsTrace
               v-if="trail"
               ref="tracePanel"
@@ -732,11 +775,11 @@ onUnmounted(() => {
               @code="showTraceCode"
             />
           </template>
-          <small v-if="choosing">点队列或图中的候选节点预测出队，再提交答案。</small>
+          <small v-if="choosing">点队列中的候选节点预测出队，再提交答案。</small>
         </BfsQueueGraph>
 
         <section class="panel explanation" aria-labelledby="step-title">
-          <div v-if="trail && !showGraph" class="trace-code-nav">
+          <div v-if="trail && !showQueue" class="trace-code-nav">
             <span>追踪 {{ tracked }}</span>
             <button type="button" @click="showTrail">返回节点经历</button>
           </div>
@@ -756,7 +799,8 @@ onUnmounted(() => {
             @inspect="stop"
           >
             <p id="step-explanation" class="step-explanation">{{ step.explanation }}</p>
-            <p v-if="!showGraph && (queueDiff || replaying)" class="queue-diff">
+            <BfsNodeState v-if="!isNarrow" :step="step" :nodes="input.nodes" />
+            <p v-if="!showQueue && (queueDiff || replaying)" class="queue-diff">
               <span v-if="replaying">重看本步 · </span
               ><span v-if="queueDiff" class="mono">{{ queueDiff }}</span>
             </p>
@@ -812,36 +856,18 @@ onUnmounted(() => {
           @inspect="stop"
         />
         <details class="panel">
-          <summary>节点状态与邻接顺序</summary>
+          <summary>邻接顺序（{{ input.order === 'asc' ? '标签升序' : '标签降序' }}）</summary>
           <table>
             <thead>
               <tr>
                 <th scope="col">节点</th>
-                <th scope="col">状态</th>
-                <th scope="col">距离</th>
-                <th scope="col">父节点</th>
-                <th scope="col">邻居</th>
+                <th scope="col">邻居检查顺序</th>
               </tr>
             </thead>
             <tbody>
               <tr v-for="node in input.nodes" :key="node">
                 <th scope="row">{{ node }}</th>
-                <td>
-                  {{
-                    step.snapshot.current === node
-                      ? '处理中'
-                      : step.snapshot.processed.includes(node)
-                        ? '已处理'
-                        : step.snapshot.queue.includes(node)
-                          ? '已入队'
-                          : step.action.kind === 'finish'
-                            ? '不可达'
-                            : '未发现'
-                  }}
-                </td>
-                <td>{{ step.snapshot.distance.get(node) ?? '—' }}</td>
-                <td>{{ step.snapshot.parent.get(node) ?? '—' }}</td>
-                <td>{{ adjacency.get(node)?.join('、') || '无' }}</td>
+                <td>{{ adjacency.get(node)?.join(' → ') || '无' }}</td>
               </tr>
             </tbody>
           </table>

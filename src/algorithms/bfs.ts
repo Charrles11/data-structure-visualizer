@@ -140,13 +140,17 @@ export function createBfsSteps(input: BfsInput): readonly BfsStep[] {
     })
   }
 
-  emit({ kind: 'init' }, `从 ${input.start} 开始。先观察起点如何进入队列。`)
+  emit({ kind: 'init' }, `从 ${input.start} 开始。距离是从起点走过的最少边数，沿父节点可回到起点。`)
   distance.set(input.start, 0)
   parent.set(input.start, null)
   queue.push(input.start)
-  emit({ kind: 'enqueue', node: input.start }, `标记起点 ${input.start}，距离设为 0，然后入队。`, {
-    label: `${input.start} 入队`,
-  })
+  emit(
+    { kind: 'enqueue', node: input.start },
+    `起点 ${input.start} 到自身不经过边，距离为 0。入队时就标记，避免沿边返回时重复入队。`,
+    {
+      label: `${input.start} 入队`,
+    },
+  )
 
   let lastLayer = 0
   while (head < queue.length) {
@@ -157,16 +161,23 @@ export function createBfsSteps(input: BfsInput): readonly BfsStep[] {
     lastLayer = layer
     emit(
       { kind: 'dequeue', node },
-      `${node} 在队首，先出队。当前距离为 ${layer}。`,
+      `队列先进先出，取出队首 ${node}。它距起点 ${layer} 条边，接下来检查它的邻居。`,
       newLayer ? { label: `进入距离 ${layer} 的层` } : undefined,
     )
 
     for (const neighbor of adjacency.get(node)!) {
-      emit({ kind: 'check', node: neighbor, from: node }, `检查边 ${node}–${neighbor}。`)
+      emit(
+        { kind: 'check', node: neighbor, from: node },
+        `检查边 ${node}–${neighbor}。先看 ${neighbor} 是否已有距离，只有首次发现才入队。`,
+      )
       if (distance.has(neighbor)) {
-        emit({ kind: 'skip', node: neighbor, from: node }, `${neighbor} 已被发现，跳过这条边。`, {
-          label: `沿 ${node}–${neighbor} 跳过 ${neighbor}`,
-        })
+        emit(
+          { kind: 'skip', node: neighbor, from: node },
+          `${neighbor} 已有距离 ${distance.get(neighbor)}。经 ${node} 走 ${layer + 1} 条边不会更短，${neighbor === input.start ? '起点无需再次入队' : '保留原父节点，不重复入队'}。`,
+          {
+            label: `沿 ${node}–${neighbor} 跳过 ${neighbor}`,
+          },
+        )
         continue
       }
       distance.set(neighbor, layer + 1)
@@ -174,7 +185,7 @@ export function createBfsSteps(input: BfsInput): readonly BfsStep[] {
       queue.push(neighbor)
       emit(
         { kind: 'discover', node: neighbor, from: node },
-        `${neighbor} 首次被发现，父节点为 ${node}，距离为 ${layer + 1}，加入队尾。`,
+        `从 ${node} 首次发现 ${neighbor}，多走一条边，距离为 ${layer} + 1 = ${layer + 1}。父节点记为 ${node}。`,
         { label: `${neighbor} 首次入队` },
       )
     }
@@ -183,11 +194,18 @@ export function createBfsSteps(input: BfsInput): readonly BfsStep[] {
     current = null
     const checkpointId =
       processed.length === 1 && queue.length - head >= 2 ? BFS_NEXT_DEQUEUE_CHECKPOINT : undefined
-    emit({ kind: 'processed', node }, `${node} 的所有邻居都检查完了。`, undefined, checkpointId)
+    emit(
+      { kind: 'processed', node },
+      `${node} 的邻居已全部检查。队列按层处理，所以首次发现时的距离就是最短距离。`,
+      undefined,
+      checkpointId,
+    )
   }
 
   const unreachable = input.nodes.filter((node) => !distance.has(node))
-  const summary = unreachable.length ? ` 不可达节点：${unreachable.join('、')}。` : ''
+  const summary = unreachable.length
+    ? ` 不可达节点：${unreachable.join('、')}。队列已空，这些节点始终未被发现。`
+    : ' 队列已空，所有节点均已处理。'
   emit({ kind: 'finish' }, `遍历完成。出队顺序为 ${processed.join(' → ')}。${summary}`, {
     label: '遍历完成',
   })

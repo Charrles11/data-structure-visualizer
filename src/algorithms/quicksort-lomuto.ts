@@ -210,7 +210,7 @@ export function createQuickSortSteps(values: readonly number[]): QuickSortStep[]
     emit(
       { kind: 'pickPivot', pivotId: pivot.id, index: high },
       ['quick.pickPivot'],
-      `取末元素 ${pivot.value} 作基准（下标 ${high}）。扫描 [${low}, ${high - 1}]，分区边界 i 从 ${boundary} 开始。`,
+      `取末元素 ${pivot.value} 作基准（下标 ${high}）。左区还为空，所以 i = ${low} − 1 = ${boundary}。只扫描 [${low}, ${high - 1}]。`,
     )
 
     for (let scan = low; scan < high; scan += 1) {
@@ -223,20 +223,24 @@ export function createQuickSortSteps(values: readonly number[]): QuickSortStep[]
         { kind: 'compare', j: scan, elementId: current.id, result: lessOrEqual ? 'le' : 'gt' },
         ['quick.compare'],
         lessOrEqual
-          ? `${current.value} ≤ ${pivot.value}，移入左侧区域`
-          : `${current.value} > ${pivot.value}，留在右侧`,
+          ? `${current.value} ≤ ${pivot.value}，下一步扩大左区。当前只做比较。`
+          : `${current.value} > ${pivot.value}，下一步保留在右区。当前只做比较。`,
       )
 
       if (lessOrEqual) {
         boundary += 1
         i = boundary
+        const leftReason =
+          current.value === pivot.value
+            ? `与基准 ${pivot.value} 相等也满足 ≤`
+            : `${current.value} < ${pivot.value}`
         const target = elements[boundary]
         const ids: [string, string] = [target.id, current.id]
         if (boundary === scan) {
           emit(
             { kind: 'swap', i: boundary, j: scan, ids, inPlace: true },
             ['quick.swap'],
-            `i 前进到 ${boundary}，与 j 位置相同，原地交换，不计入交换次数。`,
+            `${leftReason}，左区扩大到 i = ${boundary}。此时 i = j，原地交换不计次数。`,
           )
         } else {
           exchange(boundary, scan)
@@ -244,14 +248,14 @@ export function createQuickSortSteps(values: readonly number[]): QuickSortStep[]
           emit(
             { kind: 'swap', i: boundary, j: scan, ids, inPlace: false },
             ['quick.swap'],
-            `i 前进到 ${boundary}，交换 A[${boundary}] 与 A[${scan}]（${target.value} ↔ ${current.value}）。`,
+            `${leftReason}，左区扩大到 i = ${boundary}。交换 A[${boundary}] 与 A[${scan}]，把 ${target.value} 移到右区。`,
           )
         }
       } else {
         emit(
           { kind: 'stay', j: scan, elementId: current.id },
           ['quick.keepGreater'],
-          `${current.value} 留在原位，属于右侧区域，j 继续右移。`,
+          `${current.value} > ${pivot.value}，不能扩大左区。i 保持 ${boundary}，j 仍为 ${scan}。${scan + 1 < high ? `下一步比较 A[${scan + 1}]。` : '扫描结束，下一步放置基准。'}`,
         )
       }
     }
@@ -290,7 +294,7 @@ export function createQuickSortSteps(values: readonly number[]): QuickSortStep[]
     emit(
       { kind: 'placePivot', from: high, to, pivotId: pivot.id, moved },
       ['quick.placePivot'],
-      `扫描结束。${moveText}：左边都 ≤ ${pivot.value}，右边都 > ${pivot.value}${tail}。`,
+      `左区有 ${leftWidth} 个元素，基准紧跟左区，位置是 i + 1 = ${to}。${moveText}；左边都 ≤ ${pivot.value}，右边都 > ${pivot.value}${tail}。`,
       { label: `基准 ${pivot.value} 已归位（下标 ${to}）` },
     )
   }

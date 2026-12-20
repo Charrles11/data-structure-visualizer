@@ -5,7 +5,7 @@ function linkedChange(before, after) {
   const nodeName = (id) => {
     if (id == null) return 'NULL'
     const node = nodes.get(id)
-    return node?.head ? '头结点' : String(node?.val ?? id)
+    return node?.head ? '头结点' : String(node?.changeLabel ?? node?.val ?? id)
   }
 
   const links = []

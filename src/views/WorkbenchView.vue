@@ -708,6 +708,9 @@ onBeforeUnmount(() => {
             id="workbench-canvas-pane"
             ref="canvasPane"
             class="wb__pane"
+            :class="{
+              'wb__pane--guided': algo?.learningMode === 'guided' && !practicing && !target,
+            }"
             @scroll.passive="updatePaneScroll"
           >
             <div
@@ -1439,6 +1442,73 @@ onBeforeUnmount(() => {
   .wb__canvas {
     min-height: 112px;
     height: clamp(112px, 34dvh, 150px);
+  }
+}
+
+/* 让工具栏的高度不随滚动提示的出现而变化。 */
+@media (max-width: 380px), (max-height: 460px) and (max-width: 900px) {
+  .wb__tools {
+    gap: 4px;
+  }
+  .wb__seg button {
+    padding-inline: 7px;
+  }
+  .wb__tools :deep(.compare-trigger) {
+    white-space: nowrap;
+    flex: none;
+    min-height: 30px;
+    font-size: 12px;
+    padding: 4px 6px;
+  }
+  .wb__pill,
+  .wb__scroll-cue {
+    padding-inline: 6px;
+  }
+}
+@media (max-width: 380px) and (max-height: 600px) {
+  .wb__pane--guided .wb__canvas {
+    height: clamp(110px, calc(100dvh - 436px), 150px);
+    min-height: 0;
+  }
+  .wb__pane--guided .wb__step {
+    padding: 3px 10px 5px;
+  }
+  .wb__pane--guided .wb__desc {
+    line-height: 1.36;
+  }
+}
+@media (min-width: 511px) and (max-width: 900px) and (max-height: 500px) {
+  .wb__pane--guided {
+    display: grid;
+    grid-template-columns: minmax(0, 0.97fr) minmax(0, 1.03fr);
+    align-content: start;
+    grid-template-rows: auto auto;
+  }
+  .wb__pane--guided > * {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+  .wb__pane--guided .wb__canvas {
+    grid-column: 1;
+    grid-row: 1 / 3;
+    height: clamp(92px, calc(100dvh - 217px), 210px);
+    min-height: 0;
+    margin-right: 0;
+  }
+  .wb__pane--guided > :deep(.values) {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .wb__pane--guided .wb__step {
+    grid-column: 2;
+    grid-row: 1;
+    padding-block: 2px;
+  }
+  .wb__pane--guided .wb__desc {
+    line-height: 1.35;
+  }
+  .wb__pane--guided .wb__diff {
+    padding-block: 2px;
   }
 }
 </style>

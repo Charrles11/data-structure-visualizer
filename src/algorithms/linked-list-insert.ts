@@ -224,6 +224,9 @@ export function createLinkedInsertSteps(
     )
   }
 
+  const repeated = new Set([...values, value]).size !== values.length + 1
+  const original = (i: number) => (repeated ? `原下标 ${i} 的节点 ${values[i]}` : String(values[i]))
+  const inserted = repeated ? `新节点 ${value}` : String(value)
   const initial = values.length
     ? `从 head 可依次访问 ${values.join('、')}。`
     : '初始链表为空，head 指向 null。'
@@ -234,7 +237,7 @@ export function createLinkedInsertSteps(
     record(
       { kind: 'startSearch', nodeId: predecessor.id },
       anchors.startSearch,
-      `先让前驱指针指向首节点 ${predecessor.value}。${foundHead}`,
+      `要修改下标 ${index - 1} 的 next，先从首节点 ${predecessor.value} 开始找。${foundHead}`,
       index === 1 ? `找到前驱 ${predecessor.value}` : undefined,
     )
     for (let i = 1; i < index; i++) {
@@ -245,7 +248,7 @@ export function createLinkedInsertSteps(
       record(
         { kind: 'advanceSearch', fromId, toId: predecessor.id },
         anchors.advanceSearch,
-        `沿一条 next 到达 ${predecessor.value}。${found ? `它是下标 ${index} 的前驱。` : ''}`,
+        `沿 next 到下标 ${i} 的节点 ${predecessor.value}。${found ? `它是下标 ${index} 的前驱，在这里停下。` : `还要走 ${index - 1 - i} 步才到前驱。`}`,
         found ? `找到前驱 ${predecessor.value}` : undefined,
       )
     }
@@ -266,8 +269,8 @@ export function createLinkedInsertSteps(
       head,
       anchors.linkNew,
       head
-        ? `让 ${value} 指向原首节点 ${head.value}，head 仍指向原首节点。`
-        : `原 head 为 null，将 ${value} 的 next 设为 null。`,
+        ? `先让 ${inserted} 指向原首节点 ${head.value}（原下标 0），这样移动 head 后仍能访问原链。`
+        : `空链表没有后继，新节点 ${value} 也是尾节点，next 保持 null。`,
       '接住原 head',
     )
     head = newNode
@@ -275,7 +278,7 @@ export function createLinkedInsertSteps(
     record(
       { kind: 'writeHead', before, after: newNode.id },
       anchors.updateHead,
-      `让 head 指向 ${value}，插入完成。`,
+      `头插没有前驱，直接让 head 指向 ${inserted}，插入完成。`,
       `接入新首节点 ${value}`,
     )
   } else if (mode === 'correct') {
@@ -285,8 +288,10 @@ export function createLinkedInsertSteps(
       successor,
       anchors.linkNew,
       successor
-        ? `让 ${value} 指向 ${predecessor.value} 的原后继 ${successor.value}。${predecessor.value} 仍然指向 ${successor.value}，从 head 暂时访问不到新节点。`
-        : `前驱 ${predecessor.value} 已是尾节点，将 ${value} 的 next 设为 null。`,
+        ? repeated
+          ? `让 ${inserted} 指向${original(index)}，保留后半段。前驱（原下标 ${index - 1}）仍指向它。`
+          : `让 ${value} 指向 ${predecessor.value} 的原后继 ${successor.value}。先保存这条连接，才不会在改写前驱的 next 时丢掉后半段。`
+        : `前驱 ${original(index - 1)} 是原尾节点，没有后继。新尾节点 ${value} 的 next 保持 null。`,
       successor ? `保留后继 ${successor.value}` : '保留空后继',
     )
     const result = [...values.slice(0, index), value, ...values.slice(index)]
@@ -294,7 +299,7 @@ export function createLinkedInsertSteps(
       predecessor,
       newNode,
       anchors.linkPredecessor,
-      `让 ${predecessor.value} 指向 ${value}。现在从 head 依次访问 ${result.join('、')}，插入完成。`,
+      `${successor ? '后继已接好' : '新节点的 next 已是 null'}，让 ${original(index - 1)} 指向 ${inserted}。从 head 依次访问 ${result.join('、')}，插入完成。`,
       `接入新节点 ${value}`,
     )
   } else {
@@ -302,7 +307,7 @@ export function createLinkedInsertSteps(
       predecessor,
       newNode,
       anchors.linkPredecessor,
-      '没保存旧后继就让 20 指向 30。现在从 head 已经到不了 40。',
+      '先让 20 指向 30，覆盖了通往 40 的连接。从 head 已经到不了 40。',
       '40 脱离主链',
       LINKED_WRONG_INSERT_CHECKPOINT,
     )

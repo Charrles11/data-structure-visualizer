@@ -4,6 +4,7 @@ import { toPlayerFrames } from '../workbench/track.ts'
 
 function toState({ snapshot, action }: LinkedInsertStep) {
   const { nodes, slotCount, headId, predecessorId, newNodeId, reachableIds } = snapshot
+  const repeated = new Set(nodes.map((n) => n.value)).size !== nodes.length
   const reachable = new Set(reachableIds)
   const pointers = [
     { label: 'head', id: headId, tone: 'pri' },
@@ -22,7 +23,12 @@ function toState({ snapshot, action }: LinkedInsertStep) {
   return {
     kind: 'linked' as const,
     slotCount,
-    nodes: nodes.map(({ id, value, slot, next }) => ({
+    nodes: nodes.map(({ id, value, slot, next }, originalIndex) => ({
+      changeLabel: repeated
+        ? id === newNodeId
+          ? `新节点 ${value}`
+          : `原[${originalIndex}] ${value}`
+        : undefined,
       id,
       val: value,
       slot,
