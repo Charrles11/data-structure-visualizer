@@ -50,7 +50,9 @@ const effects = computed(() =>
           interactive: props.interactive,
           prediction: props.prediction,
         }
-      : {},
+      : [CvGraph, CvMatrix, CvString].includes(comp.value)
+        ? { motion: props.motion, change: props.change }
+        : {},
 )
 const media = globalThis.matchMedia?.('(max-width: 900px)')
 const mobile = ref(media?.matches ?? false)

@@ -14,12 +14,15 @@
  *   labels    : [{ id, text, tone }]  节点旁小标注（dist / 入度 / 最早开始）
  *   note      : 顶部提示
  */
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
+import { useTeachingMotion } from '@/composables/useTeachingMotion'
 
 import { useNodeSelection } from '@/composables/useNodeSelection'
 
 const emit = defineEmits(['inspect', 'select'])
 const props = defineProps({
+  motion: Object,
+  change: Object,
   mobile: Boolean,
   selection: { default: undefined },
   state: { type: Object, default: null },
@@ -99,6 +102,35 @@ const edges = computed(() =>
     .filter(Boolean),
 )
 
+// 以本步实际访问的端点定向。无向边的存储顺序不代表本次访问方向。
+const trace = ref(null)
+const path = computed(() => {
+  const visit = props.change?.edge
+  if (!visit) return null
+  const e = edges.value.find(
+    ({ u, v }) =>
+      (u === visit.from && v === visit.to) ||
+      (!props.state.directed && v === visit.from && u === visit.to),
+  )
+  if (!e) return null
+  const reverse = e.u !== visit.from
+  return {
+    x: reverse ? e.x2 : e.x1,
+    y: reverse ? e.y2 : e.y1,
+    dx: (e.x2 - e.x1) * (reverse ? -1 : 1),
+    dy: (e.y2 - e.y1) * (reverse ? -1 : 1),
+  }
+})
+useTeachingMotion(props, ({ edge }, animate) => {
+  if (!edge || !path.value) return
+  const { dx, dy } = path.value
+  animate(trace.value, [
+    { transform: 'translate(0,0)', opacity: 0 },
+    { opacity: 1, offset: 0.12 },
+    { opacity: 1, offset: 0.85 },
+    { transform: `translate(${dx}px,${dy}px)`, opacity: 0 },
+  ])
+})
 const labels = computed(() => {
   const list = props.state?.labels || []
   return list
@@ -174,6 +206,22 @@ const bar = computed(() => {
               : 'url(#gArrow)'
         "
       />
+      <circle
+        v-if="path"
+        ref="trace"
+        class="edge-visit"
+        :cx="path.x"
+        :cy="path.y"
+        :data-from="change.edge.from"
+        :data-to="change.edge.to"
+        r="10"
+        opacity="0"
+        fill="var(--cv-cyan)"
+        stroke="var(--am-bg)"
+        stroke-width="3"
+        pointer-events="none"
+        aria-hidden="true"
+      />
       <text
         v-for="(e, k) in edges"
         :key="'w' + k"
@@ -206,6 +254,18 @@ const bar = computed(() => {
     </g>
 
     <g pointer-events="none" v-for="(l, k) in labels" :key="'l' + k">
+      <rect
+        v-if="change?.edge?.updated && change.edge.to === l.id"
+        class="distance-update"
+        :x="l.x - 5"
+        :y="l.y - 20"
+        :width="l.text.length * 12 + 12"
+        height="27"
+        rx="5"
+        fill="var(--cv-fill-10)"
+        stroke="var(--cv-cyan)"
+        stroke-width="2"
+      />
       <text :x="l.x" :y="l.y" class="cv__label" :class="`tone-${l.tone || 'gold'}`">
         {{ l.text }}
       </text>

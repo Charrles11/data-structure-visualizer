@@ -52,3 +52,29 @@ test('折半区间按排除数量收缩，回退、连点和减少动画保持�
     2,
   )
 })
+
+for (const [slug, index, from, to, updated] of [
+  ['prim', 6, 'F', 'D', false],
+  ['dijkstra', 2, 'C', 'B', false],
+  ['dijkstra', 4, 'C', 'E', true],
+  ['bellman', 3, 'B', 'C', true],
+]) {
+  test(slug + ' 沿 ' + from + '→' + to + ' 检查，只有改善才标距离', async ({ page }, info) => {
+    await open(page, 'graph/' + slug, index)
+    const dot = await replay(page, '.edge-visit')
+    await expect(dot).toHaveAttribute('data-from', from)
+    await expect(dot).toHaveAttribute('data-to', to)
+    await expect(page.locator('.distance-update')).toHaveCount(updated ? 1 : 0)
+    await expect(page.locator('.cv__edge[marker-end]')).toHaveCount(slug === 'bellman' ? 6 : 0)
+    await capture(page, info, slug + '-' + index)
+    await button(page, '上一步').click()
+    expect(
+      await page
+        .locator('.edge-visit')
+        .evaluateAll((nodes) => nodes.flatMap((el) => el.getAnimations()).length),
+    ).toBe(0)
+    await page.getByRole('slider').first().press('End')
+    await expect(dot).toHaveCount(0)
+    if (slug === 'prim') await expect(page.locator('.cv__edge.is-tree')).toHaveCount(5)
+  })
+}
