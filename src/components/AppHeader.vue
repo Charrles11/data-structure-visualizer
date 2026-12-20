@@ -1,4 +1,5 @@
 <script setup>
+import ActionButton from '@/components/ActionButton.vue'
 /**
  * 顶栏 —— 蚂蚁阿福风
  * 白底半透明 + 极淡下边线；中间白色胶囊 tab，选中项紫底白字。
@@ -115,18 +116,17 @@ onBeforeUnmount(() => {
   <header class="hd">
     <div class="hd__bar">
       <div class="hd__left">
-        <button
+        <ActionButton
           v-if="isWorkbench"
           class="hd__icon-btn"
-          title="收起 / 展开算法目录"
-          aria-label="收起或展开算法目录"
+          label="收起或展开算法目录"
+          :icon="PanelLeft"
+          caption="never"
           id="workbench-sidebar-toggle"
           aria-controls="workbench-course-sidebar"
           :aria-expanded="ui.sidebarOpen"
           @click="ui.sidebarOpen = !ui.sidebarOpen"
-        >
-          <PanelLeft :size="18" :stroke-width="1.8" />
-        </button>
+        />
 
         <RouterLink :to="homeTarget" class="logo">
           <span class="logo__mark">

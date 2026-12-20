@@ -508,7 +508,6 @@ onBeforeUnmount(() => {
         <div class="ed__title">
           <div>
             <h1>自定义代码转动画</h1>
-            <p>写一段 JS，逐帧看数组怎么动 · 纯本地执行，代码不出浏览器</p>
           </div>
         </div>
 
@@ -552,7 +551,7 @@ onBeforeUnmount(() => {
               ? `已生成 ${player.total} 帧`
               : diagnostic?.error
                 ? '本次运行未生成可播放的步骤'
-                : '运行后可单步查看结果'
+                : '运行代码，查看动画'
         }}</span>
         <button v-if="undoDraft" type="button" class="ed__text-action" @click="restoreDraft">
           撤销替换
@@ -758,7 +757,7 @@ onBeforeUnmount(() => {
 
             <div v-if="!player.frames.length" class="ed__blank">
               <p>
-                {{ diagnostic?.error ? '请修正错误后重新运行' : '点击「运行代码」生成执行步骤' }}
+                {{ diagnostic?.error ? '请修正错误后重新运行' : '等待运行' }}
               </p>
             </div>
             <div
@@ -822,6 +821,7 @@ onBeforeUnmount(() => {
 
     <dialog ref="supportDialog" aria-labelledby="support-title" class="ed__confirm">
       <h2 id="support-title">JavaScript 教学子集</h2>
+      <p>代码仅在当前浏览器运行，不会上传。</p>
       <p>
         可使用变量、条件、循环、同步函数与普通对象。数组支持展开、Array.from、fill 和排序。用 push
         入队、shift 出队，用 pop 出栈。

@@ -431,6 +431,10 @@
   outline: 1px solid var(--primary);
   outline-offset: 2px;
 }
+:where(.bfs-lab) .player-controls > button {
+  min-height: 44px;
+  min-width: 44px;
+}
 :where(.bfs-lab) .player-controls {
   display: flex;
   flex-wrap: wrap;
@@ -440,8 +444,9 @@
 :where(.bfs-lab) .player-settings {
   position: relative;
 }
-:where(.bfs-lab) .player-settings summary svg {
-  display: none;
+:where(.bfs-lab) .player-settings summary {
+  grid-auto-flow: column;
+  gap: 4px;
 }
 @media (max-width: 900px) {
   :where(.bfs-lab) .player-settings summary span {
@@ -679,7 +684,7 @@
   :where(.bfs-lab) .player-controls {
     display: grid;
     width: 100%;
-    grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.22fr) auto;
+    grid-template-columns: repeat(3, minmax(44px, 1fr)) auto auto;
   }
   :where(.bfs-lab) .player-controls button,
   :where(.bfs-lab) .player-settings summary {
@@ -706,8 +711,9 @@
   align-items: center;
   margin-bottom: 0.58rem;
 }
-:where(.bfs-lab) .lab-share svg {
-  display: none;
+:where(.bfs-lab) .lab-share {
+  min-height: 44px;
+  min-width: 44px;
 }
 :where(.bfs-lab) .lab-action-feedback {
   font-size: 0.84rem;
@@ -727,15 +733,8 @@
 
 @media (max-width: 510px) {
   :where(.bfs-lab) .lab-share {
-    display: grid;
-    width: 42px;
-    place-items: center;
-  }
-  :where(.bfs-lab) .lab-share span {
-    display: none;
-  }
-  :where(.bfs-lab) .lab-share svg {
-    display: block;
+    width: 44px;
+    padding: 0;
   }
 }
 

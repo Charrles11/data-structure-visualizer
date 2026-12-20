@@ -1,4 +1,6 @@
 <script setup>
+import ActionButton from '@/components/ActionButton.vue'
+import { demoMeta } from '@/data/algo'
 import { buildDijkstra } from '@/data/algo/graph2'
 import { binaryTraversal } from '@/data/algo/tree'
 import StepReason from '@/components/StepReason.vue'
@@ -318,6 +320,14 @@ watch(
 )
 
 const canvasSurface = ref(null)
+const fixedExample = computed(() => {
+  const meta = demoMeta(player.algoKey)
+  return (
+    meta &&
+    !['linked-list-insert', 'tree-binary-link'].includes(player.algoKey) &&
+    (meta.noInput || !meta.parseInput)
+  )
+})
 const dataBar = ref(null)
 const listing = ref(null)
 watch(
@@ -381,6 +391,16 @@ async function closeObjectHistory() {
   stepDetail.value?.focus()
 }
 
+// 错序例的自环出现在末帧，回看时先定位到前一步的脱链现场。
+const reviewIndex = computed(() =>
+  lessonPrediction.value ? Math.min(lessonPrediction.value.revealAt, player.total - 2) : -1,
+)
+async function reviewKeyStep() {
+  if (!summary.value || !lessonPrediction.value) return
+  player.seek(reviewIndex.value)
+  await nextTick()
+  stepDetail.value?.focus({ preventScroll: true })
+}
 function visitLine(line) {
   const i = nextMatch(player.frames, player.cursor, (frame) => frame.line === line)
   if (i >= 0) player.seek(i)
@@ -756,9 +776,12 @@ onBeforeUnmount(() => {
     <section v-else class="wb__stage">
       <header class="wb__bar">
         <div class="wb__title-wrap">
-          <RouterLink class="wb__back" :to="returnTo">{{
-            routeTrack && !catalogRetry ? '返回练习' : '返回目录'
-          }}</RouterLink>
+          <div class="wb__context">
+            <RouterLink class="wb__back" :to="returnTo">{{
+              routeTrack && !catalogRetry ? '返回练习' : '返回目录'
+            }}</RouterLink>
+            <span v-if="fixedExample && !routeTrack">固定示例</span>
+          </div>
           <div class="wb__title-line">
             <h1 class="wb__title">{{ algo?.name || '未找到该算法' }}</h1>
             <span v-if="!supported" class="wb__todo">待接入</span>
@@ -893,16 +916,14 @@ onBeforeUnmount(() => {
                 />
               </div>
 
-              <button
-                type="button"
+              <ActionButton
                 class="wb__full"
-                :title="zoomed ? '还原布局' : '扩大画布'"
+                :icon="zoomed ? Minimize2 : Maximize2"
+                caption="never"
+                :label="zoomed ? '还原布局' : '扩大画布'"
                 :aria-pressed="zoomed"
                 @click="toggleZoom"
-              >
-                <Minimize2 v-if="zoomed" :size="15" aria-hidden="true" />
-                <Maximize2 v-else :size="15" aria-hidden="true" />
-              </button>
+              />
             </div>
 
             <ObjectHistory
@@ -973,6 +994,8 @@ onBeforeUnmount(() => {
               :result="summary"
               :can-predict="!!lessonPrediction"
               @predict="openCoursePrediction"
+              :can-review="reviewIndex >= 0"
+              @review="reviewKeyStep"
             />
             <p v-if="!supported" class="wb__hint">该算法还没有接入演示数据</p>
             <template v-if="!routeTrack">
@@ -1169,6 +1192,13 @@ onBeforeUnmount(() => {
   min-width: 0;
 }
 
+.wb__context {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  color: var(--text2);
+  font-size: 12px;
+}
 .wb__back {
   color: var(--primary-deep);
   font-size: 0.82rem;

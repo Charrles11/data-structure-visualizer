@@ -1,6 +1,16 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Settings } from 'lucide-vue-next'
+import ActionButton from './ActionButton.vue'
+import {
+  Settings,
+  StepBack,
+  StepForward,
+  Play,
+  Pause,
+  RotateCcw,
+  Repeat1,
+  RefreshCw,
+} from 'lucide-vue-next'
 import DetailPreference from './DetailPreference.vue'
 import StepSlider from './StepSlider.vue'
 
@@ -121,7 +131,12 @@ function useShortcuts(event: KeyboardEvent) {
       }}
     </p>
     <div class="player-controls">
-      <button type="button" :disabled="cursor === 0" @click="emit('move', -1)">上一步</button>
+      <ActionButton
+        :icon="StepBack"
+        label="上一步"
+        :disabled="cursor === 0"
+        @click="emit('move', -1)"
+      />
       <button
         v-if="atLimit && !playing"
         type="button"
@@ -130,11 +145,26 @@ function useShortcuts(event: KeyboardEvent) {
       >
         {{ answerReady ? '去提交' : '选择答案' }}
       </button>
-      <button v-else type="button" class="primary play-button" @click="emit('toggle')">
-        {{ primaryLabel }}
-      </button>
-      <button type="button" :disabled="cursor >= max" @click="emit('move', 1)">下一步</button>
-      <button type="button" :disabled="!canReplay" @click="emit('replay')">重看本步</button>
+      <ActionButton
+        v-else
+        class="primary play-button"
+        :icon="playing ? Pause : cursor >= last ? RefreshCw : Play"
+        :label="primaryLabel"
+        @click="emit('toggle')"
+      />
+      <ActionButton
+        :icon="StepForward"
+        label="下一步"
+        :disabled="cursor >= max"
+        @click="emit('move', 1)"
+      />
+      <ActionButton
+        :icon="Repeat1"
+        label="重看本步"
+        caption="always"
+        :disabled="!canReplay"
+        @click="emit('replay')"
+      />
       <details class="player-settings">
         <summary aria-label="设置" title="设置">
           <Settings :size="19" aria-hidden="true" /><span>设置</span>
@@ -165,9 +195,13 @@ function useShortcuts(event: KeyboardEvent) {
             {{ systemReducedMotion ? '减少动画（系统设置）' : '减少动画' }}
           </label>
           <DetailPreference />
-          <button type="button" :disabled="cursor === 0 && !playing" @click="emit('jump', 0)">
-            回到初始状态
-          </button>
+          <ActionButton
+            :icon="RotateCcw"
+            label="回到起点"
+            caption="always"
+            :disabled="cursor === 0 && !playing"
+            @click="emit('jump', 0)"
+          />
         </div>
       </details>
     </div>

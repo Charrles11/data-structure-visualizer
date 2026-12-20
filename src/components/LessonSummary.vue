@@ -10,8 +10,9 @@ const props = defineProps({
   slug: { type: String, required: true },
   result: { type: Object, required: true },
   canPredict: Boolean,
+  canReview: Boolean,
 })
-defineEmits(['predict'])
+defineEmits(['predict', 'review'])
 const lessons = useRecordsStore()
 const answers = useAnswerStore()
 answers.load()
@@ -72,6 +73,7 @@ async function toggle(event) {
         >
         <RouterLink v-else to="/practice">引导课已看完 · 去练习 →</RouterLink>
         <button v-if="canPredict" @click="$emit('predict')">练习本次输入</button>
+        <button v-if="canReview" type="button" @click="$emit('review')">回看关键步</button>
       </div>
       <p>{{ result.reason }}</p>
     </div>

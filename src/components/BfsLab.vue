@@ -3,6 +3,7 @@ import { appStorage } from '../lib/appStorage.js'
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import type { RouteLocationRaw } from 'vue-router'
+import ActionButton from './ActionButton.vue'
 import { Link2 } from 'lucide-vue-next'
 import { nextMatch } from '../workbench/inspection'
 import { adjacencyList, createBfsSteps, parseBfsInput } from '../algorithms/bfs'
@@ -128,6 +129,17 @@ function previewLabel(index: number) {
 const milestones = computed(() =>
   bfsMilestones(steps.value).filter(({ index }) => index <= reach.value),
 )
+const reviewStep = computed(
+  () =>
+    milestones.value.find((m) => m.action.kind === 'discover') ??
+    milestones.value.find((m) => m.action.kind === 'enqueue'),
+)
+async function reviewKeyStep() {
+  if (!summary.value || !reviewStep.value) return
+  pane.value = 'graph'
+  await jumpFromList(reviewStep.value.index)
+  if (isNarrow.value) graphPaneButton.value?.focus({ preventScroll: true })
+}
 const canReplay = computed(() => bfsPacing(step.value).motion > 0)
 
 let pendingReviewPath = ''
@@ -679,17 +691,13 @@ onUnmounted(() => {
         >
           出队预测
         </button>
-        <button
+        <ActionButton
           v-if="!practicing"
-          type="button"
           class="lab-share"
-          aria-label="复制当前步骤链接"
-          title="复制当前步骤链接"
+          :icon="Link2"
+          label="复制当前步骤链接"
           @click="copyStepLink"
-        >
-          <Link2 :size="17" aria-hidden="true" />
-          <span>复制当前步骤链接</span>
-        </button>
+        />
         <span v-if="!question" class="lab-action-feedback"
           >此图的起点处理完毕后，队列至少有两个节点才可预测。</span
         >
@@ -804,6 +812,8 @@ onUnmounted(() => {
               slug="bfs"
               :result="summary"
               :can-predict="!!question"
+              :can-review="!!reviewStep"
+              @review="reviewKeyStep"
               @predict="startPrediction()"
             />
             <small v-else-if="!trail">{{

@@ -99,17 +99,9 @@ function onKey(e) {
     </button>
     <p v-if="error" id="demo-data-error" class="di__error" role="alert">{{ error }}</p>
   </div>
-  <p v-else-if="meta" class="di__fixed">此课程使用固定示例。</p>
 </template>
 
 <style scoped>
-.di__fixed {
-  margin: 0;
-  padding: 8px 12px;
-  border-top: 1px solid var(--border);
-  color: var(--text2);
-  font-size: 0.82rem;
-}
 .di {
   display: flex;
   align-items: center;

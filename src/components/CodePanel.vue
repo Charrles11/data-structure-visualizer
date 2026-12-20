@@ -161,7 +161,7 @@ watch(
       >
         <option v-for="id in languages" :key="id" :value="id">{{ languageLabels[id] }}</option>
       </select>
-      <small v-if="listing" class="cp__tip">教学片段<span> · 点标记行</span></small>
+      <small v-if="listing" class="cp__tip">教学片段</small>
       <slot />
       <span v-if="listing && currentLine >= 0" class="cp__location"
         >第 {{ currentLine + listing.lineOffset + 1 }} 行</span
@@ -183,7 +183,7 @@ watch(
         v-for="(r, k) in rows"
         :key="r.i"
         :role="r.runnable ? 'button' : undefined" :tabindex="r.runnable ? 0 : undefined"
-        :title="r.runnable ? '关联 '+executed.get(r.source)+' 帧，点击依次查看' : undefined"
+        :title="r.runnable ? '点击定位 · 共 '+executed.get(r.source)+' 帧' : undefined"
         @click="visit(r)" @keydown.enter.prevent="visit(r)" @keydown.space.stop.prevent="visit(r)"
         class="cp__line" :aria-current="r.on ? 'step' : undefined"
         :class="{ 'is-on': r.on }"
@@ -213,9 +213,6 @@ watch(
   background: var(--bg1);
 }
 
-.cp__tabs:has(button) .cp__tip span {
-  display: none;
-}
 @media (max-width: 380px) {
   .cp__tabs:has(button) .cp__tip {
     font-size: 10px;

@@ -8,7 +8,17 @@ import { computed } from 'vue'
 import DetailPreference from './DetailPreference.vue'
 import StepSlider from './StepSlider.vue'
 import { framePreview } from '@/workbench/inspection'
-import { Play, Pause, RotateCcw, ChevronLeft, ChevronRight } from 'lucide-vue-next'
+import ActionButton from './ActionButton.vue'
+import {
+  Settings,
+  StepBack,
+  StepForward,
+  Play,
+  Pause,
+  RotateCcw,
+  Repeat1,
+  RefreshCw,
+} from 'lucide-vue-next'
 import { usePlayerStore } from '@/stores/player'
 
 const props = defineProps({
@@ -63,26 +73,23 @@ function onSeek(e) {
     </div>
 
     <div class="pl__btns">
-      <button
+      <ActionButton
         v-if="!docked"
-        type="button"
         class="pl__btn"
-        title="回到第一帧"
+        label="回到第一帧"
+        caption="never"
+        :icon="RotateCcw"
         :disabled="player.atStart"
         @click="player.seek(0)"
-      >
-        <RotateCcw :size="15" />
-      </button>
-      <button
-        type="button"
+      />
+      <ActionButton
         class="pl__btn"
-        :title="docked ? '上一步' : '上一帧（←）'"
+        :icon="StepBack"
+        :caption="docked ? 'wide' : 'never'"
+        :label="docked ? '上一步' : '上一帧（←）'"
         :disabled="player.atStart"
         @click="move(-1)"
-      >
-        <ChevronLeft :size="17" aria-hidden="true" />
-        <span v-if="docked">上一步</span>
-      </button>
+      />
       <button
         v-if="limited && player.atEnd && !player.playing"
         type="button"
@@ -91,39 +98,36 @@ function onSeek(e) {
       >
         {{ answerReady ? '去提交' : '选择答案' }}
       </button>
-      <button
+      <ActionButton
         v-else
-        type="button"
         class="pl__btn pl__btn--play"
-        :title="playLabel"
+        :icon="player.playing ? Pause : player.atEnd && docked ? RefreshCw : Play"
+        :label="playLabel"
+        :caption="docked ? 'wide' : 'never'"
         :disabled="player.total < 2"
         @click="player.toggle()"
-      >
-        <Pause v-if="player.playing" :size="16" aria-hidden="true" />
-        <Play v-else :size="16" aria-hidden="true" />
-        <span v-if="docked">{{ playLabel }}</span>
-      </button>
-      <button
-        type="button"
+      />
+      <ActionButton
         class="pl__btn"
-        :title="docked ? '下一步' : '下一帧（→）'"
+        :icon="StepForward"
+        :caption="docked ? 'wide' : 'never'"
+        :label="docked ? '下一步' : '下一帧（→）'"
         :disabled="player.atEnd"
         @click="move(1)"
-      >
-        <span v-if="docked">下一步</span>
-        <ChevronRight :size="17" aria-hidden="true" />
-      </button>
-      <button
+      />
+      <ActionButton
         v-if="showReplay"
-        type="button"
-        class="pl__btn"
+        class="pl__btn replay-step"
+        :icon="Repeat1"
+        label="重看本步"
+        caption="always"
         :disabled="!canReplay"
         @click="player.replayFrame()"
-      >
-        重看本步
-      </button>
+      />
       <details v-if="docked" class="pl__settings">
-        <summary>设置</summary>
+        <summary aria-label="设置" title="设置">
+          <Settings :size="19" aria-hidden="true" /><span>设置</span>
+        </summary>
         <div class="pl__settings-panel">
           <label
             >倍速
@@ -150,9 +154,14 @@ function onSeek(e) {
           <DetailPreference
             v-if="['linked-list-insert', 'quick-sort-lomuto'].includes(player.algoKey)"
           />
-          <button type="button" class="pl__btn" :disabled="player.atStart" @click="player.seek(0)">
-            回到起点
-          </button>
+          <ActionButton
+            class="pl__btn"
+            :icon="RotateCcw"
+            label="回到起点"
+            caption="always"
+            :disabled="player.atStart"
+            @click="player.seek(0)"
+          />
         </div>
       </details>
       <button
@@ -431,8 +440,8 @@ function onSeek(e) {
     padding-inline: 4px;
     min-height: 38px;
   }
-  .pl--docked .pl__btns > button svg {
-    display: none;
+  .pl--docked .pl__btns > .replay-step {
+    flex: 0 0 auto;
   }
   .pl__settings summary {
     min-height: 38px;
@@ -457,6 +466,17 @@ function onSeek(e) {
     min-height: 32px;
     padding: 0 7px;
     font-size: 12px;
+  }
+}
+@media (max-width: 900px) {
+  .pl--docked .pl__btns > button,
+  .pl--docked .pl__settings summary {
+    min-width: 44px;
+    min-height: 44px;
+    padding-inline: 4px;
+  }
+  .pl__settings summary span {
+    display: none;
   }
 }
 </style>

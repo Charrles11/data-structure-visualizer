@@ -1,10 +1,12 @@
 <script setup>
+import ActionButton from '@/components/ActionButton.vue'
 /**
  * 画布分发器
  * 按 state.kind 或外部 kind 选择渲染器，渲染器只管画，不管算法。
  * 8 类：array / linked / tree / graph / matrix / string / hash / heap
  */
 import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue'
+import { ZoomIn, ZoomOut } from 'lucide-vue-next'
 import CvArray from './renderers/CvArray.vue'
 import CvLinked from './renderers/CvLinked.vue'
 import CvTree from './renderers/CvTree.vue'
@@ -140,16 +142,15 @@ watch(() => props.state, follow, { flush: 'post' })
       @inspect="$emit('inspect')"
     />
   </div>
-  <button
+  <ActionButton
     v-if="mobile && zoomable && !empty"
     class="cv-zoom"
-    type="button"
+    caption="never"
+    :icon="magnified ? ZoomOut : ZoomIn"
     :aria-pressed="magnified"
-    :aria-label="magnified ? '还原图形' : '放大图形'"
+    :label="magnified ? '还原图形' : '放大图形'"
     @click="toggleMagnification"
-  >
-    {{ magnified ? '−' : '＋' }}
-  </button>
+  />
   <span v-if="horizontal && !magnified" aria-hidden="true" class="pan-hint">{{
     zoomable ? '左右滑动' : '↔ 左右滑动'
   }}</span>
@@ -172,6 +173,11 @@ watch(() => props.state, follow, { flush: 'post' })
   line-height: 1;
   font-size: 18px;
   cursor: pointer;
+}
+.cv-zoom::after {
+  content: '';
+  position: absolute;
+  inset: -7px;
 }
 .cvw.cvw--zoomable {
   width: calc(100% - 34px);

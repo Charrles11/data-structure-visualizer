@@ -281,7 +281,7 @@ function recordLocation(record) {
     <header class="pv__head">
       <div>
         <h1 class="pv__title">练习与记录</h1>
-        <p class="pv__sub">单步或播放到最后一步会记录一次演示。作答单独统计，示例不计入。</p>
+        <p class="pv__sub">单步或播放到末尾计一次演示。答题单独统计，示例不计入。</p>
       </div>
     </header>
 
@@ -309,7 +309,7 @@ function recordLocation(record) {
           {{
             pendingRetries.length
               ? '按 Tab 键进入错题，选择再做一次或查看步骤。'
-              : '暂无待回练的错题。答错的题会出现在这里。'
+              : '暂无待回练的错题'
           }}
         </p>
         <ul v-if="pendingRetries.length" class="pv__retries">
