@@ -241,16 +241,17 @@ function requestClearAll() {
   clearDialog.value.showModal()
 }
 
-async function finishClear(event) {
-  if (event.currentTarget.returnValue === 'clear') {
-    answerStore.clear()
-    store.clear()
-    resetPage()
-    await nextTick()
-    recordsHeading.value?.focus()
-  } else {
-    clearTrigger.value?.focus()
-  }
+function submitClear(event) {
+  // 离页可能早于 dialog 的 close 事件，确认时就要写完记录。
+  if (event.submitter?.value !== 'clear') return
+  answerStore.clear()
+  store.clear()
+  resetPage()
+}
+
+function finishClear(event) {
+  if (event.currentTarget.returnValue === 'clear') recordsHeading.value?.focus()
+  else clearTrigger.value?.focus()
 }
 
 const quizStats = computed(() => summarizeAnswers(answerStore.records))
@@ -346,7 +347,7 @@ function recordLocation(record) {
       aria-describedby="clear-records-description"
       @close="finishClear"
     >
-      <form method="dialog">
+      <form method="dialog" @submit="submitClear">
         <h2 id="clear-records-title">清空全部记录？</h2>
         <p id="clear-records-description">
           将清空这台设备上的
