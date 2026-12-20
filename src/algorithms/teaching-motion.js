@@ -1,6 +1,7 @@
 // 仅投影已有快照，不改变算法步号、变量或学习记录。
 export const motionLessons = new Set([
   'binary-search',
+  'string-kmp',
   'prim',
   'dijkstra',
   'bellman',
@@ -41,6 +42,9 @@ export function teachingChange(slug, before, after) {
         reverse: !!after.reverseMapping,
       })),
     }
+  }
+  if (slug === 'string-kmp' && after.fail && before.ti === after.ti && before.pi > after.pi) {
+    return { shift: before.pi - after.pi }
   }
   return null
 }

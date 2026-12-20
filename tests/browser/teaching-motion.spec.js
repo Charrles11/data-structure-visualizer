@@ -119,3 +119,43 @@ for (const [slug, index, expected] of [
     }
   })
 }
+
+test('KMP 失配只右移模式串，回退及跳转立即恢复', async ({ page }, info) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('/algorithms/string/string-kmp?step=5')
+  const pattern = page.locator('.pattern-window')
+  const current = page.locator('rect[y="170"].is-on')
+  const x = await current.getAttribute('x')
+  await button(page, '下一步').click()
+  await expect(page.locator('rect[y="280"].is-ok')).toHaveCount(2)
+  await expect(current).toHaveAttribute('x', x)
+  await replay(page, '.pattern-window')
+  expect(
+    await pattern.evaluate(
+      (el) => new globalThis.DOMMatrix(globalThis.getComputedStyle(el).transform).m41,
+    ),
+  ).toBeCloseTo(-46, 1)
+  await capture(page, info, 'kmp')
+  await button(page, '上一步').click()
+  await expect(page.locator('rect[y="280"].is-ok')).toHaveCount(4)
+  expect(await pattern.evaluate((el) => el.getAnimations().length)).toBe(0)
+  await page.getByRole('slider').first().press('End')
+  await expect(page.locator('rect[y="280"].is-ok')).toHaveCount(5)
+  expect(await pattern.evaluate((el) => el.getAnimations().length)).toBe(0)
+})
+
+test('正常单步启动过渡，紧接着前进会取消旧动画', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('/algorithms/string/string-kmp?step=5')
+  const counts = await button(page, '下一步').evaluate(async (el) => {
+    const pattern = el.ownerDocument.querySelector('.pattern-window')
+    const advance = async () => {
+      el.click()
+      await new Promise((resolve) => globalThis.requestAnimationFrame(resolve))
+      return pattern.getAnimations().length
+    }
+    return [await advance(), await advance()]
+  })
+  expect(counts).toEqual([1, 0])
+  await expect(page.locator('rect[y="280"].is-ok')).toHaveCount(3)
+})
