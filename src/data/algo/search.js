@@ -90,10 +90,9 @@ const binCode = [
   '}',
 ]
 
-function buildBinarySearch() {
+export function buildBinarySearch(key = 41) {
   const r = recorder()
   const arr = [7, 11, 18, 25, 33, 41, 52, 66, 79, 88]
-  const key = 41
   let low = 0
   let high = arr.length - 1
   let count = 0

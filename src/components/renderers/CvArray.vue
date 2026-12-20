@@ -13,6 +13,7 @@
  *   ghost      : [i]         幽灵值（枢轴暂存，不占位）
  *   note       : 画布顶部一句提示
  */
+import { useTeachingMotion } from '@/composables/useTeachingMotion'
 import { computed, ref, watch } from 'vue'
 import { arrayMagnitude } from '@/data/algo/_util.js'
 
@@ -97,6 +98,26 @@ const layout = computed(() => {
   const startX = Math.max(45, (VB_W.value - total) / 2)
   const baseY = bars.value ? 400 : 250
   return { n, slot, boxW, boxH, startX, baseY }
+})
+
+const interval = ref(null)
+const search = computed(
+  () =>
+    Array.isArray(props.state?.excluded) &&
+    Number.isInteger(props.state.low) &&
+    Number.isInteger(props.state.high),
+)
+const rangeWidth = (low, high) => Math.max(0, high - low + 1) * layout.value.slot
+useTeachingMotion(props, ({ range }, animate) => {
+  if (!range || !interval.value) return
+  const { low, high } = props.state
+  const width = rangeWidth(low, high)
+  if (!width) return
+  const delta = (range.low - low) * layout.value.slot
+  animate(interval.value, [
+    { transform: `translateX(${delta}px) scaleX(${rangeWidth(range.low, range.high) / width})` },
+    { transform: 'translateX(0) scaleX(1)' },
+  ])
 })
 
 const cells = computed(() =>
@@ -223,6 +244,33 @@ const frame = computed(() => {
     <!-- 提示 -->
     <text v-if="state?.note" :x="VB_W / 2" y="46" class="cv__note">{{ state.note }}</text>
 
+    <g v-if="search" pointer-events="none">
+      <rect
+        v-if="state.low <= state.high"
+        ref="interval"
+        class="search-range"
+        :x="layout.startX + state.low * layout.slot"
+        :y="layout.baseY - layout.boxH / 2 - 10"
+        :width="rangeWidth(state.low, state.high)"
+        :height="layout.boxH + 20"
+        rx="9"
+        fill="var(--cv-cyan)"
+        fill-opacity=".12"
+        stroke="var(--cv-cyan)"
+        stroke-width="3"
+        style="transform-box: fill-box; transform-origin: left center"
+      />
+      <text
+        v-if="state.mid >= state.low && state.mid <= state.high"
+        :x="cells[state.mid].cx"
+        :y="layout.baseY - layout.boxH / 2 - 32"
+        text-anchor="middle"
+        font-size="26"
+        fill="var(--cv-cyan)"
+      >
+        mid
+      </text>
+    </g>
     <!-- 柱状图模式 -->
     <g v-if="bars" ref="itemLayer">
       <g
