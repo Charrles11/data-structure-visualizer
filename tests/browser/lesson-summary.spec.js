@@ -171,3 +171,47 @@ test('树、矩阵和堆排序放大后定位当前数据，旋转屏幕可还�
     )
   }
 })
+
+test('确认清空后立即离页，关闭事件前已清除完成记录', async ({ page }) => {
+  await page.goto('/algorithms/' + courses[1])
+  await finish(page)
+  await page.goto('/practice')
+  await button(page, '清空全部').click()
+  // 在同一任务内读取离页时的状态，避免自动等待掩盖 close 事件的时序问题。
+  const remaining = await button(page, '确认清空').evaluate((confirm) => {
+    const count = () =>
+      Object.keys(localStorage).filter((key) => key.startsWith('tuzhan.practice.lesson.v1:')).length
+    const before = count()
+    confirm.click()
+    return [before, count()]
+  })
+  await page.goto('/')
+  expect(remaining).toEqual([1, 0])
+  await expect(page.locator('.overview')).toContainText('引导课 0 / 3')
+})
+
+test('取消与 Esc 保留记录，确认后刷新及另一标签页同步归零', async ({ page, context }) => {
+  await page.goto('/algorithms/' + courses[1])
+  await finish(page)
+  const home = await context.newPage()
+  await home.goto('/')
+  const overview = home.locator('.overview')
+  await expect(overview).toContainText('引导课 1 / 3')
+  await page.goto('/practice')
+  const clear = button(page, '清空全部')
+  for (const cancel of ['取消', 'Escape']) {
+    await clear.click()
+    if (cancel === '取消') await button(page, cancel).click()
+    else await page.keyboard.press(cancel)
+    await expect(clear).toBeFocused()
+    await expect(clear).toBeEnabled()
+    await expect(overview).toContainText('引导课 1 / 3')
+  }
+  await clear.click()
+  await button(page, '确认清空').click()
+  await expect(clear).toBeDisabled()
+  await expect(page.getByRole('heading', { name: '全部记录' })).toBeFocused()
+  await expect(overview).toContainText('引导课 0 / 3')
+  await home.reload()
+  await expect(overview).toContainText('引导课 0 / 3')
+})
