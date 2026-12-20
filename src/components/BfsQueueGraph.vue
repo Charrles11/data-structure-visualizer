@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import type { BfsInput, BfsStep } from '../algorithms/bfs'
 import type { StepMotion } from '../composables/useStepPlayback'
 import { bfsGraphFrame } from '../algorithms/bfs-graph-frame'
@@ -28,6 +28,32 @@ const graphState = computed(() =>
     showQueue: false,
   }),
 )
+
+const clippedHead = ref(false)
+const clippedTail = ref(false)
+function updateEnds() {
+  const lane = queue.value
+  if (!lane) return
+  clippedHead.value = lane.scrollLeft > 1
+  clippedTail.value = lane.scrollWidth - lane.clientWidth - lane.scrollLeft > 1
+}
+
+// 先定位队列，再读取飞行动画的终点。只在换帧、切换视图或队列宽度变化时跟随。
+function followQueue() {
+  const lane = queue.value
+  if (!lane || !lane.clientWidth) return
+  const kind = props.step.action.kind
+  if (kind === 'discover' || kind === 'enqueue') lane.scrollLeft = lane.scrollWidth
+  else if (kind === 'dequeue' || !props.step.snapshot.queue.length) lane.scrollLeft = 0
+  updateEnds()
+}
+watch([() => props.step, () => props.visible], followQueue, { flush: 'post' })
+let observer: ResizeObserver | undefined
+onMounted(() => {
+  observer = new ResizeObserver(followQueue)
+  if (queue.value) observer.observe(queue.value)
+})
+onUnmounted(() => observer?.disconnect())
 
 watch(
   [() => props.motion, () => props.reducedMotion, () => props.visible],
@@ -160,9 +186,15 @@ watch(
       />
     </div>
     <div class="queue-line">
-      <strong>队列</strong>
-      <span class="queue-label" aria-hidden="true">队首</span>
-      <ol ref="queue" class="queue-items" aria-label="从队首到队尾" tabindex="0">
+      <strong><slot name="queue-label">队列</slot></strong>
+      <span class="queue-label" aria-hidden="true">{{ clippedHead ? '‹ …' : '队首' }}</span>
+      <ol
+        ref="queue"
+        @scroll.passive="updateEnds"
+        class="queue-items"
+        aria-label="从队首到队尾"
+        tabindex="0"
+      >
         <li v-if="step.snapshot.queue.length === 0" class="empty-chip">空队列</li>
         <li
           v-for="node in step.snapshot.queue"
@@ -181,7 +213,7 @@ watch(
           </button>
         </li>
       </ol>
-      <span class="queue-label" aria-hidden="true">队尾</span>
+      <span class="queue-label" aria-hidden="true">{{ clippedTail ? '… ›' : '队尾' }}</span>
     </div>
     <slot />
   </section>

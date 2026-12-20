@@ -177,8 +177,8 @@ test('sample: first partition ends with [2,3,5,7,6], pivot at index 2', () => {
 test('sample: first comparison and first move match the explanation format', () => {
   const steps = createQuickSortSteps(quickSortTeachingSample)
   const compares = steps.filter((step) => step.action.kind === 'compare')
-  assert.equal(compares[0].explanation, '7 > 5，留在右侧')
-  assert.equal(compares[1].explanation, '2 ≤ 5，移入左侧区域')
+  assert.equal(compares[0].explanation, '7 > 5，下一步保留在右区。当前只做比较。')
+  assert.equal(compares[1].explanation, '2 ≤ 5，下一步扩大左区。当前只做比较。')
   const firstSwap = steps.find((step) => step.action.kind === 'swap')
   assert.equal(firstSwap.action.inPlace, false)
   assert.equal(firstSwap.snapshot.swaps, 1)
@@ -226,8 +226,10 @@ test('in-place swaps are reported and not counted as swaps', () => {
   const steps = createQuickSortSteps([3, 3, 3])
   const inPlace = steps.filter((step) => step.action.kind === 'swap' && step.action.inPlace)
   assert(inPlace.length > 0, 'expected at least one in-place swap step')
-  for (const step of inPlace)
+  for (const step of inPlace) {
     assert(step.explanation.includes('原地交换'), 'explanation names in-place swap')
+    assert.match(step.explanation, /与基准 3 相等也满足 ≤/)
+  }
   const real = steps.filter((step) => step.action.kind === 'swap' && !step.action.inPlace).length
   assert.equal(
     steps.at(-1).snapshot.swaps,
