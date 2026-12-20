@@ -130,7 +130,11 @@ useTeachingMotion(props, ({ transfers }, animate) => {
     </g>
 
     <!-- 一维压缩展示 -->
-    <g v-if="linear.length" :transform="`translate(60, ${linearY})`">
+    <g
+      v-if="linear.length"
+      :class="{ compressed: linear.every((item) => String(item.v).length <= 2) }"
+      :transform="`translate(60, ${linearY})`"
+    >
       <text x="0" y="14" class="cv__linearTitle">{{ state.linearTitle || '压缩到一维' }}：</text>
       <g v-for="(it, k) in linear" :key="'ln' + k">
         <rect
@@ -251,6 +255,14 @@ useTeachingMotion(props, ({ transfers }, animate) => {
   color: var(--cv-ink-60);
 }
 @media (max-width: 900px) {
+  .compressed .cv__val {
+    font-size: 24px;
+    transform: translateY(3px);
+  }
+  .compressed .cv__axisLabel {
+    font-size: 21px;
+    transform: translateY(4px);
+  }
   .cv__val.short-number {
     font-size: 29px;
     transform: translateY(5px);

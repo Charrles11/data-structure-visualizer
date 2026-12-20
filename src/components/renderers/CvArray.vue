@@ -230,11 +230,11 @@ const frame = computed(() => {
   <svg
     v-if="arr.length"
     class="cv"
-    :class="{ readable, 'cv--wide': wide, 'cv--long-value': digits > 3 }"
+    :class="{ readable, search, 'cv--wide': wide, 'cv--long-value': digits > 3 }"
     :style="
       readable
         ? { minWidth: (layout.n * layout.slot + 30) * 0.3 + 'px' }
-        : wide
+        : wide && !(search && mobile)
           ? { minWidth: VB_W * 0.34 + 'px', minHeight: '184px' }
           : null
     "
@@ -265,7 +265,7 @@ const frame = computed(() => {
         :x="cells[state.mid].cx"
         :y="layout.baseY - layout.boxH / 2 - 32"
         text-anchor="middle"
-        font-size="26"
+        :font-size="mobile ? 34 : 26"
         fill="var(--cv-cyan)"
       >
         mid
@@ -699,6 +699,9 @@ const frame = computed(() => {
   }
   .cv--wide .cv__ptr {
     font-size: 28px;
+  }
+  .cv--wide.search .cv__val {
+    font-size: 42px;
   }
   .cv--wide .cv__badge {
     font-size: 26px;
