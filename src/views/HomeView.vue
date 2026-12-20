@@ -1,4 +1,6 @@
 <script setup>
+import CourseThumbnail from '@/components/CourseThumbnail.vue'
+import { SlidersHorizontal } from 'lucide-vue-next'
 import { useRecordsStore, isLessonStorageKey } from '@/stores/records'
 import { useAnswerStore, isAnswerStorageKey } from '@/practice/answerRecords'
 import { summarizeAnswers, answerLocation } from '@/practice/quizSummary'
@@ -132,6 +134,10 @@ function readCategory() {
 
 const keyword = ref(readSearch())
 const category = ref(readCategory())
+const expandedFilters = ref(Boolean(category.value) || status.value !== 'all')
+const categoryLabel = computed(
+  () => categories.find((item) => item.id === category.value)?.name ?? '全部',
+)
 const searchField = ref(null)
 const catalogRoot = ref(null)
 const statusFilter = ref(null)
@@ -242,8 +248,12 @@ onMounted(() => {
     )
     if (previousLink) {
       previousLink.focus({ preventScroll: true })
-      if (position.scrollY != null) window.scrollTo({ top: position.scrollY, behavior: 'instant' })
-      else previousLink.scrollIntoView({ block: 'center', behavior: 'instant' })
+      if (position.scrollY != null) {
+        window.scrollTo({ top: position.scrollY, behavior: 'instant' })
+        const rect = previousLink.getBoundingClientRect()
+        if (rect.top < 64 || rect.bottom > window.innerHeight - 64)
+          previousLink.scrollIntoView({ block: 'center', behavior: 'instant' })
+      } else previousLink.scrollIntoView({ block: 'center', behavior: 'instant' })
     } else if (position.index >= 0) {
       // 答对或开始学习后，原入口可能已不符合筛选条件。
       const links = [...catalogRoot.value.querySelectorAll('.catalog__course')]
@@ -330,7 +340,7 @@ onBeforeUnmount(() => {
         v-model="keyword"
         type="search"
         aria-label="搜索算法"
-        placeholder="搜索算法，例如 BFS、单链表、快速排序"
+        placeholder="搜索 BFS、单链表、快排…"
         @keydown.esc.prevent="clearSearch()"
       />
       <button v-if="keyword" type="button" aria-label="清空搜索" @click="clearSearch()">
@@ -338,31 +348,57 @@ onBeforeUnmount(() => {
       </button>
     </div>
 
-    <div class="catalog__filters" role="group" aria-label="算法分类">
-      <button
-        v-for="item in categoriesWithAll"
-        :key="item.id"
-        type="button"
-        :aria-pressed="category === item.id"
-        @click="category = item.id"
+    <div class="catalog__toolbar">
+      <div
+        id="category-options"
+        class="catalog__filters"
+        :class="{ 'is-expanded': expandedFilters }"
+        role="group"
+        aria-label="算法分类"
       >
-        {{ item.name }}
-      </button>
-    </div>
+        <button
+          v-for="item in categoriesWithAll"
+          :key="item.id"
+          type="button"
+          :aria-pressed="category === item.id"
+          @click="category = item.id"
+        >
+          {{ item.name }}
+        </button>
+      </div>
 
-    <div class="catalog__count">
-      <span role="status">共 {{ matches.length }} 项</span>
-      <button
-        v-if="stats.pending.length"
-        type="button"
-        :aria-pressed="status === 'retry' && !keyword && !category"
-        @click="toggleAllRetries"
-      >
-        待复习 {{ stats.pending.length }} 题
-      </button>
-      <select ref="statusFilter" v-model="status" aria-label="学习状态">
-        <option v-for="(label, key) in filters" :key="key" :value="key">{{ label }}</option>
-      </select>
+      <div class="catalog__count">
+        <button
+          class="category-toggle"
+          :aria-label="(expandedFilters ? '收起分类' : '展开分类') + '，当前' + categoryLabel"
+          type="button"
+          aria-controls="category-options"
+          :aria-expanded="expandedFilters"
+          @click="expandedFilters = !expandedFilters"
+        >
+          <SlidersHorizontal :size="16" aria-hidden="true" /> {{ categoryLabel }}
+        </button>
+        <span role="status">共 {{ matches.length }} 项</span>
+        <button
+          v-if="matches.length && (keyword || category || status !== 'all')"
+          type="button"
+          class="reset-filters"
+          @click="clearSearch(true)"
+        >
+          清空筛选
+        </button>
+        <button
+          v-if="stats.pending.length"
+          type="button"
+          :aria-pressed="status === 'retry' && !keyword && !category"
+          @click="toggleAllRetries"
+        >
+          待复习 {{ stats.pending.length }} 题
+        </button>
+        <select ref="statusFilter" v-model="status" aria-label="学习状态">
+          <option v-for="(label, key) in filters" :key="key" :value="key">{{ label }}</option>
+        </select>
+      </div>
     </div>
     <ul v-if="matches.length" class="catalog__results" aria-label="算法列表">
       <li v-for="(item, index) in matches" :key="item.slug">
@@ -372,7 +408,8 @@ onBeforeUnmount(() => {
           :to="workbenchLocation(item.category, item.slug)"
           @click="rememberLesson($event, item.slug)"
         >
-          <span class="catalog__icon"
+          <CourseThumbnail v-if="item.learningMode === 'guided'" :slug="item.slug" />
+          <span v-else class="catalog__icon"
             ><component :is="catIcon(item.category)" :size="19" aria-hidden="true"
           /></span>
           <div class="catalog__course-info">
@@ -398,7 +435,13 @@ onBeforeUnmount(() => {
               <span v-if="item.practiced">已练习</span>
             </p>
 
-            <p class="catalog__description">{{ item.desc }}</p>
+            <p
+              class="catalog__description"
+              :class="{ compact: item.learningMode !== 'guided' }"
+              :title="item.desc"
+            >
+              {{ item.desc }}
+            </p>
           </div>
           <ChevronRight class="catalog__arrow" :size="16" aria-hidden="true" />
         </RouterLink>
@@ -446,7 +489,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .catalog {
   max-width: 1144px;
-  padding: clamp(18px, 4vw, 48px) clamp(14px, 4vw, 30px) 46px;
+  padding: clamp(14px, 3vw, 32px) clamp(14px, 4vw, 30px) 46px;
 }
 
 .catalog :is(a, button, select):focus-visible {
@@ -457,7 +500,7 @@ onBeforeUnmount(() => {
 .overview {
   display: grid;
   gap: 7px 24px;
-  margin: 0 0 18px;
+  margin: 0 0 12px;
   font-size: 0.88rem;
   color: var(--text2);
 }
@@ -535,7 +578,7 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   align-items: center;
   gap: 18px;
-  margin-bottom: 22px;
+  margin-bottom: 12px;
 }
 
 .catalog__intro h1 {
@@ -865,6 +908,78 @@ onBeforeUnmount(() => {
   }
   .catalog__results {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+.catalog__course-info {
+  min-width: 0;
+}
+.catalog__description.compact {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.catalog__state[data-state='new'] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.catalog__count .category-toggle {
+  display: none;
+}
+.catalog__count .reset-filters {
+  color: var(--primary-deep);
+  border: none;
+  background: none;
+  padding-inline: 3px;
+}
+@media (max-width: 760px) {
+  .catalog__filters:not(.is-expanded) {
+    display: none;
+  }
+  .catalog__count .category-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background: var(--bg2);
+    color: var(--text1);
+  }
+  .catalog__count {
+    gap: 6px;
+  }
+  .catalog__count button,
+  .catalog__count select,
+  .catalog__filters button,
+  .catalog__search button {
+    min-height: 44px;
+  }
+  .catalog__search button {
+    min-width: 44px;
+  }
+  .catalog__count select {
+    padding-inline: 4px;
+  }
+  .catalog__course {
+    gap: 8px;
+    padding: 11px;
+  }
+}
+@media (min-width: 1000px) {
+  .catalog__toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 12px 0;
+  }
+  .catalog__toolbar > div {
+    margin: 0;
+  }
+  .catalog__count {
+    margin-inline-start: auto;
   }
 }
 </style>
