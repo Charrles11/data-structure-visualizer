@@ -67,3 +67,81 @@ test('首次学习折叠零值统计，完成后保留续学与下一课', async
   await expect(stats).toBeVisible()
   await expect(stats).toContainText('引导课 1 / 3')
 })
+
+const node = (page, id) => page.locator('[data-node-id="' + id + '"] .cv__box')
+const edge = (page, from, to) =>
+  page.locator('.cv__link[data-source="' + from + '"][data-target="' + to + '"]')
+const heightOf = async (p, id) => Number(await node(p, id).getAttribute('y'))
+test('先接后继再归位，重看和中断保持节点与边一致', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto(list + '?step=3')
+  const original = await heightOf(page, 'n0')
+  await expect(node(page, 'n3')).toBeVisible()
+  expect(await heightOf(page, 'n3')).toBeGreaterThan(original)
+  await button(page, '下一步').click()
+  await expect(edge(page, 'n3', 'n2')).toHaveCount(1)
+  await expect(edge(page, 'n1', 'n2')).toHaveCount(1)
+  await expect(edge(page, 'n1', 'n3')).toHaveCount(0)
+  await node(page, 'n3').evaluate((el) => {
+    globalThis.samples = []
+    new globalThis.MutationObserver(() =>
+      globalThis.samples.push(Number(el.getAttribute('y'))),
+    ).observe(el, {
+      attributes: true,
+      attributeFilter: ['y'],
+    })
+  })
+  await button(page, '下一步').click()
+  await expect(edge(page, 'n1', 'n3')).toHaveCount(1)
+  await expect(edge(page, 'n1', 'n2')).toHaveCount(0)
+  await button(page, '重看本步').click()
+  await expect
+    .poll(() => page.evaluate((y) => globalThis.samples.some((v) => v > y && v < y + 46), original))
+    .toBe(true)
+  await expect.poll(() => heightOf(page, 'n3')).toBe(original)
+  await button(page, '重看本步').click()
+  await button(page, '上一步').click()
+  expect(await heightOf(page, 'n3')).toBeGreaterThan(original)
+  await expect(edge(page, 'n1', 'n2')).toHaveCount(1)
+  await expect(page.locator('.lesson-summary')).toHaveCount(0)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await button(page, '下一步').click()
+  expect(await heightOf(page, 'n3')).toBe(original)
+  await expect(page.locator('.wb__canvas .cv__old-link')).toHaveCount(1)
+})
+test('错序先脱链再自环，重复值、空表、头尾插与越界保留快照', async ({ page }) => {
+  await page.goto(list)
+  const mode = page.getByLabel('插入方式')
+  await mode.selectOption('wrong-order')
+  const slider = page.getByRole('slider').first()
+  await slider.press('End')
+  await button(page, '上一步').click()
+  await expect(node(page, 'n2')).toHaveClass(/is-detached/)
+  await expect(edge(page, 'n3', 'n3')).toHaveCount(0)
+  await expect(page.locator('.wb__desc')).toContainText('到不了 40')
+  await button(page, '下一步').click()
+  await expect(edge(page, 'n3', 'n3')).toHaveCount(1)
+  await expect(page.locator('.wb__desc')).toContainText('自环')
+  await mode.selectOption('correct')
+  const index = page.getByLabel('插入下标（从 0 开始）')
+  for (const [values, i, ids] of [
+    ['', 0, ['n0']],
+    ['7,7', 0, ['n2', 'n0', 'n1']],
+    ['7,7', 2, ['n0', 'n1', 'n2']],
+  ]) {
+    await page.getByLabel('初始链表').fill(values)
+    await index.fill(String(i))
+    await page.getByLabel('新节点值').fill('7')
+    await button(page, '创建').click()
+    await slider.press('End')
+    await expect(page.locator('.wb__canvas [data-node-id]')).toHaveCount(ids.length)
+    for (const [k, id] of ids.entries()) {
+      await expect(node(page, id)).toBeVisible()
+      if (k) await expect(edge(page, ids[k - 1], id)).toHaveCount(1)
+    }
+  }
+  await index.fill('3')
+  await button(page, '创建').click()
+  await expect(page.locator('#linked-error-index')).toBeVisible()
+  await expect(edge(page, 'n1', 'n2')).toHaveCount(1)
+})

@@ -675,7 +675,13 @@ watch(
     if (!visible || reduced || !change.value || (skipMotion && !request.replay)) return
     const duration = (player.canvasState?.rotation ? 610 : 340) / player.speed
     motionEndsAt = now + duration
-    motion.value = { duration }
+    motion.value = {
+      duration,
+      stagedId:
+        player.algoKey === 'linked-list-insert'
+          ? player.frames[player.cursor - 1]?.state.newId
+          : null,
+    }
   },
 )
 

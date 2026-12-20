@@ -70,7 +70,7 @@ const layout = computed(() => {
   const total = n * w + (n - 1) * gap
   const scale = 1
   const startX = Math.max(40, (VB_W - total * scale) / 2)
-  const y = 200
+  const y = teaching.value && !editor.value ? 184 : 200
   return { n, gap, w, total, scale, startX, y }
 })
 
@@ -94,6 +94,15 @@ const viewBox = computed(() => {
   return `${(VB_W - width) / 2} 20 ${width} 340`
 })
 
+// 新节点未接入主链时停在预留槽下方。边、标签和节点共享同一坐标。
+const lift = ref(0)
+const stagingGap = 46
+function nodeOffset(id) {
+  if (!teaching.value || editor.value) return 0
+  if (props.state.newId === id) return stagingGap
+  return props.motion?.stagedId === id ? lift.value : 0
+}
+
 const items = computed(() =>
   nodes.value.map((n, i) => {
     const L = layout.value
@@ -103,7 +112,7 @@ const items = computed(() =>
       i: slot,
       x: L.startX + slot * (L.w + L.gap) * L.scale,
       w: L.w * L.scale,
-      y: L.y,
+      y: L.y + nodeOffset(n.id),
       on: n.id === props.state?.active,
       fresh: n.id === props.state?.newId || props.state?.added?.includes(n.id),
     }
@@ -128,6 +137,8 @@ const links = computed(() => {
       const to = byId.value.get(n.next)
       if (to) {
         out.push({
+          source: n.id,
+          target: to.id,
           key: `n-${n.id}-${to.id}`,
           d: nextPath(n, to),
           related: incident(n.id, to.id),
@@ -197,7 +208,7 @@ function loop(from, to) {
 
 function arc(x1, y1, x2, y2, bulge) {
   const mx = (x1 + x2) / 2
-  return `M${x1},${y1} Q${mx},${y1 + bulge} ${x2},${y2}`
+  return `M${x1},${y1} Q${mx},${(y1 + y2) / 2 + bulge} ${x2},${y2}`
 }
 
 const proposed = computed(() => {
@@ -230,7 +241,20 @@ const pointers = computed(() => {
 watch(
   () => props.motion,
   (motion, _previous, onCleanup) => {
+    lift.value = 0
     if (!motion || !svg.value) return
+    // 只在相邻帧接入或重看本步时归位。中断、拖动和减少动画直接使用目标快照。
+    let ticket
+    if (motion.stagedId != null && props.state.newId == null && byId.value.has(motion.stagedId)) {
+      const start = performance.now()
+      lift.value = stagingGap
+      const tick = (now) => {
+        const t = Math.min(1, Math.max(0, (now - start) / motion.duration))
+        lift.value = stagingGap * (1 - t) ** 3
+        if (t < 1) ticket = requestAnimationFrame(tick)
+      }
+      ticket = requestAnimationFrame(tick)
+    }
     const animations = [...svg.value.querySelectorAll('.is-changed')].flatMap((element) => {
       if (!element.animate) return []
       const frames = element.classList.contains('cv__pointer')
@@ -246,7 +270,10 @@ watch(
           : [{ opacity: 0.35 }, { opacity: 1 }]
       return [element.animate(frames, { duration: motion.duration, easing: 'ease-out' })]
     })
-    onCleanup(() => animations.forEach((animation) => animation.cancel()))
+    onCleanup(() => {
+      if (ticket !== undefined) cancelAnimationFrame(ticket)
+      animations.forEach((animation) => animation.cancel())
+    })
   },
   { flush: 'post' },
 )
@@ -310,6 +337,8 @@ watch(
         pathLength="1"
         :marker-end="`url(#${arrowId})`"
         class="cv__link"
+        :data-source="l.source"
+        :data-target="l.target"
         :class="{
           'is-hot': l.hot,
           'is-prior': l.kind === 'prior',
@@ -325,7 +354,10 @@ watch(
       v-for="n in items"
       :key="n.id"
       :data-node-id="n.id"
-      :class="{ 'is-removed': n.removed, 'is-changed': editor && n.fresh }"
+      :class="{
+        'is-removed': n.removed,
+        'is-changed': (editor && n.fresh) || (teaching && n.fresh && !motion?.stagedId),
+      }"
       :aria-label="
         editor
           ? '节点 ' +
