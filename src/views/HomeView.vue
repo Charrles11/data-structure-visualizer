@@ -71,6 +71,16 @@ const stats = computed(() => summarizeAnswers(answers.records))
 const completed = computed(() => finishedSlugs(lessons.actual))
 const finishedCount = computed(() => catalog.filter((c) => completed.value.has(c.slug)).length)
 const guidedCount = computed(() => featured.filter((c) => completed.value.has(c.slug)).length)
+const showStats = ref(false)
+const hasActivity = computed(
+  () =>
+    !!(
+      lastLearning.value ||
+      finishedCount.value ||
+      lessons.started.size ||
+      stats.value.practiced.size
+    ),
+)
 const recommended = computed(() =>
   nextGuided(
     completed.value,
@@ -258,7 +268,6 @@ onBeforeUnmount(() => {
     <header class="catalog__intro">
       <div>
         <h1>算法目录</h1>
-        <p>选择一个算法，逐步观察代码如何改变数据。</p>
       </div>
       <RouterLink
         class="catalog__continue"
@@ -286,12 +295,24 @@ onBeforeUnmount(() => {
     </header>
 
     <section class="overview" aria-label="学习进度">
-      <div class="overview-line">
-        <strong>已看完 {{ finishedCount }} / {{ catalog.length }} 门</strong>
-        <span>引导课 {{ guidedCount }} / {{ featured.length }}</span>
-        <span>已练习 {{ stats.practiced.size }} 门</span>
+      <button
+        v-if="!hasActivity"
+        type="button"
+        class="stats-toggle"
+        :aria-expanded="showStats"
+        aria-controls="course-stats"
+        @click="showStats = !showStats"
+      >
+        学习进度 <span aria-hidden="true">{{ showStats ? '−' : '＋' }}</span>
+      </button>
+      <div v-show="hasActivity || showStats" id="course-stats" class="stats-body">
+        <div class="overview-line">
+          <strong>已看完 {{ finishedCount }} / {{ catalog.length }} 门</strong>
+          <span>引导课 {{ guidedCount }} / {{ featured.length }}</span>
+          <span>已练习 {{ stats.practiced.size }} 门</span>
+        </div>
+        <progress aria-label="课程完成进度" :value="finishedCount" :max="catalog.length"></progress>
       </div>
-      <progress aria-label="课程完成进度" :value="finishedCount" :max="catalog.length"></progress>
       <RouterLink
         v-if="recommended && lastLearning && recommended.slug !== lastLearning.slug"
         :to="workbenchLocation(recommended.category, recommended.slug)"
@@ -440,6 +461,23 @@ onBeforeUnmount(() => {
   font-size: 0.88rem;
   color: var(--text2);
 }
+.stats-toggle {
+  border: 0;
+  background: transparent;
+  color: var(--text2);
+  font: inherit;
+  padding: 6px 0;
+  justify-self: start;
+  cursor: pointer;
+}
+.stats-toggle:hover,
+.stats-toggle:focus-visible {
+  color: var(--primary);
+}
+.stats-body {
+  display: grid;
+  gap: 7px;
+}
 .overview-line {
   display: flex;
   flex-wrap: wrap;
@@ -476,8 +514,11 @@ onBeforeUnmount(() => {
   .overview {
     grid-template-columns: 1fr auto;
   }
-  .overview > :last-child:not(progress) {
-    grid-area: 1/2/3/3;
+  .overview .stats-toggle {
+    grid-column: 1/-1;
+  }
+  .overview > :is(a, span) {
+    grid-area: 1/2/2/3;
     align-self: center;
   }
 }

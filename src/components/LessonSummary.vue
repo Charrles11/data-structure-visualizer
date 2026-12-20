@@ -19,7 +19,7 @@ const next = computed(() => nextGuided(finishedSlugs(lessons.actual), props.slug
 const retry = computed(() =>
   summarizeAnswers(answers.records).pending.find((r) => r.algoKey === props.slug),
 )
-const expanded = ref(globalThis.innerWidth > 900)
+const expanded = ref(false)
 const root = ref(null)
 // 横竖屏重排会改变总结上方画布的高度。等工作台完成布局后再定位。
 const orientation = globalThis.matchMedia?.('(orientation: landscape)')
@@ -57,18 +57,21 @@ async function toggle(event) {
 <template>
   <section ref="root" class="lesson-summary" :class="{ expanded }" aria-label="本次演示总结">
     <button class="summary-title" :aria-expanded="expanded" @click="toggle">
-      <span>本课总结</span><span>{{ expanded ? '收起 −' : '展开 ＋' }}</span>
+      <span>{{
+        expanded ? '本课总结' : retry ? '本课总结 · 有错题待复习' : '本课总结'
+      }}</span><span>{{ expanded ? '收起 −' : '展开 ＋' }}</span>
     </button>
     <div v-if="expanded" class="summary-body">
       <strong>{{ result.outcome }}</strong>
 
       <div class="summary-actions">
         <RouterLink v-if="retry" :to="answerLocation(retry, true)">重做本课错题</RouterLink>
-        <button v-if="canPredict" @click="$emit('predict')">练习本次输入</button>
+
         <RouterLink v-if="next" :to="workbenchLocation(next.category, next.slug)"
           >下一课 · {{ next.name }} →</RouterLink
         >
         <RouterLink v-else to="/practice">引导课已看完 · 去练习 →</RouterLink>
+        <button v-if="canPredict" @click="$emit('predict')">练习本次输入</button>
       </div>
       <p>{{ result.reason }}</p>
     </div>
@@ -126,8 +129,7 @@ p {
   cursor: pointer;
   color: var(--text1);
 }
-.summary-actions a:first-child,
-.summary-actions a:only-child {
+.summary-actions a:first-child {
   background: var(--primary);
   color: white;
 }
