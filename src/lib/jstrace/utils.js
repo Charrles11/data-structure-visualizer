@@ -18,27 +18,34 @@
 // dc() drops sentinel-valued keys so they never appear in step snapshots.
 export const TDZ = Symbol('tdz')
 
-// ── Deep clone ──
-// Handles functions (by reference), arrays, plain objects, and all primitives.
-// Uses structuredClone for non-function values where possible.
-export function dc(o) {
-  if (o === null || typeof o !== 'object') return o
-  if (Array.isArray(o)) return o.map(dc)
-  if (o instanceof Map || o instanceof Set) return Array.from(o, dc)
-  const out = {}
-  for (const k of Object.keys(o)) {
-    const v = o[k]
-    if (v === TDZ) continue // uninitialized binding: hide
-    if (typeof v === 'function')
-      out[k] = v // functions: keep by reference
-    else if (v === null || typeof v !== 'object')
-      out[k] = v // primitives
-    else if (v instanceof Map || v instanceof Set) out[k] = dc(v)
-    else if (Array.isArray(v))
-      out[k] = v.map(dc) // arrays
-    else out[k] = dc(v) // nested objects
+// 每帧独立复制，保留同一帧里的别名、环和数组空槽。
+export function dc(value, seen = new WeakMap()) {
+  if (value === null || typeof value !== 'object') return value
+  if (seen.has(value)) return seen.get(value)
+  const collection = value instanceof Map || value instanceof Set
+  const result = collection ? [] : Array.isArray(value) ? new Array(value.length) : {}
+  seen.set(value, result)
+  if (collection) {
+    for (const item of value) result.push(dc(item, seen))
+  } else {
+    for (const key of Object.keys(value)) {
+      const item = value[key]
+      if (item !== TDZ) result[key] = dc(item, seen)
+    }
   }
-  return out
+  return result
+}
+
+// 格式化调试信息时允许循环引用，不改变程序中的对象。
+export function describeObject(value) {
+  const ancestors = []
+  return JSON.stringify(value, function (key, item) {
+    if (!item || typeof item !== 'object') return item
+    while (ancestors.length && ancestors.at(-1) !== this) ancestors.pop()
+    if (ancestors.includes(item)) return '[循环引用]'
+    ancestors.push(item)
+    return item
+  })
 }
 
 // ── Format value for display ──
@@ -48,7 +55,7 @@ export function fv(val) {
   if (typeof val === 'string') return `"${val}"`
   if (typeof val === 'boolean') return String(val)
   if (Array.isArray(val))
-    return `[${val.map((v) => (typeof v === 'string' ? `"${v}"` : typeof v === 'object' && v !== null ? JSON.stringify(v) : v)).join(', ')}]`
+    return `[${val.map((v) => (typeof v === 'string' ? `"${v}"` : typeof v === 'object' && v !== null ? describeObject(v) : v)).join(', ')}]`
   // Functions render as `ƒ name()` — otherwise `String(val)` below would
   // dump the runtime wrapper's full source code (interpreter internals)
   // into UI surfaces like the LET memLabel for closure examples.
@@ -61,7 +68,7 @@ export function fv(val) {
         : ''
     return fname ? `ƒ ${fname}()` : 'ƒ ()'
   }
-  if (typeof val === 'object') return JSON.stringify(val)
+  if (typeof val === 'object') return describeObject(val)
   return String(val)
 }
 

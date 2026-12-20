@@ -18,6 +18,7 @@ import { useNodeSelection } from '@/composables/useNodeSelection'
 
 const emit = defineEmits(['inspect', 'select'])
 const props = defineProps({
+  mobile: Boolean,
   interactive: Boolean,
   prediction: Object,
   selection: { default: undefined },
@@ -45,12 +46,18 @@ function nodeInteraction(node) {
 }
 
 const teaching = computed(() => Number.isInteger(props.state?.slotCount))
+const editor = computed(() => props.state?.editor)
 const svg = ref(null)
 const arrowId = useId()
 
 const BOX_H = 44
 const dataWidth = computed(() =>
-  Math.max(46, ...nodes.value.map((n) => String(n.val).length * 13 + 10)),
+  Math.max(
+    46,
+    ...nodes.value.map(
+      (n) => String(n.val).length * (props.mobile && teaching.value ? 17 : 13) + 10,
+    ),
+  ),
 )
 const PTR_W = 22
 
@@ -70,7 +77,16 @@ const layout = computed(() => {
 // 密集链表保留节点宽度。尾部为 NULL 的完整标签预留位置。
 const wide = computed(() => layout.value.n > 5 || dataWidth.value > 50)
 const span = computed(() => Math.max(450, layout.value.total + 128))
+const readable = computed(() => props.mobile && teaching.value)
 const viewBox = computed(() => {
+  if (editor.value) {
+    const width = Math.max(320, layout.value.total + 56)
+    return [layout.value.startX + layout.value.total / 2 - width / 2, 112, width, 182].join(' ')
+  }
+  if (readable.value) {
+    const width = Math.max(340, layout.value.total + 52)
+    return layout.value.startX + layout.value.total / 2 - width / 2 + ' 66 ' + width + ' 260'
+  }
   if (wide.value) return `${layout.value.startX - 40} 66 ${span.value} 288`
   if (!teaching.value) return `0 0 ${VB_W} ${VB_H}`
   const { total, scale } = layout.value
@@ -89,7 +105,7 @@ const items = computed(() =>
       w: L.w * L.scale,
       y: L.y,
       on: n.id === props.state?.active,
-      fresh: n.id === props.state?.newId,
+      fresh: n.id === props.state?.newId || props.state?.added?.includes(n.id),
     }
   }),
 )
@@ -161,7 +177,7 @@ function priorPath(from, to) {
 }
 
 function nextPath(from, to) {
-  if ((circular.value && to.i <= from.i) || (teaching.value && from.id === to.id))
+  if (((circular.value || editor.value) && to.i <= from.i) || (teaching.value && from.id === to.id))
     return loop(from, to)
   if ((teaching.value || circular.value) && Math.abs(from.i - to.i) > 1) {
     const startX = from.x + from.w
@@ -202,9 +218,10 @@ const pointers = computed(() => {
       stack[n.id] = (stack[n.id] || 0) + 1
       return {
         ...p,
-        changed: props.change?.pointers?.some(({ label }) => label === p.label),
+        changed: p.changed || props.change?.pointers?.some(({ label }) => label === p.label),
         x: n.x + n.w / 2,
-        y: n.y + BOX_H + 30 + (stack[n.id] - 1) * 22,
+        y:
+          n.y + BOX_H + (readable.value ? 24 : 30) + (stack[n.id] - 1) * (readable.value ? 28 : 22),
       }
     })
     .filter(Boolean)
@@ -216,12 +233,17 @@ watch(
     if (!motion || !svg.value) return
     const animations = [...svg.value.querySelectorAll('.is-changed')].flatMap((element) => {
       if (!element.animate) return []
-      const frames = element.classList.contains('cv__link')
+      const frames = element.classList.contains('cv__pointer')
         ? [
-            { strokeDasharray: '1 1', strokeDashoffset: '1', opacity: 0.35 },
-            { strokeDasharray: '1 1', strokeDashoffset: '0', opacity: 1 },
+            { transform: 'translateY(8px)', opacity: 0 },
+            { transform: 'translateY(0)', opacity: 1 },
           ]
-        : [{ opacity: 0.35 }, { opacity: 1 }]
+        : element.classList.contains('cv__link')
+          ? [
+              { strokeDasharray: '1 1', strokeDashoffset: '1', opacity: 0.35 },
+              { strokeDasharray: '1 1', strokeDashoffset: '0', opacity: 1 },
+            ]
+          : [{ opacity: 0.35 }, { opacity: 1 }]
       return [element.animate(frames, { duration: motion.duration, easing: 'ease-out' })]
     })
     onCleanup(() => animations.forEach((animation) => animation.cancel()))
@@ -236,8 +258,16 @@ watch(
     ref="svg"
     class="cv"
     :viewBox="viewBox"
-    :class="{ 'cv--wide': wide }"
-    :style="wide ? { minWidth: span * 0.65 + 'px', minHeight: '188px' } : null"
+    :class="{ readable, 'cv--wide': wide, 'cv--editor': editor }"
+    :style="
+      editor
+        ? { minWidth: (layout.total + 56) * 0.74 + 'px' }
+        : readable
+          ? { minWidth: (layout.total + 52) * 0.4 + 'px' }
+          : wide
+            ? { minWidth: span * 0.65 + 'px', minHeight: '188px' }
+            : null
+    "
     preserveAspectRatio="xMidYMid meet"
   >
     <defs>
@@ -256,7 +286,7 @@ watch(
     <text
       v-if="state?.note"
       :x="wide ? layout.startX + layout.total / 2 : VB_W / 2"
-      :y="wide ? 94 : 52"
+      :y="readable ? 94 : wide ? 94 : 52"
       class="cv__note"
     >
       {{ state.note }}
@@ -295,9 +325,28 @@ watch(
       v-for="n in items"
       :key="n.id"
       :data-node-id="n.id"
+      :class="{ 'is-removed': n.removed, 'is-changed': editor && n.fresh }"
+      :aria-label="
+        editor
+          ? '节点 ' +
+            n.id +
+            '，值 ' +
+            n.val +
+            (n.removed
+              ? '，已移出'
+              : n.end
+                ? '，后继未显示'
+                : n.next == null
+                  ? '，指向空'
+                  : '，指向节点 ' + n.next)
+          : undefined
+      "
+      :role="editor ? 'img' : undefined"
       :data-follow="n.on || n.fresh ? '' : null"
       v-bind="nodeInteraction(n)"
     >
+      <text v-if="editor" :x="n.x + n.w / 2" :y="n.y - 10" class="cv__identity">#{{ n.id }}</text>
+      <text v-if="n.removed" :x="n.x + n.w / 2" :y="n.y + 72" class="cv__identity">已移出</text>
       <rect :x="n.x - 6" :y="n.y - 6" :width="n.w + 12" height="56" rx="7" class="selection-ring" />
       <rect
         :x="n.x"
@@ -360,7 +409,7 @@ watch(
           class="cv__nil"
           :class="{ 'is-changed': changed(n.id, 'next') }"
         >
-          ∅
+          {{ n.removed ? '' : (n.end ?? '∅') }}
         </text>
         <circle
           v-else
@@ -400,6 +449,7 @@ watch(
       v-for="p in pointers"
       :key="p.label"
       class="cv__pointer"
+      :aria-label="editor ? p.label : undefined"
       :class="{ 'is-changed': p.changed }"
     >
       <path
@@ -408,7 +458,7 @@ watch(
         :class="`tone-${p.tone || 'pri'}`"
       />
       <text :x="p.x" :y="p.y + 14" class="cv__ptr" :class="`tone-${p.tone || 'pri'}`">
-        {{ p.label }}
+        {{ editor && p.label.length > 10 ? p.label.slice(0, 9) + '…' : p.label }}
       </text>
     </g>
   </svg>
@@ -419,6 +469,33 @@ watch(
 </template>
 
 <style scoped>
+.cv--editor .cv__identity {
+  fill: var(--cv-ink-82);
+  text-anchor: middle;
+  font: 600 16px var(--font-mono);
+  paint-order: stroke;
+  stroke: var(--am-bg);
+  stroke-width: 4px;
+}
+.cv--editor .cv__ptr {
+  font-size: 15px !important;
+}
+.cv--editor .cv__val {
+  font-size: 20px !important;
+  transform: translateY(1px);
+}
+.cv--editor .cv__nil {
+  font-size: 17px;
+}
+.cv--editor .cv__box {
+  transition: none;
+}
+.cv--editor .is-removed {
+  opacity: 0.6;
+}
+.cv--editor .is-removed .cv__box {
+  stroke-dasharray: 5 3;
+}
 .proposal {
   fill: none;
   stroke: var(--cv-cyan);
@@ -584,5 +661,17 @@ watch(
 .cv--wide .cv__null,
 .cv--wide .cv__note {
   font-size: 20px !important;
+}
+.cv.readable .cv__val {
+  font-size: 27px !important;
+  transform: translateY(3px);
+}
+.cv.readable .cv__ptr,
+.cv.readable .cv__note {
+  font-size: 24px !important;
+}
+.cv.readable .cv__nil,
+.cv.readable .cv__detached {
+  font-size: 19px;
 }
 </style>

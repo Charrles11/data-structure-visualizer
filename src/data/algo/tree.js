@@ -13,91 +13,130 @@ const mkTree = (nodes, root, extra = {}) => ({
   ...extra,
 })
 
-/* ==================== 二叉树-链式存储（中序遍历） ==================== */
-const binaryCode = [
-  'typedef struct BiTNode {',
-  '    ElemType data;',
-  '    struct BiTNode *lchild, *rchild;',
-  '} BiTNode, *BiTree;',
-  '',
-  '// 中序遍历：左 → 根 → 右',
-  'void InOrder(BiTree T) {',
-  '    if (T == NULL) return;',
-  '    InOrder(T->lchild);     // ① 递归左子树',
-  '    visit(T);               // ② 访问根',
-  '    InOrder(T->rchild);     // ③ 递归右子树',
-  '}',
-]
-
-function buildBinaryTree() {
-  const r = recorder()
-  const nodes = [
-    { id: 1, val: 1, left: 2, right: 3 },
-    { id: 2, val: 2, left: 4, right: 5 },
-    { id: 3, val: 3, left: 6, right: 7 },
-    { id: 4, val: 4, left: null, right: null },
-    { id: 5, val: 5, left: null, right: null },
-    { id: 6, val: 6, left: null, right: null },
-    { id: 7, val: 7, left: null, right: null },
+/* 同一棵树上比较访问根的时机。递归调用、访问和返回分别对应实际语句。 */
+const orders = {
+  in: ['中序', 'InOrder', ['left', 'visit', 'right']],
+  pre: ['先序', 'PreOrder', ['visit', 'left', 'right']],
+  post: ['后序', 'PostOrder', ['left', 'right', 'visit']],
+  level: ['层序', 'LevelOrder', []],
+}
+export function binaryTraversal(mode = 'in') {
+  const [name, fn, ops] = orders[mode]
+  const labels = { left: '左子树', right: '右子树', visit: '根' }
+  const rule = ops.length ? ops.map((op) => labels[op]).join(' → ') : '按层从左到右，先进先出'
+  const code = [
+    'typedef struct BiTNode {',
+    '    int data;',
+    '    struct BiTNode *lchild, *rchild;',
+    '} BiTNode, *BiTree;',
+    '// ' + name + '遍历：' + rule,
+    'void ' + fn + '(BiTree T) {',
+    '    if (!T) return;',
+    ...(ops.length
+      ? ops.map((op) =>
+          op === 'visit'
+            ? '    visit(T);'
+            : '    ' + fn + '(T->' + (op === 'left' ? 'l' : 'r') + 'child);',
+        )
+      : [
+          '    BiTree q[7]; // 本例共 7 个节点',
+          '    int front = 0, rear = 0;',
+          '    q[rear++] = T;',
+          '    while (front < rear) {',
+          '        BiTree p = q[front++];',
+          '        visit(p);',
+          '        if (p->lchild) q[rear++] = p->lchild;',
+          '        if (p->rchild) q[rear++] = p->rchild;',
+          '    }',
+        ]),
+    '    return;',
+    '}',
   ]
-  const visited = []
-  const path = []
-
-  const st = (note, active) =>
-    mkTree(nodes, 1, { visited: visited.slice(), path: path.slice(), active, note })
-
-  r.add(
-    0,
-    '一个满二叉树，7 个节点。链式存储就是每个节点存 data 加两个指针，lchild 和 rchild 指向左右孩子。',
-    st('根节点 1'),
-    [
-      { k: '节点数', v: '7' },
-      { k: '高度', v: '3' },
-    ],
-  )
-
-  const seq = []
-  function inorder(id, depth) {
-    if (id == null) return
-    const n = nodes.find((x) => x.id === id)
-    path.push(id)
+  const nodes = Array.from({ length: 7 }, (_, i) => ({
+    id: i + 1,
+    val: i + 1,
+    left: i < 3 ? 2 * i + 2 : null,
+    right: i < 3 ? 2 * i + 3 : null,
+  }))
+  const visited = [],
+    path = [],
+    queue = []
+  const r = recorder()
+  function add(line, desc, id, extra = {}) {
+    const seq = visited.join(' → ') || '尚未访问'
+    const pending = ops.length ? path : queue
     r.add(
-      8,
-      `进入节点 ${n.val}，先不管它，递归它的左子树${n.left == null ? '（左孩子为空，立刻返回）' : ''}。`,
-      st(`InOrder(${n.val})：先走左`, id),
+      line,
+      desc,
+      mkTree(nodes, 1, {
+        active: id,
+        visited: [...visited],
+        path: [...path],
+        traversal: mode,
+        note: name + ' · ' + seq,
+        ...extra,
+      }),
       [
-        { k: '当前', v: String(n.val) },
-        { k: '递归深度', v: String(depth + 1) },
+        { k: name + '序列', v: visited.join(',') || '—' },
+        { k: ops.length ? '调用路径' : '队列（左为队首）', v: pending.join(' → ') || '空' },
       ],
     )
-
-    inorder(n.left, depth + 1)
-
-    visited.push(id)
-    seq.push(n.val)
-    r.add(
-      9,
-      `左子树回来了，现在访问根节点 ${n.val}，把它加进序列。`,
-      st(`visit(${n.val})　序列：${seq.join(' → ')}`, id),
-      [
-        { k: '序列', v: seq.join(',') },
-        { k: '已访问', v: String(visited.length) },
-      ],
-    )
-
-    inorder(n.right, depth + 1)
-    path.pop()
   }
-  inorder(1, 0)
-
-  r.add(
-    10,
-    `遍历结束，中序序列是 ${seq.join(' → ')}。递归的本质是「一直往左钻，钻不动了才处理自己，再处理右边」。`,
-    st('全部访问完毕', null),
-    [{ k: '中序序列', v: seq.join(',') }],
+  add(5, name + '遍历：' + rule + '。进入节点与输出节点是两件事，只有 visit 才写入序列。', null)
+  function visit(id, line) {
+    visited.push(id)
+    add(line, '访问 ' + id + '，写入序列的第 ' + visited.length + ' 位。' + rule + '。', id, {
+      visitId: id,
+    })
+  }
+  function walk(id) {
+    path.push(id)
+    const n = nodes[id - 1]
+    ops.forEach((op, i) => {
+      if (op === 'visit') return visit(id, 7 + i)
+      const child = n[op]
+      add(
+        7 + i,
+        '从 ' +
+          id +
+          ' 检查' +
+          labels[op] +
+          (child ? '，递归进入 ' + child + '。' : '，孩子为空，立即返回。'),
+        id,
+      )
+      if (child) walk(child)
+    })
+    path.pop()
+    if (path.length)
+      add(code.length - 2, '节点 ' + id + ' 的子树已处理，返回 ' + path.at(-1) + '。', path.at(-1))
+  }
+  if (ops.length) walk(1)
+  else {
+    queue.push(1)
+    add(9, '根节点 1 先入队。', 1)
+    while (queue.length) {
+      const id = queue.shift()
+      add(11, '从队首取出 ' + id + '。', id)
+      visit(id, 12)
+      for (const side of ['left', 'right']) {
+        const child = nodes[id - 1][side]
+        if (child) {
+          queue.push(child)
+          add(
+            side === 'left' ? 13 : 14,
+            child + ' 是 ' + id + ' 的' + (side === 'left' ? '左' : '右') + '孩子，追加到队尾。',
+            child,
+          )
+        }
+      }
+    }
+  }
+  add(
+    code.length - 2,
+    '遍历结束，' + name + '序列是 ' + visited.join(' → ') + '。' + rule + '。',
+    null,
   )
-
-  return r.frames
+  return { frames: r.frames, code }
 }
 
 /* ==================== 二叉排序树 ==================== */
@@ -421,13 +460,13 @@ const avlCode = [
   '// LR / RL：先转孩子，再转失衡节点',
   '',
   'BiTree RotateLR(BiTree T) {',
-  '    T->lchild = RotateRR(T->lchild);',
-  '    return RotateLL(T);',
+  '    T->lchild = RotateRR(T->lchild); // 左旋左孩子',
+  '    return RotateLL(T); // 右旋失衡点',
   '}',
   '',
   'BiTree RotateRL(BiTree T) {',
-  '    T->rchild = RotateLL(T->rchild);',
-  '    return RotateRR(T);',
+  '    T->rchild = RotateLL(T->rchild); // 右旋右孩子',
+  '    return RotateRR(T); // 左旋失衡点',
   '}',
   '',
   'BiTree Rebalance(BiTree T) {',
@@ -473,7 +512,7 @@ function buildAvl(vals) {
       walk(n.right)
     }
     walk(root)
-    return { kind: 'tree', nodes, root: root?.id ?? null, active, path: [], hint, note }
+    return { kind: 'tree', avl: true, nodes, root: root?.id ?? null, active, path: [], hint, note }
   }
 
   const vv = (extra) => [
@@ -556,7 +595,10 @@ function buildAvl(vals) {
       r.add(
         leftHeavy ? 30 : 35,
         `${kind} 型第一步，先对${leftHeavy ? '左' : '右'}孩子 ${child.val} ${move}，${pivot.val} 接替它成为 ${T.val} 的${leftHeavy ? '左' : '右'}孩子。`,
-        collect({ active: pivot.id, note: `${kind} 第一步，${child.val} ${move}` }),
+        {
+          ...collect({ active: pivot.id, note: `${kind} 第一步，${child.val} ${move}` }),
+          rotation: { from: child.id, to: pivot.id, direction: move },
+        },
         vv([{ k: '步骤', v: '1 / 2' }]),
       )
     }
@@ -568,7 +610,10 @@ function buildAvl(vals) {
     r.add(
       line,
       `${kind} 型${double ? '第二步' : '单旋'}，对 ${T.val} ${direction}。${next.val} 成为该子树的新根，${T.val} 成为它的${leftHeavy ? '右' : '左'}孩子。`,
-      collect({ active: next.id, note: `${kind} ${direction}完成，子树根为 ${next.val}` }),
+      {
+        ...collect({ active: next.id, note: `${kind} ${direction}完成，子树根为 ${next.val}` }),
+        rotation: { from: T.id, to: next.id, direction },
+      },
       vv([{ k: '子树新根', v: String(next.val) }]),
     )
   }
@@ -594,11 +639,11 @@ function buildAvl(vals) {
 
 export const treeDemos = {
   'tree-binary-link': {
-    code: binaryCode,
+    code: binaryTraversal().code,
     def: [],
     input: '',
     noInput: true,
-    build: () => buildBinaryTree(),
+    build: () => binaryTraversal().frames,
   },
   'tree-bst': {
     code: bstCode,

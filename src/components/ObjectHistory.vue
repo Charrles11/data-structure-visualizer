@@ -7,7 +7,11 @@ import { objectEvents } from '@/workbench/inspection'
 const props = defineProps({ target: { type: Object, required: true } })
 const emit = defineEmits(['close', 'edit', 'code'])
 const player = usePlayerStore()
-const entries = computed(() => objectEvents(player.frames, props.target))
+const showAll = ref(false)
+const allEvents = computed(() => objectEvents(player.frames, props.target))
+const entries = computed(() =>
+  showAll.value ? allEvents.value : allEvents.value.filter((i) => i <= props.target.origin),
+)
 const original = computed(() => {
   if (!props.target.array || !demoMeta(player.algoKey)?.parseInput) return -1
   const state = player.frames[0]?.state
@@ -24,6 +28,7 @@ const value = ref('')
 watch(
   () => props.target,
   () => {
+    showAll.value = false
     value.value = String(player.values[original.value] ?? '')
   },
   { immediate: true },
@@ -49,6 +54,14 @@ function apply() {
         第 {{ i + 1 }} 帧 · {{ player.frames[i].desc }}
       </option>
     </select>
+    <button
+      v-if="allEvents.at(-1) > target.origin"
+      type="button"
+      :aria-pressed="showAll"
+      @click="showAll = !showAll"
+    >
+      {{ showAll ? '隐藏后续' : '查看后续' }}
+    </button>
     <button v-if="player.currentLine >= 0" type="button" @click="$emit('code')">看本步代码</button>
     <button type="button" @click="$emit('close')">返回第 {{ target.origin + 1 }} 帧</button>
     <form v-if="original >= 0" @submit.prevent="apply">

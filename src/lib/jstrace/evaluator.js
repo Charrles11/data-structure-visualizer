@@ -561,18 +561,18 @@ export function evalMember(node, vars) {
 }
 
 // 数组字面量与参数列表按源代码顺序求值。空槽不创建属性，展开时则使用迭代器的值。
-export function evalElements(elements, vars) {
+export function evalElements(elements, vars, evaluate = evalNode) {
   const result = []
   for (const element of elements) {
     if (!element) {
       result.length++
     } else if (element.type === 'SpreadElement') {
-      const iterable = evalNode(element.argument, vars)
+      const iterable = evaluate(element.argument, vars)
       if (typeof iterable?.[Symbol.iterator] !== 'function')
         throw makeRuntimeError(TypeError, 'Spread value is not iterable')
       for (const value of iterable) result.push(value)
     } else {
-      result.push(evalNode(element, vars))
+      result.push(evaluate(element, vars))
     }
   }
   return result

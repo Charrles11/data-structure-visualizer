@@ -46,7 +46,7 @@
  * @property {boolean} [trackVar]
  */
 
-import { dc, fv } from './utils.js'
+import { dc, fv, describeObject } from './utils.js'
 
 // ── Re-export public APIs from split modules so existing imports still work ──
 export { parseCode, friendlyError, checkSupported } from './parser.js'
@@ -526,7 +526,7 @@ function walkStatementBody(stmt, nextStmt, vars, output, lines, steps, state, op
       break
 
     case 'ExpressionStatement':
-      walkExpressionStatement(stmt, nextLi, vars, output, lines, steps, state, options)
+      walkExpressionStatement(stmt, nextLi, vars, output, lines, steps, state, options, depth)
       break
 
     case 'IfStatement':
@@ -804,17 +804,19 @@ function walkVarDeclaration(stmt, nextLi, vars, output, lines, steps, state, opt
 }
 
 // ── Expression Statement ──
-function walkExpressionStatement(stmt, nextLi, vars, output, lines, steps, state, options) {
+function walkExpressionStatement(stmt, nextLi, vars, output, lines, steps, state, options, depth) {
   const expr = stmt.expression
   const li = nodeLine(stmt)
 
   // console.log
   if (isConsoleLog(expr)) {
-    const args = evalElements(expr.arguments, vars)
+    const args = evalElements(expr.arguments, vars, (argument) =>
+      evalMaybe(argument, vars, output, lines, steps, state, options, depth),
+    )
     const str = args
       .map((a) =>
         typeof a === 'object'
-          ? JSON.stringify(a instanceof Map || a instanceof Set ? [...a] : a)
+          ? describeObject(a instanceof Map || a instanceof Set ? [...a] : a)
           : String(a),
       )
       .join(' ')
@@ -1217,7 +1219,9 @@ function walkIfStatement(stmt, nextLi, vars, output, lines, steps, state, option
   const condVal = evalMaybe(stmt.test, vars, output, lines, steps, state, options, depth)
   state.comps++
 
-  // Build substituted condition string
+  const { start, end } = stmt.test.loc
+  const testText =
+    start.line === end.line ? lines[start.line - 1].slice(start.column, end.column) : ''
   const condStr = lines[li] ? lines[li].trim() : ''
 
   let ifPrevType = null
@@ -1242,7 +1246,7 @@ function walkIfStatement(stmt, nextLi, vars, output, lines, steps, state, option
       state,
       options,
       false,
-      { cond: !!condVal },
+      { cond: !!condVal, testText },
     ),
   )
 
@@ -2064,6 +2068,7 @@ function makeStep(
   const step = {
     lineIndex,
     nextLineIndex: nextLineIndex !== null ? nextLineIndex : -1,
+    linked: options.captureList?.(vars),
     vars: dc(vars),
     output: [...output],
     highlight,

@@ -1,0 +1,88 @@
+import { test, expect } from '@playwright/test'
+
+const button = (page, name) => page.getByRole('button', { name, exact: true })
+const hit = (page, name, mobile) => (mobile ? button(page, name).tap() : button(page, name).click())
+test('链表样例沿用播放控件，改线可重播、中断和静态回看', async ({ page, isMobile }) => {
+  await page.goto('/editor')
+  await page.getByLabel('选择示例').selectOption('linked-insert')
+  await hit(page, '运行代码', isMobile)
+  const graph = page.locator('.cv--editor')
+  const slider = page.getByRole('slider')
+  await expect(graph.locator('[data-node-id]')).toHaveCount(2)
+  await slider.press('ArrowRight')
+  await slider.press('ArrowRight')
+  await expect(page.locator('.ed__delta')).toContainText('#3.next：null → #2(30)')
+  await hit(page, '下一步', isMobile)
+  await expect(graph.locator('.cv__val')).toHaveText(['10', '20', '30'])
+  await expect(graph.locator('.cv__old-link')).toHaveCount(1)
+  const countAnimations = () =>
+    graph.evaluate(
+      (svg) => svg.getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length,
+    )
+  await hit(page, '重看本步', isMobile)
+  expect(await countAnimations()).toBeGreaterThan(0)
+  await hit(page, '上一步', isMobile)
+  await expect(graph.locator('.cv__old-link')).toHaveCount(0)
+  expect(await countAnimations()).toBe(0)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await hit(page, '下一步', isMobile)
+  await hit(page, '重看本步', isMobile)
+  expect(await countAnimations()).toBe(0)
+  await expect(page.locator('.ed__delta')).toContainText('#1.next：#2(30) → #3(20)')
+  if (isMobile) await page.setViewportSize({ width: 640, height: 360 })
+  for (const label of await graph.locator('.cv__val').all()) {
+    await expect(label).toBeInViewport({ ratio: 1 })
+    expect((await label.boundingBox()).height).toBeGreaterThan(11)
+  }
+  await slider.press('End')
+  await expect(page.locator('.ed__console')).toContainText('30')
+  await expect(graph.locator('.cv__old-link')).toHaveCount(0)
+})
+
+test('同值节点、别名、自环与数组共存，切换不改变进度', async ({ page, isMobile }) => {
+  await page.goto('/editor')
+  await page
+    .getByLabel('代码编辑器')
+    .fill('let a=[7]\nlet head={val:7,next:{val:7,next:null}}\nlet p=head\np.next=head')
+  await hit(page, '运行代码', isMobile)
+  await page.getByRole('slider').press('End')
+  const picker = page.getByLabel('观察数据结构')
+  const cursor = await page.getByRole('slider').inputValue()
+  await picker.selectOption('@linked')
+  await expect(page.locator('.cv--editor [data-node-id]')).toHaveCount(1)
+  await expect(page.locator('.cv--editor .cv__pointer')).toContainText('head / p')
+  await expect(page.locator('.cv--editor .cv__link')).toHaveCount(1)
+  await page.getByRole('slider').press('ArrowLeft')
+  await expect(page.locator('.is-removed')).toHaveCount(1)
+  await expect(page.locator('.cv--editor .cv__old-link')).toHaveCount(1)
+  await page.getByRole('slider').press('End')
+  await picker.selectOption('a')
+  await expect(page.locator('.ed__canvas .cv__val')).toHaveText('7')
+  await expect(page.getByRole('slider')).toHaveValue(cursor)
+})
+
+test('清空头指针后输出与末帧保持空链状态，回退可见原链', async ({ page, isMobile }) => {
+  await page.goto('/editor')
+  await page
+    .getByLabel('代码编辑器')
+    .fill('let head={val:1,next:null}\nhead=null\nconsole.log(head)')
+  await hit(page, '运行代码', isMobile)
+  const slider = page.getByRole('slider')
+  await slider.press('End')
+  await expect(page.locator('.ed__noarr')).toContainText('当前没有可达节点')
+  await expect(page.locator('.ed__delta')).toHaveText('head → null')
+  await slider.press('Home')
+  await expect(page.locator('.cv--editor .cv__val')).toHaveText('1')
+})
+
+test('精简动效后保留主题开关的样式、加载与切换', async ({ page }) => {
+  await page.goto('/')
+  const toggle = page.locator('.hd__switch button.squish-switch:visible').first()
+  await expect(toggle).toBeVisible()
+  const root = page.locator('html')
+  const initial = await root.getAttribute('data-theme')
+  await toggle.click()
+  await expect(root).toHaveAttribute('data-theme', initial === 'light' ? 'dark' : 'light')
+  await toggle.click()
+  await expect(root).toHaveAttribute('data-theme', initial)
+})

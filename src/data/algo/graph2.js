@@ -258,7 +258,7 @@ const dijCode = [
   '}',
 ]
 
-function buildDijkstra() {
+export function buildDijkstra(choices = []) {
   const r = recorder()
   const vs = NODES.map((n) => n.id)
   const weights = Object.fromEntries(vs.map((v) => [v, {}]))
@@ -268,7 +268,7 @@ function buildDijkstra() {
   const dist = { ...weights.A, A: 0 }
   const done = new Set(['A'])
   const display = (v) => String(dist[v] ?? '∞')
-  function record(line, desc, note, current, target) {
+  function record(line, desc, note, current, target, tied) {
     r.add(
       line,
       desc,
@@ -277,6 +277,7 @@ function buildDijkstra() {
         directed: false,
         nodes: NODES,
         current,
+        ...(tied?.length > 1 ? { tied } : {}),
         visited: [...done],
         note,
         edges: EDGES.map(([u, v, w]) => ({
@@ -300,13 +301,20 @@ function buildDijkstra() {
   while (done.size < vs.length) {
     const candidates = vs.filter((v) => !done.has(v) && dist[v] !== undefined)
     if (!candidates.length) break
-    const u = candidates.reduce((a, b) => (dist[a] <= dist[b] ? a : b))
+    const min = Math.min(...candidates.map((v) => dist[v]))
+    const tied = candidates.filter((v) => dist[v] === min)
+    const preferred = choices[done.size]
+    const u = tied.includes(preferred) ? preferred : tied[0]
     done.add(u)
     record(
       10,
-      `未确定的顶点中，${u} 的距离最小。边权非负，确定 dist[${u}] = ${dist[u]}。`,
+      tied.length > 1
+        ? `${tied.join('、')} 同为最小距离 ${min}，任选其一均合法。本次先确定 ${u}，最终最短距离不变。`
+        : `未确定的顶点中，${u} 的距离最小。边权非负，确定 dist[${u}] = ${dist[u]}。`,
       `确定 ${u} 的最短距离为 ${dist[u]}`,
       u,
+      undefined,
+      tied,
     )
     for (const v of vs) {
       const weight = weights[u][v]
@@ -349,8 +357,10 @@ const floydCode = [
   '    for (int k = 0; k < n; k++)              // 中转点在最外层',
   '        for (int i = 0; i < n; i++)',
   '            for (int j = 0; j < n; j++)',
-  '                if (A[i][k] + A[k][j] < A[i][j])',
+  '                if (A[i][k] != INF && A[k][j] != INF &&',
+  '                    A[i][k] + A[k][j] < A[i][j])',
   '                    A[i][j] = A[i][k] + A[k][j];  // 经过 k 更短',
+  '    return;',
   '}',
 ]
 
@@ -385,9 +395,12 @@ function buildFloyd() {
       row.map((v, j) => ({
         v: v >= INF ? '∞' : v,
         state:
-          hi && ((hi[0] === i && hi[1] === j) || (hi[0] === i && hi[1] === j))
+          hi && hi[0] === i && hi[1] === j
             ? 'on'
-            : hi && (i === hi[0] || j === hi[1] || i === hi[2] || j === hi[2])
+            : hi &&
+                ((i === hi[0] && j === hi[2]) ||
+                  (i === hi[2] && j === hi[1]) ||
+                  (hi[0] === null && (i === hi[2] || j === hi[2])))
               ? 'hi'
               : '',
       })),
@@ -411,19 +424,36 @@ function buildFloyd() {
     r.add(
       2,
       `第 ${k + 1} 轮：允许经过顶点 ${vs[k]} 中转。检查每一对 (i, j)，看 A[i][${vs[k]}] + A[${vs[k]}][j] 是否比 A[i][j] 更小。`,
-      st(`中转点 k = ${vs[k]}`, [k, k, k]),
+      st(`中转点 k = ${vs[k]}`, [null, null, k]),
       [{ k: 'k', v: vs[k] }],
     )
 
+    const shown = new Set()
     for (let i = 0; i < vs.length; i += 1) {
       for (let j = 0; j < vs.length; j += 1) {
         if (i === j) continue
-        const via = A[i][k] + A[k][j]
+        const unreachable = A[i][k] === INF || A[k][j] === INF
+        const via = unreachable ? Infinity : A[i][k] + A[k][j]
+        if (via >= A[i][j] && i !== k && j !== k && !shown.has(unreachable)) {
+          shown.add(unreachable)
+          const reason = unreachable
+            ? '中间有一段不可达，无法经此中转'
+            : A[i][k] + ' + ' + A[k][j] + ' = ' + via + ' ≥ ' + A[i][j] + '，没有变短'
+          r.add(
+            unreachable ? 5 : 6,
+            vs[i] + ' → ' + vs[k] + ' → ' + vs[j] + '：' + reason + '。保留原距离。',
+            st('未更新 · ' + vs[i] + ' → ' + vs[j], [i, j, k]),
+            [
+              { k: '中转', v: vs[k] },
+              { k: '原距离', v: A[i][j] === INF ? '∞' : String(A[i][j]) },
+            ],
+          )
+        }
         if (via < A[i][j]) {
           const old = A[i][j]
           A[i][j] = via
           r.add(
-            6,
+            7,
             `A[${vs[i]}][${vs[j]}]：走 ${vs[i]}→${vs[k]}→${vs[j]} = ${A[i][k]}+${A[k][j]} = ${via}，比原来的 ${old >= INF ? '∞' : old} 短，更新。`,
             st(`经 ${vs[k]} 更短：${old >= INF ? '∞' : old} → ${via}`, [i, j, k]),
             [
@@ -437,8 +467,8 @@ function buildFloyd() {
   }
 
   r.add(
-    2,
-    '三重循环跑完，矩阵里每个格子都是对应两点的最短距离。Floyd 的代码只有四行，但能处理负权边（只要没负环）——代价是 O(n³)。',
+    8,
+    '三重循环结束。矩阵中每个格子给出对应两点的最短距离，不可达时为 ∞。本例从 A 到 D 经 B、C，距离为 2 + 3 + 2 = 7。时间复杂度为 O(n³)。',
     st('所有点对最短路完成'),
     [
       { k: 'A→D', v: String(A[0][3]) },

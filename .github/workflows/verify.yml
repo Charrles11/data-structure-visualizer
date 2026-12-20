@@ -32,6 +32,8 @@ jobs:
         run: npm run format:check
       - name: Type-check and build
         run: npm run build
+      - name: Check production JavaScript sizes
+        run: npm run verify:bundle
       - name: Verify BFS and C++17 trace
         run: npm run verify:bfs
       - name: Verify playback and resume

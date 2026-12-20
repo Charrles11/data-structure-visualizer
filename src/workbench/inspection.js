@@ -64,6 +64,28 @@ export function objectEvents(frames, target) {
         last = undefined
         continue
       }
+      if (s.kind === 'graph') {
+        // 只记录与该点相关的操作。上一条边熄灭不代表本点又被处理。
+        const incident = s.edges?.filter((e) => e.u === n.id || e.v === n.id) ?? []
+        const state = JSON.stringify([
+          n.val,
+          n.tone,
+          n.label,
+          s.labels?.find((l) => l.id === n.id)?.text,
+          s.visited?.includes(n.id),
+          incident.map((e) => [e.inTree, e.state === 'done']),
+        ])
+        if (
+          state !== last ||
+          s.current === n.id ||
+          s.active === n.id ||
+          s.scanning?.includes(n.id) ||
+          incident.some((e) => e.state === 'hot')
+        )
+          result.push(index)
+        last = state
+        continue
+      }
       signature = JSON.stringify([
         n.val,
         n.next,

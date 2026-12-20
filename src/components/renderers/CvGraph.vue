@@ -20,18 +20,22 @@ import { useNodeSelection } from '@/composables/useNodeSelection'
 
 const emit = defineEmits(['inspect', 'select'])
 const props = defineProps({
+  mobile: Boolean,
   selection: { default: undefined },
   state: { type: Object, default: null },
   empty: { type: Boolean, default: false },
 })
 
 const compact = computed(() => props.state?.compact === true)
+const readable = computed(
+  () => props.mobile && compact.value && props.state.nodes.every((n) => n.id.length <= 2),
+)
 const VB_W = computed(() => (compact.value ? 520 : 1000))
-const VB_H = computed(() => (compact.value ? 310 : 520))
+const VB_H = computed(() => (readable.value ? 188 : compact.value ? 310 : 520))
 const R = computed(() => (compact.value ? 23 : 22))
 const padX = computed(() => (compact.value ? 43 : 90))
-const padTop = computed(() => (compact.value ? 34 : 70))
-const padBottom = computed(() => (compact.value ? 44 : 100))
+const padTop = computed(() => (readable.value ? 22 : compact.value ? 34 : 70))
+const padBottom = computed(() => (readable.value ? 22 : compact.value ? 44 : 100))
 
 const nodes = computed(() => props.state?.nodes || [])
 const { selected, nodeProps, incident } = useNodeSelection(nodes, emit, props)
@@ -101,6 +105,8 @@ const labels = computed(() => {
     .map((l) => {
       const n = byId.value.get(l.id)
       if (!n) return null
+      if (readable.value)
+        return { ...l, x: n.cx + (n.cx > 400 ? -76 : 26), y: n.cy + (n.cy < 60 ? 6 : -16) }
       return { ...l, x: n.cx + 30, y: n.cy - 24 }
     })
     .filter(Boolean)
@@ -119,6 +125,7 @@ const bar = computed(() => {
   <svg
     v-if="items.length"
     class="cv"
+    :class="{ readable }"
     :viewBox="`0 0 ${VB_W} ${VB_H}`"
     preserveAspectRatio="xMidYMid meet"
   >
@@ -381,5 +388,15 @@ const bar = computed(() => {
   height: 100%;
   font-size: 14px;
   color: var(--cv-ink-60);
+}
+.readable .cv__val {
+  font-size: 26px;
+  transform: translateY(3px);
+}
+.readable .cv__label {
+  font-size: 22px;
+  paint-order: stroke;
+  stroke: var(--am-bg);
+  stroke-width: 4px;
 }
 </style>

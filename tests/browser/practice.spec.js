@@ -36,7 +36,7 @@ for (const exit of ['退出练习', '关闭结果']) {
     }
     await expectOriginalGraph(page)
     const courseUrl = page.url()
-    await page.getByRole('button', { name: '预测下一步' }).click()
+    await page.getByRole('button', { name: '出队预测' }).click()
     await predict(page, 'R')
     await quiz(page).getByText('换图再做一题', { exact: true }).click()
     await expect(page.getByLabel('示例图')).toHaveValue('transfer')
@@ -50,7 +50,7 @@ for (const exit of ['退出练习', '关闭结果']) {
 
     await quiz(page).getByRole('button', { name: exit }).click()
     await expect(quiz(page)).toHaveCount(0)
-    await expect(page.getByRole('button', { name: '预测下一步' })).toBeFocused()
+    await expect(page.getByRole('button', { name: '出队预测' })).toBeFocused()
     await expect(page).toHaveURL(courseUrl)
     await expectOriginalGraph(page)
     await page.reload()
@@ -65,7 +65,7 @@ test('从 BFS 步骤分享链接进入，换题退出后仍保留原分享地址
   await page.goto(bfs + '?preset=diamond&order=desc&step=3')
   await expect(bfsStep(page)).toHaveText('3 / 26')
   const sharedUrl = page.url()
-  await page.getByRole('button', { name: '预测下一步' }).click()
+  await page.getByRole('button', { name: '出队预测' }).click()
   await predict(page, 'C')
   await quiz(page).getByRole('button', { name: '换图再做一题' }).click()
   await quiz(page).getByRole('button', { name: '退出练习' }).click()

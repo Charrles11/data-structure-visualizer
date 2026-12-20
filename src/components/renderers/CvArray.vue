@@ -17,6 +17,7 @@ import { computed, ref, watch } from 'vue'
 import { arrayMagnitude } from '@/data/algo/_util.js'
 
 const props = defineProps({
+  mobile: Boolean,
   interactive: Boolean,
   prediction: Object,
   selection: { default: undefined },
@@ -33,6 +34,25 @@ function pick(index) {
 }
 
 const VB_H = 540
+const readable = computed(
+  () =>
+    props.mobile &&
+    props.state?.comparisons != null &&
+    props.state?.elementIds &&
+    !props.prediction,
+)
+const bounds = computed(() => {
+  if (!readable.value) return '0 0 ' + VB_W.value + ' ' + VB_H
+  const width = layout.value.slot * layout.value.n + 30
+  return (
+    (VB_W.value - width) / 2 +
+    ' ' +
+    (bars.value ? '200 ' : '135 ') +
+    width +
+    ' ' +
+    (bars.value ? 350 : 310)
+  )
+})
 
 const arr = computed(() => (props.state?.arr ? props.state.arr : []))
 // 按整组数值的最大字符数留出槽宽，不让大整数相互覆盖。
@@ -41,6 +61,20 @@ const wide = computed(() => digits.value > 3 || arr.value.length > 6)
 const VB_W = computed(() =>
   Math.max(1000, 90 + arr.value.length * Math.max(116, digits.value * 25 + 28)),
 )
+const repeated = computed(() => {
+  const seen = new Set(),
+    duplicates = new Set()
+  arr.value.forEach((v, i) => {
+    if (props.state?.elementIds?.[i] == null) return
+    if (seen.has(v)) duplicates.add(v)
+    seen.add(v)
+  })
+  return duplicates
+})
+function origin(c) {
+  if (!repeated.value.has(c.v) || c.id == null) return ''
+  return '原' + String(c.id).replace(/^e/, '')
+}
 const bars = computed(() => Boolean(props.state?.bars))
 
 const hashSet = (k) => new Set(props.state?.[k] || [])
@@ -101,10 +135,11 @@ const markers = computed(() => {
       return {
         ...m,
         x: c.cx,
-        y:
-          baseY +
-          (bars.value ? 0 : boxH / 2 + 12) +
-          (wide.value ? 50 + (stack[k] - 1) * 32 : (stack[k] - 1) * 22),
+        y: readable.value
+          ? baseY + (bars.value ? 77 : 127) + (stack[k] - 1) * 36
+          : baseY +
+            (bars.value ? 0 : boxH / 2 + 12) +
+            (wide.value ? 50 + (stack[k] - 1) * 32 : (stack[k] - 1) * 22),
       }
     })
     .filter(Boolean)
@@ -113,7 +148,11 @@ const markers = computed(() => {
 const maxVal = computed(() => props.state?.barMax ?? arrayMagnitude(arr.value))
 
 function barHeight(cell) {
-  return Math.max(2, (Math.abs(Number(cell.v) || 0) / maxVal.value) * 260)
+  return Math.max(
+    2,
+    (Math.abs(Number(cell.v) || 0) / maxVal.value) *
+      (readable.value ? (repeated.value.size ? 110 : 146) : 260),
+  )
 }
 
 watch(
@@ -170,9 +209,15 @@ const frame = computed(() => {
   <svg
     v-if="arr.length"
     class="cv"
-    :class="{ 'cv--wide': wide, 'cv--long-value': digits > 3 }"
-    :style="wide ? { minWidth: VB_W * 0.34 + 'px', minHeight: '184px' } : null"
-    :viewBox="`0 0 ${VB_W} ${VB_H}`"
+    :class="{ readable, 'cv--wide': wide, 'cv--long-value': digits > 3 }"
+    :style="
+      readable
+        ? { minWidth: (layout.n * layout.slot + 30) * 0.3 + 'px' }
+        : wide
+          ? { minWidth: VB_W * 0.34 + 'px', minHeight: '184px' }
+          : null
+    "
+    :viewBox="bounds"
     preserveAspectRatio="xMidYMid meet"
   >
     <!-- 提示 -->
@@ -187,6 +232,14 @@ const frame = computed(() => {
         :data-follow="c.on || c.hot ? '' : null"
         :class="{ 'is-excluded': state?.excluded?.includes(c.i) }"
       >
+        <text
+          v-if="origin(c)"
+          :x="c.cx"
+          :y="c.baseY - barHeight(c) - (readable || wide || prediction ? 54 : 32)"
+          class="cv__origin"
+        >
+          {{ origin(c) }}
+        </text>
         <rect
           v-if="!c.blank"
           :x="c.x"
@@ -332,7 +385,13 @@ const frame = computed(() => {
         :data-array-index="c.i"
         role="button"
         tabindex="0"
-        :aria-label="(prediction ? '预测基准归位到下标 ' : '查看数组下标 ') + c.i + '，值 ' + c.v"
+        :aria-label="
+          (prediction ? '预测基准归位到下标 ' : '查看数组下标 ') +
+          c.i +
+          '，值 ' +
+          c.v +
+          (origin(c) ? '，原下标 ' + origin(c).slice(1) : '')
+        "
         :aria-pressed="selection === c.i"
         @click="pick(c.i)"
         @keydown.enter.prevent="pick(c.i)"
@@ -340,9 +399,9 @@ const frame = computed(() => {
       >
         <rect
           :x="c.x - 4"
-          :y="bars ? 94 : c.baseY - c.boxH / 2 - 8"
+          :y="bars ? (readable ? 205 : 94) : c.baseY - c.boxH / 2 - 8"
           :width="c.boxW + 8"
-          :height="bars ? 332 : c.boxH + 40"
+          :height="bars ? (readable ? 232 : 332) : c.boxH + 40"
           rx="10"
           class="slot-hit"
         />
@@ -474,6 +533,16 @@ const frame = computed(() => {
   stroke-dasharray: 4 3;
 }
 
+.cv__origin {
+  fill: var(--cv-ink-82);
+  font-size: 17px;
+  text-anchor: middle;
+}
+@media (max-width: 900px) {
+  .cv__origin {
+    font-size: 25px;
+  }
+}
 .cv__barnum {
   fill: var(--cv-ink-90);
   font-family: var(--font-mono);
@@ -586,5 +655,21 @@ const frame = computed(() => {
   .cv--wide .cv__badge {
     font-size: 26px;
   }
+}
+.cv.readable :is(.cv__val, .cv__barnum) {
+  font-size: 42px;
+  font-weight: 700;
+}
+.cv.readable .cv__idx {
+  font-size: 35px;
+  fill: var(--cv-ink-90);
+  transform: translateY(17px);
+}
+.cv.readable .cv__ptr {
+  font-size: 33px;
+  transform: translateY(8px);
+}
+.cv.readable .cv__ptrArrow {
+  display: none;
 }
 </style>

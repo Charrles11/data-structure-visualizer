@@ -1,4 +1,7 @@
 <script setup>
+import { buildDijkstra } from '@/data/algo/graph2'
+import { binaryTraversal } from '@/data/algo/tree'
+import LessonSummary from '@/components/LessonSummary.vue'
 /**
  * 算法演示工作台 —— 三栏布局对齐图码
  * 左：算法目录 250px｜中：画布 + 播放条 + 数据输入｜右：代码面板 430px
@@ -99,6 +102,18 @@ const trackPractice = computed(() =>
     ? { question: courseSession.value.question, mode: 'practice' }
     : routeTrack.value,
 )
+const editorExample = computed(() => {
+  if (trackPractice.value) return null
+  if (player.algoKey === 'quick-sort-lomuto') return 'quick'
+  if (player.algoKey === 'bubble-sort') return 'bubble'
+  return null
+})
+function openExample() {
+  player.pause()
+  ui.editorExample = { id: editorExample.value, values: [...player.values] }
+  router.push({ name: 'editor' })
+}
+
 const practicing = computed(() => trackPractice.value?.mode === 'practice')
 const catalogRetry = computed(() => Boolean(ui.catalogReturn?.retry))
 const returnTo = computed(() =>
@@ -157,7 +172,67 @@ const outcome = computed(() => {
   )?.val
   return { predicted: nextTarget(answer.value, source), actual: nextTarget(q.answer, source) }
 })
+function changeTie(next) {
+  const index = player.cursor
+  const choices = []
+  for (const { state } of player.frames.slice(0, index)) {
+    if (state.tied) choices[state.visited.length - 1] = state.current
+  }
+  choices[player.canvasState.visited.length - 1] = next
+  target.value = null
+  player.loadFrames(buildDijkstra(choices), player.codeLines, 'dijkstra')
+  player.seek(index)
+}
+
+const traversal = ref('in')
+const rules = {
+  pre: '根 → 左 → 右',
+  in: '左 → 根 → 右',
+  post: '左 → 右 → 根',
+  level: '从上到下，每层从左到右',
+}
+const walkCursor = ref(null)
+const walkFeedback = ref('')
+function changeTraversal(mode) {
+  walkCursor.value = null
+  traversal.value = mode
+  target.value = null
+  const { frames, code } = binaryTraversal(mode)
+  player.loadFrames(frames, code, 'tree-binary-link')
+  nextTick(resetPaneScroll)
+}
+function toggleWalk() {
+  if (walkCursor.value !== null) {
+    walkCursor.value = null
+    return
+  }
+  target.value = null
+  player.seek(0)
+  walkCursor.value = 0
+  walkFeedback.value = '点选第 1 个要输出的节点'
+}
+watch([() => player.cursor, () => player.playing], ([cursor, playing]) => {
+  if (playing || cursor !== walkCursor.value) walkCursor.value = null
+})
+function tryVisit(id) {
+  if (id == null) return
+  const next = player.frames.findIndex((f, i) => i > player.cursor && f.state.visitId != null)
+  if (next < 0) return
+  if (player.frames[next].state.visitId !== id) {
+    walkFeedback.value = player.canvasState.visited.includes(id)
+      ? id + ' 已经输出过了，再试一次。'
+      : '还没轮到 ' + id + '，按顺序再试一次。'
+    return
+  }
+  const last = !player.frames.slice(next + 1).some((f) => f.state.visitId != null)
+  walkCursor.value = last ? player.total - 1 : next
+  player.seek(walkCursor.value)
+  walkFeedback.value = last
+    ? '全部正确！' + player.canvasState.visited.join(' → ')
+    : '选对了！继续选第 ' + (player.canvasState.visited.length + 1) + ' 个节点。'
+}
 function pickCanvas(id, trigger) {
+  if (walkCursor.value !== null) return tryVisit(id)
   if (!practicing.value) return inspectObject(id, trigger)
   if (!choosing.value) return
   const selected =
@@ -175,16 +250,54 @@ const nextQuiz = computed(() =>
 const kind = computed(() => player.canvasState?.kind || 'array')
 
 const target = shallowRef(null)
-const recordLesson = useLessonRecord(() =>
-  !isBfs.value &&
-  player.algoKey === route.params.slug &&
-  !target.value &&
-  !trackPractice.value &&
-  route.query.review == null &&
-  route.query.practice == null &&
-  route.query.step == null
-    ? player.frames
-    : null,
+const completedFrames = shallowRef(null)
+const summary = computed(() => {
+  if (
+    !player.atEnd ||
+    !completedFrames.value ||
+    completedFrames.value !== player.frames ||
+    target.value ||
+    trackPractice.value
+  )
+    return null
+  const state = player.canvasState
+  if (player.algoKey === 'quick-sort-lomuto')
+    return {
+      outcome: '比较 ' + state.comparisons + ' 次，交换 ' + state.swaps + ' 次',
+      reason:
+        '排序结果为 [' +
+        state.arr.join(', ') +
+        ']。每轮扫描后，基准落在左区之后，左侧元素均不大于它，右侧元素均大于它。原地交换不计次数。',
+    }
+  if (player.algoKey !== 'linked-list-insert') return null
+  if (linkedSetup.value.mode === 'wrong-order')
+    return {
+      outcome: '错序改线形成自环',
+      reason: player.description,
+    }
+  const { index, value, values } = linkedSetup.value.input
+  const successor =
+    index === values.length ? 'NULL' : '原下标 ' + index + ' 的节点 ' + values[index]
+  const source = index === 0 ? 'head' : '原下标 ' + (index - 1) + ' 节点的 next'
+  return {
+    outcome: '新节点 ' + value + ' 插入下标 ' + index + '，链表长度变为 ' + state.nodes.length,
+    reason: '先让新节点指向' + successor + '，再让 ' + source + ' 指向新节点。',
+  }
+})
+const recordLesson = useLessonRecord(
+  () =>
+    !isBfs.value &&
+    player.algoKey === route.params.slug &&
+    !target.value &&
+    !trackPractice.value &&
+    route.query.review == null &&
+    route.query.practice == null &&
+    route.query.step == null
+      ? player.frames
+      : null,
+  (frames) => {
+    completedFrames.value = frames
+  },
 )
 watch(
   () => player.motionRequest,
@@ -235,7 +348,13 @@ function inspectObject(id, trigger) {
       id: identity,
       origin,
       trigger,
-      name: identity == null ? '下标 ' + id : '元素 ' + s.arr[id],
+      name:
+        identity == null
+          ? '下标 ' + id
+          : '元素 ' +
+            s.arr[id] +
+            ' · 原下标 ' +
+            player.frames[0].state.elementIds.indexOf(identity),
     }
   } else {
     const n = s.nodes?.find((n) => n.id === id)
@@ -388,6 +507,8 @@ watch(
 )
 
 function initializeLesson() {
+  traversal.value = 'in'
+  walkCursor.value = null
   courseSession.value = null
   linkedSetup.value = { mode: 'correct', input: linkedInsertSample }
   zoomed.value = false
@@ -533,7 +654,10 @@ const visibleCode = computed(() => !zoomed.value && (!narrow.value || pane.value
 const change = computed(() =>
   describeFrameChange(player.frames[player.cursor - 1]?.state, player.canvasState),
 )
-const showReplay = computed(() => kind.value === 'linked' || !!player.canvasState?.elementIds)
+const showReplay = computed(
+  () =>
+    player.algoKey === 'tree-avl' || kind.value === 'linked' || !!player.canvasState?.elementIds,
+)
 const motion = shallowRef(null)
 let lastRequestAt = -Infinity
 let motionEndsAt = 0
@@ -548,7 +672,7 @@ watch(
     if (!request || request === previous) return
     lastRequestAt = now
     if (!visible || reduced || !change.value || (skipMotion && !request.replay)) return
-    const duration = 340 / player.speed
+    const duration = (player.canvasState?.rotation ? 610 : 340) / player.speed
     motionEndsAt = now + duration
     motion.value = { duration }
   },
@@ -636,9 +760,12 @@ onBeforeUnmount(() => {
               ref="predictButton"
               type="button"
               class="btn btn--primary wb__predict"
+              :title="
+                '定位到第 ' + (lessonPrediction.reach + 1) + ' 步进行预测，结束后可回到当前进度'
+              "
               @click="openCoursePrediction"
             >
-              {{ lessonPrediction.slug === 'linked-list-insert' ? '预测链表改线' : '预测基准归位' }}
+              {{ lessonPrediction.slug === 'linked-list-insert' ? '预测链表改线' : '首轮归位预测' }}
             </button>
           </div>
         </div>
@@ -713,6 +840,23 @@ onBeforeUnmount(() => {
             }"
             @scroll.passive="updatePaneScroll"
           >
+            <div v-if="player.algoKey === 'tree-binary-link'" class="wb__traversal">
+              <select
+                aria-label="遍历方式"
+                :value="traversal"
+                @change="changeTraversal($event.target.value)"
+              >
+                <option value="pre">先序</option>
+                <option value="in">中序</option>
+                <option value="post">后序</option>
+                <option value="level">层序</option>
+              </select>
+              <button type="button" :aria-pressed="walkCursor !== null" @click="toggleWalk">
+                {{ walkCursor === null ? '自己走一遍' : '退出练习' }}
+              </button>
+              <span>{{ rules[traversal] }}</span>
+              <strong v-if="walkCursor !== null" role="status">{{ walkFeedback }}</strong>
+            </div>
             <div
               class="wb__canvas"
               :class="[
@@ -722,8 +866,10 @@ onBeforeUnmount(() => {
             >
               <div ref="canvasSurface" class="wb__canvas-inner">
                 <VisualCanvas
+                  zoomable
                   :key="player.algoKey"
                   :interactive="choosing || !practicing"
+                  :visiting="walkCursor !== null"
                   @select="pickCanvas"
                   :selection="selection"
                   :prediction="
@@ -783,6 +929,19 @@ onBeforeUnmount(() => {
               <p class="wb__desc">
                 <span class="wb__desc-idx">{{ player.cursor + 1 }}</span>
                 {{ player.description }}
+                <template v-if="player.canvasState?.tied">
+                  <button
+                    v-for="v in player.canvasState.tied.filter(
+                      (v) => v !== player.canvasState.current,
+                    )"
+                    :key="v"
+                    type="button"
+                    class="wb__example"
+                    @click="changeTie(v)"
+                  >
+                    改为先选 {{ v }}
+                  </button>
+                </template>
               </p>
               <p v-if="change" class="wb__diff">
                 <span v-if="player.motionRequest?.replay">重看本步 · </span>{{ change.text
@@ -791,6 +950,13 @@ onBeforeUnmount(() => {
                 >
               </p>
             </div>
+            <LessonSummary
+              v-if="summary"
+              :slug="player.algoKey"
+              :result="summary"
+              :can-predict="!!lessonPrediction"
+              @predict="openCoursePrediction"
+            />
             <p v-if="!supported" class="wb__hint">该算法还没有接入演示数据</p>
             <template v-if="!routeTrack">
               <LinkedInsertInputBar
@@ -803,7 +969,7 @@ onBeforeUnmount(() => {
               <DataInputBar
                 :key="sessionKey"
                 ref="dataBar"
-                v-else-if="supported"
+                v-else-if="supported && player.algoKey !== 'tree-binary-link'"
                 v-show="!courseSession"
               />
             </template>
@@ -821,7 +987,11 @@ onBeforeUnmount(() => {
             :lesson="String(route.params.slug)"
             :lines="player.codeLines"
             :current-line="supported ? player.currentLine : -1"
-          />
+          >
+            <button v-if="editorExample" type="button" class="wb__example" @click="openExample">
+              用当前数据试 JS
+            </button>
+          </CodePanel>
         </div>
         <PracticeQuiz
           v-model:selected="choice"
@@ -875,6 +1045,9 @@ onBeforeUnmount(() => {
 }
 
 /* 画布 + 提示 + 数据条这一层：手机上可以整块收起，标题栏留在外面 */
+.wb__pane > .lesson-summary {
+  margin: 0 10px 8px;
+}
 .wb__pane {
   display: flex;
   flex-direction: column;
@@ -941,6 +1114,38 @@ onBeforeUnmount(() => {
   flex: none;
 }
 
+.wb__example {
+  border-radius: 7px;
+  border: 1px solid var(--primary-line);
+  color: var(--primary-deep);
+  background: var(--primary-soft);
+  font-size: 12px;
+  padding: 4px 7px;
+  min-height: 32px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.wb__traversal {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 10px;
+  padding: 0 12px 6px;
+  font-size: 13px;
+}
+.wb__traversal :is(select, button) {
+  min-height: 36px;
+  padding: 4px 9px;
+  color: var(--primary-deep);
+  background: var(--primary-soft);
+  border: 1px solid var(--primary-line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.wb__traversal strong {
+  flex-basis: 100%;
+  color: var(--primary-deep);
+}
 .wb__title-wrap {
   display: grid;
   gap: 2px;
@@ -1465,6 +1670,18 @@ onBeforeUnmount(() => {
     padding-inline: 6px;
   }
 }
+/* 末帧优先保留画布和结论，变量明细仍可向下查看。 */
+@media (max-width: 900px) {
+  .wb__pane--guided:has(.lesson-summary) .wb__canvas {
+    order: -3;
+  }
+  .wb__pane--guided:has(.lesson-summary) .wb__step {
+    order: -2;
+  }
+  .wb__pane--guided .lesson-summary {
+    order: -1;
+  }
+}
 @media (max-width: 380px) and (max-height: 600px) {
   .wb__pane--guided .wb__canvas {
     height: clamp(110px, calc(100dvh - 436px), 150px);
@@ -1496,6 +1713,17 @@ onBeforeUnmount(() => {
     margin-right: 0;
   }
   .wb__pane--guided > :deep(.values) {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .wb__pane--guided:has(.lesson-summary:not(.expanded)) > :deep(.values) {
+    grid-row: 3;
+    grid-column: 1/-1;
+  }
+  .wb__pane--guided .lesson-summary.expanded {
+    scroll-margin-top: -8px;
+  }
+  .wb__pane--guided .lesson-summary:not(.expanded) {
     grid-column: 2;
     grid-row: 2;
   }

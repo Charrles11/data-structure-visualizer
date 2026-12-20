@@ -26,13 +26,15 @@ export function useStudyTime(getSession) {
 }
 
 // 只在单步前进或播放到达终点时调用。拖动、恢复、回退再进及重播不重复记账。
-export function useLessonRecord(getSession) {
+export function useLessonRecord(getSession, onFinish) {
   const seconds = useStudyTime(getSession)
   const records = useRecordsStore()
   let recorded
   return (lesson, values) => {
     const current = getSession()
-    if (!lesson || !current || recorded === current || document.hidden) return
+    if (!lesson || !current || document.hidden) return
+    onFinish?.(current)
+    if (recorded === current) return
     records.add({
       algoKey: lesson.slug,
       algoName: lesson.name,

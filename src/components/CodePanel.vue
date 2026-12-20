@@ -91,7 +91,11 @@ function tokenize(line) {
   return out
 }
 
-const executed = computed(() => new Set(props.frames.map((frame) => frame.line)))
+const executed = computed(() => {
+  const hits = new Map()
+  for (const { line } of props.frames) hits.set(line, (hits.get(line) ?? 0) + 1)
+  return hits
+})
 function visit(row) {
   if (row.runnable) emit('visit', row.source)
 }
@@ -157,7 +161,8 @@ watch(
       >
         <option v-for="id in languages" :key="id" :value="id">{{ languageLabels[id] }}</option>
       </select>
-      <small v-if="listing" class="cp__tip">教学片段 · 点行跳转</small>
+      <small v-if="listing" class="cp__tip">教学片段<span> · 点标记行</span></small>
+      <slot />
       <span v-if="listing && currentLine >= 0" class="cp__location"
         >第 {{ currentLine + listing.lineOffset + 1 }} 行</span
       >
@@ -166,15 +171,19 @@ watch(
     <div v-if="!listing" class="cp__placeholder" role="status">本课暂无教学片段。</div>
     <div v-else ref="body" class="cp__body">
       <div class="cp__gutter">
-        <span v-for="r in rows" :key="r.i" class="cp__num" :class="{ 'is-on': r.on }">{{
-          r.i + 1
-        }}</span>
+        <span
+          v-for="r in rows"
+          :key="r.i"
+          class="cp__num"
+          :class="{ 'is-on': r.on, 'has-step': r.runnable }"
+          >{{ r.i + 1 }}</span
+        >
       </div>
       <pre class="cp__code"><code><span
         v-for="(r, k) in rows"
         :key="r.i"
         :role="r.runnable ? 'button' : undefined" :tabindex="r.runnable ? 0 : undefined"
-        :title="r.runnable ? '跳至该行下次执行，末次后回到首次' : undefined"
+        :title="r.runnable ? '关联 '+executed.get(r.source)+' 帧，点击依次查看' : undefined"
         @click="visit(r)" @keydown.enter.prevent="visit(r)" @keydown.space.stop.prevent="visit(r)"
         class="cp__line" :aria-current="r.on ? 'step' : undefined"
         :class="{ 'is-on': r.on }"
@@ -204,6 +213,15 @@ watch(
   background: var(--bg1);
 }
 
+.cp__tabs:has(button) .cp__tip span {
+  display: none;
+}
+@media (max-width: 380px) {
+  .cp__tabs:has(button) .cp__tip {
+    font-size: 10px;
+    margin-inline: 1px;
+  }
+}
 .cp__location {
   margin-inline-start: auto;
   color: var(--text2);
@@ -254,6 +272,12 @@ watch(
   opacity: 0.55;
 }
 
+.cp__num.has-step {
+  box-shadow: inset 3px 0 var(--primary);
+}
+.cp__code > code {
+  font: inherit;
+}
 .cp__num.is-on {
   color: var(--primary);
   opacity: 1;

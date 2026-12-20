@@ -21,6 +21,7 @@ import { useLessonRecord, useStudyTime } from '../composables/useStudyTime.js'
 import { findAlgorithm } from '../data/algorithms.js'
 import { useStepPlayback } from '../composables/useStepPlayback'
 import { loadProgress } from '../progress/learningProgress'
+import LessonSummary from './LessonSummary.vue'
 import BfsNodeState from './BfsNodeState.vue'
 import BfsQueueGraph from './BfsQueueGraph.vue'
 import BfsDraft from './BfsDraft.vue'
@@ -132,8 +133,38 @@ let pendingReviewPath = ''
 const isBfsRoute = () =>
   route.name === 'workbench' && route.params.category === 'graph' && route.params.slug === 'bfs'
 
-const recordLesson = useLessonRecord(() =>
-  isBfsRoute() && !practicing.value && !fromPractice.value && !trail.value ? input.value : null,
+const completedInput = shallowRef<BfsInput | null>(null)
+const summary = computed(() => {
+  if (
+    completedInput.value !== input.value ||
+    cursor.value !== last.value ||
+    practicing.value ||
+    trail.value ||
+    editing.value ||
+    fromPractice.value
+  )
+    return null
+  const { distance, processed } = step.value.snapshot
+  const missing = input.value.nodes.length - distance.size
+  return {
+    outcome:
+      '处理 ' + processed.length + ' 个节点，最远距离 ' + Math.max(...distance.values()) + ' 条边',
+    reason:
+      '从 ' +
+      input.value.start +
+      ' 出发，' +
+      distance.size +
+      ' 个节点各入队一次。' +
+      (missing ? missing + ' 个节点不可达。' : '') +
+      '队列让节点按层出队，首次发现时记下父节点，就能沿父节点回溯最短路径。',
+  }
+})
+const recordLesson = useLessonRecord(
+  () =>
+    isBfsRoute() && !practicing.value && !fromPractice.value && !trail.value ? input.value : null,
+  (current: BfsInput) => {
+    completedInput.value = current
+  },
 )
 
 onCommit(({ index, reason }) => {
@@ -637,10 +668,15 @@ onUnmounted(() => {
           ref="practiceButton"
           type="button"
           class="lab-predict"
+          :title="
+            question
+              ? '定位到第 ' + (question.reach + 1) + ' 步预测出队，结束后可回到当前进度'
+              : undefined
+          "
           :disabled="!question || !!trail || editing"
           @click="startPrediction()"
         >
-          预测下一步
+          出队预测
         </button>
         <button
           v-if="!practicing"
@@ -756,6 +792,13 @@ onUnmounted(() => {
             <button v-if="skipped && !trail" ref="skipButton" type="button" @click="explainSkip">
               为什么跳过 {{ skipped }}？查看首次入队
             </button>
+            <LessonSummary
+              v-else-if="summary && showQueue"
+              slug="bfs"
+              :result="summary"
+              :can-predict="!!question"
+              @predict="startPrediction()"
+            />
             <small v-else-if="!trail">{{
               pane === 'state'
                 ? '高亮行对应本步操作的节点，距离按边数计算。'

@@ -25,7 +25,7 @@ npm run preview -- --host 127.0.0.1
 | 应用与路由 | Vue 3 单文件组件和组合式 API，Vue Router 4 历史模式 |
 | 状态与持久化 | Pinia 管理通用播放器、界面与练习状态，浏览器 `localStorage` 保存学习数据 |
 | 构建与类型 | Vite 5、JavaScript、TypeScript、`vue-tsc` |
-| 画布与交互 | SVG 结构渲染、CSS 响应式布局、GSAP 与动效组件 |
+| 画布与交互 | SVG 结构渲染、CSS 响应式布局、Web Animations API 与按需加载的主题开关 |
 | 工程验收 | Git、ESLint、Prettier、Node 校验脚本、Playwright、GitHub Actions |
 
 ## 页面入口
@@ -55,6 +55,7 @@ npm run preview -- --host 127.0.0.1
 - **学习数据。** 续学位置、演示记录、作答和草稿保存在当前站点的浏览器 `localStorage`。没有账户或跨设备同步，清除站点数据会清掉本地记录。浏览器拒绝存储时，受影响的更改仅在当前页面有效，刷新前请备份代码。练习页会标记示例记录，真实学习统计会排除它们。
 - **统计口径。** 工作台单步或播放到末帧，每轮演示记录一次。直接拖到末帧、恢复进度、对象历史和错题回看不增加次数。时长仅累计当前页面可见的学习时间。提交与答对按次统计，首次正确率和待复习按可回练的题目及输入区分，分别取保留的最早、最近一次作答。
 - **输入范围。** 部分基础演示使用固定样例，支持自定义输入的课程以页面提示为准。BFS 编辑器支持 1–8 个节点、最多 12 条无向边。Lomuto 支持 2–16 个整数，取值 −99 到 99。
+- **编辑器链表图。** 在「自定义代码」选择「单链表插入」，运行后到第 4 帧，观察 `head.next` 从 30 改指向 20。虚线箭头表示原连接，编号跟随对象，多个指针可以指向同一节点。可切换到「看字段」。链表节点需包含 `next` 和 `val`、`data`、`value` 中的一个标量字段。图示最多展开 12 个节点，超出部分用省略号标记。字段视图最多显示 4 个对象，每条链最多 8 个节点。数组与链表并存时可以切换观察对象。
 - **代码和编辑器范围。** 课程代码用于讲解。BFS 提供伪代码和 C++17，通用工作台只列出本课可用的 C 或 C++ 教学片段。片段可能省略类型定义、辅助函数、头文件及 main，不能保证独立编译。C++ 示例统一使用 `using namespace std;`，可编译的 BFS 对照例在 [examples/bfs.cpp](examples/bfs.cpp)。编辑器仅为受支持的单文件 JS 脚本生成教学轨迹，源码上限为 32,768 个 UTF-16 代码单元，最多展示 900 步。可用数组、普通对象、Map 和 Set 的常见操作，用 push 和 shift 模拟队列。模块导入导出、异步函数、Promise、生成器、可选链、JSON 和浏览器 API 暂不支持。具体示例见编辑器「支持范围」。
 - **课程验收与部署。** 目录计数以当前注册表为准，逐项教学和窄屏复测由[收尾清单](docs/收尾分工与验收.md)跟踪。静态部署要将页面深链接回退到 `index.html`，部署与走查见[发布与回归验收](docs/发布与回归验收.md)。
 
@@ -64,6 +65,7 @@ npm run preview -- --host 127.0.0.1
 npm run lint
 npm run format:check
 npm run build
+npm run verify:bundle
 npm run verify
 npx playwright install chromium
 npm run verify:browser

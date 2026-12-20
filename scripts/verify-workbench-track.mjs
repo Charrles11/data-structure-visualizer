@@ -824,6 +824,33 @@ try {
     },
   )
 
+  await check('四种遍历以 visit 为输出时机，层序的队首与实际访问一致', async () => {
+    const { binaryTraversal } = await vite.ssrLoadModule('/src/data/algo/tree.js')
+    for (const [mode, sequence] of Object.entries({
+      pre: '1245367',
+      in: '4251637',
+      post: '4526731',
+      level: '1234567',
+    })) {
+      const { frames, code } = binaryTraversal(mode)
+      const output = []
+      for (const [i, { state, line }] of frames.entries()) {
+        assert(code[line]?.trim())
+        if (state.visitId != null) {
+          assert.match(code[line], /visit\(/)
+          assert.equal(state.active, state.visitId)
+          if (mode === 'level') {
+            assert.match(code[frames[i - 1].line], /front\+\+/)
+            assert.equal(Number(frames[i - 2].vars[1].v.split(' → ')[0]), state.visitId)
+          }
+          output.push(state.visitId)
+        }
+        assert.deepEqual(state.visited, output)
+      }
+      assert.equal(output.join(''), sequence)
+    }
+  })
+
   await check(
     'AVL snapshots preserve the BST, live root, heights and BF across all rotations',
     async () => {
@@ -840,8 +867,22 @@ try {
         const { frames, code } = buildSteps('tree-avl', input)
         assert(frames.some((f) => f.desc.includes(kind + ' 型失衡')))
         let count = 0
-        for (const frame of frames) {
-          const { nodes, root, active, hint } = frame.state
+        for (const [index, frame] of frames.entries()) {
+          const { nodes, root, active, hint, rotation } = frame.state
+          if (frame.vars.some((v) => v.k === '步骤' || v.k === '子树新根')) assert(rotation)
+          if (rotation) {
+            const { from, to, direction } = rotation
+            const before = frames[index - 1].state.nodes
+            const side = direction === '左旋' ? 'right' : 'left'
+            const other = side === 'right' ? 'left' : 'right'
+            assert.equal(before.find((n) => n.id === from)[side], to)
+            assert.equal(nodes.find((n) => n.id === to)[other], from)
+            assert.equal(
+              nodes.find((n) => n.id === from)[side],
+              before.find((n) => n.id === to)[other],
+            )
+            assert.equal(active, to)
+          }
           const line = code[frame.line]
           const vars = Object.fromEntries(frame.vars.map(({ k, v }) => [k, v]))
           const map = new Map(nodes.map((n) => [n.id, n]))

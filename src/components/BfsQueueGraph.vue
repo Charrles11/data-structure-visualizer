@@ -177,6 +177,7 @@ watch(
     </div>
     <div class="graph-surface" :class="{ 'reduce-graph-motion': reducedMotion }">
       <VisualCanvas
+        zoomable
         :key="graphKey"
         kind="graph"
         :selection="selection"

@@ -84,7 +84,54 @@ const lines = computed(() => code.value.split('\n'))
 const lineCount = computed(() => lines.value.length)
 const curLine = computed(() => (!dirty.value && player.frames.length ? player.currentLine : -1))
 const logs = computed(() => player.frame?.output || [])
-const hasArray = computed(() => Boolean(player.frame?.hasArray))
+const chosenName = ref('')
+const fieldsOnly = ref(false)
+function observeArray(event) {
+  player.pause()
+  chosenName.value = event.target.value
+}
+watch(
+  () => player.frames,
+  () => {
+    chosenName.value = ''
+    fieldsOnly.value = false
+  },
+)
+const views = computed(() => player.frame?.views ?? [])
+const selectedArray = computed(
+  () =>
+    views.value.find((v) => v.name === chosenName.value) ??
+    views.value.find((v) => v.name === player.frame?.primary),
+)
+const linked = computed(() => player.frame?.linked)
+const observingList = computed(
+  () => linked.value && (!selectedArray.value || chosenName.value === '@linked'),
+)
+const showList = computed(
+  () => observingList.value && (!fieldsOnly.value || !player.frame?.objects?.length),
+)
+const linkMotion = ref(null)
+const visibleList = computed(
+  () => showList.value && !dirty.value && (!narrow.value || pane.value === 'result'),
+)
+let nextMotion = 0
+watch(
+  [() => player.motionRequest, visibleList, reducedMotion],
+  ([request, visible, reduced], [last]) => {
+    linkMotion.value = null
+    if (!request || request === last || !visible || reduced || !linked.value?.changed) return
+    const now = performance.now()
+    if (now < nextMotion && !request.replay) return
+    const duration = 430 / player.speed
+    nextMotion = now + duration
+    linkMotion.value = { duration }
+  },
+)
+function switchFields() {
+  player.pause()
+  fieldsOnly.value = !fieldsOnly.value
+}
+const callPath = computed(() => player.frame?.stack?.join(' → ') ?? '')
 const tracedLines = computed(
   () => new Set(dirty.value ? [] : player.frames.map((frame) => frame.line)),
 )
@@ -423,6 +470,23 @@ onMounted(() => {
   mq.addEventListener?.('change', onMq)
   motionQuery.addEventListener('change', updateMotion)
   player.loadFrames([], lines.value)
+  // 仅消费一次工作台传入的数值，刷新时仍以用户的草稿为准。
+  const example = ui.editorExample
+  ui.editorExample = null
+  if (example) {
+    const sample = samples.find((s) => s.id === example.id)
+    if (sample && example.values.length && example.values.every(Number.isSafeInteger)) {
+      const source = sample.code.replace(
+        /^let arr = \[.*\]$/m,
+        'let arr = [' + example.values.join(', ') + ']',
+      )
+      requestReplacement({
+        code: source,
+        sampleId: sample.id,
+        label: sample.name + ' · 工作台数据',
+      })
+    }
+  }
 })
 
 onBeforeUnmount(() => {
@@ -622,8 +686,71 @@ onBeforeUnmount(() => {
         :class="{ 'is-reduced': reducedMotion }"
       >
         <div class="ed__view">
-          <div class="ed__canvas">
-            <VisualCanvas v-if="player.total" kind="array" :state="player.canvasState" />
+          <div v-if="selectedArray || linked || callPath" class="ed__trace">
+            <template v-if="selectedArray">
+              <select
+                v-if="views.length > 1 || linked"
+                :aria-label="linked ? '观察数据结构' : '观察数组'"
+                :value="observingList ? '@linked' : selectedArray.name"
+                @change="observeArray"
+              >
+                <option v-if="linked" value="@linked">单链表</option>
+                <option v-for="item in views" :key="item.name" :value="item.name">
+                  {{ item.name }} · 长度 {{ item.length }}
+                </option>
+              </select>
+              <span v-else>{{ selectedArray.name }} · 长度 {{ selectedArray.length }}</span>
+              <span v-if="!observingList && selectedArray.length > 24">仅显示前 24 项</span>
+            </template>
+            <template v-if="observingList">
+              <span v-if="!selectedArray">单链表</span>
+              <button
+                v-if="player.frame.objects.length"
+                type="button"
+                class="ed__fields"
+                :aria-pressed="fieldsOnly"
+                @click="switchFields"
+              >
+                {{ fieldsOnly ? '看图示' : '看字段' }}
+              </button>
+              <span v-if="showList" class="ed__legend">{{
+                linked.truncated
+                  ? '… 超过 12 个节点'
+                  : linked.invalid
+                    ? '! 非节点'
+                    : linked.undefinedNext
+                      ? '? 未定义'
+                      : '∅ 为空 · 虚线为原连接'
+              }}</span>
+            </template>
+            <span v-if="callPath" class="ed__stack" :title="callPath">调用栈 · {{ callPath }}</span>
+          </div>
+          <div class="ed__canvas" :class="{ 'ed__canvas--linked': showList }">
+            <template v-if="showList">
+              <div class="ed__diagram" v-if="linked.state.nodes.length">
+                <VisualCanvas
+                  kind="linked"
+                  :state="linked.state"
+                  :change="linked.change"
+                  :motion="linkMotion"
+                />
+              </div>
+              <div v-else class="ed__noarr">当前没有可达节点</div>
+              <div class="ed__delta" :aria-live="player.playing ? 'off' : 'polite'">
+                {{
+                  linked.change.text ||
+                  [
+                    ...linked.state.pointers.map((p) => p.label + ' → #' + p.id),
+                    ...linked.state.emptyPointers.map((name) => name + ' → null'),
+                  ].join(' · ')
+                }}
+              </div>
+            </template>
+            <VisualCanvas
+              v-else-if="!observingList && selectedArray?.length"
+              kind="array"
+              :state="selectedArray.state"
+            />
 
             <p v-if="player.description" class="ed__desc">
               <span class="ed__desc-idx">{{ player.cursor + 1 }}</span>{{ player.description }}
@@ -634,8 +761,23 @@ onBeforeUnmount(() => {
                 {{ diagnostic?.error ? '请修正错误后重新运行' : '点击「运行代码」生成执行步骤' }}
               </p>
             </div>
-            <div v-else-if="!hasArray" class="ed__noarr">
-              这一帧里没有数组变量，下方「变量」条看标量变化
+            <div
+              v-else-if="!showList && player.frame?.objects?.length"
+              class="ed__objects"
+              aria-label="对象快照"
+              tabindex="0"
+            >
+              <div v-for="obj in player.frame.objects" :key="obj.name">
+                <b>{{ obj.name }}</b>
+                <span v-if="obj.before !== null">原来 {{ obj.before }}</span>
+                <strong>{{ obj.text }}</strong>
+              </div>
+            </div>
+            <div v-else-if="!showList && !selectedArray" class="ed__noarr">
+              暂无可绘制的一维数组，请查看变量和输出
+            </div>
+            <div v-else-if="!showList && !selectedArray?.length" class="ed__noarr">
+              {{ selectedArray.name }} = [] · 空数组，长度 0
             </div>
           </div>
         </div>
@@ -655,7 +797,7 @@ onBeforeUnmount(() => {
               </div>
               <div v-else-if="!logs.length" class="ed__log-empty">
                 <span class="ed__log-kicker">console 还没有输出</span>
-                <p>程序里加一行 <code>console.log(arr)</code>，每一帧的值会打印到这里。</p>
+                <p>执行到 <code>console.log(...)</code> 时，结果会显示在这里。</p>
                 <p class="ed__log-tip">
                   当前共 {{ player.frames.length }} 帧 · {{ player.code.length }} 行代码
                 </p>
@@ -671,6 +813,8 @@ onBeforeUnmount(() => {
     <PlayerControls
       v-if="player.total"
       docked
+      :show-replay="!!showList"
+      :can-replay="!!linked?.changed && !player.atStart && !dirty"
       :reduced-motion="reducedMotion"
       :system-reduced-motion="systemReducedMotion"
       @reduce="ui.setReducedMotion"
@@ -684,7 +828,10 @@ onBeforeUnmount(() => {
       </p>
       <p>
         可用 new Map() 的 set、get、has 和 new Set() 的 add、has。用 console.log(...)
-        输出结果，画布最多展示 24 个数组元素。
+        输出结果。数组图最多显示 24 项。含 next 和标量 val、data 或 value
+        的节点可切换到链表图，最多显示 12
+        个节点。编号表示同一轮执行中的对象身份，虚线箭头表示改线前的连接。字段视图最多显示 4
+        个对象，每条链展开 8 个节点。
       </p>
       <p>
         暂不支持模块、异步函数、Promise、生成器、可选链、JSON、浏览器页面操作和网络请求。只运行当前脚本，最多生成
@@ -1214,6 +1361,107 @@ onBeforeUnmount(() => {
 
 /* 画布按 1000×540 定比例，不再铺满整栏高度。
  * 之前 flex:1 会把它拉到 700+ 高，6 个格子挤在中间，上下各空 200px */
+.ed__fields {
+  flex: none;
+  border-radius: 7px;
+  font: inherit;
+  background: var(--primary-soft);
+  color: var(--primary-deep);
+  border: 1px solid var(--primary-line);
+  padding: 5px 9px;
+  min-height: 32px;
+  cursor: pointer;
+}
+.ed__legend {
+  margin-left: auto;
+  color: var(--text2);
+}
+.ed__diagram {
+  position: absolute;
+  inset: 38px 4px 34px;
+}
+.ed__canvas--linked .ed__desc {
+  top: 4px;
+  max-height: 34px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 4px 8px;
+}
+.ed__delta {
+  position: absolute;
+  bottom: 4px;
+  left: 10px;
+  right: 10px;
+  max-height: 32px;
+  overflow: auto;
+  font: 600 12px/16px var(--font-mono);
+  color: var(--cv-amber);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.ed__diagram :deep(.pan-hint) {
+  bottom: 0;
+  right: 0;
+}
+@media (max-width: 900px) and (min-height: 451px) {
+  .ed__canvas--linked {
+    aspect-ratio: auto;
+    height: clamp(176px, 31dvh, 250px);
+  }
+}
+.ed__objects {
+  position: absolute;
+  inset: 28% 5% 6%;
+  display: grid;
+  align-content: safe center;
+  gap: 8px;
+  overflow: auto;
+  font: 13px/1.5 var(--font-mono);
+  color: var(--cv-ink);
+}
+.ed__objects div {
+  display: grid;
+  grid-template-columns: minmax(4em, 20%) 1fr;
+  gap: 0 8px;
+  overflow-wrap: anywhere;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: var(--cv-pl-bg);
+}
+.ed__objects b {
+  grid-row: 1 / span 2;
+  color: var(--cv-amber);
+}
+.ed__objects span {
+  color: var(--cv-ink-70);
+}
+.ed__trace {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 3px 10px;
+  color: var(--text1);
+  font-size: 12px;
+  min-height: 32px;
+  flex: none;
+}
+.ed__trace select {
+  font: inherit;
+  max-width: 55%;
+  color: var(--primary-deep);
+  background: var(--primary-soft);
+  border: 1px solid var(--primary-line);
+  border-radius: 7px;
+  min-height: 32px;
+}
+.ed__trace span {
+  white-space: nowrap;
+  overflow: auto;
+}
+.ed__stack {
+  margin-left: auto;
+  font-family: var(--font-mono);
+}
 .ed__canvas {
   position: relative;
   flex: none;
@@ -1303,11 +1551,11 @@ onBeforeUnmount(() => {
 }
 
 .ed__noarr {
-  top: auto;
-  bottom: 72px;
-  transform: translateX(-50%);
-  font-size: 11.5px;
-  color: var(--cv-ink-55);
+  top: 57%;
+  width: 90%;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  color: var(--cv-ink);
   background: transparent;
 }
 
@@ -1551,6 +1799,50 @@ onBeforeUnmount(() => {
   }
   .ed__main {
     padding-top: 2px;
+  }
+  .ed__view {
+    position: relative;
+  }
+  .ed__trace {
+    position: absolute;
+    top: 0;
+    right: 0;
+    z-index: 4;
+    max-width: 42%;
+    background: var(--bg2);
+    border-bottom-left-radius: 10px;
+    padding: 1px 6px;
+  }
+  .ed__view:has(.ed__canvas--linked) .ed__trace {
+    max-width: 44%;
+    left: 0;
+    right: auto;
+    border-radius: 0 0 10px 0;
+  }
+  .ed__canvas--linked .ed__diagram {
+    inset: 0 3px 0 45%;
+  }
+  .ed__trace + .ed__canvas--linked.ed__canvas .ed__desc {
+    top: 37px;
+    right: 56%;
+    left: 4px;
+    max-height: 44px;
+  }
+  .ed__canvas--linked .ed__delta {
+    right: 56%;
+    left: 8px;
+    text-align: left;
+    max-height: 40px;
+  }
+  .ed__trace .ed__legend {
+    display: none;
+  }
+  .ed__trace + .ed__canvas .ed__desc {
+    right: 43%;
+  }
+  .ed__trace select {
+    min-height: 30px;
+    max-width: 100%;
   }
   .ed__canvas {
     aspect-ratio: auto;

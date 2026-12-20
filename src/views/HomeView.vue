@@ -15,6 +15,7 @@ import {
   progressCourses,
   readContinueLearning,
 } from '@/progress/learningProgress'
+import { guided as featured, finishedSlugs, nextGuided } from '@/progress/guided'
 import { trackSummaries } from '@/progress/trackProgress'
 import { useUiStore } from '@/stores/ui'
 
@@ -32,10 +33,6 @@ const bySlug = computed(() => new Map(summaries.value.map((item) => [item.slug, 
 const lastLearning = computed(() => summaries.value[0])
 const learningTarget = computed(() => lastLearning.value?.to ?? progressCourses[BFS_COURSE_ID].to)
 const categoriesWithAll = [{ id: '', name: '全部' }, ...categories]
-// BFS 是默认入门课，其余引导课沿用教材顺序。
-const featured = allAlgorithms
-  .filter((item) => item.learningMode === 'guided')
-  .sort((a, b) => Number(b.slug === 'bfs') - Number(a.slug === 'bfs'))
 const learningPaths = [
   { name: '线性表与栈队列', to: workbenchLocation('list', 'linked-list-insert') },
   { name: '树与图', to: workbenchLocation('tree', 'tree-bst') },
@@ -71,8 +68,16 @@ const readStatus = () =>
 const status = ref(readStatus())
 const stats = computed(() => summarizeAnswers(answers.records))
 // 末帧只是续学位置，只有正常播放或单步结束才有完成记录。
-const completed = computed(
-  () => new Set(lessons.actual.filter((r) => r.finished).map((r) => r.algoKey)),
+const completed = computed(() => finishedSlugs(lessons.actual))
+const finishedCount = computed(() => catalog.filter((c) => completed.value.has(c.slug)).length)
+const guidedCount = computed(() => featured.filter((c) => completed.value.has(c.slug)).length)
+const recommended = computed(() =>
+  nextGuided(
+    completed.value,
+    lastLearning.value?.finished && completed.value.has(lastLearning.value.slug)
+      ? lastLearning.value.slug
+      : undefined,
+  ),
 )
 const courses = computed(() => {
   const started = new Set(lessons.actual.map((r) => r.algoKey))
@@ -280,6 +285,23 @@ onBeforeUnmount(() => {
       </RouterLink>
     </header>
 
+    <section class="overview" aria-label="学习进度">
+      <div class="overview-line">
+        <strong>已看完 {{ finishedCount }} / {{ catalog.length }} 门</strong>
+        <span>引导课 {{ guidedCount }} / {{ featured.length }}</span>
+        <span>已练习 {{ stats.practiced.size }} 门</span>
+      </div>
+      <progress aria-label="课程完成进度" :value="finishedCount" :max="catalog.length"></progress>
+      <RouterLink
+        v-if="recommended && lastLearning && recommended.slug !== lastLearning.slug"
+        :to="workbenchLocation(recommended.category, recommended.slug)"
+        data-lesson="recommend-guided"
+        @click="rememberLesson($event, 'recommend-guided')"
+        >推荐下一课 · {{ recommended.name }} →</RouterLink
+      >
+      <span v-else-if="!recommended">引导课已全部看完</span>
+    </section>
+
     <div class="catalog__search" role="search">
       <Search :size="21" aria-hidden="true" />
       <input
@@ -411,6 +433,62 @@ onBeforeUnmount(() => {
   outline-offset: 3px;
 }
 
+.overview {
+  display: grid;
+  gap: 7px 24px;
+  margin: 0 0 18px;
+  font-size: 0.88rem;
+  color: var(--text2);
+}
+.overview-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 1.1em;
+  align-items: baseline;
+}
+.overview strong {
+  color: var(--text1);
+}
+.overview progress {
+  width: 100%;
+  height: 7px;
+  appearance: none;
+  border: none;
+  background: var(--bg2);
+  border-radius: 6px;
+  overflow: hidden;
+  accent-color: var(--primary);
+}
+.overview progress::-webkit-progress-bar {
+  background: var(--bg2);
+}
+.overview progress::-webkit-progress-value {
+  background: var(--primary);
+  border-radius: 6px;
+}
+.overview a {
+  color: var(--primary);
+  font-weight: 600;
+  justify-self: start;
+  line-height: 2;
+}
+@media (min-width: 760px) {
+  .overview {
+    grid-template-columns: 1fr auto;
+  }
+  .overview > :last-child:not(progress) {
+    grid-area: 1/2/3/3;
+    align-self: center;
+  }
+}
+@media (max-width: 380px) {
+  .overview {
+    font-size: 0.8rem;
+  }
+  .overview-line {
+    gap: 3px 9px;
+  }
+}
 .catalog__intro {
   display: flex;
   justify-content: space-between;
@@ -729,6 +807,9 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 560px) {
+  .catalog__intro p {
+    display: none;
+  }
   .catalog__intro {
     display: grid;
     gap: 12px;

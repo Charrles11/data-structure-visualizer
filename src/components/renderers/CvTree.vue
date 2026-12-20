@@ -20,12 +20,16 @@
  *
  * keys（B 树多关键字节点）：给了 keys 就画圆角矩形，按关键字分格
  */
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import { useNodeSelection } from '@/composables/useNodeSelection'
 
 const emit = defineEmits(['inspect', 'select'])
 const props = defineProps({
+  mobile: Boolean,
+  visiting: Boolean,
+  motion: Object,
+  change: Object,
   selection: { default: undefined },
   state: { type: Object, default: null },
   empty: { type: Boolean, default: false },
@@ -33,13 +37,22 @@ const props = defineProps({
 
 const VB_W = 1000
 const VB_H = 540
-const R = 22
+const focusTree = computed(() => props.state?.traversal || props.state?.avl)
+const R = computed(() => (focusTree.value ? (props.mobile ? 40 : 28) : 22))
 
 const nodes = computed(() => props.state?.nodes || [])
 const { nodeProps, incident } = useNodeSelection(nodes, emit, props)
 
-const pos = computed(() => {
-  const list = nodes.value
+function treeButton(n) {
+  const attrs = nodeProps(n, n.keys?.join('、') ?? n.val ?? n.id)
+  if (props.visiting) {
+    attrs['aria-label'] = '选择访问节点 ' + n.val
+    attrs['aria-pressed'] = n.done
+  }
+  return attrs
+}
+function layout(state) {
+  const list = state?.nodes ?? []
   if (!list.length) return new Map()
   const m = new Map()
 
@@ -52,7 +65,7 @@ const pos = computed(() => {
   // 多叉（B 树）：kids 数组存在时按层均分，同层节点等距铺开
   if (list.some((n) => Array.isArray(n.kids))) {
     const byId2 = new Map(list.map((n) => [n.id, n]))
-    const rootId2 = props.state?.root ?? list[0].id
+    const rootId2 = state?.root ?? list[0].id
     const levels = []
     const seen2 = new Set()
     const queue = [[rootId2, 0]]
@@ -89,7 +102,7 @@ const pos = computed(() => {
   }
 
   const byId = new Map(list.map((n) => [n.id, n]))
-  const rootId = props.state?.root ?? list[0].id
+  const rootId = state?.root ?? list[0].id
 
   let seq = 0
   const depthMax = { v: 0 }
@@ -120,17 +133,63 @@ const pos = computed(() => {
   m.forEach((v, k) => {
     out.set(k, {
       x: 70 + ((v.x + 0.5) / count) * (VB_W - 140),
-      y: 80 + (v.y / Math.max(depthMax.v, 1)) * (VB_H - 210),
+      y: (focusTree.value ? 107 : 80) + (v.y / Math.max(depthMax.v, 1)) * (VB_H - 210),
     })
   })
   return out
+}
+
+const endPositions = computed(() => layout(props.state))
+const startPositions = computed(() => layout(props.change?.before))
+const phase = ref(1)
+watch(
+  [() => props.motion, () => props.state],
+  ([motion, state], _, cleanup) => {
+    phase.value = 1
+    if (!motion || !state?.rotation || !props.change?.before) return
+    const start = performance.now()
+    phase.value = 0
+    let raf
+    const tick = (now) => {
+      const t = Math.max(0, Math.min(1, (now - start) / motion.duration))
+      phase.value = t * t * (3 - 2 * t)
+      if (t < 1) raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    cleanup(() => cancelAnimationFrame(raf))
+  },
+  { immediate: true },
+)
+const oldEdges = computed(() => {
+  if (phase.value === 1) return []
+  const points = startPositions.value
+  return props.change.before.nodes.flatMap((n) =>
+    [n.left, n.right]
+      .filter((id) => points.has(id))
+      .map((id) => ({ a: points.get(n.id), b: points.get(id), id })),
+  )
+})
+const pos = computed(() => {
+  const end = endPositions.value,
+    t = phase.value
+  if (t === 1) return end
+  const positions = new Map()
+  for (const [id, b] of end) {
+    const a = startPositions.value.get(id) ?? b
+    const bend = id === props.state.rotation.to ? -1 : id === props.state.rotation.from ? 1 : 0
+    positions.set(id, {
+      x: a.x + (b.x - a.x) * t + bend * 36 * Math.sin(Math.PI * t),
+      y: a.y + (b.y - a.y) * t,
+    })
+  }
+  return positions
 })
 
 const items = computed(() =>
   nodes.value.map((n) => {
     const p = pos.value.get(n.id) || { x: VB_W / 2, y: VB_H / 2 }
     const keys = Array.isArray(n.keys) ? n.keys : null
-    const w = keys ? Math.max(56, keys.length * 46) : R * 2
+    const w = keys ? Math.max(56, keys.length * 46) : R.value * 2
     return {
       ...n,
       keys,
@@ -207,8 +266,8 @@ const threads = computed(() => {
       const x = (node.cx + target.cx) / 2 - (dy / length) * 65
       const y = (node.cy + target.cy) / 2 + (dx / length) * 65
       const endAngle = Math.atan2(target.cy - y, target.cx - x)
-      const endX = target.cx - (R + 3) * Math.cos(endAngle)
-      const endY = target.cy - (R + 3) * Math.sin(endAngle)
+      const endX = target.cx - (R.value + 3) * Math.cos(endAngle)
+      const endY = target.cy - (R.value + 3) * Math.sin(endAngle)
       out.push({
         key: side + node.id,
         label: `${node.val} 的${side}为 ${target.val}`,
@@ -225,7 +284,8 @@ const hints = computed(() => {
     .map((h) => {
       const n = byId.value.get(h.id)
       if (!n) return null
-      return { ...h, x: n.cx + 30, y: n.cy - 26 }
+      const left = n.cx > VB_W - 148
+      return { ...h, x: n.cx + (left ? -1 : 1) * (R.value + 2), y: n.cy - R.value + 2, left }
     })
     .filter(Boolean)
 })
@@ -235,6 +295,7 @@ const hints = computed(() => {
   <svg
     v-if="items.length || state?.note"
     class="cv"
+    :class="{ 'cv--focus': focusTree }"
     :viewBox="`0 0 ${VB_W} ${VB_H}`"
     preserveAspectRatio="xMidYMid meet"
   >
@@ -255,6 +316,20 @@ const hints = computed(() => {
     <text v-if="state?.note" :x="VB_W / 2" y="42" class="cv__note">{{ state.note }}</text>
 
     <line
+      v-for="edge in oldEdges"
+      :key="'old-' + edge.id"
+      :x1="edge.a.x"
+      :x2="edge.b.x"
+      :y1="edge.a.y"
+      :y2="edge.b.y"
+      stroke="var(--cv-amber)"
+      stroke-width="3"
+      stroke-dasharray="7 6"
+      :opacity="1 - phase"
+      pointer-events="none"
+    />
+    <line
+      :opacity="0.2 + 0.8 * phase"
       v-for="e in edges"
       :key="e.key"
       :x1="e.x1"
@@ -276,7 +351,7 @@ const hints = computed(() => {
       <title>{{ t.label }}</title>
     </path>
 
-    <g v-for="n in items" :key="n.id" v-bind="nodeProps(n, n.keys?.join('、') ?? n.val ?? n.id)">
+    <g v-for="n in items" :key="n.id" v-bind="treeButton(n)">
       <rect
         v-if="n.keys"
         :x="n.cx - n.w / 2 - 6"
@@ -343,12 +418,21 @@ const hints = computed(() => {
             n.tone && `tone-${n.tone}`,
           ]"
         />
-        <text :x="n.cx" :y="n.cy + 6" class="cv__val">{{ n.val }}</text>
+        <text
+          :x="n.cx"
+          :y="n.cy + 6"
+          class="cv__val"
+          :style="String(n.val).length > 2 ? { fontSize: '15px' } : null"
+        >
+          {{ n.val }}
+        </text>
       </template>
     </g>
 
     <g v-for="(h, k) in hints" :key="'h' + k">
-      <text :x="h.x" :y="h.y" class="cv__hint">{{ h.text }}</text>
+      <text :x="h.x" :y="h.y" :text-anchor="h.left ? 'end' : 'start'" class="cv__hint">
+        {{ h.text }}
+      </text>
     </g>
   </svg>
 
@@ -392,9 +476,7 @@ const hints = computed(() => {
   fill: var(--cv-fill-10);
   stroke: var(--cv-ink-70);
   stroke-width: 1.5;
-  transition:
-    fill 0.22s ease,
-    stroke 0.22s ease;
+  transition: stroke 0.22s ease;
 }
 
 .cv__node.is-hot {
@@ -502,5 +584,38 @@ const hints = computed(() => {
   height: 100%;
   font-size: 14px;
   color: var(--cv-ink-60);
+}
+
+.cv--focus .cv__node + .cv__val {
+  font-size: 20px;
+}
+.cv--focus .cv__hint,
+.cv--focus .cv__note {
+  font-size: 18px;
+}
+.cv__node.is-on:not(.tone-black, .tone-red, .tone-new) + .cv__val {
+  fill: var(--cv-emph-ink);
+}
+.cv__node:is(.tone-black, .tone-red) + .cv__val {
+  fill: white;
+}
+@media (max-width: 900px) {
+  .cv--focus .cv__node + .cv__val {
+    font-size: 34px;
+    transform: translateY(6px);
+  }
+  .cv--focus .cv__note {
+    font-size: 26px;
+  }
+  .cv--focus .cv__hint {
+    font-size: 22px;
+  }
+  .cv__node + .cv__val {
+    font-size: 24px;
+    transform: translateY(2px);
+  }
+  .cv__hint {
+    font-size: 18px;
+  }
 }
 </style>

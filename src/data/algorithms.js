@@ -198,6 +198,7 @@ export const categories = [
       {
         slug: 'tree-binary-link',
         name: '二叉树-链式存储',
+        keywords: ['先序', '前序', '中序', '后序', '层序', '二叉树遍历'],
         ready: true,
         desc: 'lchild 与 rchild 两个指针，先中后序与层序遍历都能在图上走一遍。',
       },
@@ -272,18 +273,21 @@ export const categories = [
       },
       {
         slug: 'dijkstra',
+        keywords: ['最短路径', '最短路'],
         name: 'Dijkstra(迪杰斯特拉)算法',
         ready: true,
         desc: '每次选未确定顶点中距离最小的一个，松弛邻居，不能有负权边。',
       },
       {
         slug: 'floyd',
+        keywords: ['最短路径', '最短路'],
         name: 'Floyd(弗洛伊德)算法',
         ready: true,
         desc: '三重循环枚举中转点，一次求出所有点对的最短路径。',
       },
       {
         slug: 'bellman',
+        keywords: ['最短路径', '最短路'],
         name: 'BellmanFord(贝尔曼福特)',
         ready: true,
         desc: '对所有边做 n-1 轮松弛，能处理负权并检测负环。',
@@ -321,6 +325,7 @@ export const categories = [
       {
         slug: 'binary-search',
         name: '折半查找',
+        keywords: ['二分查找', 'binary search'],
         ready: true,
         desc: '每次砍掉一半区间，要求有序且顺序存储，O(log n)。',
       },
@@ -383,14 +388,14 @@ export const categories = [
         name: '快速排序',
         keywords: ['快排', 'quicksort'],
         ready: true,
-        desc: '选枢轴分区，左边都比它小右边都比它大，再对两半递归。',
+        desc: '以区间首元素为基准，左右指针交替扫描，基准归位后分别递归。',
       },
       {
         slug: 'quick-sort-lomuto',
         name: 'Lomuto 快排',
         ready: true,
         learningMode: 'guided',
-        desc: '以区间末元素为基准，逐步比较、交换并观察基准归位。',
+        desc: '以区间末元素为基准，归位后左侧小于等于基准，右侧严格大于基准。',
       },
       {
         slug: 'select-sort',

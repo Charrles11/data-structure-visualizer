@@ -14,6 +14,8 @@ import CvString from './renderers/CvString.vue'
 import CvHash from './renderers/CvHash.vue'
 
 const props = defineProps({
+  zoomable: Boolean,
+  visiting: Boolean,
   kind: { type: String, default: 'array' },
   state: { type: Object, default: null },
   selection: { type: [String, Number, null], default: undefined },
@@ -39,15 +41,38 @@ const MAP = {
 
 const comp = computed(() => MAP[props.state?.kind || props.kind] || CvArray)
 const effects = computed(() =>
-  comp.value === CvArray || comp.value === CvLinked
-    ? {
-        change: props.change,
-        motion: props.motion,
-        interactive: props.interactive,
-        prediction: props.prediction,
-      }
-    : {},
+  comp.value === CvTree
+    ? { motion: props.motion, change: props.change, visiting: props.visiting }
+    : comp.value === CvArray || comp.value === CvLinked
+      ? {
+          change: props.change,
+          motion: props.motion,
+          interactive: props.interactive,
+          prediction: props.prediction,
+        }
+      : {},
 )
+const media = globalThis.matchMedia?.('(max-width: 900px)')
+const mobile = ref(media?.matches ?? false)
+const magnified = ref(false)
+const zoomStyle = ref(null)
+function toggleMagnification() {
+  const svg = viewport.value.querySelector('svg.cv')
+  if (!svg) return
+  magnified.value = !magnified.value
+  const { width, height } = svg.viewBox.baseVal
+  const scale = Math.max(
+    svg.classList.contains('readable') || svg.classList.contains('cv--wide') ? 0.65 : 1.1,
+    Math.min(svg.clientWidth / width, svg.clientHeight / height) * 1.8,
+  )
+  zoomStyle.value = { width: width * scale + 'px', height: height * scale + 'px' }
+}
+function updateSize() {
+  mobile.value = media.matches
+  magnified.value = false
+}
+media?.addEventListener('change', updateSize)
+onBeforeUnmount(() => media?.removeEventListener('change', updateSize))
 const viewport = ref(null)
 const overflow = ref(false)
 const horizontal = ref(false)
@@ -57,7 +82,16 @@ function follow() {
   horizontal.value = el.scrollWidth > el.clientWidth + 1
   overflow.value = horizontal.value || el.scrollHeight > el.clientHeight + 1
   if (!overflow.value) return
-  const focus = el.querySelector('[data-follow]') ?? el.querySelector('.cv__null')
+  // 柱子本身可能比视口高，优先让柱顶数值完整可见。
+  const focus =
+    (magnified.value ? el.querySelector('.cv__barnum.is-on') : null) ??
+    el.querySelector('[data-follow]') ??
+    el.querySelector('.node-body.is-scan, .node-body.is-on') ??
+    (magnified.value
+      ? (el.querySelector('.cv__node.is-on, .cv__keys.is-on, .cv__cell.is-on') ??
+        el.querySelector('.cv__val,.cv__barnum'))
+      : null) ??
+    el.querySelector('.cv__null')
   if (!focus) return
   const area = el.getBoundingClientRect()
   const box = focus.getBoundingClientRect()
@@ -72,6 +106,16 @@ onMounted(() => {
   observer.observe(viewport.value)
 })
 onBeforeUnmount(() => observer?.disconnect())
+watch(
+  magnified,
+  () => {
+    const el = viewport.value
+    el.scrollLeft = magnified.value ? (el.scrollWidth - el.clientWidth) / 2 : 0
+    el.scrollTop = magnified.value ? (el.scrollHeight - el.clientHeight) / 2 : 0
+    follow()
+  },
+  { flush: 'post' },
+)
 watch(() => props.state, follow, { flush: 'post' })
 </script>
 
@@ -79,12 +123,15 @@ watch(() => props.state, follow, { flush: 'post' })
   <div
     ref="viewport"
     class="cvw"
+    :class="{ 'cvw--zoomable': mobile && zoomable && !empty }"
     :tabindex="overflow ? 0 : undefined"
     :role="overflow ? 'region' : undefined"
     :aria-label="overflow ? '可滚动画布，左右滑动查看完整数据' : undefined"
   >
     <component
       :is="comp"
+      :mobile="[CvArray, CvLinked, CvGraph, CvTree].includes(comp) ? mobile : undefined"
+      :style="magnified ? { ...zoomStyle, flex: 'none' } : null"
       :state="state"
       :empty="empty"
       v-bind="effects"
@@ -93,10 +140,49 @@ watch(() => props.state, follow, { flush: 'post' })
       @inspect="$emit('inspect')"
     />
   </div>
-  <span v-if="horizontal" aria-hidden="true" class="pan-hint">↔ 左右滑动</span>
+  <button
+    v-if="mobile && zoomable && !empty"
+    class="cv-zoom"
+    type="button"
+    :aria-pressed="magnified"
+    :aria-label="magnified ? '还原图形' : '放大图形'"
+    @click="toggleMagnification"
+  >
+    {{ magnified ? '−' : '＋' }}
+  </button>
+  <span v-if="horizontal && !magnified" aria-hidden="true" class="pan-hint">{{
+    zoomable ? '左右滑动' : '↔ 左右滑动'
+  }}</span>
 </template>
 
 <style scoped>
+.cv-zoom {
+  position: absolute;
+  right: 3px;
+  top: 3px;
+  z-index: 1;
+  background: var(--card);
+  color: var(--text1);
+  border: 1px solid var(--border);
+  width: 30px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0;
+  border-radius: 8px;
+  line-height: 1;
+  font-size: 18px;
+  cursor: pointer;
+}
+.cvw.cvw--zoomable {
+  width: calc(100% - 34px);
+}
+.cvw--zoomable + .cv-zoom + .pan-hint {
+  writing-mode: vertical-rl;
+  right: 5px;
+  bottom: 3px;
+  padding: 3px;
+  line-height: 1.2;
+}
 .pan-hint {
   position: absolute;
   right: 6px;

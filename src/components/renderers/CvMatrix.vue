@@ -102,8 +102,11 @@ const linear = computed(() => props.state?.linear || [])
       <text
         :x="c.x + layout.cw / 2"
         :y="c.y + layout.ch / 2 + 5"
-        class="cv__val"
-        :class="`is-${c.st || 'plain'}`"
+        :class="[
+          'cv__val',
+          { 'short-number': String(c.v).length <= 2 && layout.cw >= 48 && layout.ch >= 32 },
+          `is-${c.st || 'plain'}`,
+        ]"
       >
         {{ c.v }}
       </text>
@@ -208,5 +211,14 @@ const linear = computed(() => props.state?.linear || [])
   height: 100%;
   font-size: 14px;
   color: var(--cv-ink-60);
+}
+@media (max-width: 900px) {
+  .cv__val.short-number {
+    font-size: 29px;
+    transform: translateY(5px);
+  }
+  .cv__axisLabel {
+    font-size: 17px;
+  }
 }
 </style>

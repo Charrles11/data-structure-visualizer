@@ -80,7 +80,7 @@ test('Lomuto 课内预测使用负数和重复值，提交后可继续对应轨�
   await data.fill('4, 2, 2, -1, 2')
   await touch(page.getByRole('button', { name: '创建', exact: true }), isMobile)
   await touch(controls(page).getByRole('button', { name: '暂停', exact: true }), isMobile)
-  const trigger = page.getByRole('button', { name: '预测基准归位', exact: true })
+  const trigger = page.getByRole('button', { name: '首轮归位预测', exact: true })
   await touch(trigger, isMobile)
   await assertOpen(page, 'Lomuto 快排 · 预测基准归位')
   const blocked = await step(page).textContent()
@@ -127,7 +127,7 @@ test('从课内错误顺序轨迹预测自环，关闭结果仍保留原示例�
 test('两个自定义 Lomuto 错题独立回看、重做，退出恢复原语言和帧号', async ({ page, isMobile }) => {
   await page.goto('/algorithms/sort/quick-sort-lomuto')
   const data = page.getByLabel('输入演示数据')
-  const trigger = page.getByRole('button', { name: '预测基准归位', exact: true })
+  const trigger = page.getByRole('button', { name: '首轮归位预测', exact: true })
   const choose = async (choice) => {
     await quiz(page).getByRole('radio', { name: choice, exact: true }).check()
     await submit(page, isMobile)

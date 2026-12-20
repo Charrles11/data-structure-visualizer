@@ -68,6 +68,16 @@ function sortedArrayChange(before, after) {
 
 export function describeFrameChange(before, after) {
   if (!before || !after || before.kind !== after.kind) return null
+  if (after.kind === 'tree' && after.rotation) {
+    const { from, to, direction } = after.rotation
+    const name = (id) => after.nodes.find((n) => n.id === id)?.val
+    const transferred = before.nodes.find((n) => n.id === to)?.[
+      direction === '左旋' ? 'left' : 'right'
+    ]
+    const transfer =
+      transferred == null ? '' : '，子树 ' + name(transferred) + ' 转接到 ' + name(from)
+    return { before, text: direction + ' · 子树根 ' + name(from) + ' → ' + name(to) + transfer }
+  }
   if (after.kind === 'linked') return linkedChange(before, after)
   if (after.kind === 'array') return sortedArrayChange(before, after)
   return null

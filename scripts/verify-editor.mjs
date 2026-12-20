@@ -665,4 +665,73 @@ test('严格脚本、带指令的函数和继承严格模式的回调均保留�
   assert.equal(outside.diagnostic.line, 3)
 })
 
+test('链表按对象身份连线，别名、相同值、删除和回退不串帧', () => {
+  const r = runCode(
+    'let head={val:2,next:{data:2,next:null}}\nlet p=head\nlet t={value:2,next:p.next}\np.next=t\np=p.next\nt.next=null',
+  )
+  assert.equal(r.error, null)
+  const frames = r.frames.map((f) => f.linked)
+  assert.deepEqual(
+    frames[1].state.nodes.map((n) => n.id),
+    [1, 2],
+  )
+  assert.equal(frames[1].state.pointers[0].label, 'head / p')
+  assert.equal(frames[2].state.nodes.find((n) => n.id === 1).next, 2)
+  assert.deepEqual(
+    frames[3].state.nodes.map((n) => [n.id, n.next]),
+    [
+      [1, 3],
+      [3, 2],
+      [2, null],
+    ],
+  )
+  assert.deepEqual(
+    frames[3].change.links.map((l) => [l.id, l.from, l.to]),
+    [[1, 2, 3]],
+  )
+  assert.equal(frames[4].state.pointers.find((p) => p.label.includes('p')).id, 3)
+  assert.equal(frames[5].state.nodes.find((n) => n.removed).id, 2)
+  assert.equal(frames.at(-1).state.nodes.length, 2)
+  assert.deepEqual(
+    frames[0].state.nodes.map((n) => n.next),
+    [2, null],
+  )
+})
+test('链表样例、循环、异常后继和截断均显式表达', () => {
+  const sample = runCode(samples.find((s) => s.id === 'linked-insert').code)
+  assert.deepEqual(sample.output, ['10', '20', '30'])
+  assert.deepEqual(
+    sample.frames[3].linked.state.nodes.map((n) => n.val),
+    ['10', '20', '30'],
+  )
+  const cycle = runCode('let a={val:1,next:null};a.next=a;console.log(a);a.next=null;')
+  assert.equal(cycle.error, null)
+  assert.match(cycle.output[0], /循环引用/)
+  assert.equal(cycle.frames[1].linked.state.nodes[0].next, 1)
+  assert.match(cycle.frames[1].objects[0].text, /回到第 1 个节点/)
+  assert.equal(cycle.frames.at(-1).linked.state.nodes[0].next, null)
+  const invalid = runCode('let h={val:1,next:undefined};h.next=3;h.next=null')
+  assert.equal(invalid.frames[0].linked.undefinedNext, true)
+  assert.equal(invalid.frames[1].linked.invalid, true)
+  assert.match(invalid.frames[2].linked.change.text, /非节点 → null/)
+  const long = runCode('let h=null;for(let i=0;i<14;i++){h={data:i,next:h}}')
+  const list = long.frames.at(-1).linked
+  assert.equal(list.truncated, true)
+  assert.equal(list.state.nodes.filter((n) => !n.removed).length, 12)
+  assert.equal(list.state.nodes.find((n) => n.val === '2').end, '…')
+  assert.equal(runCode('let config={next:null}').frames[0].linked, null)
+})
+
+test('清空后的末帧保持空链表，普通 null 和已离开作用域的变量不参与', () => {
+  const r = runCode('let other=null; let head={val:1,next:null}; head=null;console.log(head)')
+  assert.equal(r.error, null)
+  assert.equal(r.frames[0].linked, null)
+  for (const frame of r.frames.slice(-3)) {
+    assert.deepEqual(frame.linked.state.nodes, [])
+    assert.deepEqual(frame.linked.state.emptyPointers, ['head'])
+  }
+  const scoped = runCode('function f(){let p={val:1,next:null};p=null;} f();let other=null;')
+  assert.equal(scoped.frames.at(-1).linked, null)
+})
+
 console.log(`\n${passed} cases passed`)

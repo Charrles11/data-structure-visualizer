@@ -11,6 +11,7 @@ export const useUiStore = defineStore('ui', {
     theme: 'dark',
     sidebarOpen: false,
     catalogReturn: null,
+    editorExample: null,
     returnToRetries: false,
     reduceMotion: false,
   }),

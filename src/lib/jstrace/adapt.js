@@ -11,6 +11,7 @@
  *   2. 和上一帧比对，算出哪几格变了 → 高亮
  *   3. 用中文写一句「这一步在干什么」（上游的 brain 是英文，不能用）
  */
+import { createListCapture, editorListFrame } from './linked.js'
 import { interpret } from './interpreter.js'
 
 export const MAX_STEPS = 900
@@ -140,8 +141,38 @@ function fnLabel(step, lines) {
   return '函数'
 }
 
+// 只读快照里的简单操作数，绝不为生成说明再次执行表达式。
+function describeCondition(step) {
+  const test = step.testText
+  const value = String(step.cond)
+  if (!test) return '判断条件 → ' + value
+  const match =
+    /^([\w$]+(?:\[[\w$]+\])?)\s*(===|!==|==|!=|<=|>=|<|>)\s*([\w$]+(?:\[[\w$]+\])?)$/.exec(test)
+  function operand(token) {
+    if (/^(0|[1-9]\d*)$/.test(token)) return token
+    const [name, idx] = token.replace(']', '').split('[')
+    if (!Object.hasOwn(step.vars, name)) return
+    let v = step.vars[name]
+    if (idx !== undefined) {
+      const key = /^\d+$/.test(idx) ? Number(idx) : step.vars[idx]
+      if (!Array.isArray(v) || !Number.isInteger(key) || !Object.hasOwn(v, key)) return
+      v = v[key]
+    }
+    if (typeof v === 'number' || typeof v === 'boolean' || typeof v === 'string') return fmtVal(v)
+  }
+  const left = match && operand(match[1]),
+    right = match && operand(match[3])
+  const detail = left && right ? ' · ' + left + ' ' + match[2] + ' ' + right : ''
+  return test + detail + ' → ' + value
+}
+
 /** 一句中文：优先讲「哪个变量变了」，没有变化才退回阶段说明 */
 function describe(step, prevVars, lines, maxSteps) {
+  if (step.phase === 'condition' && typeof step.cond === 'boolean') return describeCondition(step)
+  if (step.phase === 'skip' && step.memLabel === 'SKIP: else block')
+    return '条件为 true，已执行 if，跳过 else 分支'
+  if (step.phase === 'skip' && step.memLabel === 'SKIP: if-block')
+    return '条件为 false，跳过 if 分支'
   if (step.phase === 'start') return '开始执行'
   if (step.phase === 'done') return '执行结束'
   if (step.phase === 'limit') return `执行步数到上限（${maxSteps} 步），演示在此截断`
@@ -154,19 +185,12 @@ function describe(step, prevVars, lines, maxSteps) {
   const cur = step.vars || {}
   const prev = prevVars || {}
   const bits = []
-  // 函数里的形参常常和外面的数组指向同一份数据（arr / a），
-  // 内容一样就只说一次，免得「arr[0] 变了，a[0] 也变了」看着像两个东西
-  const seen = new Set()
-
   for (const [k, v] of Object.entries(cur)) {
     if (typeof v === 'function' || k.startsWith('__') || k === 'this') continue
     const before = prev[k]
     const isNew = !(k in prev)
 
     if (isArr(v)) {
-      const sig = v.join('\u0001')
-      if (seen.has(sig)) continue
-      seen.add(sig)
       if (isNew) {
         bits.push(`新建数组 ${k}：${fmtShort(v)}`)
         continue
@@ -201,10 +225,66 @@ function describe(step, prevVars, lines, maxSteps) {
   return '继续执行'
 }
 
+function arrayState(cur, before, vars) {
+  const visible = cur.slice(0, 24)
+  return {
+    kind: 'array',
+    arr: Array.from(visible, (v, i) => (i in visible ? (v === undefined ? 'undefined' : v) : null)),
+    highlight: changedCells(isArr(before) ? before.slice(0, 24) : null, visible),
+    compare: [],
+    sorted: [],
+    markers: buildMarkers(vars, visible.length),
+    empty: Array.from(visible.keys()).filter((i) => !(i in visible)),
+    note: '',
+  }
+}
+
+// 按值展示字段，不从快照推断引用是否相等。超出显示范围显式省略。
+function objectPreview(value) {
+  const chain = []
+  let node = value
+  const seen = new Set()
+  while (isPlain(node) && Object.hasOwn(node, 'next') && chain.length < 8) {
+    if (seen.has(node))
+      return chain.concat('回到第 ' + ([...seen].indexOf(node) + 1) + ' 个节点').join(' → ')
+    seen.add(node)
+    const field = ['val', 'data', 'value'].find((k) => Object.hasOwn(node, k))
+    if (!field) break
+    chain.push(fmtVal(node[field]))
+    node = node.next
+  }
+  if (chain.length)
+    return chain.concat(node === null ? 'null' : node === undefined ? 'undefined' : '…').join(' → ')
+  const keys = Object.keys(value)
+  const fields = keys.slice(0, 4).map((k) => k + ': ' + fmtVal(value[k]))
+  if (keys.length > 4) fields.push('…')
+  return '{' + fields.join(', ') + '}'
+}
+function objectSnapshots(vars, previous) {
+  const result = []
+  for (const [name, value] of Object.entries(vars)) {
+    if (
+      !isPlain(value) ||
+      name.startsWith('__') ||
+      name === 'this' ||
+      value instanceof Map ||
+      value instanceof Set
+    )
+      continue
+    const text = objectPreview(value)
+    const old = previous?.[name]
+    const before = isPlain(old) ? objectPreview(old) : null
+    result.push({ name, text, before: before === text ? null : before })
+    if (result.length === 4) break
+  }
+  return result
+}
+
 /** StepData[] → 帧[] */
 export function toFrames(steps, code, maxSteps = MAX_STEPS) {
   const lines = code.split('\n')
   const frames = []
+  let prevList = null
   let prevVars = null
   let primary = ''
 
@@ -212,11 +292,10 @@ export function toFrames(steps, code, maxSteps = MAX_STEPS) {
     // 错误说明由编辑器呈现。最后一帧保留中止前的实际快照。
     if (step.phase === 'start' || step.phase === 'error') continue
     const vars = step.vars || {}
-    const arrays = {}
+    const arrays = Object.create(null)
     for (const [k, v] of Object.entries(vars)) {
       if (
         isArr(v) &&
-        v.length &&
         v.every((x) => typeof x === 'number' || typeof x === 'string' || x === undefined)
       ) {
         arrays[k] = v
@@ -225,31 +304,33 @@ export function toFrames(steps, code, maxSteps = MAX_STEPS) {
 
     primary = choosePrimary(arrays, primary)
     const cur = primary ? arrays[primary] : null
-    const before = primary && prevVars && isArr(prevVars[primary]) ? prevVars[primary] : null
+    const views = Object.entries(arrays).map(([name, arr]) => ({
+      name,
+      length: arr.length,
+      state: arrayState(arr, prevVars?.[name], vars),
+    }))
+    const state = views.find((v) => v.name === primary)?.state ?? arrayState([], null, vars)
 
-    // 画布逐格渲染时保留槽位，区分空槽与显式 undefined。
-    const visible = cur?.slice(0, 24) ?? []
-    const state = {
-      kind: 'array',
-      arr: Array.from(visible, (v, i) =>
-        i in visible ? (v === undefined ? 'undefined' : v) : null,
-      ),
-      highlight: changedCells(before, cur),
-      compare: [],
-      sorted: [],
-      markers: cur ? buildMarkers(vars, Math.min(cur.length, 24)) : [],
-      empty: Array.from(visible.keys()).filter((i) => !(i in visible)),
-      note: '',
-    }
-
+    const linked = editorListFrame(step.linked, prevList, vars)
+    prevList = linked?.state
+    if (prevList)
+      prevList = {
+        ...prevList,
+        pointers: step.linked?.pointers ?? [],
+        nodes: prevList.nodes.filter((n) => !n.removed),
+      }
     frames.push({
+      linked,
       line: typeof step.lineIndex === 'number' ? step.lineIndex : -1,
       desc: describe(step, prevVars, lines, maxSteps),
       state,
-      vars: buildVarPanel(vars, primary),
+      vars: buildVarPanel(vars, views.length > 1 ? null : primary),
       output: Array.isArray(step.output) ? step.output.slice() : [],
       primary,
-      hasArray: Boolean(cur && cur.length),
+      hasArray: Boolean(cur),
+      views,
+      objects: views.length && !linked ? [] : objectSnapshots(vars, prevVars),
+      stack: step.stack?.filter((name) => name !== 'Global') ?? [],
     })
 
     prevVars = vars
@@ -258,7 +339,11 @@ export function toFrames(steps, code, maxSteps = MAX_STEPS) {
   return frames
 }
 
-function syntaxHint(error) {
+function syntaxHint(error, code) {
+  if (
+    /^\s*(?:#include\b|using\s+namespace\s+std\b|(?:int|void|double|float|char)\s+\w+)/m.test(code)
+  )
+    return '这里运行 JavaScript。课程中的 C / C++ 片段用于对照，请从本页选择对应示例，或将类型声明改为 let / const 后再运行。'
   if (/sourceType: module|import.*export/i.test(error)) {
     return '删掉 import 或 export，将要演示的逻辑写在同一个脚本里。'
   }
@@ -283,7 +368,7 @@ function runtimeHint(error) {
   return '查看报错详情，检查这一句用到的变量和输入值。'
 }
 
-function describeError(error, errorLine, unsupported) {
+function describeError(error, errorLine, unsupported, code = '') {
   if (unsupported) {
     const { feature, line, column } = unsupported
     const hint = feature.includes('可选链')
@@ -310,7 +395,7 @@ function describeError(error, errorLine, unsupported) {
       message: /sourceType: module|import.*export/i.test(error)
         ? '暂不支持模块导入导出'
         : '语法错误',
-      hint: syntaxHint(error),
+      hint: syntaxHint(error, code),
     }
   }
   return {
@@ -339,13 +424,18 @@ export function runCode(source, { maxSteps = MAX_STEPS } = {}) {
   }
 
   try {
-    const res = interpret(code, { trackArrays: true, trackCalls: true, maxSteps })
+    const res = interpret(code, {
+      captureList: createListCapture(),
+      trackArrays: true,
+      trackCalls: true,
+      maxSteps,
+    })
     const frames = toFrames(res.steps, code, maxSteps)
     return {
       frames,
       codeLines,
       error: res.error,
-      diagnostic: res.error ? describeError(res.error, res.errorLine, res.unsupported) : null,
+      diagnostic: res.error ? describeError(res.error, res.errorLine, res.unsupported, code) : null,
       truncated: Boolean(res.truncated),
       limitLine: res.truncated ? (frames.findLast(({ line }) => line >= 0)?.line ?? -1) + 1 : null,
       output: frames.at(-1)?.output || [],

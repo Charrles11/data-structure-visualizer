@@ -35,6 +35,34 @@ test('Prim traverses D–F from F, ending with five edges of weight 15', () => {
   assert.match(code[frames.at(-1).line], /^\s*return;/)
 })
 
+test('Floyd compares the two legs, preserves rejected candidates and ends at return', () => {
+  const { code, build } = demos.floyd
+  const frames = build()
+  const matrix = (f) => f.state.cells.map((row) => row.map((c) => c.v))
+  const seen = new Set()
+  for (const [i, f] of frames.entries()) {
+    const cells = f.state.cells.flat()
+    if (![5, 6, 7].includes(f.line)) continue
+    seen.add(f.line)
+    const target = cells.filter((c) => c.state === 'on')
+    const legs = cells.filter((c) => c.state === 'hi').map((c) => c.v)
+    assert.equal(target.length, 1)
+    assert.equal(legs.length, 2)
+    assert.equal(legs.includes('∞'), f.line === 5)
+    if (f.line !== 7) assert.deepEqual(matrix(f), matrix(frames[i - 1]))
+    if (f.line === 6) assert.ok(legs[0] + legs[1] >= target[0].v)
+    if (f.line === 7) assert.equal(legs[0] + legs[1], target[0].v)
+  }
+  assert.equal(seen.size, 3)
+  assert.deepEqual(matrix(frames.at(-1)), [
+    [0, 2, 5, 7],
+    [2, 0, 3, 5],
+    [5, 3, 0, 2],
+    [7, 5, 2, 0],
+  ])
+  assert.match(code[frames.at(-1).line], /^\s*return;/)
+})
+
 test('Dijkstra checks reverse edges and changes only F at C→F', () => {
   const frames = demos.dijkstra.build()
   assert.ok(frames.every((f) => f.state.directed === false))
