@@ -385,6 +385,7 @@ function buildTri() {
       colLabels: ['1', '2', '3', '4'],
       note: `B[${sample}] 反推 → a[${ri}][${rj}]`,
       linear: linear(sample),
+      reverseMapping: true,
     },
     [
       { k: 'k', v: String(sample) },

@@ -13,12 +13,14 @@ async function replay(page, selector) {
     el.click()
   })
   const item = page.locator(selector).first()
-  await item.evaluate((el) => {
-    const [animation] = el.getAnimations()
-    if (!animation) throw new Error('没有启动过渡 ' + el.classList)
-    animation.pause()
-    animation.currentTime = animation.effect.getTiming().duration / 2
-  })
+  await page.locator(selector).evaluateAll((nodes) =>
+    nodes.forEach((el) => {
+      const [animation] = el.getAnimations()
+      if (!animation) throw new Error('没有启动过渡 ' + el.classList)
+      animation.pause()
+      animation.currentTime = animation.effect.getTiming().duration / 2
+    }),
+  )
   return item
 }
 async function capture(page, info, label) {
@@ -76,5 +78,44 @@ for (const [slug, index, from, to, updated] of [
     await page.getByRole('slider').first().press('End')
     await expect(dot).toHaveCount(0)
     if (slug === 'prim') await expect(page.locator('.cv__edge.is-tree')).toHaveCount(5)
+  })
+}
+for (const [slug, index, expected] of [
+  ['symmetric', 8, ['1,4:7', '4,1:7']],
+  ['triangle', 5, ['2,2:4', '2,3:5', '2,4:6']],
+  ['triangle', 3, ['4,1:10']],
+  ['triangle', 8, ['2,3:5']],
+  ['tridiagonal', 1, ['2,2:4']],
+]) {
+  test('矩阵映射 ' + slug + ' ' + index, async ({ page }, info) => {
+    await open(page, 'array/matrix-' + slug, index)
+    const flight = await replay(page, '.matrix-flight')
+    expect(
+      await page
+        .locator('.matrix-flight')
+        .evaluateAll((nodes) => nodes.map((el) => el.dataset.source + ':' + el.dataset.index)),
+    ).toEqual(expected)
+    const dy = await flight.evaluate((el) => {
+      const [first, last] = el
+        .getAnimations()[0]
+        .effect.getKeyframes()
+        .filter((f) => f.transform)
+      return (
+        new globalThis.DOMMatrix(last.transform).m42 - new globalThis.DOMMatrix(first.transform).m42
+      )
+    })
+    expect(dy < 0).toBe(slug === 'triangle' && index === 8)
+    await capture(page, info, slug + '-' + index)
+    await button(page, '上一步').click()
+    expect(
+      await page
+        .locator('.matrix-flight')
+        .evaluateAll((nodes) => nodes.flatMap((el) => el.getAnimations()).length),
+    ).toBe(0)
+    if (slug === 'tridiagonal') {
+      await page.getByRole('slider').first().press('End')
+      await expect(page.locator('.matrix-flight')).toHaveCount(0)
+      await expect(button(page, '重看本步')).toBeDisabled()
+    }
   })
 }

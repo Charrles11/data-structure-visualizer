@@ -1,5 +1,13 @@
 // 仅投影已有快照，不改变算法步号、变量或学习记录。
-export const motionLessons = new Set(['binary-search', 'prim', 'dijkstra', 'bellman'])
+export const motionLessons = new Set([
+  'binary-search',
+  'prim',
+  'dijkstra',
+  'bellman',
+  'matrix-symmetric',
+  'matrix-triangle',
+  'matrix-tridiagonal',
+])
 
 export function teachingChange(slug, before, after) {
   if (!before || !after || before.kind !== after.kind) return null
@@ -18,6 +26,21 @@ export function teachingChange(slug, before, after) {
     const to = from === edge.u ? edge.v : edge.u
     const distance = (state) => state.labels.find((label) => label.id === to)?.text
     return { edge: { from, to, updated: distance(before) !== distance(after) } }
+  }
+  if (motionLessons.has(slug) && after.kind === 'matrix') {
+    // 按行序配对，不按值查找。镜像位置可以指向同一槽，带外零没有槽。
+    const sources = after.cells.flatMap((row, r) =>
+      row.flatMap((cell, c) => (cell.state === 'on' ? [{ r, c, value: cell.v }] : [])),
+    )
+    const targets = after.linear.flatMap((v, slot) => (v.on ? [{ slot, index: v.i }] : []))
+    if (!sources.length || (targets.length !== 1 && targets.length !== sources.length)) return null
+    return {
+      transfers: sources.map((source, i) => ({
+        ...source,
+        ...targets[targets.length === 1 ? 0 : i],
+        reverse: !!after.reverseMapping,
+      })),
+    }
   }
   return null
 }
