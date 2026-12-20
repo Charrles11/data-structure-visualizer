@@ -4,6 +4,7 @@ import { defineStore } from 'pinia'
 /* v2：之前默认浅色，手动切过 light 的浏览器里存着旧值，
  * 换 key 让所有人首次进入都落到深色，之后仍尊重手动切换。 */
 const KEY = 'tuzhan.theme.v2'
+const DETAILS_KEY = 'tuzhan.detailedSteps'
 const MOTION_KEY = 'tuzhan.reducedMotion'
 
 export const useUiStore = defineStore('ui', {
@@ -13,6 +14,7 @@ export const useUiStore = defineStore('ui', {
     catalogReturn: null,
     editorExample: null,
     returnToRetries: false,
+    detailedSteps: false,
     reduceMotion: false,
   }),
 
@@ -23,6 +25,7 @@ export const useUiStore = defineStore('ui', {
     init() {
       const saved = appStorage.getItem(KEY)
       this.theme = saved === 'light' ? 'light' : 'dark'
+      this.detailedSteps = appStorage.getItem(DETAILS_KEY) === 'true'
       this.reduceMotion = appStorage.getItem(MOTION_KEY) === 'true'
       this.apply()
     },
@@ -35,6 +38,11 @@ export const useUiStore = defineStore('ui', {
       this.theme = this.theme === 'light' ? 'dark' : 'light'
       appStorage.setItem(KEY, this.theme)
       this.apply()
+    },
+
+    setDetailedSteps(enabled) {
+      this.detailedSteps = enabled
+      appStorage.setItem(DETAILS_KEY, String(enabled))
     },
 
     setReducedMotion(enabled) {

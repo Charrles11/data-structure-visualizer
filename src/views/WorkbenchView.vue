@@ -1,6 +1,7 @@
 <script setup>
 import { buildDijkstra } from '@/data/algo/graph2'
 import { binaryTraversal } from '@/data/algo/tree'
+import StepReason from '@/components/StepReason.vue'
 import LessonSummary from '@/components/LessonSummary.vue'
 /**
  * 算法演示工作台 —— 三栏布局对齐图码
@@ -928,7 +929,17 @@ onBeforeUnmount(() => {
             >
               <p class="wb__desc">
                 <span class="wb__desc-idx">{{ player.cursor + 1 }}</span>
-                {{ player.description }}
+                <StepReason
+                  v-if="
+                    algo?.learningMode === 'guided' &&
+                    !trackPractice &&
+                    !(player.algoKey === 'linked-list-insert' && linkedSetup.mode === 'wrong-order')
+                  "
+                  :text="player.description"
+                  :action="player.frame.action?.kind"
+                  :frame="player.frame"
+                />
+                <template v-else>{{ player.description }}</template>
                 <template v-if="player.canvasState?.tied">
                   <button
                     v-for="v in player.canvasState.tied.filter(

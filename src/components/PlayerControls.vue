@@ -5,6 +5,7 @@
  * 组成：进度条 + 播放 + 上一帧 / 下一帧 + 帧计数 + 速度
  */
 import { computed } from 'vue'
+import DetailPreference from './DetailPreference.vue'
 import StepSlider from './StepSlider.vue'
 import { framePreview } from '@/workbench/inspection'
 import { Play, Pause, RotateCcw, ChevronLeft, ChevronRight } from 'lucide-vue-next'
@@ -146,6 +147,9 @@ function onSeek(e) {
             />
             {{ systemReducedMotion ? '减少动画（系统设置）' : '减少动画' }}
           </label>
+          <DetailPreference
+            v-if="['linked-list-insert', 'quick-sort-lomuto'].includes(player.algoKey)"
+          />
           <button type="button" class="pl__btn" :disabled="player.atStart" @click="player.seek(0)">
             回到起点
           </button>

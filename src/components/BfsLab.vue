@@ -21,6 +21,7 @@ import { useLessonRecord, useStudyTime } from '../composables/useStudyTime.js'
 import { findAlgorithm } from '../data/algorithms.js'
 import { useStepPlayback } from '../composables/useStepPlayback'
 import { loadProgress } from '../progress/learningProgress'
+import StepReason from '@/components/StepReason.vue'
 import LessonSummary from './LessonSummary.vue'
 import BfsNodeState from './BfsNodeState.vue'
 import BfsQueueGraph from './BfsQueueGraph.vue'
@@ -781,7 +782,13 @@ onUnmounted(() => {
             class="graph-reason"
             :aria-live="playing ? 'off' : 'polite'"
           >
-            <span v-if="replaying">重看本步 · </span>{{ step.explanation }}
+            <span v-if="replaying">重看本步 · </span
+            ><StepReason
+              v-if="!practicing"
+              :frame="step"
+              :text="step.explanation"
+              :action="step.action.kind"
+            /><template v-else>{{ step.explanation }}</template>
           </p>
           <BfsNodeState v-if="isNarrow && pane === 'state'" :step="step" :nodes="input.nodes" />
           <p v-if="!isNarrow && (queueDiff || replaying)" class="queue-diff">
@@ -841,7 +848,14 @@ onUnmounted(() => {
             :force-open="isNarrow && pane === 'code'"
             @inspect="stop"
           >
-            <p id="step-explanation" class="step-explanation">{{ step.explanation }}</p>
+            <p id="step-explanation" class="step-explanation">
+              <StepReason
+                v-if="!practicing"
+                :frame="step"
+                :text="step.explanation"
+                :action="step.action.kind"
+              /><template v-else>{{ step.explanation }}</template>
+            </p>
             <BfsNodeState v-if="!isNarrow" :step="step" :nodes="input.nodes" />
             <p v-if="!showQueue && (queueDiff || replaying)" class="queue-diff">
               <span v-if="replaying">重看本步 · </span

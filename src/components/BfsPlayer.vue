@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { Settings } from 'lucide-vue-next'
+import DetailPreference from './DetailPreference.vue'
 import StepSlider from './StepSlider.vue'
 
 const props = defineProps<{
@@ -163,6 +164,7 @@ function useShortcuts(event: KeyboardEvent) {
             />
             {{ systemReducedMotion ? '减少动画（系统设置）' : '减少动画' }}
           </label>
+          <DetailPreference />
           <button type="button" :disabled="cursor === 0 && !playing" @click="emit('jump', 0)">
             回到初始状态
           </button>
