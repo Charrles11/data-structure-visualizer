@@ -18,7 +18,6 @@ const highlights = computed(() =>
 )
 const preview = computed(() => highlights.value.map((v) => v.k + '=' + v.v).join(' · '))
 const root = ref(null)
-const extraRow = ref(false)
 const hasMore = ref(false)
 const atBottom = ref(false)
 const change = computed(() =>
@@ -29,7 +28,6 @@ watch(
   () => {
     key.value = ''
     expanded.value = false
-    extraRow.value = false
     hasMore.value = false
     atBottom.value = false
   },
@@ -46,28 +44,12 @@ function onScroll() {
 function syncSpace() {
   const el = root.value
   if (!el || !props.narrow || !expanded.value) {
-    extraRow.value = false
     hasMore.value = false
     atBottom.value = false
     return
   }
-  const baseCap = Math.max(46, Math.round(window.innerHeight * 0.15))
-  const needed = el.scrollHeight - baseCap
-  const pane = el.closest('.wb__pane')
-  const step = pane?.querySelector('.wb__step')
-  let allowExtra = false
-  if (needed > 2 && pane && step && window.innerHeight > 460) {
-    const paneRect = pane.getBoundingClientRect()
-    const stepRect = step.getBoundingClientRect()
-    const currentExtra = extraRow.value ? Math.max(0, el.clientHeight - baseCap) : 0
-    const stepRoom = paneRect.bottom - stepRect.bottom + currentExtra
-    const wantAdd = Math.min(needed + 2, 40)
-    allowExtra = stepRoom >= wantAdd + 4
-  }
-  if (extraRow.value !== allowExtra) {
-    extraRow.value = allowExtra
-    return
-  }
+  // 代码页会隐藏画布，不能按隐藏后的零尺寸折叠变量区。
+  if (!el.clientHeight) return
   const overflow = el.scrollHeight - el.clientHeight
   hasMore.value = overflow > 2
   atBottom.value = overflow - el.scrollTop <= 2
@@ -82,7 +64,7 @@ function scrollMore() {
   el.scrollTo({ top: nextTop, behavior: props.reduced ? 'auto' : 'smooth' })
   onScroll()
 }
-watch([list, expanded, key, () => props.narrow, () => player.cursor, extraRow], syncSpace, {
+watch([list, expanded, key, () => props.narrow, () => player.cursor], syncSpace, {
   flush: 'post',
 })
 watch(
@@ -104,7 +86,7 @@ watch(
     v-if="list.length"
     ref="root"
     class="values"
-    :class="{ still: props.reduced, 'values--roomy': extraRow }"
+    :class="{ still: props.reduced, 'values--roomy': expanded }"
     aria-label="变量变化"
     @scroll.passive="onScroll"
   >
@@ -213,9 +195,7 @@ watch(
     font-size: 12px;
     max-height: max(46px, 15dvh);
   }
-  .values.values--roomy {
-    max-height: max(84px, calc(15dvh + 40px));
-  }
+
   .values button {
     min-height: 32px;
     padding: 3px 8px;
@@ -229,6 +209,12 @@ watch(
   .values .values__more.is-hidden {
     visibility: hidden;
     pointer-events: none;
+  }
+}
+/* 展开高度只取决于视口，避免溢出提示、换行和高度相互触发重排。 */
+@media (max-width: 900px) and (min-height: 620px) {
+  .values.values--roomy {
+    max-height: calc(15dvh + 40px);
   }
 }
 @media (max-width: 900px) and (max-height: 460px) {

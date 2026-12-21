@@ -495,6 +495,12 @@ test('expression evaluation aligns input, reductions and return on both layouts'
   page,
   isMobile,
 }) => {
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  page.on('console', (message) => {
+    if (message.type() === 'error' && !message.location().url.endsWith('/favicon.ico'))
+      errors.push(message.text())
+  })
   await page.goto('/algorithms/stack/stack-expression')
   const { step, tab, code } = lesson(page, isMobile)
   const values = page.locator('.values')
@@ -537,6 +543,7 @@ test('expression evaluation aligns input, reductions and return on both layouts'
   ]) {
     for (let j = 0; j < steps; j += 1) await step()
     await value('i（下标）', pointer)
+    await expect(page.locator('.wb__desc')).toContainText(operation)
     await value('计算', operation)
     await value('归约', description)
     await checkCode('Push(OPND, Operate(a, theta, b))')
@@ -545,4 +552,5 @@ test('expression evaluation aligns input, reductions and return on both layouts'
   await step()
   await value('结果', '9')
   await checkCode('return GetTop(OPND)')
+  expect(errors).toEqual([])
 })
