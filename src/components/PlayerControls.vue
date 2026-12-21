@@ -522,16 +522,18 @@ function onSeek(e) {
   }
 }
 
-@media (max-width: 900px) and (max-height: 460px) {
+/* 短屏仅在两组控件能并排时使用单行，窄窗口保留上方的双行布局。 */
+@media (min-width: 480px) and (max-width: 900px) and (max-height: 460px) {
   .pl--docked {
-    flex-wrap: nowrap;
-    /* 横屏保留 44px 触控高度，给画布留出完整的一行。 */
+    justify-content: center;
     padding: 2px 10px;
     gap: 8px;
   }
+  .pl--docked .pl__btns {
+    width: auto;
+  }
   .pl--docked .pl__timeline {
-    flex: 1 1 200px;
-    min-width: 190px;
+    flex: 1 1 256px;
     gap: 4px;
   }
   .pl--docked .pl__timeline input {

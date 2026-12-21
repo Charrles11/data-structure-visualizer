@@ -39,3 +39,50 @@ test('编辑器分段拖动跨过两位数再拖回，轨道不移位，预览�
   await expect(count).toHaveText('65 / 81')
   expect(await track()).toEqual(initial)
 })
+
+for (const editor of [true, false]) {
+  test(
+    (editor ? '804 帧编辑器' : '堆排序工作台') + ' 短屏切换后轨道稳定且按钮可用',
+    async ({ page }) => {
+      await page.goto(editor ? '/editor' : '/algorithms/sort/heap-sort')
+      if (editor) {
+        await page
+          .getByRole('textbox', { name: '代码编辑器' })
+          .fill('let a=[0,1];\nfor(let i=0;i<400;i++){a[i%2]=i}')
+        await page.getByRole('button', { name: '运行代码', exact: true }).click()
+      }
+      const bar = page.locator('.pl--docked')
+      const slider = bar.locator('input[type=range]')
+      const count = bar.locator('output')
+      const total = editor ? 804 : 33
+      const boundary = editor ? 100 : 10
+      await expect(count).toHaveText('1 / ' + total)
+      await page.evaluate(() => globalThis.document.fonts.ready.then(() => true))
+      for (const [width, height] of [
+        [320, 568],
+        [480, 360],
+        [560, 350],
+        [568, 320],
+        [360, 640],
+      ]) {
+        await page.setViewportSize({ width, height })
+        await expect(bar.getByLabel('设置', { exact: true })).toBeInViewport({ ratio: 1 })
+        if (!editor)
+          await expect(bar.getByRole('button', { name: '重看本步' })).toBeInViewport({ ratio: 1 })
+        await slider.evaluate((el, index) => {
+          el.value = String(index)
+          el.dispatchEvent(new globalThis.Event('change', { bubbles: true }))
+        }, boundary - 2)
+        await expect(count).toHaveText(boundary - 1 + ' / ' + total)
+        const initial = await slider.boundingBox()
+        expect(initial.width).toBeGreaterThan(72)
+        const next = bar.getByRole('button', { name: '下一步', exact: true })
+        await expect(next).toBeInViewport({ ratio: 1 })
+        await next.click()
+        await expect(count).toHaveText(boundary + ' / ' + total)
+        expect(await slider.boundingBox()).toEqual(initial)
+        expect(await bar.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+      }
+    },
+  )
+}
