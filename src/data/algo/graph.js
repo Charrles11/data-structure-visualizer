@@ -154,6 +154,7 @@ function buildAdjLink() {
     kind: 'graph',
     directed: false,
     nodes: G6.nodes,
+    layout: 'adjacency',
     current,
     scanning: neighbor ? [neighbor] : [],
     edges: edges.map(([u, v, w]) => ({

@@ -152,7 +152,7 @@ function buildLinkStack(vals, headNode) {
     const id = nextId++
     if (headNode) {
       const n = { id, val: v, head: false, next: nodes[0].next }
-      nodes.push(n)
+      nodes.splice(1, 0, n)
       const oldHeadNext = nodes[0].next
       nodes[0].next = id
       r.add(

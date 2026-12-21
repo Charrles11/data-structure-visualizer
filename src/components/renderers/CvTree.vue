@@ -38,7 +38,8 @@ const props = defineProps({
 const VB_W = 1000
 const VB_H = 540
 const focusTree = computed(() => props.state?.traversal || props.state?.avl)
-const R = computed(() => (focusTree.value ? (props.mobile ? 40 : 28) : 22))
+const smallTree = computed(() => props.mobile && !focusTree.value)
+const R = computed(() => (focusTree.value ? (props.mobile ? 40 : 28) : smallTree.value ? 44 : 22))
 
 const nodes = computed(() => props.state?.nodes || [])
 const { nodeProps, incident } = useNodeSelection(nodes, emit, props)
@@ -212,17 +213,31 @@ const traversalLabel = computed(() => {
   if (s.traversal === 'level') return (s.queue.includes(s.active) ? '入队 ' : '出队 ') + s.active
   return '经过 ' + s.active + ' · 检查孩子'
 })
+// 长整数保留完整数值，按节点实际宽度扩展可滑动画布。
+const cellWidth = computed(() => {
+  if (!smallTree.value) return 46
+  const digits = Math.max(
+    2,
+    ...nodes.value.flatMap((n) => (n.keys ?? [n.val]).map((v) => String(v).length)),
+  )
+  return digits * 29 + 16
+})
+const stretch = computed(() => (smallTree.value ? cellWidth.value / 74 : 1))
 const items = computed(() =>
   nodes.value.map((n) => {
     const p = pos.value.get(n.id) || { x: VB_W / 2, y: VB_H / 2 }
     const keys = Array.isArray(n.keys) ? n.keys : null
-    const w = keys ? Math.max(56, keys.length * 46) : R.value * 2
+    const w = keys ? Math.max(56, keys.length * cellWidth.value) : R.value * 2
     return {
       ...n,
       keys,
       w,
-      h: 40,
-      cx: p.x,
+      h: smallTree.value ? 68 : 40,
+      cx: p.x * stretch.value,
+      shapeTransform:
+        stretch.value > 1
+          ? `translate(${p.x * stretch.value} 0) scale(${stretch.value} 1) translate(${-p.x * stretch.value} 0)`
+          : undefined,
       cy: p.y,
       on: n.id === (props.state?.traversal ? props.state.visitId : props.state?.active),
       passing: !!props.state?.traversal && n.id === props.state.active && !props.state.visitId,
@@ -332,8 +347,9 @@ const hints = computed(() => {
   <svg
     v-if="items.length || state?.note"
     class="cv"
-    :class="{ 'cv--focus': focusTree, 'cv--avl': state?.avl }"
-    :viewBox="`0 0 ${VB_W} ${VB_H}`"
+    :class="{ 'cv--focus': focusTree, 'cv--avl': state?.avl, 'small-tree': smallTree }"
+    :style="smallTree ? { minWidth: 264 * stretch + 'px' } : null"
+    :viewBox="smallTree ? `0 -46 ${VB_W * stretch} 586` : `0 0 ${VB_W} ${VB_H}`"
     preserveAspectRatio="xMidYMid meet"
   >
     <defs>
@@ -350,7 +366,7 @@ const hints = computed(() => {
       </marker>
     </defs>
 
-    <text v-if="state?.note" :x="VB_W / 2" y="42" class="cv__note">
+    <text v-if="state?.note" :x="(VB_W * stretch) / 2" :y="smallTree ? 3 : 42" class="cv__note">
       {{ adjustment ? rotationNote : state.note }}
     </text>
 
@@ -393,6 +409,7 @@ const hints = computed(() => {
     <g
       v-for="n in items"
       :key="n.id"
+      :data-follow="smallTree && n.on ? '' : null"
       :data-avl-id="state.avl ? n.id : undefined"
       v-bind="treeButton(n)"
     >
@@ -468,6 +485,7 @@ const hints = computed(() => {
       <!-- 普通二叉树节点 -->
       <template v-else>
         <circle
+          :transform="n.shapeTransform"
           v-if="n.on && (n.tone === 'black' || n.tone === 'red')"
           :cx="n.cx"
           :cy="n.cy"
@@ -478,6 +496,7 @@ const hints = computed(() => {
           stroke-width="3"
         />
         <circle
+          :transform="n.shapeTransform"
           :cx="n.cx"
           :cy="n.cy"
           :r="R"
@@ -491,7 +510,7 @@ const hints = computed(() => {
           :x="n.cx"
           :y="n.cy + 6"
           class="cv__val"
-          :style="String(n.val).length > 2 ? { fontSize: '15px' } : null"
+          :style="!smallTree && String(n.val).length > 2 ? { fontSize: '15px' } : null"
         >
           {{ n.val }}
         </text>
@@ -748,5 +767,17 @@ const hints = computed(() => {
     stroke: var(--am-bg);
     stroke-width: 6;
   }
+}
+.small-tree {
+  min-width: 264px;
+  min-height: 155px;
+  flex-shrink: 0;
+}
+.small-tree .cv__val {
+  font-size: 46px;
+  transform: translateY(6px);
+}
+.small-tree :is(.cv__hint, .cv__note) {
+  font-size: 38px;
 }
 </style>

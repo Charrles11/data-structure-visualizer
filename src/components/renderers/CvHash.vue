@@ -15,11 +15,12 @@
 import { computed } from 'vue'
 
 const props = defineProps({
+  mobile: Boolean,
   state: { type: Object, default: null },
   empty: { type: Boolean, default: false },
 })
 
-const VB_W = 1000
+const VB_W = computed(() => (props.mobile ? (mode.value === 'chain' ? 580 : 620) : 1000))
 const VB_H = 540
 
 const mode = computed(() => props.state?.mode || 'chain')
@@ -48,10 +49,13 @@ const rows = computed(() =>
   <svg
     v-if="buckets.length || slots.length"
     class="cv"
-    :viewBox="`0 0 ${VB_W} ${VB_H}`"
+    :class="{ small: mobile, chain: mode === 'chain' }"
+    :viewBox="`${mobile ? 40 : 0} 0 ${VB_W} ${mobile ? (mode === 'chain' ? 450 : 322) : VB_H}`"
     preserveAspectRatio="xMidYMid meet"
   >
-    <text v-if="state?.note" :x="VB_W / 2" y="44" class="cv__note">{{ state.note }}</text>
+    <text v-if="state?.note" :x="VB_W / 2 + (mobile ? 40 : 0)" y="44" class="cv__note">
+      {{ state.note }}
+    </text>
 
     <!-- 拉链法 -->
     <template v-if="mode === 'chain'">
@@ -115,7 +119,9 @@ const rows = computed(() =>
         <text :x="92 + k * 74" y="200" class="cv__slotVal">{{ s.v === '' ? '—' : s.v }}</text>
         <text :x="92 + k * 74" y="246" class="cv__idx">{{ k }}</text>
       </g>
-      <text :x="VB_W / 2" y="300" class="cv__hint">线性探测：(H(key) + i) % m</text>
+      <text :x="VB_W / 2 + (mobile ? 40 : 0)" y="300" class="cv__hint">
+        线性探测：(H(key) + i) % m
+      </text>
     </template>
   </svg>
 
@@ -242,5 +248,29 @@ const rows = computed(() =>
   height: 100%;
   font-size: 14px;
   color: var(--cv-ink-60);
+}
+.cv.small {
+  flex-shrink: 0;
+  min-width: 264px;
+  min-height: 139px;
+}
+.cv.small.chain {
+  min-height: 205px;
+}
+.cv.small text {
+  font-size: 24px;
+}
+.cv.small :is(.cv__slotVal, .cv__nodeVal, .cv__bucketVal) {
+  font-size: 28px;
+  transform: translateY(3px);
+}
+.cv.small .cv__arrow {
+  font-size: 23px;
+}
+.small :is(.cv__idx, .cv__nil) {
+  fill: var(--cv-ink-75);
+}
+.small .cv__hint {
+  fill: var(--cv-ink-82);
 }
 </style>

@@ -35,6 +35,7 @@ const readable = computed(
 )
 // Prim 与 Kruskal 共用固定图。把 C 放在环内，十条边无需交叉。
 const mst = computed(() => props.mobile && props.state?.layout === 'mst')
+const phone = computed(() => props.mobile && !compact.value && !mst.value)
 const mstPositions = {
   A: { x: 38, y: 155 },
   B: { x: 167, y: 76 },
@@ -43,9 +44,11 @@ const mstPositions = {
   E: { x: 372, y: 76 },
   F: { x: 472, y: 240 },
 }
-const VB_W = computed(() => (mst.value || compact.value ? 520 : 1000))
-const VB_H = computed(() => (mst.value ? 300 : readable.value ? 188 : compact.value ? 310 : 520))
-const R = computed(() => (mst.value ? 28 : compact.value ? 23 : 22))
+const VB_W = computed(() => (phone.value || mst.value || compact.value ? 520 : 1000))
+const VB_H = computed(() =>
+  phone.value ? 360 : mst.value ? 300 : readable.value ? 188 : compact.value ? 310 : 520,
+)
+const R = computed(() => (phone.value ? 25 : mst.value ? 28 : compact.value ? 23 : 22))
 const padX = computed(() => (compact.value ? 43 : 90))
 const padTop = computed(() => (readable.value ? 22 : compact.value ? 34 : 70))
 const padBottom = computed(() => (readable.value ? 22 : compact.value ? 44 : 100))
@@ -56,6 +59,14 @@ const pos = computed(() => {
   const m = new Map()
   nodes.value.forEach((n) => {
     if (mst.value) return m.set(n.id, mstPositions[n.id])
+    if (phone.value) {
+      // 与 Prim 共用同一带权图时沿用相同的平面布局。
+      if (props.state.layout === 'distance') {
+        const pos = mstPositions[n.id]
+        return m.set(n.id, { x: pos.x, y: pos.y * 0.91 })
+      }
+      return m.set(n.id, { x: 12 + n.x * 535, y: 53 + n.y * 228 })
+    }
     m.set(n.id, {
       x: padX.value + (n.x ?? 0.5) * (VB_W.value - 2 * padX.value),
       y: padTop.value + (n.y ?? 0.5) * (VB_H.value - padTop.value - padBottom.value),
@@ -104,7 +115,7 @@ const edges = computed(() =>
         x2: b.cx - ux * (R.value + 2),
         y2: b.cy - uy * (R.value + 2),
         mx: (a.cx + b.cx) / 2,
-        my: (a.cy + b.cy) / 2 + (mst.value ? 8 : -8),
+        my: (a.cy + b.cy) / 2 + (mst.value || phone.value ? 8 : -8),
         cls: e.state || (e.inTree ? 'tree' : ''),
         w: e.w,
         directed: Boolean(props.state?.directed),
@@ -145,9 +156,27 @@ useTeachingMotion(props, ({ edge }, animate) => {
 const labels = computed(() => {
   const list = props.state?.labels || []
   return list
-    .map((l) => {
+    .map((l, i) => {
       const n = byId.value.get(l.id)
       if (!n) return null
+      // 邻接表较长，分两行排列。其他算法将每个顶点与对应数值排成一列。
+      if (phone.value) {
+        if (props.state.layout === 'adjacency')
+          return {
+            ...l,
+            x: 41 + (i % 3) * 172,
+            y: 307 + Math.floor(i / 3) * 40,
+            titleX: 10 + (i % 3) * 172,
+            titleY: 307 + Math.floor(i / 3) * 40,
+          }
+        return {
+          ...l,
+          x: ((i + 0.5) * 520) / list.length,
+          y: bar.value ? 300 : 343,
+          titleX: ((i + 0.5) * 520) / list.length,
+          titleY: bar.value ? 273 : 311,
+        }
+      }
       if (readable.value)
         return { ...l, x: n.cx + (n.cx > 400 ? -76 : 26), y: n.cy + (n.cy < 60 ? 6 : -16) }
       return { ...l, x: n.cx + 30, y: n.cy - 24 }
@@ -168,7 +197,7 @@ const bar = computed(() => {
   <svg
     v-if="items.length"
     class="cv"
-    :class="{ readable, mst }"
+    :class="{ readable, mst, phone }"
     :viewBox="`0 0 ${VB_W} ${VB_H}`"
     preserveAspectRatio="xMidYMid meet"
   >
@@ -256,7 +285,7 @@ const bar = computed(() => {
       />
       <text
         :x="n.cx"
-        :y="n.cy + (mst ? 9 : 6)"
+        :y="n.cy + (phone || mst ? 9 : 6)"
         class="cv__val"
         :class="{ 'is-long': compact && n.id.length > 4 }"
       >
@@ -265,25 +294,45 @@ const bar = computed(() => {
     </g>
 
     <g pointer-events="none" v-for="(l, k) in labels" :key="'l' + k">
+      <text
+        v-if="phone"
+        :x="l.titleX"
+        :y="l.titleY"
+        class="legend-id"
+        :text-anchor="state.layout === 'adjacency' ? 'start' : 'middle'"
+      >
+        {{ l.id }}
+      </text>
       <rect
         v-if="change?.edge?.updated && change.edge.to === l.id"
         class="distance-update"
-        :x="l.x - 5"
+        :x="phone ? l.x - 24 : l.x - 5"
         :y="l.y - 20"
-        :width="l.text.length * 12 + 12"
+        :width="phone ? 48 : l.text.length * 12 + 12"
         height="27"
         rx="5"
         fill="var(--cv-fill-10)"
         stroke="var(--cv-cyan)"
         stroke-width="2"
       />
-      <text :x="l.x" :y="l.y" class="cv__label" :class="`tone-${l.tone || 'gold'}`">
+      <text
+        :x="l.x"
+        :y="l.y"
+        class="cv__label"
+        :text-anchor="phone && state.layout !== 'adjacency' ? 'middle' : 'start'"
+        :class="`tone-${l.tone || 'gold'}`"
+      >
         {{ l.text }}
       </text>
     </g>
 
     <!-- 队列 / 栈条 -->
-    <g v-if="bar" :transform="`translate(${VB_W / 2 - 160}, ${VB_H - 62})`">
+    <g
+      v-if="bar"
+      :transform="
+        phone ? 'translate(36 310) scale(1.4)' : `translate(${VB_W / 2 - 160}, ${VB_H - 62})`
+      "
+    >
       <rect x="0" y="0" width="320" height="34" rx="4" class="cv__barBox" />
       <text x="10" y="22" class="cv__barTitle">{{ bar.title }}</text>
       <g v-for="(v, k) in bar.list" :key="k">
@@ -493,5 +542,35 @@ const bar = computed(() => {
 }
 .mst .cv__edge:is(.is-tree, .is-hot) {
   stroke-width: 5;
+}
+.phone {
+  min-width: 260px;
+  min-height: 180px;
+  flex-shrink: 0;
+}
+.phone .cv__val {
+  font-size: 26px;
+}
+.phone .cv__edge {
+  stroke-width: 3;
+}
+.phone .cv__edge:is(.is-tree, .is-hot) {
+  stroke-width: 5;
+}
+.phone :is(.cv__label, .cv__w, .cv__note, .legend-id) {
+  font-size: 21px;
+}
+.phone .legend-id {
+  fill: var(--cv-ink-82);
+  font-weight: 700;
+}
+.phone .cv__w {
+  paint-order: stroke;
+  stroke: var(--am-bg);
+  stroke-width: 8;
+  stroke-linejoin: round;
+}
+.phone :is(.cv__barTitle, .cv__barVal) {
+  font-size: 16px;
 }
 </style>

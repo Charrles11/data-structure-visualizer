@@ -1909,4 +1909,13 @@ onBeforeUnmount(() => {
     min-height: 232px;
   }
 }
+@media (max-width: 900px) {
+  /* 给图例与最后一排节点留出空间，避免在画布内部再纵向滚动。 */
+  .wb__canvas:has(.phone, .small-tree, .compact, .naive, .expression) {
+    min-height: 184px;
+  }
+  .wb__canvas:has(.small.chain) {
+    min-height: 208px;
+  }
+}
 </style>
