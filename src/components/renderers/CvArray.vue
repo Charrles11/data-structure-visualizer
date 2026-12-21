@@ -45,14 +45,9 @@ const readable = computed(
 const bounds = computed(() => {
   if (!readable.value) return '0 0 ' + VB_W.value + ' ' + VB_H
   const width = layout.value.slot * layout.value.n + 30
-  return (
-    (VB_W.value - width) / 2 +
-    ' ' +
-    (bars.value ? '200 ' : '135 ') +
-    width +
-    ' ' +
-    (bars.value ? 350 : 310)
-  )
+  const y = bars.value ? 130 : 96
+  const height = bars.value ? 550 - y : 445 - y
+  return `${(VB_W.value - width) / 2} ${y} ${width} ${height}`
 })
 
 const arr = computed(() => (props.state?.arr ? props.state.arr : []))
@@ -65,6 +60,7 @@ const VB_W = computed(() =>
 const repeated = computed(() => {
   const seen = new Set(),
     duplicates = new Set()
+  if (props.state?.held) seen.add(props.state.held.value)
   arr.value.forEach((v, i) => {
     if (props.state?.elementIds?.[i] == null) return
     if (seen.has(v)) duplicates.add(v)
@@ -176,40 +172,79 @@ function barHeight(cell) {
   )
 }
 
-watch(
-  () => props.motion,
-  (motion, _previous, onCleanup) => {
-    if (!motion || !itemLayer.value) return
-    const moves = props.change?.moves ?? []
-    const elements = new Map(
-      [...itemLayer.value.querySelectorAll('[data-sort-item]')].map((element) => [
-        element.dataset.sortItem,
-        element,
-      ]),
-    )
-    const animations = []
-
-    for (const move of moves) {
-      const node = elements.get(String(move.id))
-      if (!node?.animate) continue
-      const offset = (move.from - move.to) * layout.value.slot
-      const height = Math.min(66, 30 + Math.abs(offset) * 0.08)
-      const lift = offset < 0 ? -height : height * 0.55
-      animations.push(
-        node.animate(
-          [
-            { transform: `translateX(${offset}px)` },
-            { transform: `translate(${offset * 0.8}px, ${lift * 0.7}px)`, offset: 0.25 },
-            { transform: `translate(${offset / 2}px, ${lift}px)`, offset: 0.5 },
-            { transform: `translate(${offset * 0.2}px, ${lift * 0.7}px)`, offset: 0.75 },
-            { transform: 'translate(0)' },
-          ],
-          { duration: motion.duration, easing: 'ease-in-out' },
-        ),
-      )
+// 先分开再横移。回退时按同一身份走原路，两个柱子采用相同比例，避免大小关系颠倒。
+function planMoves(elements, moves, reverse) {
+  const top = readable.value ? (bars.value ? 134 : 100) : 78
+  const lane = ((bars.value ? 396 : 370) - top) / 2
+  let scale = 1
+  const plans = []
+  for (const move of moves) {
+    const node = elements.get(String(move.id))
+    if (!node?.animate) continue
+    const dx = (move.from - move.to) * layout.value.slot
+    const upper = reverse ? dx > 0 : dx < 0
+    const box = node.getBBox()
+    const bar = node.querySelector('.cv__bar')
+    const height = bar?.getBBox().height ?? 0
+    if (height) {
+      const labels = box.height - height
+      scale = Math.min(scale, Math.max(2, lane - labels - 10) / height)
     }
+    plans.push({ node, bar, box, height, dx, center: top + lane * (upper ? 0.5 : 1.5) })
+  }
+  return { plans, scale }
+}
 
-    onCleanup(() => animations.forEach((animation) => animation.cancel()))
+function animateMove({ node, bar, box, height, dx, center }, scale, motion, animations) {
+  const options = { duration: motion.duration, easing: 'ease-in-out' }
+  if (bar && scale < 1) {
+    const compact = `scaleY(${scale})`
+    animations.push(
+      bar.animate(
+        [
+          { transform: 'scaleY(1)' },
+          { transform: compact, offset: 0.22 },
+          { transform: compact, offset: 0.78 },
+          { transform: 'scaleY(1)' },
+        ],
+        options,
+      ),
+    )
+  }
+  const dy = center - (box.y + (box.height - height * (1 - scale)) / 2)
+  const animation = node.animate(
+    [
+      { transform: `translate(${dx}px, 0px)` },
+      { transform: `translate(${dx}px, ${dy}px)`, offset: 0.22 },
+      { transform: `translate(0px, ${dy}px)`, offset: 0.78 },
+      { transform: 'translate(0px, 0px)' },
+    ],
+    options,
+  )
+  animations.push(animation)
+  node.setAttribute('data-travelling', '')
+  animation.onfinish = () => node.removeAttribute('data-travelling')
+}
+
+watch(
+  [() => props.motion, () => props.state],
+  ([motion], [previous], onCleanup) => {
+    const moves = motion?.moves ?? props.change?.moves
+    const layer = itemLayer.value
+    if (!motion || motion === previous || !layer || !moves?.length) return
+    const elements = new Map(
+      [...layer.querySelectorAll('[data-sort-item]')].map((el) => [el.dataset.sortItem, el]),
+    )
+    const { plans, scale } = planMoves(elements, moves, motion.reverse)
+    const animations = []
+    for (const plan of plans) animateMove(plan, scale, motion, animations)
+    onCleanup(() => {
+      for (const animation of animations) {
+        animation.onfinish = null
+        animation.effect.target.removeAttribute('data-travelling')
+        animation.cancel()
+      }
+    })
   },
   { flush: 'post' },
 )
@@ -283,7 +318,7 @@ const frame = computed(() => {
         <text
           v-if="origin(c)"
           :x="c.cx"
-          :y="c.baseY - barHeight(c) - (readable || wide || prediction ? 54 : 32)"
+          :y="c.baseY - barHeight(c) - (readable || wide || prediction || mobile ? 54 : 32)"
           class="cv__origin"
         >
           {{ origin(c) }}
@@ -366,6 +401,9 @@ const frame = computed(() => {
             'is-moved': c.moving,
           }"
         />
+        <text v-if="origin(c)" :x="c.cx" :y="c.baseY - c.boxH / 2 - 12" class="cv__origin">
+          {{ origin(c) }}
+        </text>
         <text v-if="!c.blank" :x="c.cx" :y="c.baseY + 8" class="cv__val">
           {{ c.v }}
         </text>
@@ -424,6 +462,9 @@ const frame = computed(() => {
     <!-- 幽灵值（枢轴暂存等） -->
     <g v-if="state?.ghostText">
       <rect x="60" y="80" width="150" height="34" rx="4" class="cv__ghostBox" />
+      <text v-if="state.held && repeated.has(state.held.value)" x="251" y="103" class="cv__origin">
+        原{{ state.held.id }}
+      </text>
       <text x="135" y="102" class="cv__ghostText">{{ state.ghostText }}</text>
     </g>
     <g v-if="interactive" class="slots">
@@ -495,6 +536,11 @@ const frame = computed(() => {
   opacity: 0.45;
 }
 
+/* 远距离交叉时透出后方移动的元素，静止项仍留在各自槽位。 */
+g:has(> [data-travelling]) > [data-sort-item]:not([data-travelling]) {
+  opacity: 0.32;
+}
+
 .cv__cell {
   fill: var(--cv-fill-09);
   stroke: var(--cv-ink-55);
@@ -554,6 +600,8 @@ const frame = computed(() => {
 }
 
 .cv__bar {
+  transform-box: fill-box;
+  transform-origin: center top;
   fill: var(--cv-bar);
   transition: fill 0.22s ease;
 }
@@ -689,6 +737,7 @@ const frame = computed(() => {
   transform: translateY(9px);
 }
 @media (max-width: 900px) {
+  .cv:has([data-sort-item]) .cv__barnum,
   .cv--wide .cv__barnum,
   .cv--wide .cv__val {
     font-size: 36px;

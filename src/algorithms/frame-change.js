@@ -60,8 +60,14 @@ function sortedArrayChange(before, after) {
   if (!moves.length) return null
   const [first, second] = moves
   const swap = moves.length === 2 && first.from === second.to && first.to === second.from
+  const label = ({ id, value }) =>
+    after.arr.some(
+      (v, i) => v === value && after.elementIds[i] != null && after.elementIds[i] !== id,
+    )
+      ? `${value}（原${String(id).replace(/^e/, '')}）`
+      : value
   const text = swap
-    ? `交换 A[${first.to}] 与 A[${second.to}]：${second.value} ↔ ${first.value}`
+    ? `交换 A[${first.to}] 与 A[${second.to}]：${label(second)} ↔ ${label(first)}`
     : moves.map(({ value, from, to }) => `${value}：A[${from}] → A[${to}]`).join('；')
   return { moves, text }
 }

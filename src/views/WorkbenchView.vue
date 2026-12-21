@@ -702,12 +702,21 @@ const showReplay = computed(
     kind.value === 'linked' ||
     !!player.canvasState?.elementIds,
 )
+// Only a deliberate step back retraces a move. Seeking and previews stay static.
+const reverseRequest = shallowRef(null)
+player.$onAction(({ name }) => {
+  if (name === 'setSpeed' || name === 'tick') return
+  reverseRequest.value = null
+  if (name !== 'stepBack' || !player.canvasState?.elementIds || player.atStart) return
+  const reverse = describeFrameChange(player.canvasState, player.frames[player.cursor - 1].state)
+  if (reverse?.moves) reverseRequest.value = { reverse }
+})
 const motion = shallowRef(null)
 let lastRequestAt = -Infinity
 let motionEndsAt = 0
 
 watch(
-  [() => player.motionRequest, visibleCanvas, reducedMotion, previewing],
+  [() => reverseRequest.value ?? player.motionRequest, visibleCanvas, reducedMotion, previewing],
   ([request, visible, reduced], [previous]) => {
     const now = performance.now()
     const skipMotion = now < motionEndsAt || now - lastRequestAt < 180
@@ -715,13 +724,21 @@ watch(
     motionEndsAt = 0
     if (previewing.value || !request || request === previous) return
     lastRequestAt = now
-    if (!visible || reduced || !change.value || (skipMotion && !request.replay)) return
+    const transition = request.reverse ?? change.value
+    if (!visible || reduced || !transition || (skipMotion && !request.replay)) return
     const duration =
-      (player.canvasState?.rotation ? 610 : motionLessons.has(player.algoKey) ? 480 : 340) /
-      player.speed
+      (player.canvasState?.rotation
+        ? 610
+        : transition.moves
+          ? 560
+          : motionLessons.has(player.algoKey)
+            ? 480
+            : 340) / player.speed
     motionEndsAt = now + duration
     motion.value = {
       duration,
+      reverse: !!request.reverse,
+      moves: transition.moves,
       stagedId:
         player.algoKey === 'linked-list-insert'
           ? player.frames[player.cursor - 1]?.state.newId

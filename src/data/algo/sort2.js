@@ -321,6 +321,7 @@ function buildHeapSort(vals) {
           highlight: [k, i],
           sorted,
           ghostText: `暂存值 ${temp}`,
+          held: { id: tempId, value: temp },
         }),
         [
           { k: '堆大小', v: String(size) },
