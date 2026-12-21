@@ -1,0 +1,136 @@
+/**
+ * 第三批教学修复 · 排序组（Issue #24 / 52 折半插入、53 希尔、55 首元素快排）
+ *
+ * 52 原失败：有序 1,2,3,4 折半比较 5 次却称「比直接插入少」（直接只要 3 次）；空区间显示「把 [1,0] 后移」。
+ * 53 原失败：第 12 帧只处理到组前缀 27,49 就宣称整组 27,49,76,65 有序。
+ * 55 原失败：push() 丢掉 vars，low/high/p 不显示；结束帧高亮取枢轴行；等值 2,2 描述与严格分区矛盾。
+ * 本脚本核对：比较次数结论按实测生成、无移动无反向区间、前缀有序、low/high/p 每帧可见、末帧不定位取枢轴、等值分区。
+ */
+import assert from 'node:assert/strict'
+import { createServer } from 'vite'
+
+const vite = await createServer({
+  server: { middlewareMode: true },
+  appType: 'custom',
+  logLevel: 'error',
+})
+const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
+let passed = 0
+
+// ---- 52 折半插入 ----
+const bin = buildSteps('binary-insert-sort', [1, 2, 3, 4]).frames
+const binEnd = bin.at(-1)
+assert.equal(binEnd.vars.find((v) => v.k === '折半比较').v, '5', '52 折半应实测 5 次比较')
+assert.equal(binEnd.vars.find((v) => v.k === '直接比较').v, '3', '52 直接插入对照应为 3 次')
+assert.match(binEnd.desc, /比直接插入的 3 次多/, '52 结论必须按实测：折半比直接多')
+assert(!/比直接插入少/.test(binEnd.desc), '52 不能再一概说「比直接插入少」')
+const moveFrames = bin.filter((f) => f.line + 1 === 13)
+for (const f of moveFrames) {
+  assert.match(f.desc, /无需移动|不用移/, '52 插入点在末尾不应显示反向区间后移')
+  assert(!/整体后移/.test(f.desc), '52 无移动时不该说「整体后移」')
+}
+// 逆序输入要保证结论随数据变化，不能写死
+const binDesc = buildSteps('binary-insert-sort', [4, 3, 2, 1]).frames.at(-1)
+assert.match(binDesc.desc, /折半查找共比较/, '52 结论随实测比较次数生成')
+// B 复核第 4 条：逆序 4,3,2,1 第 11 帧要说清「N 个元素各右移 1 格」，不能说「整体后移 N 格」
+const binMove11 = buildSteps('binary-insert-sort', [4, 3, 2, 1]).frames[10]
+assert.match(binMove11.desc, /3 个元素各右移 1 格/, '52 应区分位移(1 格)与移动次数(3 次)')
+assert.match(binMove11.desc, /合计移动 3 次/, '52 应给出合计移动次数')
+assert(!/整体后移 3 格/.test(binMove11.desc), '52 不能再写「整体后移 3 格」')
+passed += 1
+console.log('ok - 52 折半 5 次 vs 直接 3 次结论按实测、无反向区间')
+
+// ---- 53 希尔排序 ----
+const shell = buildSteps('shell-sort', [49, 38, 65, 97, 76, 13, 27, 49]).frames
+const frame12 = shell[11] // 原第 12 帧
+assert.match(frame12.desc, /已处理的前 2\/4 个 27, 49 有序/, '53 第 12 帧只能声明已处理前缀有序')
+assert(!/27, 49, 76, 65.*有序/.test(frame12.desc), '53 第 12 帧不能宣称整组有序')
+// 组内插入帧：未到组内总数时限定「已处理前缀」；到总数时必须改口「整组有序」
+const groupFrames = shell.filter((x) => x.line + 1 === 10)
+for (const f of groupFrames) {
+  assert(
+    f.vars.some((v) => v.k === '已处理'),
+    '53 组内帧应标注已处理数量',
+  )
+  const done = f.vars.find((v) => v.k === '已处理').v
+  const [a, b] = done.split('/').map(Number)
+  const conclusion = f.vars.find((v) => v.k === '结论')?.v
+  if (a < b) {
+    assert.match(f.desc, /已处理的前/, '53 未处理完应限定已处理前缀')
+    assert.equal(conclusion, '仅前缀有序', '53 未处理完结论应为仅前缀有序')
+    assert(!/全部处理完/.test(f.desc), '53 未处理完不能宣称整组做完')
+  } else {
+    assert.match(f.desc, /整组有序/, '53 处理到组内总数应改口整组有序')
+    assert.equal(conclusion, '整组有序', '53 整组完成结论应为整组有序')
+    assert(!/后面的还没处理/.test(f.desc), '53 整组完成后不能再提示后面没处理')
+  }
+}
+// B 复核第 5 条：2/2 与 4/4 帧的旧文案「后面的还没处理」必须消失
+assert(
+  shell.some((f) => /2\/2 个全部处理完.*整组有序/.test(f.desc)),
+  '53 2/2 帧应声明整组有序',
+)
+assert(
+  shell.some((f) => /4\/4 个全部处理完.*整组有序/.test(f.desc)),
+  '53 4/4 帧应声明整组有序',
+)
+passed += 1
+console.log('ok - 53 希尔前缀/整组结论按已处理数量生成，末帧不再误报')
+
+// ---- 55 首元素快排 ----
+const cases = [
+  [[2, 2], '等值'],
+  [[1, 2, 3, 4], '有序'],
+  [[4, 3, 2, 1], '逆序'],
+  [[5, 5, 5, 5], '全等'],
+  [[3, 1, 3, 2, 1], '重复值'],
+]
+for (const [vals, label] of cases) {
+  const frames = buildSteps('quick-sort', vals).frames
+  for (const f of frames) {
+    assert(
+      f.vars?.some((v) => v.k === 'low'),
+      `55 ${label} 每帧应显示 low`,
+    )
+    assert(
+      f.vars?.some((v) => v.k === 'high'),
+      `55 ${label} 每帧应显示 high`,
+    )
+    assert(
+      f.vars?.some((v) => v.k === 'p'),
+      `55 ${label} 每帧应显示 p`,
+    )
+  }
+  const end = frames.at(-1)
+  assert.notEqual(end.line + 1, 3, `55 ${label} 结束帧不应高亮取枢轴行 L3`)
+  assert.equal(end.line + 1, 11, `55 ${label} 结束帧应高亮 return low 行 L11`)
+  assert.deepEqual(
+    end.state.arr,
+    [...vals].sort((a, b) => a - b),
+    `55 ${label} 结果应有序`,
+  )
+}
+// 等值描述不能与「严格小于」矛盾
+const eq = buildSteps('quick-sort', [2, 2]).frames
+assert(
+  eq.some((f) => f.desc.includes('等值也留在')),
+  '55 等值分区说明应明确允许等值',
+)
+// B 复核第 6 条：2,2 末帧 low/high 应沿用末次划分相遇位置(0/0)，不再跳回 high=1
+const eqEnd = eq.at(-1)
+assert.equal(eqEnd.vars.find((v) => v.k === 'low').v, '0', '55 末帧 low 应为末次划分相遇位置 0')
+assert.equal(eqEnd.vars.find((v) => v.k === 'high').v, '0', '55 末帧 high 应为 0，不再跳成 n-1=1')
+assert.equal(eq.at(-2).vars.find((v) => v.k === 'high').v, '0', '55 归位帧 high 应为 0')
+passed += 1
+console.log('ok - 55 快排 low/high/p 每帧可见、末帧不取枢轴、有序/逆序/全等/重复值/等值')
+
+// Lomuto 课程不受影响
+const lomuto = buildSteps('quick-sort-lomuto', [7, 2, 6, 3, 5]).frames
+assert(lomuto.length > 0, 'Lomuto 课程应仍有帧')
+assert.deepEqual(lomuto.at(-1).state.arr, [2, 3, 5, 6, 7], 'Lomuto 课程末帧仍有序')
+assert.equal(lomuto.at(-1).action?.kind, 'done', 'Lomuto 课程结束动作保持')
+passed += 1
+console.log('ok - Lomuto 快排课程回归不受影响')
+
+await vite.close()
+console.log(`Verified round3 sorting: ${passed} cases passed.`)

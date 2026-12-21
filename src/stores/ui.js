@@ -1,15 +1,22 @@
+import { appStorage } from '../lib/appStorage.js'
 import { defineStore } from 'pinia'
 
 /* v2：之前默认浅色，手动切过 light 的浏览器里存着旧值，
  * 换 key 让所有人首次进入都落到深色，之后仍尊重手动切换。 */
 const KEY = 'tuzhan.theme.v2'
+const SIDEBAR_KEY = 'tuzhan.desktopSidebarOpen'
+const DETAILS_KEY = 'tuzhan.detailedSteps'
 const MOTION_KEY = 'tuzhan.reducedMotion'
 
 export const useUiStore = defineStore('ui', {
   state: () => ({
     theme: 'dark',
     sidebarOpen: false,
+    desktopSidebarOpen: true,
     catalogReturn: null,
+    editorExample: null,
+    returnToRetries: false,
+    detailedSteps: false,
     reduceMotion: false,
   }),
 
@@ -18,10 +25,17 @@ export const useUiStore = defineStore('ui', {
   },
   actions: {
     init() {
-      const saved = localStorage.getItem(KEY)
+      this.desktopSidebarOpen = appStorage.getItem(SIDEBAR_KEY) !== 'false'
+      const saved = appStorage.getItem(KEY)
       this.theme = saved === 'light' ? 'light' : 'dark'
-      this.reduceMotion = localStorage.getItem(MOTION_KEY) === 'true'
+      this.detailedSteps = appStorage.getItem(DETAILS_KEY) === 'true'
+      this.reduceMotion = appStorage.getItem(MOTION_KEY) === 'true'
       this.apply()
+    },
+
+    toggleDesktopSidebar() {
+      this.desktopSidebarOpen = !this.desktopSidebarOpen
+      appStorage.setItem(SIDEBAR_KEY, String(this.desktopSidebarOpen))
     },
 
     closeSidebar() {
@@ -30,13 +44,18 @@ export const useUiStore = defineStore('ui', {
 
     toggleTheme() {
       this.theme = this.theme === 'light' ? 'dark' : 'light'
-      localStorage.setItem(KEY, this.theme)
+      appStorage.setItem(KEY, this.theme)
       this.apply()
+    },
+
+    setDetailedSteps(enabled) {
+      this.detailedSteps = enabled
+      appStorage.setItem(DETAILS_KEY, String(enabled))
     },
 
     setReducedMotion(enabled) {
       this.reduceMotion = enabled
-      localStorage.setItem(MOTION_KEY, String(enabled))
+      appStorage.setItem(MOTION_KEY, String(enabled))
     },
 
     apply() {

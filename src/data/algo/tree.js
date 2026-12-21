@@ -13,72 +13,143 @@ const mkTree = (nodes, root, extra = {}) => ({
   ...extra,
 })
 
-/* ==================== 二叉树-链式存储（中序遍历） ==================== */
-const binaryCode = [
-  'typedef struct BiTNode {',
-  '    ElemType data;',
-  '    struct BiTNode *lchild, *rchild;',
-  '} BiTNode, *BiTree;',
-  '',
-  '// 中序遍历：左 → 根 → 右',
-  'void InOrder(BiTree T) {',
-  '    if (T == NULL) return;',
-  '    InOrder(T->lchild);     // ① 递归左子树',
-  '    visit(T);               // ② 访问根',
-  '    InOrder(T->rchild);     // ③ 递归右子树',
-  '}',
-]
-
-function buildBinaryTree() {
-  const r = recorder()
-  const nodes = [
-    { id: 1, val: 1, left: 2, right: 3 },
-    { id: 2, val: 2, left: 4, right: 5 },
-    { id: 3, val: 3, left: 6, right: 7 },
-    { id: 4, val: 4, left: null, right: null },
-    { id: 5, val: 5, left: null, right: null },
-    { id: 6, val: 6, left: null, right: null },
-    { id: 7, val: 7, left: null, right: null },
+/* 同一棵树上比较访问根的时机。递归调用、访问和返回分别对应实际语句。 */
+const orders = {
+  in: ['中序', 'InOrder', ['left', 'visit', 'right']],
+  pre: ['先序', 'PreOrder', ['visit', 'left', 'right']],
+  post: ['后序', 'PostOrder', ['left', 'right', 'visit']],
+  level: ['层序', 'LevelOrder', []],
+}
+export function binaryTraversal(mode = 'in') {
+  const [name, fn, ops] = orders[mode]
+  const labels = { left: '左子树', right: '右子树', visit: '根' }
+  const rule = ops.length ? ops.map((op) => labels[op]).join(' → ') : '按层从左到右，先进先出'
+  const code = [
+    'typedef struct BiTNode {',
+    '    int data;',
+    '    struct BiTNode *lchild, *rchild;',
+    '} BiTNode, *BiTree;',
+    '// ' + name + '遍历：' + rule,
+    'void ' + fn + '(BiTree T) {',
+    '    if (!T) return;',
+    ...(ops.length
+      ? ops.map((op) =>
+          op === 'visit'
+            ? '    visit(T);'
+            : '    ' + fn + '(T->' + (op === 'left' ? 'l' : 'r') + 'child);',
+        )
+      : [
+          '    BiTree q[7]; // 本例共 7 个节点',
+          '    int front = 0, rear = 0;',
+          '    q[rear++] = T;',
+          '    while (front < rear) {',
+          '        BiTree p = q[front++];',
+          '        visit(p);',
+          '        if (p->lchild) q[rear++] = p->lchild;',
+          '        if (p->rchild) q[rear++] = p->rchild;',
+          '    }',
+        ]),
+    '    return;',
+    '}',
   ]
-  const visited = []
-  const path = []
-
-  const st = (note, active) =>
-    mkTree(nodes, 1, { visited: visited.slice(), path: path.slice(), active, note })
-
-  r.add(0, '一个满二叉树，7 个节点。链式存储就是每个节点存 data 加两个指针，lchild 和 rchild 指向左右孩子。', st('根节点 1'), [
-    { k: '节点数', v: '7' },
-    { k: '高度', v: '3' },
-  ])
-
-  const seq = []
-  function inorder(id, depth) {
-    if (id == null) return
-    const n = nodes.find((x) => x.id === id)
-    path.push(id)
-    r.add(8, `进入节点 ${n.val}，先不管它，递归它的左子树${n.left == null ? '（左孩子为空，立刻返回）' : ''}。`, st(
-      `InOrder(${n.val})：先走左`, id
-    ), [{ k: '当前', v: String(n.val) }, { k: '递归深度', v: String(depth + 1) }])
-
-    inorder(n.left, depth + 1)
-
-    visited.push(id)
-    seq.push(n.val)
-    r.add(9, `左子树回来了，现在访问根节点 ${n.val}，把它加进序列。`, st(`visit(${n.val})　序列：${seq.join(' → ')}`, id), [
-      { k: '序列', v: seq.join(',') },
-      { k: '已访问', v: String(visited.length) },
-    ])
-
-    inorder(n.right, depth + 1)
-    path.pop()
+  const nodes = Array.from({ length: 7 }, (_, i) => ({
+    id: i + 1,
+    val: i + 1,
+    left: i < 3 ? 2 * i + 2 : null,
+    right: i < 3 ? 2 * i + 3 : null,
+  }))
+  const visited = [],
+    path = [],
+    queue = []
+  const r = recorder()
+  function add(line, desc, id, extra = {}) {
+    const seq = visited.join(' → ') || '尚未访问'
+    const pending = ops.length ? path : queue
+    r.add(
+      line,
+      desc,
+      mkTree(nodes, 1, {
+        active: id,
+        visited: [...visited],
+        path: [...path],
+        traversal: mode,
+        queue: [...queue],
+        level: mode === 'level' && id != null ? Math.floor(Math.log2(id)) + 1 : null,
+        note: name + ' · ' + seq,
+        ...extra,
+      }),
+      [
+        { k: name + '序列', v: visited.join(',') || '—' },
+        { k: ops.length ? '调用路径' : '队列（左为队首）', v: pending.join(' → ') || '空' },
+      ],
+    )
   }
-  inorder(1, 0)
-
-  r.add(10, `遍历结束，中序序列是 ${seq.join(' → ')}。递归的本质是「一直往左钻，钻不动了才处理自己，再处理右边」。`, st(
-    '全部访问完毕', null
-  ), [{ k: '中序序列', v: seq.join(',') }])
-
-  return r.frames
+  add(5, name + '遍历：' + rule + '。进入节点与输出节点是两件事，只有 visit 才写入序列。', null)
+  function visit(id, line) {
+    visited.push(id)
+    const reason = {
+      pre: '先访问根，再遍历左右子树。',
+      in: '左子树已处理，现在访问根，再进入右子树。',
+      post: '左右子树都已处理，现在访问根并返回。',
+      level: '访问刚出队的节点，再按左右顺序让孩子入队。',
+    }
+    add(line, '访问 ' + id + '，写入序列的第 ' + visited.length + ' 位。' + reason[mode], id, {
+      visitId: id,
+    })
+  }
+  function walk(id) {
+    path.push(id)
+    const n = nodes[id - 1]
+    ops.forEach((op, i) => {
+      if (op === 'visit') return visit(id, 7 + i)
+      const child = n[op]
+      add(
+        7 + i,
+        '从 ' +
+          id +
+          ' 检查' +
+          labels[op] +
+          (child ? '，递归进入 ' + child + '。' : '，孩子为空，立即返回。'),
+        id,
+      )
+      if (child) walk(child)
+    })
+    path.pop()
+    if (path.length)
+      add(
+        code.length - 2,
+        '节点 ' + id + ' 的子树已处理，返回 ' + path.at(-1) + '。',
+        path.at(-1),
+        { returned: id },
+      )
+  }
+  if (ops.length) walk(1)
+  else {
+    queue.push(1)
+    add(9, '根节点 1 先入队。', 1)
+    while (queue.length) {
+      const id = queue.shift()
+      add(11, '从队首取出 ' + id + '。', id)
+      visit(id, 12)
+      for (const side of ['left', 'right']) {
+        const child = nodes[id - 1][side]
+        if (child) {
+          queue.push(child)
+          add(
+            side === 'left' ? 13 : 14,
+            child + ' 是 ' + id + ' 的' + (side === 'left' ? '左' : '右') + '孩子，追加到队尾。',
+            child,
+          )
+        }
+      }
+    }
+  }
+  add(
+    code.length - 2,
+    '遍历结束，' + name + '序列是 ' + visited.join(' → ') + '。' + rule + '。',
+    null,
+  )
+  return { frames: r.frames, code }
 }
 
 /* ==================== 二叉排序树 ==================== */
@@ -104,12 +175,17 @@ function buildBst(seq) {
   const st = (note, active, path = []) =>
     mkTree(nodes, nodes.length ? nodes[0].id : null, { active, path: path.slice(), note })
 
-  r.add(1, `依次插入 ${seq.join(', ')}。规则只有一条：比当前节点小就往左走，大就往右走，走到空位就插在那里。`, {
-    kind: 'tree',
-    nodes: [],
-    root: null,
-    note: '空树',
-  }, [{ k: '插入序列', v: seq.join(',') }])
+  r.add(
+    1,
+    `依次插入 ${seq.join(', ')}。规则只有一条：比当前节点小就往左走，大就往右走，走到空位就插在那里。`,
+    {
+      kind: 'tree',
+      nodes: [],
+      root: null,
+      note: '空树',
+    },
+    [{ k: '插入序列', v: seq.join(',') }],
+  )
 
   seq.forEach((v) => {
     if (!nodes.length) {
@@ -133,9 +209,15 @@ function buildBst(seq) {
           const id = nextId++
           nodes.push({ id, val: v, left: null, right: null })
           cur.left = id
-          r.add(8, `插入 ${v}：${v} < ${cur.val} 往左走，左孩子是空的，插在这里。比了 ${cmp} 次。`, st(
-            `${v} < ${cur.val} → 成为左孩子`, id, path
-          ), [{ k: '插入', v: String(v) }, { k: '比较次数', v: String(cmp) }])
+          r.add(
+            8,
+            `插入 ${v}：${v} < ${cur.val} 往左走，左孩子是空的，插在这里。比了 ${cmp} 次。`,
+            st(`${v} < ${cur.val} → 成为左孩子`, id, path),
+            [
+              { k: '插入', v: String(v) },
+              { k: '比较次数', v: String(cmp) },
+            ],
+          )
           break
         }
         cur = nodes.find((n) => n.id === cur.left)
@@ -144,9 +226,15 @@ function buildBst(seq) {
           const id = nextId++
           nodes.push({ id, val: v, left: null, right: null })
           cur.right = id
-          r.add(9, `插入 ${v}：${v} > ${cur.val} 往右走，右孩子是空的，插在这里。比了 ${cmp} 次。`, st(
-            `${v} > ${cur.val} → 成为右孩子`, id, path
-          ), [{ k: '插入', v: String(v) }, { k: '比较次数', v: String(cmp) }])
+          r.add(
+            9,
+            `插入 ${v}：${v} > ${cur.val} 往右走，右孩子是空的，插在这里。比了 ${cmp} 次。`,
+            st(`${v} > ${cur.val} → 成为右孩子`, id, path),
+            [
+              { k: '插入', v: String(v) },
+              { k: '比较次数', v: String(cmp) },
+            ],
+          )
           break
         }
         cur = nodes.find((n) => n.id === cur.right)
@@ -163,9 +251,15 @@ function buildBst(seq) {
     visit(byId.get(node.right))
   }
   visit(nodes[0])
-  r.add(1, `全部插入完成。中序遍历得到 ${inOrder.join('、')}，结果有序。`, st(
-    '中序遍历即有序序列', null
-  ), [{ k: '节点数', v: String(nodes.length) }, { k: '中序', v: inOrder.join(',') }])
+  r.add(
+    1,
+    `全部插入完成。中序遍历得到 ${inOrder.join('、')}，结果有序。`,
+    st('中序遍历即有序序列', null),
+    [
+      { k: '节点数', v: String(nodes.length) },
+      { k: '中序', v: inOrder.join(',') },
+    ],
+  )
 
   return r.frames
 }
@@ -196,37 +290,59 @@ function buildHuffman(weights) {
   let nodeId = 1
 
   const st = (note, hi = []) =>
-    arrState(pool.map((p) => p.w), {
-      note,
-      bars: true,
-      highlight: hi,
-      markers: pool.map((p, k) => ({ i: k, label: p.id, tone: 'gold' })),
-    })
+    arrState(
+      pool.map((p) => p.w),
+      {
+        note,
+        bars: true,
+        highlight: hi,
+        markers: pool.map((p, k) => ({ i: k, label: p.id, tone: 'gold' })),
+      },
+    )
 
-  r.add(1, `${weights.length} 个字符的权值是 ${weights.join(', ')}。哈夫曼树的目标：让权值大的离根近，权值小的离根远，这样加权路径长度最短。`, st(
-    `初始：${weights.length} 棵只有一个节点的树`
-  ), [{ k: '节点数', v: String(weights.length) }, { k: 'WPL', v: '待计算' }])
+  r.add(
+    1,
+    `${weights.length} 个字符的权值是 ${weights.join(', ')}。哈夫曼树的目标：让权值大的离根近，权值小的离根远，这样加权路径长度最短。`,
+    st(`初始：${weights.length} 棵只有一个节点的树`),
+    [
+      { k: '节点数', v: String(weights.length) },
+      { k: 'WPL', v: '待计算' },
+    ],
+  )
 
   while (pool.length > 1) {
     const sorted = pool.map((p, k) => ({ ...p, k })).sort((a, b) => a.w - b.w)
     const a = sorted[0]
     const b = sorted[1]
 
-    r.add(7, `挑出最小的两个：${a.id}(${a.w}) 和 ${b.id}(${b.w})，合并成新节点，权值 ${a.w + b.w}。`, st(
-      `合并 ${a.w} + ${b.w} = ${a.w + b.w}`,
-      [a.k, b.k]
-    ), [{ k: '合并', v: `${a.w}+${b.w}` }, { k: '新权值', v: String(a.w + b.w) }])
+    r.add(
+      7,
+      `挑出最小的两个：${a.id}(${a.w}) 和 ${b.id}(${b.w})，合并成新节点，权值 ${a.w + b.w}。`,
+      st(`合并 ${a.w} + ${b.w} = ${a.w + b.w}`, [a.k, b.k]),
+      [
+        { k: '合并', v: `${a.w}+${b.w}` },
+        { k: '新权值', v: String(a.w + b.w) },
+      ],
+    )
 
     const newId = `n${nodeId++}`
     pool = pool.filter((p) => p.id !== a.id && p.id !== b.id)
     pool.push({ id: newId, w: a.w + b.w })
   }
 
-  r.add(13, `只剩一个节点，权值 ${pool[0].w}，哈夫曼树建成。每个字符的编码就是根到它的路径：左边记 0，右边记 1。`, arrState([pool[0].w], {
-    note: `根权值 = ${pool[0].w}（所有叶子权值之和）`,
-    bars: true,
-    sorted: [0],
-  }), [{ k: '根权值', v: String(pool[0].w) }, { k: '编码方式', v: '左 0 右 1' }])
+  r.add(
+    13,
+    `只剩一个节点，权值 ${pool[0].w}，哈夫曼树建成。每个字符的编码就是根到它的路径：左边记 0，右边记 1。`,
+    arrState([pool[0].w], {
+      note: `根权值 = ${pool[0].w}（所有叶子权值之和）`,
+      bars: true,
+      sorted: [0],
+    }),
+    [
+      { k: '根权值', v: String(pool[0].w) },
+      { k: '编码方式', v: '左 0 右 1' },
+    ],
+  )
 
   return r.frames
 }
@@ -248,6 +364,11 @@ const threadCode = [
   '    pre = p;',
   '    InThread(p->rchild, pre);           // 右',
   '}',
+  'void ThreadTree(BiThrTree root) {',
+  '    BiThrTree pre = NULL;',
+  '    InThread(root, pre);',
+  '    if (pre) pre->rtag = 1;',
+  '}',
 ]
 
 function buildThread() {
@@ -260,41 +381,63 @@ function buildThread() {
     { id: 5, val: 5, left: null, right: null },
     { id: 6, val: 6, left: null, right: null },
   ]
-  const inorder = [4, 2, 5, 1, 3, 6]
+  const empty = nodes.reduce(
+    (sum, n) => sum + Number(n.left === null) + Number(n.right === null),
+    0,
+  )
+  const byId = new Map(nodes.map((n) => [n.id, n]))
+  const visited = []
+  let pre = null
+  const snapshot = (note, active) => mkTree(nodes, 1, { note, active, visited: visited.slice() })
+  r.add(
+    1,
+    `${nodes.length} 个节点有 ${2 * nodes.length} 个孩子指针，减去 ${nodes.length - 1} 条孩子边，剩余 ${empty} 个空指针。`,
+    snapshot(`中序线索化前，空指针 ${empty} 个`, null),
+    [{ k: '空指针', v: String(empty) }],
+  )
 
-  const st = (note, active, threads = {}) =>
-    mkTree(
-      nodes.map((n) => ({ ...n, thread: threads[n.id] ?? null })),
-      1,
-      { active, note, visited: [] }
-    )
-
-  r.add(1, '这棵树有 5 个空指针（4、5、6 的左右孩子，3 的左孩子）。线索化就是把这些浪费的空指针改指向前驱或后继。', st(
-    '线索化之前：空指针全浪费了', null
-  ), [{ k: '节点数', v: '6' }, { k: '空指针', v: '5' }])
-
-  const threads = {}
-  inorder.forEach((id, k) => {
-    const n = nodes.find((x) => x.id === id)
-    if (k > 0) {
-      const preId = inorder[k - 1]
-      const pre = nodes.find((x) => x.id === preId)
-      const preHasRight = pre.right != null
-      if (!preHasRight) threads[preId] = id
-      r.add(9, `处理 ${n.val}：它的中序前驱是 ${pre.val}。${preHasRight ? `${pre.val} 有右孩子，不用线索化。` : `把 ${pre.val} 的空右指针改成指向 ${n.val}——这就是后继线索。`}`, st(
-        `${pre.val} 的右线索 → ${n.val}`, id, threads
-      ), [{ k: '当前', v: String(n.val) }, { k: '前驱', v: String(pre.val) }])
-    } else {
-      r.add(4, `中序遍历第一个节点是 ${n.val}，它没有前驱，所以左指针保持空。`, st(
-        `${n.val} 是第一个，无前驱`, id, threads
-      ), [{ k: '第一个', v: String(n.val) }])
+  function visit(id) {
+    if (id === null) return
+    const node = byId.get(id)
+    visit(node.left)
+    visited.push(id)
+    const notes = []
+    if (node.left === null) {
+      node.leftThread = pre?.id ?? null
+      notes.push(`${id} 的左线索 → ${pre?.id ?? 'NULL'}`)
     }
-  })
-
-  r.add(14, `线索化完成。现在顺着右线索走就能中序遍历，不需要栈也不需要递归——这就是线索二叉树省掉的那个 O(n) 空间。`, st(
-    '顺着线索可线性遍历，无需栈', null, threads
-  ), [{ k: '线索数', v: String(Object.keys(threads).length) }])
-
+    let line = node.left === null ? 5 : 8
+    if (pre && pre.right === null) {
+      pre.thread = id
+      notes.push(`${pre.id} 的右线索 → ${id}`)
+      line = 9
+    } else if (pre) {
+      notes.push(`保留 ${pre.id} 的右孩子 ${pre.right}`)
+    }
+    const note = notes.join('，')
+    r.add(line, `中序访问 ${id}。${note}。`, snapshot(note, id), [
+      { k: 'p', v: String(id) },
+      { k: 'pre', v: String(pre?.id ?? 'NULL') },
+    ])
+    pre = node
+    visit(node.right)
+  }
+  visit(1)
+  pre.thread = null
+  r.add(
+    18,
+    `末节点 ${pre.id} 的后继为空。遍历时结合孩子边和线索，中序为 ${visited.join(' → ')}。`,
+    snapshot('首节点无前驱，末节点无后继', pre.id),
+    [
+      {
+        k: '非空线索',
+        v: String(
+          nodes.filter((n) => n.leftThread != null).length +
+            nodes.filter((n) => n.thread != null).length,
+        ),
+      },
+    ],
+  )
   return r.frames
 }
 
@@ -330,13 +473,13 @@ const avlCode = [
   '// LR / RL：先转孩子，再转失衡节点',
   '',
   'BiTree RotateLR(BiTree T) {',
-  '    T->lchild = RotateRR(T->lchild);',
-  '    return RotateLL(T);',
+  '    T->lchild = RotateRR(T->lchild); // 左旋左孩子',
+  '    return RotateLL(T); // 右旋失衡点',
   '}',
   '',
   'BiTree RotateRL(BiTree T) {',
-  '    T->rchild = RotateLL(T->rchild);',
-  '    return RotateRR(T);',
+  '    T->rchild = RotateLL(T->rchild); // 右旋右孩子',
+  '    return RotateRR(T); // 左旋失衡点',
   '}',
   '',
   'BiTree Rebalance(BiTree T) {',
@@ -365,19 +508,26 @@ function buildAvl(vals) {
   }
 
   // 递归回溯尚未更新祖先的缓存高度，画面按当前连线重新计算。
-  const height = n => n ? 1 + Math.max(height(n.left), height(n.right)) : 0
+  const height = (n) => (n ? 1 + Math.max(height(n.left), height(n.right)) : 0)
   const collect = ({ active = null, note }) => {
     const nodes = []
     const hint = []
-    const walk = n => {
+    const walk = (n) => {
       if (!n) return
-      nodes.push({ id: n.id, val: String(n.val), left: n.left?.id ?? null, right: n.right?.id ?? null })
-      hint.push({ id: n.id, text: `BF=${height(n.left) - height(n.right)}` })
+      const balance = height(n.left) - height(n.right)
+      nodes.push({
+        id: n.id,
+        val: String(n.val),
+        left: n.left?.id ?? null,
+        right: n.right?.id ?? null,
+        balance,
+      })
+      hint.push({ id: n.id, text: `BF=${balance}` })
       walk(n.left)
       walk(n.right)
     }
     walk(root)
-    return { kind: 'tree', nodes, root: root?.id ?? null, active, path: [], hint, note }
+    return { kind: 'tree', avl: true, nodes, root: root?.id ?? null, active, path: [], hint, note }
   }
 
   const vv = (extra) => [
@@ -409,63 +559,113 @@ function buildAvl(vals) {
     if (!T) {
       const fresh = node(val)
       attach(fresh)
-      r.add(4, `走到空位，建新节点 ${val}，高度为 1，平衡因子为 0。`,
+      r.add(
+        4,
+        `走到空位，建新节点 ${val}，高度为 1，平衡因子为 0。`,
         collect({ active: fresh.id, note: `插入 ${val}` }),
-        vv([{ k: '插入', v: String(val) }, { k: '深度', v: String(depth) }]))
+        vv([
+          { k: '插入', v: String(val) },
+          { k: '深度', v: String(depth) },
+        ]),
+      )
       return
     }
 
     const side = val < T.val ? 'left' : 'right'
-    insert(T[side], val, depth + 1, child => { T[side] = child })
+    insert(T[side], val, depth + 1, (child) => {
+      T[side] = child
+    })
     upd(T)
     const bf = BF(T)
-    r.add(7, `回溯到 ${T.val}，更新高度为 ${T.h}。平衡因子 BF = 左高 ${H(T.left)} − 右高 ${H(T.right)} = ${bf}。`,
+    r.add(
+      7,
+      `回溯到 ${T.val}，更新高度为 ${T.h}。平衡因子 BF = 左高 ${H(T.left)} − 右高 ${H(T.right)} = ${bf}。`,
       collect({ active: T.id, note: `${T.val} 的高度 = ${T.h}，BF = ${bf}` }),
-      vv([{ k: '当前节点', v: String(T.val) }, { k: 'BF', v: String(bf) }]))
+      vv([
+        { k: '当前节点', v: String(T.val) },
+        { k: 'BF', v: String(bf) },
+      ]),
+    )
     if (Math.abs(bf) <= 1) return
 
     const leftHeavy = bf > 1
     const child = leftHeavy ? T.left : T.right
-    const kind = leftHeavy ? (BF(child) >= 0 ? 'LL' : 'LR') : (BF(child) <= 0 ? 'RR' : 'RL')
+    const kind = leftHeavy ? (BF(child) >= 0 ? 'LL' : 'LR') : BF(child) <= 0 ? 'RR' : 'RL'
     const double = kind[0] !== kind[1]
-    r.add(8, `${T.val} 的 BF = ${bf}，绝对值超过 1。${leftHeavy ? '左' : '右'}孩子 ${child.val} 的 BF = ${BF(child)}，判定为 ${kind} 型失衡，需${double ? '先转孩子，再转失衡节点' : '单旋'}。`,
-      collect({ active: T.id, note: `${kind} 型失衡，${T.val} 的 BF = ${bf}` }),
-      vv([{ k: '类型', v: kind }, { k: '旋转次数', v: double ? '2' : '1' }]))
+    const pivotId = double ? (leftHeavy ? child.right : child.left).id : child.id
+    const adjustment = { kind, pivotId, steps: double ? 2 : 1 }
+    r.add(
+      8,
+      `${T.val} 的 BF = ${bf}，绝对值超过 1。${leftHeavy ? '左' : '右'}孩子 ${child.val} 的 BF = ${BF(child)}，判定为 ${kind} 型失衡，需${double ? '先转孩子，再转失衡节点' : '单旋'}。`,
+      {
+        ...collect({ active: T.id, note: `${kind} 型失衡 · ${T.val} 的 BF = ${bf}` }),
+        adjustment,
+      },
+      vv([
+        { k: '类型', v: kind },
+        { k: '旋转次数', v: double ? '2' : '1' },
+      ]),
+    )
 
     if (double) {
       const pivot = leftHeavy ? rotLeft(child) : rotRight(child)
       if (leftHeavy) T.left = pivot
       else T.right = pivot
       const move = leftHeavy ? '左旋' : '右旋'
-      r.add(leftHeavy ? 30 : 35, `${kind} 型第一步，先对${leftHeavy ? '左' : '右'}孩子 ${child.val} ${move}，${pivot.val} 接替它成为 ${T.val} 的${leftHeavy ? '左' : '右'}孩子。`,
-        collect({ active: pivot.id, note: `${kind} 第一步，${child.val} ${move}` }),
-        vv([{ k: '步骤', v: '1 / 2' }]))
+      r.add(
+        leftHeavy ? 30 : 35,
+        `${kind} 型第一步，先对${leftHeavy ? '左' : '右'}孩子 ${child.val} ${move}，${pivot.val} 接替它成为 ${T.val} 的${leftHeavy ? '左' : '右'}孩子。`,
+        {
+          ...collect({ active: pivot.id, note: `${kind} 第一步，${child.val} ${move}` }),
+          adjustment,
+          rotation: { step: 1, from: child.id, to: pivot.id, direction: move },
+        },
+        vv([{ k: '步骤', v: '1 / 2' }]),
+      )
     }
 
     const next = leftHeavy ? rotRight(T) : rotLeft(T)
     attach(next)
     const line = { LL: 16, RR: 24, LR: 31, RL: 36 }[kind]
     const direction = leftHeavy ? '右旋' : '左旋'
-    r.add(line, `${kind} 型${double ? '第二步' : '单旋'}，对 ${T.val} ${direction}。${next.val} 成为该子树的新根，${T.val} 成为它的${leftHeavy ? '右' : '左'}孩子。`,
-      collect({ active: next.id, note: `${kind} ${direction}完成，子树根为 ${next.val}` }),
-      vv([{ k: '子树新根', v: String(next.val) }]))
+    r.add(
+      line,
+      `${kind} 型${double ? '第二步' : '单旋'}，对 ${T.val} ${direction}。${next.val} 成为该子树的新根，${T.val} 成为它的${leftHeavy ? '右' : '左'}孩子。`,
+      {
+        ...collect({ active: next.id, note: `${kind} ${direction}完成，子树根为 ${next.val}` }),
+        adjustment,
+        rotation: { step: adjustment.steps, from: T.id, to: next.id, direction },
+      },
+      vv([{ k: '子树新根', v: String(next.val) }]),
+    )
   }
 
-  r.add(1, `平衡因子为左高减右高。依次插入 ${seqVals.join('、')}，每次插入完成后，各节点的平衡因子绝对值都应不超过 1。`,
-    collect({ note: '空树开始' }), vv([{ k: '待插入', v: seqVals.join(',') }]))
-  for (const key of seqVals) insert(root, key, 0, next => { root = next })
-  r.add(1, `完成插入，共 ${seq} 个节点，树高 ${H(root)}。检查各节点的平衡因子，绝对值均不超过 1。`,
-    collect({ note: `完成，树高 ${H(root)}，所有节点 |BF| ≤ 1` }), vv([{ k: '结论', v: '满足 AVL 平衡条件' }]))
+  r.add(
+    1,
+    `平衡因子为左高减右高。依次插入 ${seqVals.join('、')}，每次插入完成后，各节点的平衡因子绝对值都应不超过 1。`,
+    collect({ note: '空树开始' }),
+    vv([{ k: '待插入', v: seqVals.join(',') }]),
+  )
+  for (const key of seqVals)
+    insert(root, key, 0, (next) => {
+      root = next
+    })
+  r.add(
+    1,
+    `完成插入，共 ${seq} 个节点，树高 ${H(root)}。检查各节点的平衡因子，绝对值均不超过 1。`,
+    collect({ note: `完成，树高 ${H(root)}，所有节点 |BF| ≤ 1` }),
+    vv([{ k: '结论', v: '满足 AVL 平衡条件' }]),
+  )
   return r.frames
 }
 
 export const treeDemos = {
   'tree-binary-link': {
-    code: binaryCode,
+    code: binaryTraversal().code,
     def: [],
     input: '',
     noInput: true,
-    build: () => buildBinaryTree(),
+    build: () => binaryTraversal().frames,
   },
   'tree-bst': {
     code: bstCode,
@@ -480,7 +680,7 @@ export const treeDemos = {
     ...withIntegerInput(buildHuffman, MAX_HUFFMAN_WEIGHTS, {
       minItems: 2,
       nonNegative: true,
-      maxValue: Math.floor(Number.MAX_SAFE_INTEGER / MAX_HUFFMAN_WEIGHTS),
+      limitSum: true,
     }),
   },
   'tree-threaded': {

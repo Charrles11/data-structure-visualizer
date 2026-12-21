@@ -1,5 +1,5 @@
 /**
- * 58 个算法的演示数据总索引
+ * 算法演示数据总索引，数量由 demoCount 根据注册表计算
  * 每项：{ code, def, input, noInput, build(vals) => frames }
  */
 import { listDemos } from './list'
@@ -41,7 +41,13 @@ export function hasDemo(key) {
 export function demoMeta(key) {
   const d = demos[key]
   if (!d) return null
-  return { code: d.code, def: d.def || [], input: d.input ?? '', noInput: Boolean(d.noInput), parseInput: d.parseInput }
+  return {
+    code: d.code,
+    def: d.def || [],
+    input: d.input ?? '',
+    noInput: Boolean(d.noInput),
+    parseInput: d.parseInput,
+  }
 }
 
 /**
@@ -53,7 +59,7 @@ export function buildSteps(key, values) {
   const d = demos[key]
   if (!d) return { frames: [], code: [] }
   const vals = Array.isArray(values) && values.length ? values : d.def || []
-  let frames = []
+  let frames
   try {
     frames = d.build(vals) || []
   } catch (err) {

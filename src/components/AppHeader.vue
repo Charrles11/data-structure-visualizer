@@ -1,10 +1,11 @@
 <script setup>
+import ActionButton from '@/components/ActionButton.vue'
 /**
  * 顶栏 —— 蚂蚁阿福风
  * 白底半透明 + 极淡下边线；中间白色胶囊 tab，选中项紫底白字。
  * 左侧 logo 块 + 品牌；右侧只留主题开关（删掉登录、翻译等与学习无关的入口）。
  */
-import { computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { Moon, Sun, PanelLeft, LayoutGrid, NotebookPen, Info, Code2 } from 'lucide-vue-next'
 import { useUiStore } from '@/stores/ui'
@@ -14,9 +15,21 @@ import { bit } from '@/lib/bits'
 
 const route = useRoute()
 const ui = useUiStore()
+const mobileLayout = window.matchMedia('(max-width: 900px)')
+const mobile = ref(mobileLayout.matches)
+function syncLayout() {
+  mobile.value = mobileLayout.matches
+  ui.closeSidebar()
+}
+function toggleSidebar() {
+  if (mobile.value) ui.sidebarOpen = !ui.sidebarOpen
+  else ui.toggleDesktopSidebar()
+}
+onMounted(() => mobileLayout.addEventListener('change', syncLayout))
+onBeforeUnmount(() => mobileLayout.removeEventListener('change', syncLayout))
 
 const isWorkbench = computed(() => route.meta.chrome === 'full')
-const homeTarget = computed(() => isWorkbench.value ? ui.catalogLocation : { name: 'home' })
+const homeTarget = computed(() => (isWorkbench.value ? ui.catalogLocation : { name: 'home' }))
 
 const navs = [
   { label: '算法可视化', short: '算法', routeName: 'home', icon: LayoutGrid },
@@ -25,7 +38,8 @@ const navs = [
   { label: '关于', short: '关于', routeName: 'about', icon: Info },
 ]
 
-const isOn = ({ routeName }) => route.name === routeName || (routeName === 'home' && isWorkbench.value)
+const isOn = ({ routeName }) =>
+  route.name === routeName || (routeName === 'home' && isWorkbench.value)
 
 /* 主题开关：squish-switch。
  * 轨道色必须跟着主题换——深色下喂浅色值，会在深顶栏里摊出一块亮白，
@@ -54,7 +68,7 @@ async function mountSwitch() {
   if (!switchEl) return
   try {
     switchInst?.destroy?.()
-  } catch (e) {
+  } catch {
     /* 已卸载 */
   }
   switchInst = null
@@ -95,15 +109,14 @@ const themeObserver = new MutationObserver(() => {
 // 主题变了要换轨道色，否则深色下白块会一直挂着
 watch(
   () => ui.theme,
-  () => mountSwitch()
+  () => mountSwitch(),
 )
-
 
 onBeforeUnmount(() => {
   themeObserver.disconnect()
   try {
     switchInst?.destroy?.()
-  } catch (e) {
+  } catch {
     /* 已卸载 */
   }
   switchInst = null
@@ -115,18 +128,17 @@ onBeforeUnmount(() => {
   <header class="hd">
     <div class="hd__bar">
       <div class="hd__left">
-        <button
+        <ActionButton
           v-if="isWorkbench"
           class="hd__icon-btn"
-          title="收起 / 展开算法目录"
-          aria-label="收起或展开算法目录"
+          label="收起或展开算法目录"
+          :icon="PanelLeft"
+          caption="never"
           id="workbench-sidebar-toggle"
           aria-controls="workbench-course-sidebar"
-          :aria-expanded="ui.sidebarOpen"
-          @click="ui.sidebarOpen = !ui.sidebarOpen"
-        >
-          <PanelLeft :size="18" :stroke-width="1.8" />
-        </button>
+          :aria-expanded="mobile ? ui.sidebarOpen : ui.desktopSidebarOpen"
+          @click="toggleSidebar"
+        />
 
         <RouterLink :to="homeTarget" class="logo">
           <span class="logo__mark">
@@ -159,14 +171,17 @@ onBeforeUnmount(() => {
 
       <div class="hd__right">
         <CommandMenu />
-        <button class="hd__theme" :title="ui.theme === 'dark' ? '切换浅色' : '切换深色'" :aria-label="ui.theme === 'dark' ? '切换到浅色主题' : '切换到深色主题'">
+        <button
+          class="hd__theme"
+          :title="ui.theme === 'dark' ? '切换浅色' : '切换深色'"
+          :aria-label="ui.theme === 'dark' ? '切换到浅色主题' : '切换到深色主题'"
+        >
           <span data-switch class="hd__switch" />
           <Sun v-if="ui.theme === 'dark'" :size="15" :stroke-width="1.9" />
           <Moon v-else :size="15" :stroke-width="1.9" />
         </button>
       </div>
     </div>
-
   </header>
 
   <!-- ≤720px 顶栏放不下胶囊导航，改底部 tab：手机上不能进了页面就出不去。
@@ -292,7 +307,10 @@ onBeforeUnmount(() => {
   font-size: 13px;
   color: var(--text2);
   white-space: nowrap;
-  transition: color 0.22s ease, background-color 0.22s ease, box-shadow 0.22s ease;
+  transition:
+    color 0.22s ease,
+    background-color 0.22s ease,
+    box-shadow 0.22s ease;
 }
 
 .hd__tab:hover {
@@ -321,7 +339,10 @@ onBeforeUnmount(() => {
   flex: none;
   border-radius: 50%;
   color: var(--text2);
-  transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
+  transition:
+    color 0.2s ease,
+    background-color 0.2s ease,
+    border-color 0.2s ease;
 }
 
 .hd__icon-btn:hover {
@@ -346,7 +367,9 @@ onBeforeUnmount(() => {
   color: var(--text2);
   background: var(--nav-bg);
   border: 1px solid var(--nav-line);
-  transition: color 0.2s ease, border-color 0.2s ease;
+  transition:
+    color 0.2s ease,
+    border-color 0.2s ease;
 }
 
 .hd__theme:hover {
@@ -407,7 +430,9 @@ onBeforeUnmount(() => {
     border-radius: 12px;
     font-size: 10.5px;
     color: var(--text3);
-    transition: color 0.2s ease, background-color 0.2s ease;
+    transition:
+      color 0.2s ease,
+      background-color 0.2s ease;
   }
 
   .hd__mtab.is-on {
@@ -423,6 +448,5 @@ onBeforeUnmount(() => {
     width: 44px;
     height: 44px;
   }
-
 }
 </style>

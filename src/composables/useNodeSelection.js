@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 // Selection is local to the diagram. Never change a frame's algorithm state.
 export function useNodeSelection(nodes, emit, props) {
   const local = ref(null)
-  const selected = computed(() => props.selection === undefined ? local.value : props.selection)
+  const selected = computed(() => (props.selection === undefined ? local.value : props.selection))
   function select(value, trigger) {
     local.value = value
     emit('select', value, trigger)
@@ -33,6 +33,7 @@ export function useNodeSelection(nodes, emit, props) {
       },
     }
   }
-  const incident = (a, b) => selected.value != null && (selected.value === a || selected.value === b)
+  const incident = (a, b) =>
+    selected.value != null && (selected.value === a || selected.value === b)
   return { selected, nodeProps, incident }
 }

@@ -32,16 +32,27 @@ watch(() => [route.fullPath, props.reason], focusHeading, { flush: 'post' })
     <h1 :id="headingId" ref="heading" tabindex="-1">{{ content[0] }}</h1>
     <p>{{ content[1] }}</p>
     <div class="missing__actions">
-      <button v-if="reason === 'load-error'" type="button" class="btn btn--primary" @click="emit('retry')">
+      <button
+        v-if="reason === 'load-error'"
+        type="button"
+        class="btn btn--primary"
+        @click="emit('retry')"
+      >
         重新加载页面
       </button>
-      <RouterLink :to="{ name: 'home' }" class="btn" :class="reason === 'load-error' ? 'btn--ghost' : 'btn--primary'">
+      <RouterLink
+        :to="{ name: 'home' }"
+        class="btn"
+        :class="reason === 'load-error' ? 'btn--ghost' : 'btn--primary'"
+      >
         返回首页
       </RouterLink>
       <button v-if="canReturn" type="button" class="btn btn--ghost" @click="emit('return')">
         返回之前页面
       </button>
-      <RouterLink v-if="reason !== 'load-error'" :to="bfsWorkbench" class="btn btn--ghost">打开 BFS 演示</RouterLink>
+      <RouterLink v-if="reason !== 'load-error'" :to="bfsWorkbench" class="btn btn--ghost"
+        >打开 BFS 演示</RouterLink
+      >
     </div>
   </section>
 </template>

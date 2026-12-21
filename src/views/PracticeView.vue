@@ -1,22 +1,39 @@
 <script setup>
 /**
  * 练习与记录
- *   看板（4 个 KPI + 最近 7 天时长 + 分类分布）+ 明细表
+ *   看板（演示与答题 + 最近 7 天时长 + 分类分布）+ 明细表
  *   数据全部来自本地记录，不引图表库：柱状图和横条都是纯 CSS。
  */
+import { browserStorage } from '../lib/appStorage.js'
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import {
-  Trash2, Timer, Flame, Layers, ChevronLeft, ChevronRight,
-  CircleCheck, CircleDashed, Sparkles, ArrowRight,
+  Trash2,
+  Timer,
+  Flame,
+  Layers,
+  ChevronLeft,
+  ChevronRight,
+  CircleCheck,
+  CircleDashed,
+  CircleX,
+  ListChecks,
+  Target,
+  RotateCcw,
+  Play,
+  Sparkles,
+  ArrowRight,
 } from 'lucide-vue-next'
 import { categories, findAlgorithm } from '@/data/algorithms'
 import { catIcon } from '@/lib/catIcons'
-import { useRecordsStore } from '@/stores/records'
+import { useUiStore } from '@/stores/ui'
+import { isLessonStorageKey, useRecordsStore } from '@/stores/records'
 
 import { isAnswerStorageKey, isPracticeAnswer, useAnswerStore } from '@/practice/answerRecords'
-import { trackAnswerLocation, trackQuizLocation, trackQuizzes } from '@/practice/trackQuiz'
-import { bfsAnswerLocation, bfsExerciseLocation } from '@/practice/bfsQuiz'
+import { trackQuizLocation, trackQuizzes } from '@/practice/trackQuiz'
+import { bfsExerciseLocation } from '@/practice/bfsQuiz'
+
+import { answerLocation, isDemo, summarizeAnswers } from '@/practice/quizSummary'
 
 const router = useRouter()
 const store = useRecordsStore()
@@ -24,6 +41,14 @@ const answerStore = useAnswerStore()
 const clearDialog = ref(null)
 const clearTrigger = ref(null)
 const recordsHeading = ref(null)
+const retryHeading = ref(null)
+const ui = useUiStore()
+const rows = ref(null)
+
+function rememberRetry(event) {
+  if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && event.button === 0)
+    ui.returnToRetries = true
+}
 
 const catFilter = ref('all')
 const statusFilter = ref('all')
@@ -32,35 +57,50 @@ const page = ref(1)
 const PAGE_SIZE = 6
 const bfsExercises = [
   { preset: 'diamond', title: 'BFS 出队预测', description: '在菱形图里判断下一个出队的节点。' },
-  { preset: 'transfer', title: 'BFS 换图练习', description: '换一张图，试着从新的队列中判断队首。' },
+  {
+    preset: 'transfer',
+    title: 'BFS 换图练习',
+    description: '换一张图，试着从新的队列中判断队首。',
+  },
 ]
 const exercises = [
   ...bfsExercises.map(({ preset, title, description }) => ({
-    id: preset, title, description, to: bfsExerciseLocation(preset, true),
+    id: preset,
+    title,
+    description,
+    to: bfsExerciseLocation(preset, true),
   })),
   ...trackQuizzes.map((question) => ({
-    id: question.id, title: question.title, description: question.description, to: trackQuizLocation(question),
+    id: question.id,
+    title: question.title,
+    description: question.description,
+    to: trackQuizLocation(question),
   })),
 ]
 
-function syncAnswers(event) {
-  if (event.storageArea === window.localStorage && isAnswerStorageKey(event.key)) answerStore.load()
+function syncRecords(event) {
+  if (event.storageArea !== browserStorage()) return
+  if (isAnswerStorageKey(event.key)) answerStore.load()
+  if (isLessonStorageKey(event.key)) store.load()
+  if (page.value > totalPages.value) page.value = totalPages.value
 }
 
 onMounted(() => {
   store.load()
   answerStore.load()
-  window.addEventListener('storage', syncAnswers)
+  window.addEventListener('storage', syncRecords)
+  if (ui.returnToRetries) {
+    ui.returnToRetries = false
+    nextTick(() => retryHeading.value?.focus())
+  }
 })
-onUnmounted(() => window.removeEventListener('storage', syncAnswers))
-
-function isDemo(record) {
-  return record.demo === true || record.id.startsWith('seed')
-}
+onUnmounted(() => window.removeEventListener('storage', syncRecords))
 
 const allRecords = computed(() => [...answerStore.records, ...store.records])
 const activeRecords = computed(() => allRecords.value.filter((record) => !isDemo(record)))
-const totalMinutes = computed(() => Math.round(activeRecords.value.reduce((sum, record) => sum + (record.seconds || 0), 0) / 60))
+const totalSeconds = computed(() =>
+  activeRecords.value.reduce((sum, record) => sum + record.seconds, 0),
+)
 const streakDays = computed(() => {
   const days = new Set(activeRecords.value.map((record) => record.date))
   const current = new Date()
@@ -85,12 +125,16 @@ const filtered = computed(() => {
   let arr = allRecords.value
   if (catFilter.value !== 'all') arr = arr.filter((r) => r.categoryName === catFilter.value)
   if (statusFilter.value !== 'all') {
-    arr = statusFilter.value === 'wrong'
-      ? arr.filter((record) => isPracticeAnswer(record) && record.correct === false)
-      : arr.filter((record) => record.finished === (statusFilter.value === 'done'))
+    arr = arr.filter((record) =>
+      isPracticeAnswer(record)
+        ? statusFilter.value === (record.correct ? 'correct' : 'wrong')
+        : statusFilter.value === (record.finished ? 'done' : 'doing'),
+    )
   }
   if (sortBy.value === 'recent') {
-    arr = [...arr].sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time))
+    const time = (r) =>
+      Number.isFinite(r.savedAt) ? r.savedAt : Date.parse(r.date + 'T' + r.time) || 0
+    arr = [...arr].sort((a, b) => Number(isDemo(a)) - Number(isDemo(b)) || time(b) - time(a))
   } else if (sortBy.value === 'long') {
     arr = [...arr].sort((a, b) => b.seconds - a.seconds)
   } else if (sortBy.value === 'algo') {
@@ -109,11 +153,6 @@ const paged = computed(() => {
 const catNames = computed(() => ['all', ...categories.map((c) => c.name)])
 
 /* ── 看板数据 ── */
-
-const doneRate = computed(() => {
-  if (!activeRecords.value.length) return 0
-  return Math.round((activeRecords.value.filter((r) => r.finished).length / activeRecords.value.length) * 100)
-})
 
 /** 最近 7 天：按天聚合总时长（秒），今天在最右 */
 const week = computed(() => {
@@ -169,59 +208,72 @@ function fmt(sec) {
 }
 
 function fmtShort(sec) {
-  const m = Math.round(sec / 60)
-  return m ? `${m} 分` : `${sec} 秒`
+  if (sec < 60) return `${sec} 秒`
+  return `${Math.round(sec / 60)} 分`
 }
 
 function resetPage() {
   page.value = 1
 }
 
-function del(record) {
+function showWrongRecords() {
+  catFilter.value = 'all'
+  statusFilter.value = 'wrong'
+  sortBy.value = 'recent'
+  resetPage()
+  nextTick(() => recordsHeading.value?.focus())
+}
+
+async function changePage(offset) {
+  page.value = Math.max(1, Math.min(totalPages.value, page.value + offset))
+  await nextTick()
+  const first = rows.value?.querySelector('.row__link, .row__del')
+  ;(first ?? recordsHeading.value)?.focus()
+}
+
+async function del(record) {
+  const index = paged.value.indexOf(record)
   if (isPracticeAnswer(record)) answerStore.remove(record.id)
   else store.remove(record.id)
   if (page.value > totalPages.value) page.value = totalPages.value
+  await nextTick()
+  const buttons = rows.value?.querySelectorAll('.row__del')
+  const next = buttons?.[Math.min(index, buttons.length - 1)]
+  ;(next ?? recordsHeading.value)?.focus()
 }
 
+const canClear = computed(() => allRecords.value.length > 0 || store.started.size > 0)
 function requestClearAll() {
-  if (!allRecords.value.length || clearDialog.value.open) return
+  if (!canClear.value || clearDialog.value.open) return
   clearDialog.value.returnValue = ''
   clearDialog.value.showModal()
 }
 
-async function finishClear(event) {
-  if (event.currentTarget.returnValue === 'clear') {
-    answerStore.clear()
-    store.clear()
-    resetPage()
-    await nextTick()
-    recordsHeading.value?.focus()
-  } else {
-    clearTrigger.value?.focus()
-  }
+function submitClear(event) {
+  // 离页可能早于 dialog 的 close 事件，确认时就要写完记录。
+  if (event.submitter?.value !== 'clear') return
+  answerStore.clear()
+  store.clear()
+  resetPage()
 }
 
-function answerLocation(record, retry = false) {
-  if (record.kind === 'track-answer') return trackAnswerLocation(record, retry)
-  return record.kind === 'bfs-answer' ? bfsAnswerLocation(record, retry) : null
+function finishClear(event) {
+  if (event.currentTarget.returnValue === 'clear') recordsHeading.value?.focus()
+  else clearTrigger.value?.focus()
 }
 
-function exerciseKey(record) {
-  if (record.kind === 'track-answer') return JSON.stringify([record.questionId, record.questionInput ?? null])
-  const { order, start, nodes, edges } = record.input
-  return JSON.stringify([order, start, [...nodes].sort(), edges.map((edge) => [...edge].sort().join('-')).sort()])
-}
-
-const pendingRetries = computed(() => {
-  const seen = new Set()
-  return answerStore.records.filter((record) => {
-    if (!answerLocation(record, true)) return false
-    const key = exerciseKey(record)
-    if (seen.has(key)) return false
-    seen.add(key)
-    return record.correct === false
-  })
-})
+const quizStats = computed(() => summarizeAnswers(answerStore.records))
+const pendingRetries = computed(() => quizStats.value.pending)
+const metrics = computed(() => [
+  { label: '完成演示', value: store.actual.filter((r) => r.finished).length, icon: Play },
+  { label: '累计提交', value: quizStats.value.submitted, icon: ListChecks },
+  { label: '答对次数', value: quizStats.value.correct, icon: CircleCheck },
+  { label: '首次正确率', value: quizStats.value.firstRate, icon: Target },
+  { label: '待复习题数', value: pendingRetries.value.length, icon: RotateCcw },
+  { label: '真实记录', value: activeRecords.value.length, icon: Layers },
+  { label: '学习时长', value: fmtShort(totalSeconds.value), icon: Timer },
+  { label: '连续学习', value: streakDays.value + ' 天', icon: Flame },
+])
 
 function recordLocation(record) {
   if (isPracticeAnswer(record)) return answerLocation(record)
@@ -237,43 +289,86 @@ function recordLocation(record) {
     <header class="pv__head">
       <div>
         <h1 class="pv__title">练习与记录</h1>
-        <p class="pv__sub">演示和作答保存在这台设备。统计采用真实记录，示例单独标注。</p>
+        <p class="pv__sub">单步或播放到末尾计一次演示。答题单独统计，示例不计入。</p>
       </div>
     </header>
 
     <div class="pv__learning">
       <section class="card pv__activity" aria-labelledby="practice-start">
         <h2 id="practice-start">开始练习</h2>
-        <RouterLink v-for="exercise in exercises" :key="exercise.id" class="pv__exercise"
-          :to="exercise.to">
-          <span><strong>{{ exercise.title }}</strong><small>{{ exercise.description }}</small></span>
+        <RouterLink
+          v-for="exercise in exercises"
+          :key="exercise.id"
+          class="pv__exercise"
+          :to="exercise.to"
+        >
+          <span
+            ><strong>{{ exercise.title }}</strong
+            ><small>{{ exercise.description }}</small></span
+          >
           <ArrowRight :size="17" aria-hidden="true" />
         </RouterLink>
       </section>
       <section class="card pv__activity" aria-labelledby="practice-retry">
-        <h2 id="practice-retry">错题回练<span v-if="pendingRetries.length"> · {{ pendingRetries.length }} 题</span></h2>
-        <p v-if="!pendingRetries.length">暂无待回练的错题。答错的题会出现在这里。</p>
-        <ul v-else class="pv__retries">
-          <li v-for="record in pendingRetries" :key="record.id">
-            <div class="pv__retry-title">
-              <strong>{{ record.kind === 'track-answer' ? record.algoName : record.values }}</strong>
-              <small v-if="record.questionInput">{{ record.values }}</small>
+        <h2 id="practice-retry" tabindex="-1" ref="retryHeading" aria-describedby="retry-status">
+          错题回练<span v-if="pendingRetries.length"> · {{ pendingRetries.length }} 题</span>
+        </h2>
+        <button
+          v-if="pendingRetries.length"
+          type="button"
+          class="pv__retry-filter"
+          @click="showWrongRecords"
+        >
+          在记录中查看错题
+        </button>
+        <p id="retry-status" role="status" :class="{ pv__sr: pendingRetries.length }">
+          {{
+            pendingRetries.length
+              ? '按 Tab 键进入错题，选择再做一次或查看步骤。'
+              : '暂无待回练的错题'
+          }}
+        </p>
+        <ul v-if="pendingRetries.length" class="pv__retries">
+          <li v-for="(record, index) in pendingRetries" :key="record.id">
+            <div class="pv__retry-title" :id="'retry-' + index">
+              <strong>{{ record.algoName }}</strong>
+              <small>{{ record.values }}</small>
+              <small
+                >你的选择 <b>{{ record.selected }}</b> · 正确答案 <b>{{ record.answer }}</b></small
+              >
             </div>
             <div class="pv__review-links">
-              <RouterLink :to="answerLocation(record, true)">再做一次</RouterLink>
-              <RouterLink :to="answerLocation(record)">看当时的步骤</RouterLink>
+              <RouterLink
+                @click="rememberRetry"
+                :aria-describedby="'retry-' + index"
+                :to="answerLocation(record, true)"
+                >再做一次</RouterLink
+              >
+              <RouterLink
+                @click="rememberRetry"
+                :aria-describedby="'retry-' + index"
+                :to="answerLocation(record)"
+                >看当时的步骤</RouterLink
+              >
             </div>
           </li>
         </ul>
       </section>
     </div>
 
-    <dialog ref="clearDialog" class="pv__confirm" aria-labelledby="clear-records-title"
-      aria-describedby="clear-records-description" @close="finishClear">
-      <form method="dialog">
+    <dialog
+      ref="clearDialog"
+      class="pv__confirm"
+      aria-labelledby="clear-records-title"
+      aria-describedby="clear-records-description"
+      @close="finishClear"
+    >
+      <form method="dialog" @submit="submitClear">
         <h2 id="clear-records-title">清空全部记录？</h2>
         <p id="clear-records-description">
-          将清空这台设备上的 {{ allRecords.length }} 条演示和作答记录，包括未显示的筛选结果。真实记录清空后无法恢复。
+          将清空这台设备上的
+          {{ allRecords.length }}
+          条演示和作答记录，并重置基础演示的学习状态。引导课续学位置会保留。清空后无法恢复。
         </p>
         <div class="pv__confirm-actions">
           <button type="submit" value="cancel" autofocus>取消</button>
@@ -298,8 +393,9 @@ function recordLocation(record) {
             <span>状态</span>
             <select v-model="statusFilter" class="pv__select" @change="resetPage">
               <option value="all">全部</option>
-              <option value="done">已完成</option>
-              <option value="doing">未完成</option>
+              <option value="done">演示已完成</option>
+              <option value="doing">演示未完成</option>
+              <option value="correct">答对</option>
               <option value="wrong">答错</option>
             </select>
           </label>
@@ -311,7 +407,13 @@ function recordLocation(record) {
               <option value="algo">按算法名</option>
             </select>
           </label>
-          <button ref="clearTrigger" type="button" class="pv__clear" :disabled="!allRecords.length" @click="requestClearAll">
+          <button
+            ref="clearTrigger"
+            type="button"
+            class="pv__clear"
+            :disabled="!canClear"
+            @click="requestClearAll"
+          >
             <Trash2 :size="13" aria-hidden="true" />
             清空全部
           </button>
@@ -321,28 +423,57 @@ function recordLocation(record) {
         </div>
       </header>
 
-      <div v-if="paged.length" class="rows">
-        <div v-for="r in paged" :key="r.id" class="row">
+      <p role="status" aria-live="polite" aria-atomic="true" class="pv__sr" id="records-page">
+        第 {{ Math.min(page, totalPages) }} 页，共 {{ totalPages }} 页，筛选后
+        {{ filtered.length }} 条记录
+      </p>
+      <div ref="rows" v-if="paged.length" class="rows">
+        <div v-for="(r, index) in paged" :key="r.id" class="row">
           <span class="row__ico">
             <component :is="catIcon(catIdOf.get(r.categoryName))" :size="15" />
           </span>
           <div class="row__algo">
-            <strong>{{ r.algoName }}</strong>
-            <span>{{ r.categoryName }}<template v-if="isDemo(r)"> · 示例</template><template v-else-if="isPracticeAnswer(r)"> · {{ r.correct ? '答对' : '答错' }}</template></span>
+            <strong :id="'lesson-' + index">{{ r.algoName }}</strong>
+            <span
+              >{{ r.categoryName }}<template v-if="isDemo(r)"> · 示例</template
+              ><template v-else> · {{ isPracticeAnswer(r) ? '作答' : '演示' }}</template></span
+            >
             <span v-if="isPracticeAnswer(r)">选择 {{ r.selected }} · 正确答案 {{ r.answer }}</span>
-            <RouterLink v-if="recordLocation(r)" class="row__link" :to="recordLocation(r)">
+            <RouterLink
+              v-if="recordLocation(r)"
+              class="row__link"
+              :aria-describedby="'lesson-' + index + ' values-' + index"
+              :to="recordLocation(r)"
+            >
               {{ isPracticeAnswer(r) ? '看当时的步骤' : '打开演示' }}
             </RouterLink>
           </div>
-          <code class="row__vals">{{ r.values }}</code>
+          <code class="row__vals" :id="'values-' + index">{{ r.values }}</code>
           <span class="row__dur">{{ fmt(r.seconds) }}</span>
-          <span class="row__time">{{ r.date }}<i>{{ r.time }}</i></span>
-          <span class="row__status" :class="{ 'is-done': r.finished }">
+          <span class="row__time"
+            >{{ r.date }}<i>{{ r.time }}</i></span
+          >
+          <span
+            v-if="isPracticeAnswer(r)"
+            class="row__status"
+            :class="r.correct ? 'is-done' : 'is-wrong'"
+          >
+            <CircleCheck v-if="r.correct" :size="13" />
+            <CircleX v-else :size="13" />
+            {{ r.correct ? '答对' : '答错' }}
+          </span>
+          <span v-else class="row__status" :class="{ 'is-done': r.finished }">
             <CircleCheck v-if="r.finished" :size="13" />
             <CircleDashed v-else :size="13" />
             {{ r.finished ? '已完成' : '未完成' }}
           </span>
-          <button class="row__del" type="button" title="删除这条记录" @click="del(r)">
+          <button
+            class="row__del"
+            type="button"
+            title="删除这条记录"
+            :aria-label="'删除记录 · ' + r.algoName + ' ' + r.date + ' ' + r.time"
+            @click="del(r)"
+          >
             <Trash2 :size="13" />
           </button>
         </div>
@@ -354,41 +485,43 @@ function recordLocation(record) {
         <button class="pv__empty-btn" @click="router.push('/')">去算法目录挑一个</button>
       </div>
 
-      <div v-if="filtered.length > PAGE_SIZE" class="pager">
-        <button class="pager__btn" :disabled="page <= 1" @click="page--">
+      <nav v-if="filtered.length > PAGE_SIZE" class="pager" aria-label="记录分页">
+        <button
+          type="button"
+          class="pager__btn"
+          aria-describedby="records-page"
+          :disabled="page <= 1"
+          aria-label="上一页"
+          @click="changePage(-1)"
+        >
           <ChevronLeft :size="14" />
         </button>
         <span class="pager__text">{{ Math.min(page, totalPages) }} / {{ totalPages }}</span>
-        <button class="pager__btn" :disabled="page >= totalPages" @click="page++">
+        <button
+          type="button"
+          class="pager__btn"
+          aria-describedby="records-page"
+          :disabled="page >= totalPages"
+          aria-label="下一页"
+          @click="changePage(1)"
+        >
           <ChevronRight :size="14" />
         </button>
-      </div>
+      </nav>
     </section>
 
     <details class="pv__statistics">
       <summary>学习统计</summary>
       <div class="pv__kpis">
-        <div class="kpi">
-          <span class="kpi__ico"><Layers :size="16" /></span>
-          <strong>{{ activeRecords.length }}</strong>
-          <span class="kpi__label">条记录</span>
-        </div>
-        <div class="kpi">
-          <span class="kpi__ico"><Timer :size="16" /></span>
-          <strong>{{ totalMinutes }}</strong>
-          <span class="kpi__label">分钟总时长</span>
-        </div>
-        <div class="kpi">
-          <span class="kpi__ico"><Flame :size="16" /></span>
-          <strong>{{ streakDays }}</strong>
-          <span class="kpi__label">天连续练习</span>
-        </div>
-        <div class="kpi">
-          <span class="kpi__ico"><CircleCheck :size="16" /></span>
-          <strong>{{ doneRate }}<i>%</i></strong>
-          <span class="kpi__label">完成率</span>
+        <div v-for="item in metrics" :key="item.label" class="kpi">
+          <span class="kpi__ico"><component :is="item.icon" :size="16" aria-hidden="true" /></span>
+          <strong>{{ item.value }}</strong>
+          <span class="kpi__label">{{ item.label }}</span>
         </div>
       </div>
+      <p class="pv__sub">
+        同一题的不同输入分开统计。首次正确率按每题保留的首次作答计算，最近一次答错的题列入待复习。重播不增加演示次数，后台停留和错题回看不计时。
+      </p>
 
       <div class="pv__charts">
         <section class="card chart">
@@ -397,13 +530,20 @@ function recordLocation(record) {
             <span class="card__hint">共 {{ fmtShort(week.total) }}</span>
           </header>
           <div class="bars">
-            <div v-for="d in week.days" :key="d.key" class="bars__col" :class="{ 'is-today': d.isToday }">
+            <div
+              v-for="d in week.days"
+              :key="d.key"
+              class="bars__col"
+              :class="{ 'is-today': d.isToday }"
+            >
               <span class="bars__val">{{ d.seconds ? fmtShort(d.seconds) : '' }}</span>
               <div class="bars__track">
                 <div
                   class="bars__fill"
                   :class="{ 'is-empty': !d.seconds }"
-                  :style="{ height: d.seconds ? Math.max(10, (d.seconds / week.max) * 100) + '%' : '3px' }"
+                  :style="{
+                    height: d.seconds ? Math.max(10, (d.seconds / week.max) * 100) + '%' : '3px',
+                  }"
                   :title="`${d.label} ${fmtShort(d.seconds)}`"
                 />
               </div>
@@ -474,9 +614,19 @@ function recordLocation(record) {
   margin: 16px 0;
 }
 
-.pv__activity { min-width: 0; padding: 14px; }
-.pv__activity h2 { margin: 0 0 9px; font-size: 1rem; }
-.pv__activity h2 span, .pv__activity p { color: var(--text2); font-size: .85rem; }
+.pv__activity {
+  min-width: 0;
+  padding: 14px;
+}
+.pv__activity h2 {
+  margin: 0 0 9px;
+  font-size: 1rem;
+}
+.pv__activity h2 span,
+.pv__activity p {
+  color: var(--text2);
+  font-size: 0.85rem;
+}
 .pv__exercise {
   display: flex;
   gap: 8px;
@@ -489,20 +639,77 @@ function recordLocation(record) {
   background: var(--primary-soft);
   color: var(--primary-deep);
 }
-.pv__exercise small { display: block; color: var(--text2); }
-.pv__exercise:hover { background: var(--hover); }
-.pv__retry-title { min-width: 0; overflow-wrap: anywhere; }
-.pv__retry-title small { display: block; margin-top: 3px; color: var(--text2); }
-.pv__retries { max-height: 220px; overflow: auto; margin: 0; padding: 0; list-style: none; }
-.pv__retries li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 14px; padding: 8px 0; border-top: 1px solid var(--border); }
-.pv__review-links { display: flex; flex-wrap: wrap; gap: 10px; }
-.pv__review-links a, .row__link { color: var(--primary-deep); text-decoration: underline; font-size: .84rem; }
-.pv__statistics { margin-top: 16px; padding: 11px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg2); }
-.pv__statistics summary { cursor: pointer; font-weight: 650; }
-.pv :is(a, button, summary, select):focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.pv__exercise small {
+  display: block;
+  color: var(--text2);
+}
+.pv__exercise:hover {
+  background: var(--hover);
+}
+.pv__retry-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pv__retry-title small {
+  display: block;
+  margin-top: 3px;
+  color: var(--text2);
+}
+.pv__retry-title b:last-child {
+  color: var(--primary-deep);
+}
+.pv__retries {
+  max-height: min(42dvh, 360px);
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pv__retries li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 14px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+.pv__review-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.pv__review-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.pv__review-links a,
+.row__link {
+  color: var(--primary-deep);
+  text-decoration: underline;
+  font-size: 0.84rem;
+}
+.pv__statistics {
+  margin-top: 16px;
+  padding: 11px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg2);
+}
+.pv__statistics summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+.pv :is(a, button, summary, select):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
 
 @media (max-width: 620px) {
-  .pv__learning { grid-template-columns: minmax(0, 1fr); }
+  .pv__learning {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .pv__reset {
@@ -516,7 +723,9 @@ function recordLocation(record) {
   background: var(--bg1);
   font-size: 12.5px;
   color: var(--text2);
-  transition: border-color 0.2s ease, color 0.2s ease;
+  transition:
+    border-color 0.2s ease,
+    color 0.2s ease;
 }
 
 .pv__reset:hover {
@@ -561,13 +770,6 @@ function recordLocation(record) {
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
   color: var(--text1);
-}
-
-.kpi strong i {
-  font-size: 13px;
-  font-style: normal;
-  margin-left: 1px;
-  color: var(--text3);
 }
 
 .kpi__label {
@@ -648,7 +850,11 @@ function recordLocation(record) {
   width: 26px;
   max-width: 72%;
   border-radius: 5px 5px 2px 2px;
-  background: linear-gradient(180deg, rgba(var(--primary-rgb), 0.42), rgba(var(--primary-rgb), 0.62));
+  background: linear-gradient(
+    180deg,
+    rgba(var(--primary-rgb), 0.42),
+    rgba(var(--primary-rgb), 0.62)
+  );
   transition: height 0.5s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -807,7 +1013,9 @@ function recordLocation(record) {
   border-radius: 8px;
   font-size: 11.5px;
   color: var(--text3);
-  transition: color 0.2s ease, background-color 0.2s ease;
+  transition:
+    color 0.2s ease,
+    background-color 0.2s ease;
 }
 
 .pv__confirm {
@@ -820,10 +1028,24 @@ function recordLocation(record) {
   box-shadow: var(--shadow-lg);
 }
 
-.pv__confirm::backdrop { background: rgba(0, 0, 0, .54); }
-.pv__confirm h2 { margin: 0; font-size: 1rem; }
-.pv__confirm p { margin: 8px 0 16px; color: var(--text2); font-size: .9rem; }
-.pv__confirm-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.pv__confirm::backdrop {
+  background: rgba(0, 0, 0, 0.54);
+}
+.pv__confirm h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+.pv__confirm p {
+  margin: 8px 0 16px;
+  color: var(--text2);
+  font-size: 0.9rem;
+}
+.pv__confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .pv__confirm-actions button {
   min-height: 44px;
   padding: 0 14px;
@@ -834,7 +1056,10 @@ function recordLocation(record) {
   border-color: var(--error);
   color: var(--error);
 }
-.pv__clear:disabled { opacity: .5; cursor: default; }
+.pv__clear:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
 
 .pv__clear:not(:disabled):hover {
   color: #d1453b;
@@ -929,6 +1154,14 @@ function recordLocation(record) {
   white-space: nowrap;
 }
 
+.row__status.is-wrong {
+  background: rgba(213, 80, 51, 0.1);
+  color: #ad351c;
+}
+:root[data-theme='dark'] .row__status.is-wrong {
+  color: #fda492;
+}
+
 .row__status.is-done {
   background: rgba(18, 133, 79, 0.1);
   color: #12854f;
@@ -947,10 +1180,14 @@ function recordLocation(record) {
   border-radius: 7px;
   color: var(--text3);
   opacity: 0;
-  transition: opacity 0.16s ease, color 0.16s ease, background-color 0.16s ease;
+  transition:
+    opacity 0.16s ease,
+    color 0.16s ease,
+    background-color 0.16s ease;
 }
 
-.row:hover .row__del {
+.row:hover .row__del,
+.row__del:focus-visible {
   opacity: 1;
 }
 
@@ -993,6 +1230,21 @@ function recordLocation(record) {
   font-size: 12.5px;
 }
 
+.pv__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.pv :is(button, a, summary, select, h2):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+.pv :is(h2, button, a) {
+  scroll-margin-block: 84px;
+}
 .pager {
   display: flex;
   align-items: center;
@@ -1004,8 +1256,8 @@ function recordLocation(record) {
 .pager__btn {
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
+  width: 40px;
+  height: 40px;
   border-radius: 8px;
   border: 1px solid var(--border);
   color: var(--text2);
@@ -1026,6 +1278,13 @@ function recordLocation(record) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .kpi {
+    padding: 12px 8px;
+    column-gap: 6px;
+  }
+  .kpi strong {
+    font-size: 18px;
+  }
   .pv__charts {
     grid-template-columns: 1fr;
   }
@@ -1034,7 +1293,8 @@ function recordLocation(record) {
     grid-template-columns: 26px 1fr auto;
     grid-template-areas:
       'ico algo status'
-      'ico vals dur';
+      'ico vals dur'
+      'ico time del';
     row-gap: 3px;
     padding: 11px 14px;
   }
@@ -1063,9 +1323,18 @@ function recordLocation(record) {
     justify-self: end;
   }
 
-  .row__time,
+  .row__time {
+    grid-area: time;
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
   .row__del {
-    display: none;
+    grid-area: del;
+    opacity: 1;
+    justify-self: end;
+    width: 36px;
+    height: 36px;
   }
 
   .list__head {

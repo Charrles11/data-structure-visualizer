@@ -1,18 +1,19 @@
 <script setup>
 import { ref } from 'vue'
 import { Play } from 'lucide-vue-next'
-import { linkedInsertSample, parseLinkedInsertInput } from '@/algorithms/linked-list-insert'
+import { parseLinkedInsertInput } from '@/algorithms/linked-list-insert'
 import { buildLinkedInsertTrack } from '@/algorithms/linked-list-workbench'
 import { usePlayerStore } from '@/stores/player'
 
 const player = usePlayerStore()
 const emit = defineEmits(['applied'])
-const mode = ref('correct')
-let currentInput = linkedInsertSample
+const props = defineProps({ initial: { type: Object, required: true } })
+const mode = ref(props.initial.mode)
+let currentInput = props.initial.input
 const draft = ref({
-  values: linkedInsertSample.values.join(', '),
-  index: String(linkedInsertSample.index),
-  value: String(linkedInsertSample.value),
+  values: currentInput.values.join(', '),
+  index: String(currentInput.index),
+  value: String(currentInput.value),
 })
 const fields = [
   { id: 'values', label: '初始链表', placeholder: '逗号分隔，空表留空' },
@@ -24,7 +25,7 @@ const errors = ref({})
 function loadTrack(nextMode, input) {
   const { frames, code } = buildLinkedInsertTrack(nextMode, input)
   player.loadFrames(frames, code, player.algoKey)
-  emit('applied', { mode: nextMode, input: input ?? linkedInsertSample })
+  emit('applied', { mode: nextMode, input: currentInput })
 }
 
 function loadCorrect() {
@@ -57,15 +58,28 @@ function changeMode(event) {
     </label>
 
     <template v-if="mode === 'correct'">
-      <label v-for="field in fields" :key="field.id" class="linked-input__field"
-        :class="{ 'linked-input__field--values': field.id === 'values' }">
+      <label
+        v-for="field in fields"
+        :key="field.id"
+        class="linked-input__field"
+        :class="{ 'linked-input__field--values': field.id === 'values' }"
+      >
         {{ field.label }}
-        <input v-model="draft[field.id]" type="text" :placeholder="field.placeholder"
+        <input
+          v-model="draft[field.id]"
+          type="text"
+          :placeholder="field.placeholder"
           :inputmode="field.id === 'index' ? 'numeric' : 'text'"
           :aria-invalid="Boolean(errors[field.id])"
           :aria-describedby="errors[field.id] ? 'linked-error-' + field.id : undefined"
-          @input="delete errors[field.id]" />
-        <span v-if="errors[field.id]" :id="'linked-error-' + field.id" class="linked-input__error" role="alert">
+          @input="delete errors[field.id]"
+        />
+        <span
+          v-if="errors[field.id]"
+          :id="'linked-error-' + field.id"
+          class="linked-input__error"
+          role="alert"
+        >
           {{ errors[field.id] }}
         </span>
       </label>
@@ -100,7 +114,9 @@ function changeMode(event) {
 }
 
 .linked-input .linked-input__mode,
-.linked-input .linked-input__field--values { flex-basis: 140px; }
+.linked-input .linked-input__field--values {
+  flex-basis: 140px;
+}
 
 .linked-input :is(input, select) {
   min-width: 0;
@@ -113,14 +129,29 @@ function changeMode(event) {
   font-size: 13px;
 }
 
-.linked-input [aria-invalid='true'] { border-color: var(--error); }
-.linked-input__error { color: var(--error); }
-.linked-input p { margin: 0; flex: 3 1 220px; color: var(--text2); font-size: 13px; }
+.linked-input [aria-invalid='true'] {
+  border-color: var(--error);
+}
+.linked-input__error {
+  color: var(--error);
+}
+.linked-input p {
+  margin: 0;
+  flex: 3 1 220px;
+  color: var(--text2);
+  font-size: 13px;
+}
 
 @media (max-width: 600px) {
-  .linked-input label { flex: 1 1 26%; }
+  .linked-input label {
+    flex: 1 1 26%;
+  }
   .linked-input .linked-input__mode,
-  .linked-input .linked-input__field--values { flex-basis: 44%; }
-  .linked-input :is(input, select) { font-size: 16px; }
+  .linked-input .linked-input__field--values {
+    flex-basis: 44%;
+  }
+  .linked-input :is(input, select) {
+    font-size: 16px;
+  }
 }
 </style>

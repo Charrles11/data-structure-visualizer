@@ -21,14 +21,18 @@ const collapsed = ref(new Set())
 const searchCollapsed = ref(new Set())
 const closeButton = ref(null)
 const searching = computed(() => Boolean(keyword.value.trim()))
-const currentCollapsed = computed(() => searching.value ? searchCollapsed.value : collapsed.value)
+const currentCollapsed = computed(() => (searching.value ? searchCollapsed.value : collapsed.value))
 const isExpanded = (catId) => !currentCollapsed.value.has(catId)
 const isMobile = () => window.matchMedia('(max-width: 900px)').matches
 
 watch(keyword, () => searchCollapsed.value.clear())
-watch(() => ui.sidebarOpen, (open) => {
-  if (open && isMobile()) closeButton.value?.focus()
-}, { flush: 'post' })
+watch(
+  () => ui.sidebarOpen,
+  (open) => {
+    if (open && isMobile()) closeButton.value?.focus()
+  },
+  { flush: 'post' },
+)
 
 const filtered = computed(() => {
   if (!searching.value) return categories
@@ -59,8 +63,12 @@ function closeOnMobile(event) {
 </script>
 
 <template>
-  <aside id="workbench-course-sidebar" class="side" :class="{ 'side--open': ui.sidebarOpen }"
-    @keydown.esc="closeOnMobile">
+  <aside
+    id="workbench-course-sidebar"
+    class="side"
+    :class="{ 'side--open': ui.sidebarOpen, 'side--collapsed': !ui.desktopSidebarOpen }"
+    @keydown.esc="closeOnMobile"
+  >
     <div class="side__top">
       <label class="side__search">
         <Search :size="13" class="side__search-icon" />
@@ -75,7 +83,13 @@ function closeOnMobile(event) {
           <X :size="12" />
         </button>
       </label>
-      <button ref="closeButton" type="button" class="side__close" @click="closeOnMobile" aria-label="关闭目录">
+      <button
+        ref="closeButton"
+        type="button"
+        class="side__close"
+        @click="closeOnMobile"
+        aria-label="关闭目录"
+      >
         <X :size="16" />
       </button>
     </div>
@@ -83,20 +97,49 @@ function closeOnMobile(event) {
     <nav class="side__body" aria-label="算法目录">
       <div v-for="cat in filtered" :key="cat.id" class="nav1">
         <h2 class="nav1__head">
-          <button type="button" class="nav1__toggle" :aria-expanded="isExpanded(cat.id)"
-            :aria-controls="`workbench-courses-${cat.id}`" @click="toggle(cat.id)">
-            <component :is="catIcon(cat.id)" :size="14" :stroke-width="1.9" class="nav1__icon" aria-hidden="true" />
+          <button
+            type="button"
+            class="nav1__toggle"
+            :aria-expanded="isExpanded(cat.id)"
+            :aria-controls="`workbench-courses-${cat.id}`"
+            @click="toggle(cat.id)"
+          >
+            <component
+              :is="catIcon(cat.id)"
+              :size="14"
+              :stroke-width="1.9"
+              class="nav1__icon"
+              aria-hidden="true"
+            />
             <span>{{ cat.name }}</span>
-            <ChevronDown :size="13" class="nav1__chev" :class="{ 'is-closed': !isExpanded(cat.id) }" aria-hidden="true" />
+            <ChevronDown
+              :size="13"
+              class="nav1__chev"
+              :class="{ 'is-closed': !isExpanded(cat.id) }"
+              aria-hidden="true"
+            />
           </button>
         </h2>
 
         <ul :id="`workbench-courses-${cat.id}`" v-show="isExpanded(cat.id)" class="nav1__list">
-          <li v-for="item in cat.items" :key="item.slug" class="nav2" :class="{ on: isOn(cat.id, item.slug) }">
+          <li
+            v-for="item in cat.items"
+            :key="item.slug"
+            class="nav2"
+            :class="{ on: isOn(cat.id, item.slug) }"
+          >
             <h3 class="nav2__title">
-              <RouterLink class="nav2__link" :title="item.desc" :to="workbenchLocation(cat.id, item.slug)" @click="closeOnMobile">
+              <RouterLink
+                class="nav2__link"
+                :title="item.desc"
+                :to="workbenchLocation(cat.id, item.slug)"
+                @click="closeOnMobile"
+              >
                 <span class="nav2__name">{{ item.name }}</span>
-                <span class="nav2__mode" :class="{ 'nav2__mode--guided': item.learningMode === 'guided' }">
+                <span
+                  class="nav2__mode"
+                  :class="{ 'nav2__mode--guided': item.learningMode === 'guided' }"
+                >
                   {{ algorithmModeLabel(item) }}
                 </span>
               </RouterLink>
@@ -109,7 +152,9 @@ function closeOnMobile(event) {
 
       <p class="side__help">
         没有找到想要的算法？
-        <RouterLink :to="{ name: 'editor' }" class="side__help-link">使用自定义代码转动画</RouterLink>
+        <RouterLink :to="{ name: 'editor' }" class="side__help-link"
+          >使用自定义代码转动画</RouterLink
+        >
       </p>
     </nav>
   </aside>
@@ -159,7 +204,9 @@ function closeOnMobile(event) {
   background: var(--bg2);
   font-size: 13px;
   outline: none;
-  transition: border-color 0.2s ease, background-color 0.2s ease;
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease;
 }
 
 .side__search-input::placeholder {
@@ -204,7 +251,9 @@ function closeOnMobile(event) {
   opacity: 0.72;
 }
 
-.nav1__head { margin: 0; }
+.nav1__head {
+  margin: 0;
+}
 
 .nav1__toggle {
   display: flex;
@@ -287,7 +336,9 @@ function closeOnMobile(event) {
   color: var(--text2);
   text-align: left;
   text-decoration: none;
-  transition: color 0.25s ease, font-weight 0.2s ease;
+  transition:
+    color 0.25s ease,
+    font-weight 0.2s ease;
 }
 
 .nav2__name {
@@ -335,6 +386,11 @@ function closeOnMobile(event) {
   color: var(--primary);
 }
 
+@media not all and (max-width: 900px) {
+  .side.side--collapsed {
+    display: none;
+  }
+}
 @media (max-width: 900px) {
   .side {
     position: fixed;
@@ -346,7 +402,9 @@ function closeOnMobile(event) {
     transform: translateX(-100%);
     visibility: hidden;
     pointer-events: none;
-    transition: transform 0.28s ease, visibility 0s linear 0.28s;
+    transition:
+      transform 0.28s ease,
+      visibility 0s linear 0.28s;
     box-shadow: 4px 0 24px rgba(0, 0, 0, 0.12);
   }
 

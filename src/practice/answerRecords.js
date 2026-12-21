@@ -1,3 +1,4 @@
+import { appStorage } from '../lib/appStorage.js'
 import { defineStore } from 'pinia'
 import { isStoredRecord } from './recordSummary.js'
 
@@ -21,7 +22,7 @@ function validAnswer(record) {
 
 function readJson(key) {
   try {
-    return JSON.parse(localStorage.getItem(key) ?? 'null')
+    return JSON.parse(appStorage.getItem(key) ?? 'null')
   } catch {
     return null
   }
@@ -37,16 +38,19 @@ function readLegacy() {
 }
 
 function storedKeys() {
-  return Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index))
-    .filter((key) => key?.startsWith(recordPrefix))
+  return appStorage.keys().filter((key) => key?.startsWith(recordPrefix))
 }
 
 function savedTime(record) {
-  return Number.isFinite(record.savedAt) ? record.savedAt : Date.parse(record.date + 'T' + record.time) || 0
+  return Number.isFinite(record.savedAt)
+    ? record.savedAt
+    : Date.parse(record.date + 'T' + record.time) || 0
 }
 
 export function isAnswerStorageKey(key) {
-  return key == null || key.startsWith(recordPrefix) || legacyKeys.some(([, legacy]) => key === legacy)
+  return (
+    key == null || key.startsWith(recordPrefix) || legacyKeys.some(([, legacy]) => key === legacy)
+  )
 }
 
 export const useAnswerStore = defineStore('practiceAnswerRecords', {
@@ -89,7 +93,7 @@ export const useAnswerStore = defineStore('practiceAnswerRecords', {
       }
       // Different attempts use different keys, including simultaneous writes from other tabs.
       try {
-        localStorage.setItem(recordKey(saved.id), JSON.stringify(saved))
+        appStorage.setItem(recordKey(saved.id), JSON.stringify(saved))
       } catch {
         this.temporary.unshift(saved)
       }
@@ -101,9 +105,9 @@ export const useAnswerStore = defineStore('practiceAnswerRecords', {
       try {
         const key = recordKey(id)
         if (readLegacy().some((record) => record.id === id)) {
-          localStorage.setItem(key, JSON.stringify({ deleted: true }))
+          appStorage.setItem(key, JSON.stringify({ deleted: true }))
         } else {
-          localStorage.removeItem(key)
+          appStorage.removeItem(key)
         }
       } catch {
         // A blocked store still allows this tab to remove an in-memory answer.
@@ -115,8 +119,8 @@ export const useAnswerStore = defineStore('practiceAnswerRecords', {
     clear() {
       try {
         const keys = storedKeys()
-        for (const [, key] of legacyKeys) localStorage.setItem(key, '[]')
-        for (const key of keys) localStorage.removeItem(key)
+        for (const [, key] of legacyKeys) appStorage.setItem(key, '[]')
+        for (const key of keys) appStorage.removeItem(key)
       } catch {
         // A blocked store still allows this tab to clear in-memory answers.
       }

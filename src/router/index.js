@@ -1,5 +1,11 @@
 import { shallowRef } from 'vue'
-import { createMemoryHistory, createRouter, createWebHistory, isNavigationFailure, NavigationFailureType } from 'vue-router'
+import {
+  createMemoryHistory,
+  createRouter,
+  createWebHistory,
+  isNavigationFailure,
+  NavigationFailureType,
+} from 'vue-router'
 import { findAlgorithm } from '@/data/algorithms'
 import { useUiStore } from '@/stores/ui'
 
@@ -43,7 +49,9 @@ const routes = [
     path: '/:pathMatch(.*)*',
     name: 'not-found',
     component: NotFoundView,
-    props: (to) => ({ reason: to.path.startsWith('/algorithms/') ? 'missing-course' : 'missing-page' }),
+    props: (to) => ({
+      reason: to.path.startsWith('/algorithms/') ? 'missing-course' : 'missing-page',
+    }),
     meta: { title: '页面未找到' },
   },
 ]
@@ -99,8 +107,23 @@ router.onError((error, to) => {
 })
 
 router.afterEach((to, from, failure) => {
+  if (!failure && to.name === 'workbench' && to.query.practice) {
+    const saved = router.options.history.state?.catalogRetry
+    if (saved && !useUiStore().catalogReturn) {
+      const slug = to.params.slug
+      useUiStore().catalogReturn = {
+        location: { name: 'home', query: saved.query },
+        lesson: 'retry-' + slug,
+        retry: true,
+        slug,
+        index: saved.index,
+      }
+    }
+  }
   if (!failure && from.name === 'workbench' && to.name !== 'workbench') {
     useUiStore().closeSidebar()
+    if (to.name !== 'home') useUiStore().catalogReturn = null
+    if (to.name !== 'practice') useUiStore().returnToRetries = false
   }
   if (!failure || isNavigationFailure(failure, NavigationFailureType.duplicated)) {
     clearNavigationFailure(to)

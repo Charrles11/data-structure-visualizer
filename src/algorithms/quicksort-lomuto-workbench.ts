@@ -1,6 +1,10 @@
 import { arrState, mk } from '../data/algo/_util.js'
 import { toPlayerFrames } from '../workbench/track.ts'
-import { createQuickSortSteps, parseQuickSortInput, quickSortTeachingSample } from './quicksort-lomuto.ts'
+import {
+  createQuickSortSteps,
+  parseQuickSortInput,
+  quickSortTeachingSample,
+} from './quicksort-lomuto.ts'
 import type { QuickSortAnchor, QuickSortSnapshot, QuickSortStep } from './quicksort-lomuto'
 
 export { parseQuickSortInput }
@@ -76,7 +80,7 @@ function toState(step: QuickSortStep) {
     bars: arr.every((value) => value >= 0),
     highlight,
     compare: action.kind === 'compare' ? [action.j, pivotIndex] : [],
-    sorted: ids.flatMap((id, index) => settled.has(id) ? [index] : []),
+    sorted: ids.flatMap((id, index) => (settled.has(id) ? [index] : [])),
     markers,
     ids,
     elementIds: ids,

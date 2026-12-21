@@ -11,9 +11,11 @@ console.log('[deploy] Checking types and building production assets')
 execFileSync(process.execPath, [typeCheck, '--noEmit'], options)
 execFileSync(process.execPath, [vite, 'build'], options)
 
-const server = spawn(process.execPath, [
-  vite, 'preview', '--host', '0.0.0.0', '--port', String(port), '--strictPort',
-], options)
+const server = spawn(
+  process.execPath,
+  [vite, 'preview', '--host', '0.0.0.0', '--port', String(port), '--strictPort'],
+  options,
+)
 server.on('error', (error) => {
   console.error('[deploy]', error.message)
   process.exitCode = 1

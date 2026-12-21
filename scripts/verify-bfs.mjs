@@ -11,15 +11,24 @@ import { createBfsPracticeScenarios } from '../src/algorithms/bfs-teaching.ts'
 const root = fileURLToPath(new URL('..', import.meta.url))
 const sourcePath = 'examples/bfs.cpp'
 const cppSource = readFileSync(join(root, sourcePath), 'utf8')
-const anchors = new Set(Array.from(cppSource.matchAll(/\/\/ @(bfs\.\w+)\r?$/gm), (match) => match[1]))
-assert.match(cppSource, /^using namespace std;\r?$/m, 'C++ demonstrations must declare using namespace std;')
+const anchors = new Set(
+  Array.from(cppSource.matchAll(/\/\/ @(bfs\.\w+)\r?$/gm), (match) => match[1]),
+)
+assert.match(
+  cppSource,
+  /^using namespace std;\r?$/m,
+  'C++ demonstrations must declare using namespace std;',
+)
 const compiler = process.env.CXX || 'g++'
 const single = { id: 'single', nodes: ['A'], edges: [], start: 'A' }
-const custom = parseBfsInput({
-  nodes: 'N2，A a A_1 N03 N4 Node05 Z',
-  edges: 'N2-A N2-a，N2-A_1 A-N03 a-N03 A_1-N4 N03-N4 N03-Node05 N4-Node05 Node05-Z a-Z Z-A_1',
-  start: ' N2 ',
-}, 'asc')
+const custom = parseBfsInput(
+  {
+    nodes: 'N2，A a A_1 N03 N4 Node05 Z',
+    edges: 'N2-A N2-a，N2-A_1 A-N03 a-N03 A_1-N4 N03-N4 N03-Node05 N4-Node05 Node05-Z a-Z Z-A_1',
+    start: ' N2 ',
+  },
+  'asc',
+)
 assert('input' in custom, 'The maximum-size custom graph must pass input validation')
 assert.equal(custom.input.nodes.length, 8)
 assert.equal(custom.input.edges.length, 12)
@@ -29,13 +38,12 @@ function serializeTrace(input, steps) {
   const last = steps.at(-1).snapshot
   return [
     ...steps.map(({ action, snapshot }) =>
-      [action.kind, action.node ?? '', action.from ?? '', snapshot.queue.join(',')].join('|')),
+      [action.kind, action.node ?? '', action.from ?? '', snapshot.queue.join(',')].join('|'),
+    ),
     'node|distance|parent',
-    ...input.nodes.map((node) => [
-      node,
-      last.distance.get(node) ?? 'unreachable',
-      last.parent.get(node) ?? '-',
-    ].join('|')),
+    ...input.nodes.map((node) =>
+      [node, last.distance.get(node) ?? 'unreachable', last.parent.get(node) ?? '-'].join('|'),
+    ),
   ]
 }
 
@@ -92,7 +100,15 @@ function verifyLessonExamples() {
   assert.deepEqual(desc.processed, ['A', 'C', 'B', 'D'])
   assert.equal(asc.parent.get('D'), 'B')
   assert.equal(desc.parent.get('D'), 'C')
-  assert.deepEqual(asc.distance, new Map([['A', 0], ['B', 1], ['C', 1], ['D', 2]]))
+  assert.deepEqual(
+    asc.distance,
+    new Map([
+      ['A', 0],
+      ['B', 1],
+      ['C', 1],
+      ['D', 2],
+    ]),
+  )
   assert.deepEqual(asc.distance, desc.distance)
 
   const disconnected = createBfsSteps({ ...bfsPresets[1], order: 'asc' }).at(-1).snapshot
@@ -104,20 +120,32 @@ function verifyLessonExamples() {
   assert.equal(guided.answer, 'B')
   assert.equal(guided.revealAt, guided.checkpoint + 1)
   assert.deepEqual(transfer.initial.queue, ['P', 'X'])
-  assert.deepEqual(transfer.prompts.map((prompt) => prompt.queue), [['P', 'X'], ['X']])
+  assert.deepEqual(
+    transfer.prompts.map((prompt) => prompt.queue),
+    [['P', 'X'], ['X']],
+  )
 }
 
 const temp = mkdtempSync(join(tmpdir(), 'visualizer-bfs-'))
 const executable = join(temp, process.platform === 'win32' ? 'bfs.exe' : 'bfs')
 try {
-  execFileSync(compiler, ['-std=c++17', '-O2', '-Wall', '-Wextra', sourcePath, '-o', executable], { cwd: root, stdio: 'inherit' })
+  execFileSync(compiler, ['-std=c++17', '-O2', '-Wall', '-Wextra', sourcePath, '-o', executable], {
+    cwd: root,
+    stdio: 'inherit',
+  })
   verifyLessonExamples()
 
   for (const sample of cases) {
     for (const order of ['asc', 'desc']) {
       const input = { ...sample, order }
       const steps = createBfsSteps(input)
-      const args = [order, input.start, ...input.nodes, '--', ...input.edges.map((edge) => edge.join('-'))]
+      const args = [
+        order,
+        input.start,
+        ...input.nodes,
+        '--',
+        ...input.edges.map((edge) => edge.join('-')),
+      ]
       const actual = execFileSync(executable, args, { encoding: 'utf8' }).trimEnd().split(/\r?\n/)
       verifyEvents(input, steps)
       assert.deepEqual(actual, serializeTrace(input, steps), sample.id + ' ' + order)
@@ -136,18 +164,26 @@ try {
     [{ nodes: 'A 1B', edges: '', start: 'A' }, 'nodes'],
     [{ nodes: 'A LongABC', edges: '', start: 'A' }, 'nodes'],
     [{ nodes: 'A B C D E F G H I', edges: '', start: 'A' }, 'nodes'],
-    [{
-      nodes: custom.input.nodes.join(' '),
-      edges: [...custom.input.edges.map((edge) => edge.join('-')), 'A-Z'].join(' '),
-      start: custom.input.start,
-    }, 'edges'],
+    [
+      {
+        nodes: custom.input.nodes.join(' '),
+        edges: [...custom.input.edges.map((edge) => edge.join('-')), 'A-Z'].join(' '),
+        start: custom.input.start,
+      },
+      'edges',
+    ],
   ]
 
   for (const [draft, field] of invalidDrafts) {
     const result = parseBfsInput(draft, 'asc')
     assert(result.errors?.[field], 'Expected an error on ' + field + ': ' + JSON.stringify(draft))
-    const args = ['asc', draft.start, ...draft.nodes.split(' ').filter(Boolean), '--',
-      ...draft.edges.split(' ').filter(Boolean)]
+    const args = [
+      'asc',
+      draft.start,
+      ...draft.nodes.split(' ').filter(Boolean),
+      '--',
+      ...draft.edges.split(' ').filter(Boolean),
+    ]
     assert.throws(() => execFileSync(executable, args, { stdio: 'pipe' }), { status: 1 })
   }
 

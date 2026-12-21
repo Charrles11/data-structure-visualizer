@@ -1,3 +1,4 @@
+import { markRaw } from 'vue'
 import { defineStore } from 'pinia'
 import { buildSteps, hasDemo, demoMeta } from '@/data/algo'
 
@@ -33,6 +34,16 @@ export const usePlayerStore = defineStore('player', {
   },
 
   actions: {
+    // 快照只读，换课整体替换。离开页面时仅释放运行数据，保留倍速与持久化记录。
+    release() {
+      this.pause()
+      this.frames = []
+      this.code = []
+      this.values = []
+      this.cursor = 0
+      this.algoKey = ''
+    },
+
     load(algoKey, values) {
       const meta = demoMeta(algoKey)
       const hasInput = Boolean(values?.length)
@@ -43,7 +54,7 @@ export const usePlayerStore = defineStore('player', {
       this.pause()
       this.algoKey = algoKey
       this.values = vals
-      this.frames = frames
+      this.frames = markRaw(frames)
       this.code = code
       this.cursor = 0
       return true
@@ -54,7 +65,7 @@ export const usePlayerStore = defineStore('player', {
       this.pause()
       this.algoKey = key
       this.values = values
-      this.frames = Array.isArray(frames) ? frames : []
+      this.frames = Array.isArray(frames) ? markRaw(frames) : []
       this.code = Array.isArray(codeLines) ? codeLines : []
       this.cursor = 0
     },

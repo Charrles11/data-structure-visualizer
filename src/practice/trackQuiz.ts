@@ -1,17 +1,30 @@
-import { LINKED_WRONG_INSERT_CHECKPOINT, linkedInsertSample } from '../algorithms/linked-list-insert.ts'
+import {
+  LINKED_WRONG_INSERT_CHECKPOINT,
+  linkedInsertSample,
+} from '../algorithms/linked-list-insert.ts'
 import type { LinkedInsertInput } from '../algorithms/linked-list-insert.ts'
 import { buildLinkedInsertTrack } from '../algorithms/linked-list-workbench.ts'
 import { lomutoWorkbenchDemo } from '../algorithms/quicksort-lomuto-workbench.ts'
 import { workbenchLocation } from '../router/locations.js'
 
 const linked = buildLinkedInsertTrack('wrong-order')
-const linkedReach = linked.frames.findIndex(({ checkpointId }) => checkpointId === LINKED_WRONG_INSERT_CHECKPOINT)
+const linkedReach = linked.frames.findIndex(
+  ({ checkpointId }) => checkpointId === LINKED_WRONG_INSERT_CHECKPOINT,
+)
 const linkedReveal = linked.frames[linkedReach + 1]
 const linkedAction = linkedReveal?.action
-if (linkedReach < 0 || linkedAction?.kind !== 'writeNext' || linkedAction.sourceId !== linkedAction.after) {
-  throw new Error('The linked-list question must reveal a self-loop after the wrong-order checkpoint.')
+if (
+  linkedReach < 0 ||
+  linkedAction?.kind !== 'writeNext' ||
+  linkedAction.sourceId !== linkedAction.after
+) {
+  throw new Error(
+    'The linked-list question must reveal a self-loop after the wrong-order checkpoint.',
+  )
 }
-const linkedValue = linkedReveal.state.nodes.find(({ id }) => id === linkedAction.sourceId)?.val ?? linkedInsertSample.value
+const linkedValue =
+  linkedReveal.state.nodes.find(({ id }) => id === linkedAction.sourceId)?.val ??
+  linkedInsertSample.value
 const linkedAnswer = `节点 ${linkedValue}（自身）`
 
 const quickFrames = lomutoWorkbenchDemo.build(lomutoWorkbenchDemo.def)
@@ -22,7 +35,9 @@ if (quickRevealAt <= 0 || quickReveal.action.kind !== 'placePivot') {
 }
 const quickBefore = quickFrames[quickRevealAt - 1].state
 const pivot = quickBefore.arr[quickBefore.high]
-const quickOptions = Array.from({ length: quickBefore.high - quickBefore.low + 1 }, (_, i) => String(quickBefore.low + i))
+const quickOptions = Array.from({ length: quickBefore.high - quickBefore.low + 1 }, (_, i) =>
+  String(quickBefore.low + i),
+)
 
 // These IDs identify fixed, versioned exercises so saved records can reopen the same example.
 export const trackQuizzes = [
@@ -66,14 +81,22 @@ export const trackQuizzes = [
 ] as const
 
 type CourseRecipe =
-  | { readonly kind: 'linked-next-v1'; readonly values: readonly number[]; readonly index: number; readonly value: number }
+  | {
+      readonly kind: 'linked-next-v1'
+      readonly values: readonly number[]
+      readonly index: number
+      readonly value: number
+    }
   | { readonly kind: 'lomuto-pivot-course-v1'; readonly values: readonly number[] }
 
 type QuickTrack = { frames: ReturnType<typeof lomutoWorkbenchDemo.build>; code: readonly string[] }
 type FixedTrackQuiz = (typeof trackQuizzes)[number]
 
-function makeLinkedCourseQuiz(input: LinkedInsertInput, track = buildLinkedInsertTrack('correct', input)) {
-  const revealAt = track.frames.findIndex(frame => frame.action.kind === 'writeNext')
+function makeLinkedCourseQuiz(
+  input: LinkedInsertInput,
+  track = buildLinkedInsertTrack('correct', input),
+) {
+  const revealAt = track.frames.findIndex((frame) => frame.action.kind === 'writeNext')
   const before = track.frames[revealAt - 1]
   const reveal = track.frames[revealAt]
   const action = reveal?.action
@@ -81,17 +104,27 @@ function makeLinkedCourseQuiz(input: LinkedInsertInput, track = buildLinkedInser
 
   const candidates = new Set([
     action.after,
-    before.state.pointers.find(p => p.label === 'prev' || p.label === 'head')?.id,
-    before.state.pointers.find(p => p.label === 'prev')?.id,
+    before.state.pointers.find((p) => p.label === 'prev' || p.label === 'head')?.id,
+    before.state.pointers.find((p) => p.label === 'prev')?.id,
     action.sourceId,
   ])
-  const linkOptions = before.state.nodes.filter(node => candidates.has(node.id)).map(node => ({
-    id: node.id,
-    option: node.id === action.sourceId
-      ? '节点 ' + node.val + '（自身）'
-      : '节点 ' + node.val + '（原下标 ' + (node.slot < input.index ? node.slot : node.slot - 1) + '）',
-  }))
-  const answer = action.after === null ? 'NULL' : linkOptions.find(choice => choice.id === action.after)?.option
+  const linkOptions = before.state.nodes
+    .filter((node) => candidates.has(node.id))
+    .map((node) => ({
+      id: node.id,
+      option:
+        node.id === action.sourceId
+          ? '节点 ' + node.val + '（自身）'
+          : '节点 ' +
+            node.val +
+            '（原下标 ' +
+            (node.slot < input.index ? node.slot : node.slot - 1) +
+            '）',
+    }))
+  const answer =
+    action.after === null
+      ? 'NULL'
+      : linkOptions.find((choice) => choice.id === action.after)?.option
   if (!answer) return null
   const readFrom = input.index === 0 ? 'head' : 'prev->next'
   return {
@@ -104,19 +137,28 @@ function makeLinkedCourseQuiz(input: LinkedInsertInput, track = buildLinkedInser
     values: `${input.values.length ? input.values.join(' → ') : '空链表'}，下标 ${input.index} 插入 ${input.value}`,
     prompt: `执行 node->next = ${readFrom} 时，新节点的 next 会指向哪里？`,
     explanation: reveal.desc,
-    options: [...linkOptions.map(option => option.option), 'NULL'],
+    options: [...linkOptions.map((option) => option.option), 'NULL'],
     answer,
     reach: revealAt - 1,
     revealAt,
     linkOptions,
-    recipe: { kind: 'linked-next-v1', values: [...input.values], index: input.index, value: input.value } satisfies CourseRecipe,
+    recipe: {
+      kind: 'linked-next-v1',
+      values: [...input.values],
+      index: input.index,
+      value: input.value,
+    } satisfies CourseRecipe,
   }
 }
 
-function makeLomutoCourseQuiz(values: readonly number[], track: QuickTrack = {
-  frames: lomutoWorkbenchDemo.build(values), code: lomutoWorkbenchDemo.code,
-}) {
-  const revealAt = track.frames.findIndex(frame => frame.action.kind === 'placePivot')
+function makeLomutoCourseQuiz(
+  values: readonly number[],
+  track: QuickTrack = {
+    frames: lomutoWorkbenchDemo.build(values),
+    code: lomutoWorkbenchDemo.code,
+  },
+) {
+  const revealAt = track.frames.findIndex((frame) => frame.action.kind === 'placePivot')
   const before = track.frames[revealAt - 1]
   const reveal = track.frames[revealAt]
   if (!before || reveal.action.kind !== 'placePivot') return null
@@ -140,7 +182,8 @@ function makeLomutoCourseQuiz(values: readonly number[], track: QuickTrack = {
 }
 
 export { makeLinkedCourseQuiz, makeLomutoCourseQuiz }
-export type TrackQuiz = FixedTrackQuiz
+export type TrackQuiz =
+  | FixedTrackQuiz
   | NonNullable<ReturnType<typeof makeLinkedCourseQuiz>>
   | NonNullable<ReturnType<typeof makeLomutoCourseQuiz>>
 
@@ -148,14 +191,31 @@ function restoreCourseQuiz(id: unknown, raw: unknown): TrackQuiz | null {
   if (typeof raw !== 'string' || raw.length > 240) return null
   try {
     const recipe: unknown = JSON.parse(raw)
-    if (!recipe || typeof recipe !== 'object' || !('kind' in recipe) || recipe.kind !== id ||
-        !('values' in recipe) || !Array.isArray(recipe.values) || recipe.values.length > 16 ||
-        !recipe.values.every(Number.isSafeInteger)) return null
+    if (
+      !recipe ||
+      typeof recipe !== 'object' ||
+      !('kind' in recipe) ||
+      recipe.kind !== id ||
+      !('values' in recipe) ||
+      !Array.isArray(recipe.values) ||
+      recipe.values.length > 16 ||
+      !recipe.values.every(Number.isSafeInteger)
+    )
+      return null
 
-    if (id === 'linked-next-v1' && 'index' in recipe && 'value' in recipe &&
-        typeof recipe.index === 'number' && typeof recipe.value === 'number') {
+    if (
+      id === 'linked-next-v1' &&
+      'index' in recipe &&
+      'value' in recipe &&
+      typeof recipe.index === 'number' &&
+      typeof recipe.value === 'number'
+    ) {
       // The course builder validates the same bounds as the form.
-      return makeLinkedCourseQuiz({ values: recipe.values, index: recipe.index, value: recipe.value })
+      return makeLinkedCourseQuiz({
+        values: recipe.values,
+        index: recipe.index,
+        value: recipe.value,
+      })
     }
     if (id === 'lomuto-pivot-course-v1') return makeLomutoCourseQuiz(recipe.values)
   } catch {
@@ -171,17 +231,27 @@ type TrackQuizMode = 'practice' | 'review'
 
 export function trackQuizLocation(question: TrackQuiz, mode: TrackQuizMode = 'practice') {
   const input = quizInput(question)
-  return { ...workbenchLocation(question.category, question.slug), query: input ? { [mode]: question.id, input } : { [mode]: question.id } }
+  return {
+    ...workbenchLocation(question.category, question.slug),
+    query: input ? { [mode]: question.id, input } : { [mode]: question.id },
+  }
 }
 
 export function readTrackQuiz(
-  category: unknown, slug: unknown, practice: unknown, review: unknown, input?: unknown,
+  category: unknown,
+  slug: unknown,
+  practice: unknown,
+  review: unknown,
+  input?: unknown,
 ) {
   if ((practice == null) === (review == null)) return null
   const mode: TrackQuizMode = practice != null ? 'practice' : 'review'
   const id = mode === 'practice' ? practice : review
-  const question = input == null ? trackQuizzes.find(item => item.id === id) : restoreCourseQuiz(id, input)
-  return question && question.category === category && question.slug === slug ? { question, mode } : null
+  const question =
+    input == null ? trackQuizzes.find((item) => item.id === id) : restoreCourseQuiz(id, input)
+  return question && question.category === category && question.slug === slug
+    ? { question, mode }
+    : null
 }
 
 /** Keep answer frames out of the workbench player until a choice is submitted. */
@@ -193,7 +263,12 @@ export function trackQuizPlayback(question: TrackQuiz, revealed: boolean) {
   }
 }
 
-export function buildTrackAnswerRecord(question: TrackQuiz, selected: string, id: string, seconds: number) {
+export function buildTrackAnswerRecord(
+  question: TrackQuiz,
+  selected: string,
+  id: string,
+  seconds: number,
+) {
   if (!question.options.some((option) => option === selected)) return null
   return {
     id,
@@ -214,9 +289,15 @@ export function buildTrackAnswerRecord(question: TrackQuiz, selected: string, id
   }
 }
 
-export function trackAnswerLocation(record: { questionId: unknown; step: unknown; questionInput?: unknown }, retry = false) {
-  const question = record.questionInput == null
-    ? trackQuizzes.find(item => item.id === record.questionId)
-    : restoreCourseQuiz(record.questionId, record.questionInput)
-  return question && question.revealAt === record.step ? trackQuizLocation(question, retry ? 'practice' : 'review') : null
+export function trackAnswerLocation(
+  record: { questionId: unknown; step: unknown; questionInput?: unknown },
+  retry = false,
+) {
+  const question =
+    record.questionInput == null
+      ? trackQuizzes.find((item) => item.id === record.questionId)
+      : restoreCourseQuiz(record.questionId, record.questionInput)
+  return question && question.revealAt === record.step
+    ? trackQuizLocation(question, retry ? 'practice' : 'review')
+    : null
 }

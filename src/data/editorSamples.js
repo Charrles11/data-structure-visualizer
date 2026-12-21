@@ -1,7 +1,7 @@
 /**
  * 自定义代码·示例
  * 每个示例都必须在 top-level 或函数里能逐帧跑完，
- * 并保证有一个「主数组」可以画 —— 否则画布是空的，用户会以为坏了。
+ * 至少包含一个可观察的数组或链表。
  */
 
 export const samples = [
@@ -51,28 +51,32 @@ console.log('找到下标', ans)`,
     id: 'quick',
     name: '快速排序',
     tag: '函数 + 递归',
-    code: `// 快速排序：函数体也会逐帧执行
+    code: `// Lomuto 快排：与工作台一致，等于基准的元素也移到左侧
 function quick(a, lo, hi) {
   if (lo >= hi) return
-  let pivot = a[hi]
-  let i = lo
+  const pivot = a[hi]
+  let i = lo - 1
   for (let j = lo; j < hi; j++) {
-    if (a[j] < pivot) {
-      let t = a[i]
-      a[i] = a[j]
-      a[j] = t
+    if (a[j] <= pivot) {
       i++
+      if (i !== j) {
+        let t = a[i]
+        a[i] = a[j]
+        a[j] = t
+      }
     }
   }
-  let t = a[i]
-  a[i] = a[hi]
-  a[hi] = t
-
-  quick(a, lo, i - 1)
-  quick(a, i + 1, hi)
+  const k = i + 1
+  if (k !== hi) {
+    let t = a[k]
+    a[k] = a[hi]
+    a[hi] = t
+  }
+  quick(a, lo, k - 1)
+  quick(a, k + 1, hi)
 }
 
-let arr = [7, 2, 9, 4, 1, 8, 3]
+let arr = [7, 2, 6, 3, 5]
 quick(arr, 0, arr.length - 1)
 console.log(arr)`,
   },
@@ -105,6 +109,23 @@ for (let i = 0; i < text.length; i++) {
 
 if (stack.length) ok = false
 console.log(ok ? "括号匹配" : "不匹配")`,
+  },
+  {
+    id: 'linked-insert',
+    name: '单链表插入',
+    tag: '节点与指针',
+    code: `// 在 10 和 30 之间插入 20。先保存后继，再改写前驱。
+let head = { val: 10, next: { val: 30, next: null } }
+let node = { val: 20, next: null }
+node.next = head.next
+head.next = node
+
+// 移动游标不会移动头指针
+let p = head
+while (p !== null) {
+  console.log(p.val)
+  p = p.next
+}`,
   },
   {
     id: 'hash',

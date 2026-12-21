@@ -21,13 +21,27 @@ export function bfsLinkQuery({ input, presetId, step }: BfsPosition): Record<str
 
 export function readBfsLink(query: Readonly<Record<string, unknown>>): BfsPosition | null {
   const { step, order, preset, nodes, edges, start } = query
-  const index = step === undefined ? 0 : typeof step === 'string' && /^\d+$/.test(step) ? Number(step) : -1
-  if (!Number.isSafeInteger(index) || index < 0 || (order !== undefined && order !== 'asc' && order !== 'desc')) return null
+  const index =
+    step === undefined ? 0 : typeof step === 'string' && /^\d+$/.test(step) ? Number(step) : -1
+  if (
+    !Number.isSafeInteger(index) ||
+    index < 0 ||
+    (order !== undefined && order !== 'asc' && order !== 'desc')
+  )
+    return null
   const neighborOrder = order ?? 'asc'
 
   if (nodes !== undefined || edges !== undefined || start !== undefined) {
-    if (preset !== undefined || typeof nodes !== 'string' || typeof edges !== 'string' || typeof start !== 'string'
-        || nodes.length > 80 || edges.length > 180 || start.length > 6) return null
+    if (
+      preset !== undefined ||
+      typeof nodes !== 'string' ||
+      typeof edges !== 'string' ||
+      typeof start !== 'string' ||
+      nodes.length > 80 ||
+      edges.length > 180 ||
+      start.length > 6
+    )
+      return null
     const parsed = parseBfsInput({ nodes, edges, start }, neighborOrder)
     return 'input' in parsed ? { input: parsed.input, presetId: null, step: index } : null
   }
@@ -38,5 +52,7 @@ export function readBfsLink(query: Readonly<Record<string, unknown>>): BfsPositi
 }
 
 export function hasBfsLink(query: Readonly<Record<string, unknown>>): boolean {
-  return ['step', 'order', 'preset', 'nodes', 'edges', 'start'].some((key) => Object.hasOwn(query, key))
+  return ['step', 'order', 'preset', 'nodes', 'edges', 'start'].some((key) =>
+    Object.hasOwn(query, key),
+  )
 }

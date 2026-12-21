@@ -9,21 +9,28 @@ interface GraphOptions {
   readonly showQueue?: boolean
 }
 
-const diamondLocations = [[.12, .5], [.5, .1], [.5, .9], [.88, .5]]
+const diamondLocations = [
+  [0.12, 0.5],
+  [0.5, 0.1],
+  [0.5, 0.9],
+  [0.88, 0.5],
+]
 
 export function bfsGraphFrame(input: BfsInput, step: BfsStep, options: GraphOptions = {}) {
   const { snapshot, action } = step
   const nodes = input.nodes.map((id, index) => {
-    if (input.nodes.length === 1) return { id, x: .5, y: .5 }
-    const angle = 2 * Math.PI * index / input.nodes.length - Math.PI / 2
-    const [x, y] = options.diamond && input.nodes.length === 4
-      ? diamondLocations[index]
-      : [.5 + Math.cos(angle) * .43, .5 + Math.sin(angle) * .4]
+    if (input.nodes.length === 1) return { id, x: 0.5, y: 0.5 }
+    const angle = (2 * Math.PI * index) / input.nodes.length - Math.PI / 2
+    const [x, y] =
+      options.diamond && input.nodes.length === 4
+        ? diamondLocations[index]
+        : [0.5 + Math.cos(angle) * 0.43, 0.5 + Math.sin(angle) * 0.4]
     return { id, x, y }
   })
   const edges = input.edges.map(([u, v]) => {
-    const active = 'from' in action
-      && ((action.from === u && action.node === v) || (action.from === v && action.node === u))
+    const active =
+      'from' in action &&
+      ((action.from === u && action.node === v) || (action.from === v && action.node === u))
     const treeEdge = snapshot.parent.get(v) === u || snapshot.parent.get(u) === v
     return { u, v, state: active ? 'hot' : treeEdge ? 'tree' : '' }
   })
@@ -40,7 +47,9 @@ export function bfsGraphFrame(input: BfsInput, step: BfsStep, options: GraphOpti
     scanning: 'from' in action ? [action.node] : [],
     queue: options.showQueue === false ? [] : snapshot.queue,
     labels: [...snapshot.distance.entries()].map(([id, distance]) => ({
-      id, text: `d=${distance}`, tone: 'cyan',
+      id,
+      text: `d=${distance}`,
+      tone: 'cyan',
     })),
   }
 }

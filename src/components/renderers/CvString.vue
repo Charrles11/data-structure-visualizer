@@ -12,9 +12,12 @@
  *   nextOn     : 当前高亮的 next 下标
  *   note       : 顶部提示
  */
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
+import { useTeachingMotion } from '@/composables/useTeachingMotion'
 
 const props = defineProps({
+  motion: Object,
+  change: Object,
   state: { type: Object, default: null },
   empty: { type: Boolean, default: false },
 })
@@ -59,46 +62,76 @@ const patCells = computed(() => {
 })
 
 const nextArr = computed(() => props.state?.next || [])
+const patternLayer = ref(null)
+useTeachingMotion(props, ({ shift }, animate) => {
+  if (shift)
+    animate(patternLayer.value, [
+      { transform: 'translateX(' + -shift * CW + 'px)' },
+      { transform: 'translateX(0)' },
+    ])
+})
 </script>
 
 <template>
-  <svg v-if="text.length" class="cv" :viewBox="`0 0 ${VB_W} ${VB_H}`" preserveAspectRatio="xMidYMid meet">
+  <svg
+    v-if="text.length"
+    class="cv"
+    :class="{ kmp: nextArr.length }"
+    :viewBox="`0 0 ${VB_W} ${VB_H}`"
+    preserveAspectRatio="xMidYMid meet"
+  >
     <text v-if="state?.note" :x="VB_W / 2" y="60" class="cv__note">{{ state.note }}</text>
 
     <!-- 主串 -->
     <text x="24" y="196" class="cv__side">主串</text>
     <g v-for="c in textCells" :key="'t' + c.i">
-      <rect :x="c.x + 1.5" :y="170" :width="CW - 3" height="44" rx="3" class="cv__cell" :class="{ 'is-on': c.on, 'is-range': c.inRange }" />
+      <rect
+        :x="c.x + 1.5"
+        :y="170"
+        :width="CW - 3"
+        height="44"
+        rx="3"
+        class="cv__cell"
+        :class="{ 'is-on': c.on, 'is-range': c.inRange }"
+      />
       <text :x="c.x + CW / 2" :y="199" class="cv__val" :class="{ 'is-on': c.on }">{{ c.ch }}</text>
       <text :x="c.x + CW / 2" :y="232" class="cv__idx">{{ c.i }}</text>
     </g>
 
     <!-- 模式串 -->
     <text x="24" y="306" class="cv__side">模式</text>
-    <g v-for="c in patCells" :key="'p' + c.i">
+    <g ref="patternLayer" class="pattern-window">
+      <g v-for="c in patCells" :key="'p' + c.i">
+        <rect
+          :x="c.x + 1.5"
+          :y="280"
+          :width="CW - 3"
+          height="44"
+          rx="3"
+          class="cv__cell"
+          :class="{ 'is-on': c.on, 'is-ok': c.ok && !c.on, 'is-bad': c.bad }"
+        />
+        <text
+          :x="c.x + CW / 2"
+          :y="309"
+          class="cv__val"
+          :class="{ 'is-on': c.on, 'is-bad': c.bad }"
+        >
+          {{ c.ch }}
+        </text>
+      </g>
+
+      <!-- 当前对齐框 -->
       <rect
-        :x="c.x + 1.5"
-        :y="280"
-        :width="CW - 3"
-        height="44"
-        rx="3"
-        class="cv__cell"
-        :class="{ 'is-on': c.on, 'is-ok': c.ok && !c.on, 'is-bad': c.bad }"
+        v-if="pattern.length"
+        :x="offsetX(text.length) + offset * CW + 0.5"
+        y="278"
+        :width="pattern.length * CW - 1"
+        height="48"
+        rx="4"
+        class="cv__frame"
       />
-      <text :x="c.x + CW / 2" :y="309" class="cv__val" :class="{ 'is-on': c.on, 'is-bad': c.bad }">{{ c.ch }}</text>
     </g>
-
-    <!-- 当前对齐框 -->
-    <rect
-      v-if="pattern.length"
-      :x="offsetX(text.length) + offset * CW + 0.5"
-      y="278"
-      :width="pattern.length * CW - 1"
-      height="48"
-      rx="4"
-      class="cv__frame"
-    />
-
     <!-- next 数组 -->
     <g v-if="nextArr.length" :transform="`translate(0, 380)`">
       <text x="24" y="20" class="cv__side">next</text>
@@ -112,7 +145,12 @@ const nextArr = computed(() => props.state?.next || [])
           class="cv__cell"
           :class="{ 'is-on': state?.nextOn === k }"
         />
-        <text :x="offsetX(text.length) + k * CW + CW / 2" y="25" class="cv__val" :class="{ 'is-on': state?.nextOn === k }">
+        <text
+          :x="offsetX(text.length) + k * CW + CW / 2"
+          y="25"
+          class="cv__val"
+          :class="{ 'is-on': state?.nextOn === k }"
+        >
           {{ v }}
         </text>
       </g>
@@ -218,5 +256,18 @@ const nextArr = computed(() => props.state?.next || [])
   height: 100%;
   font-size: 14px;
   color: var(--cv-ink-60);
+}
+@media (max-width: 900px) {
+  .kmp .cv__val {
+    font-size: 28px;
+    transform: translateY(3px);
+  }
+  .kmp .cv__idx {
+    font-size: 21px;
+    transform: translateY(5px);
+  }
+  .kmp :is(.cv__side, .cv__fail, .cv__note) {
+    font-size: 23px;
+  }
 }
 </style>

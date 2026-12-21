@@ -1,9 +1,10 @@
+import { openData } from './open-data.js'
 import { expect, test } from '@playwright/test'
 
 const quiz = (page) => page.locator('.guided-quiz')
 const controls = (page) => page.getByRole('group', { name: '播放控制' })
 const step = (page) => controls(page).locator('output')
-const touch = (target, mobile) => mobile ? target.tap() : target.click()
+const touch = (target, mobile) => (mobile ? target.tap() : target.click())
 
 async function assertOpen(page, name) {
   await expect(quiz(page).getByRole('heading', { name })).toBeFocused()
@@ -20,6 +21,7 @@ test('链表课内预测区分重复值，退出保留输入并可按原题回�
   const entry = page.locator('[data-lesson="linked-list-insert"]')
   await expect(entry).toContainText('引导学习')
   await touch(entry, isMobile)
+  await openData(page)
   const list = page.getByLabel('初始链表')
   await list.fill('7, 7, 9')
   await page.getByLabel('插入下标（从 0 开始）').fill('1')
@@ -35,7 +37,10 @@ test('链表课内预测区分重复值，退出保留输入并可按原题回�
   await assertOpen(page, '无头单链表 · 接住原后继')
   await expect(step(page)).toHaveText('3 / 3')
   const successor = '节点 7（原下标 1）'
-  await touch(page.getByRole('button', { name: '预测 next 指向 ' + successor, exact: true }), isMobile)
+  await touch(
+    page.getByRole('button', { name: '预测 next 指向 ' + successor, exact: true }),
+    isMobile,
+  )
   await expect(quiz(page).getByRole('radio', { name: successor, exact: true })).toBeChecked()
   await expect(page.locator('path.proposal')).toHaveCount(1)
   await touch(quiz(page).getByRole('button', { name: '退出练习' }), isMobile)
@@ -59,7 +64,8 @@ test('链表课内预测区分重复值，退出保留输入并可按原题回�
   await expect(step(page)).toHaveText('4 / 5')
   await page.reload()
   await expect(step(page)).toHaveText('4 / 5')
-  await expect(page.locator('.wb__desc')).toContainText('让 7 指向 7 的原后继 7')
+  await expect(page.locator('.wb__desc')).toContainText('新节点 7 指向原下标 1 的节点 7')
+  await expect(page.locator('.wb__diff')).toContainText('新节点 7.next：NULL → 原[1] 7')
   await touch(page.getByRole('link', { name: '返回练习' }), isMobile)
   await touch(wrong.getByRole('link', { name: '再做一次' }), isMobile)
   await quiz(page).getByRole('radio', { name: successor, exact: true }).check()
@@ -72,11 +78,12 @@ test('链表课内预测区分重复值，退出保留输入并可按原题回�
 
 test('Lomuto 课内预测使用负数和重复值，提交后可继续对应轨迹', async ({ page, isMobile }) => {
   await page.goto('/algorithms/sort/quick-sort-lomuto')
+  await openData(page)
   const data = page.getByLabel('输入演示数据')
   await data.fill('4, 2, 2, -1, 2')
   await touch(page.getByRole('button', { name: '创建', exact: true }), isMobile)
   await touch(controls(page).getByRole('button', { name: '暂停', exact: true }), isMobile)
-  const trigger = page.getByRole('button', { name: '预测基准归位', exact: true })
+  const trigger = page.getByRole('button', { name: '首轮归位预测', exact: true })
   await touch(trigger, isMobile)
   await assertOpen(page, 'Lomuto 快排 · 预测基准归位')
   const blocked = await step(page).textContent()
@@ -97,11 +104,14 @@ test('Lomuto 课内预测使用负数和重复值，提交后可继续对应轨�
   await expect(data).toHaveValue('4, 2, 2, -1, 2')
   await expect(page).toHaveURL(/\/algorithms\/sort\/quick-sort-lomuto$/)
   await page.goto('/practice')
-  await expect(page.locator('.row').filter({ hasText: '预测基准归位' })).toContainText('[4, 2, 2, -1, 2]')
+  await expect(page.locator('.row').filter({ hasText: '预测基准归位' })).toContainText(
+    '[4, 2, 2, -1, 2]',
+  )
 })
 
 test('从课内错误顺序轨迹预测自环，关闭结果仍保留原示例和步号', async ({ page, isMobile }) => {
   await page.goto('/algorithms/list/linked-list-insert')
+  await openData(page)
   const mode = page.getByLabel('插入方式')
   await mode.selectOption('wrong-order')
   await touch(controls(page).getByRole('button', { name: '下一步' }), isMobile)
@@ -120,8 +130,9 @@ test('从课内错误顺序轨迹预测自环，关闭结果仍保留原示例�
 
 test('两个自定义 Lomuto 错题独立回看、重做，退出恢复原语言和帧号', async ({ page, isMobile }) => {
   await page.goto('/algorithms/sort/quick-sort-lomuto')
+  await openData(page)
   const data = page.getByLabel('输入演示数据')
-  const trigger = page.getByRole('button', { name: '预测基准归位', exact: true })
+  const trigger = page.getByRole('button', { name: '首轮归位预测', exact: true })
   const choose = async (choice) => {
     await quiz(page).getByRole('radio', { name: choice, exact: true }).check()
     await submit(page, isMobile)
@@ -170,6 +181,7 @@ test('两个自定义 Lomuto 错题独立回看、重做，退出恢复原语言
 
 test('空链表头插可预测 NULL，继续演示后能完成头指针更新', async ({ page, isMobile }) => {
   await page.goto('/algorithms/list/linked-list-insert')
+  await openData(page)
   await page.getByLabel('初始链表').fill('')
   await page.getByLabel('插入下标（从 0 开始）').fill('0')
   await page.getByLabel('新节点值').fill('9')

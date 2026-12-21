@@ -97,7 +97,9 @@ defineProps({
   background: linear-gradient(145deg, rgba(91, 77, 240, 0.1), rgba(91, 77, 240, 0.03));
   color: var(--primary);
   opacity: 0.85;
-  transition: opacity 0.26s ease, transform 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+  transition:
+    opacity 0.26s ease,
+    transform 0.26s cubic-bezier(0.22, 1, 0.36, 1),
     background 0.26s ease;
 }
 </style>

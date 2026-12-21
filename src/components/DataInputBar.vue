@@ -3,7 +3,7 @@
  * 数据输入区 —— 对齐图码：输入框 + 创建 / 随机 / 清空
  * 部分算法（图、矩阵压缩、串）不接受自定义数据，此时整块隐藏。
  */
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { Shuffle, Trash2, Play } from 'lucide-vue-next'
 import { usePlayerStore } from '@/stores/player'
 import { demoMeta } from '@/data/algo'
@@ -12,6 +12,7 @@ const player = usePlayerStore()
 const text = ref('')
 const error = ref('')
 const dataInput = ref(null)
+const errorMessage = ref(null)
 
 const meta = computed(() => demoMeta(player.algoKey))
 const editable = computed(() => !meta.value?.noInput && Boolean(meta.value?.parseInput))
@@ -20,9 +21,12 @@ watch(
   () => player.algoKey,
   () => {
     error.value = ''
-    text.value = meta.value?.input || (meta.value?.def || []).join(',')
+    text.value =
+      player.algoKey === 'quick-sort-lomuto'
+        ? player.values.join(',')
+        : meta.value?.input || (meta.value?.def || []).join(',')
   },
-  { immediate: true }
+  { immediate: true },
 )
 
 function apply(source = text.value) {
@@ -33,6 +37,7 @@ function apply(source = text.value) {
   }
   if (error.value) {
     dataInput.value?.focus()
+    nextTick(() => errorMessage.value?.scrollIntoView({ block: 'nearest' }))
     return false
   }
   player.play()
@@ -49,8 +54,9 @@ defineExpose({
 function randomize() {
   // Use the course's known valid sample length. Draw without replacement for tree keys.
   const pool = Array.from({ length: 90 }, (_, index) => index + 10)
-  const values = Array.from({ length: meta.value.def.length }, () =>
-    pool.splice(Math.floor(Math.random() * pool.length), 1)[0]
+  const values = Array.from(
+    { length: meta.value.def.length },
+    () => pool.splice(Math.floor(Math.random() * pool.length), 1)[0],
   )
   const source = values.join(',')
   if (apply(source)) text.value = source
@@ -93,19 +99,13 @@ function onKey(e) {
       <Trash2 :size="13" />
       清空
     </button>
-    <p v-if="error" id="demo-data-error" class="di__error" role="alert">{{ error }}</p>
+    <p v-if="error" ref="errorMessage" id="demo-data-error" class="di__error" role="alert">
+      {{ error }}
+    </p>
   </div>
-  <p v-else-if="meta" class="di__fixed">此课程使用固定示例。</p>
 </template>
 
 <style scoped>
-.di__fixed {
-  margin: 0;
-  padding: 8px 12px;
-  border-top: 1px solid var(--border);
-  color: var(--text2);
-  font-size: .82rem;
-}
 .di {
   display: flex;
   align-items: center;
@@ -127,12 +127,23 @@ function onKey(e) {
   font-family: var(--font-mono);
   font-size: 13px;
   outline: none;
-  transition: border-color 0.2s ease, background-color 0.2s ease;
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease;
 }
 
-.di--invalid { flex-wrap: wrap; }
-.di__input[aria-invalid='true'] { border-color: var(--error); }
-.di__error { flex: 1 0 100%; margin: 0; color: var(--error); font-size: 13px; }
+.di--invalid {
+  flex-wrap: wrap;
+}
+.di__input[aria-invalid='true'] {
+  border-color: var(--error);
+}
+.di__error {
+  flex: 1 0 100%;
+  margin: 0;
+  color: var(--error);
+  font-size: 13px;
+}
 
 .di__input:focus {
   background: var(--bg1);
