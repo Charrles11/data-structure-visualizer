@@ -41,6 +41,7 @@ import { loadTrackProgress, saveTrackProgress } from '@/progress/trackProgress'
 import { linkedInsertSample } from '@/algorithms/linked-list-insert'
 import { findAlgorithm } from '@/data/algorithms'
 import { hasDemo } from '@/data/algo'
+import { teachingChange, motionLessons } from '@/algorithms/teaching-motion'
 import { describeFrameChange } from '@/algorithms/frame-change'
 import { markStarted } from '@/stores/records'
 import { useLessonRecord, useStudyTime } from '@/composables/useStudyTime'
@@ -684,12 +685,19 @@ const systemReducedMotion = ref(motionPreference.matches)
 const reducedMotion = computed(() => systemReducedMotion.value || ui.reduceMotion)
 const visibleCanvas = computed(() => !isBfs.value && (!narrow.value || pane.value === 'canvas'))
 const visibleCode = computed(() => !zoomed.value && (!narrow.value || pane.value === 'code'))
-const change = computed(() =>
-  describeFrameChange(player.frames[player.cursor - 1]?.state, player.canvasState),
-)
+const change = computed(() => {
+  const before = player.frames[player.cursor - 1]?.state
+  return (
+    teachingChange(player.algoKey, before, player.canvasState) ??
+    describeFrameChange(before, player.canvasState)
+  )
+})
 const showReplay = computed(
   () =>
-    player.algoKey === 'tree-avl' || kind.value === 'linked' || !!player.canvasState?.elementIds,
+    motionLessons.has(player.algoKey) ||
+    player.algoKey === 'tree-avl' ||
+    kind.value === 'linked' ||
+    !!player.canvasState?.elementIds,
 )
 const motion = shallowRef(null)
 let lastRequestAt = -Infinity
@@ -705,7 +713,9 @@ watch(
     if (!request || request === previous) return
     lastRequestAt = now
     if (!visible || reduced || !change.value || (skipMotion && !request.replay)) return
-    const duration = (player.canvasState?.rotation ? 610 : 340) / player.speed
+    const duration =
+      (player.canvasState?.rotation ? 610 : motionLessons.has(player.algoKey) ? 480 : 340) /
+      player.speed
     motionEndsAt = now + duration
     motion.value = {
       duration,
@@ -991,7 +1001,7 @@ onBeforeUnmount(() => {
                   </button>
                 </template>
               </p>
-              <p v-if="change" class="wb__diff">
+              <p v-if="change?.text" class="wb__diff">
                 <span v-if="player.motionRequest?.replay">重看本步 · </span>{{ change.text
                 }}<span v-if="change.links?.some((link) => link.from != null)">
                   · 虚线为原连接</span

@@ -983,6 +983,14 @@ try {
       const values = (frame) => Object.fromEntries(frame.vars.map(({ k, v }) => [k, v]))
       assert.deepEqual(values(kmp[10]), { i: '7', j: '5', 比较次数: '8', 起点: '2' })
 
+      const { buildBinarySearch } = await vite.ssrLoadModule('/src/data/algo/search.js')
+      for (const key of [0, 42, 90]) {
+        const end = buildBinarySearch(key).at(-1)
+        assert(end.state.low > end.state.high)
+        assert.equal(end.state.excluded.length, end.state.arr.length)
+        assert.deepEqual(end.state.markers, [])
+        assert.equal(values(end).结果, '-1')
+      }
       const mid = 'mid = (low + high) / 2'
       const search = lesson('binary-search', [
         'int low = 0',
