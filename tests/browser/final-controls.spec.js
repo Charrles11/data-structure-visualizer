@@ -26,6 +26,12 @@ test('链表和 Lomuto 工作台可以从关键步骤下拉定位', async ({ pag
     await expect(select).toBeVisible()
     const options = select.locator('option')
     expect(await options.count()).toBeGreaterThan(1)
+    if (path.includes('lomuto')) {
+      const swaps = options.filter({ hasText: '交换 A[' })
+      await expect(swaps).toHaveCount(2)
+      await select.selectOption(await swaps.last().getAttribute('value'))
+      await expect(page.locator('.wb__desc')).toContainText('交换 A[1] 与 A[3]')
+    }
     const target = await options.nth(1).getAttribute('value')
     await select.selectOption(target)
     await expect(page.locator('.wb__desc-idx')).toHaveText(String(Number(target) + 1))
