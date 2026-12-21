@@ -4,6 +4,7 @@ import { SlidersHorizontal } from 'lucide-vue-next'
 import { useRecordsStore, isLessonStorageKey } from '@/stores/records'
 import { useAnswerStore, isAnswerStorageKey } from '@/practice/answerRecords'
 import { summarizeAnswers, answerLocation } from '@/practice/quizSummary'
+import { presetQuizzes } from '@/practice/trackQuiz'
 import { appStorage } from '../lib/appStorage.js'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { RouterLink, onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
@@ -41,6 +42,7 @@ const learningPaths = [
   { name: '查找与排序', to: workbenchLocation('sort', 'quick-sort-lomuto') },
 ]
 const catalog = [...featured, ...allAlgorithms.filter((entry) => entry.learningMode !== 'guided')]
+const predictionCourses = new Set(presetQuizzes.map((question) => question.slug))
 
 const lessons = useRecordsStore()
 const answers = useAnswerStore()
@@ -419,7 +421,7 @@ onBeforeUnmount(() => {
                 class="catalog__mode"
                 :class="{ catalog__guided: item.learningMode === 'guided' }"
               >
-                {{ algorithmModeLabel(item) }}
+                {{ predictionCourses.has(item.slug) ? '含预测练习' : algorithmModeLabel(item) }}
               </span>
               <span class="catalog__state" :data-state="item.state">{{ filters[item.state] }}</span>
             </p>
