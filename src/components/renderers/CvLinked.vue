@@ -55,7 +55,10 @@ const dataWidth = computed(() =>
   Math.max(
     46,
     ...nodes.value.map(
-      (n) => String(n.val).length * (props.mobile && teaching.value ? 17 : 13) + 10,
+      (n) =>
+        String(n.val).length *
+          (props.mobile && (teaching.value || props.state?.tailInsert) ? 17 : 13) +
+        10,
     ),
   ),
 )
@@ -77,8 +80,17 @@ const layout = computed(() => {
 // 密集链表保留节点宽度。尾部为 NULL 的完整标签预留位置。
 const wide = computed(() => layout.value.n > 5 || dataWidth.value > 50)
 const span = computed(() => Math.max(450, layout.value.total + 128))
+const compact = computed(() => props.mobile && props.state?.tailInsert)
+const compactWidth = computed(() => Math.max(370, layout.value.total + 164))
 const readable = computed(() => props.mobile && teaching.value)
 const viewBox = computed(() => {
+  if (compact.value)
+    return [
+      layout.value.startX + layout.value.total / 2 - compactWidth.value / 2,
+      60,
+      compactWidth.value,
+      252,
+    ].join(' ')
   if (editor.value) {
     const width = Math.max(320, layout.value.total + 56)
     return [layout.value.startX + layout.value.total / 2 - width / 2, 112, width, 182].join(' ')
@@ -281,19 +293,21 @@ watch(
 
 <template>
   <svg
-    v-if="items.length || teaching"
+    v-if="items.length || teaching || compact"
     ref="svg"
     class="cv"
     :viewBox="viewBox"
-    :class="{ readable, 'cv--wide': wide, 'cv--editor': editor }"
+    :class="{ compact, readable, 'cv--wide': wide, 'cv--editor': editor }"
     :style="
-      editor
-        ? { minWidth: (layout.total + 56) * 0.74 + 'px' }
-        : readable
-          ? { minWidth: (layout.total + 52) * 0.4 + 'px' }
-          : wide
-            ? { minWidth: span * 0.65 + 'px', minHeight: '188px' }
-            : null
+      compact
+        ? { minWidth: compactWidth * 0.55 + 'px', minHeight: '139px' }
+        : editor
+          ? { minWidth: (layout.total + 56) * 0.74 + 'px' }
+          : readable
+            ? { minWidth: (layout.total + 52) * 0.4 + 'px' }
+            : wide
+              ? { minWidth: span * 0.65 + 'px', minHeight: '188px' }
+              : null
     "
     preserveAspectRatio="xMidYMid meet"
   >
@@ -313,12 +327,13 @@ watch(
     <text
       v-if="state?.note"
       :x="wide ? layout.startX + layout.total / 2 : VB_W / 2"
-      :y="readable ? 94 : wide ? 94 : 52"
+      :y="compact || readable ? 94 : wide ? 94 : 52"
       class="cv__note"
     >
       {{ state.note }}
     </text>
 
+    <text v-if="compact && !items.length" x="500" y="220" class="cv__note">L = NULL</text>
     <!-- 连线 -->
     <g>
       <path
@@ -468,7 +483,7 @@ watch(
     <!-- 末尾 NULL -->
     <text
       v-if="!teaching && !circular && items.length"
-      :x="items[items.length - 1].x + items[items.length - 1].w + 34"
+      :x="items[items.length - 1].x + items[items.length - 1].w + (compact ? 42 : 34)"
       :y="layout.y + 28"
       text-anchor="middle"
       class="cv__null"
@@ -705,5 +720,11 @@ watch(
 .cv.readable .cv__nil,
 .cv.readable .cv__detached {
   font-size: 19px;
+}
+.cv.compact .cv__val {
+  font-size: 24px !important;
+}
+.cv.compact :is(.cv__note, .cv__ptr, .cv__null) {
+  font-size: 20px !important;
 }
 </style>

@@ -29,28 +29,38 @@ function buildBracket() {
   const push = (v) => stack.push(v)
   const pop = () => stack.pop()
 
-  const snap = (i, extra = {}) =>
+  const snap = (i, action) =>
     arrState(stack.length ? stack : [null], {
-      note: `扫描到第 ${i + 1} 个字符 '${text[i]}'　　栈顶：${stack.length ? stack[stack.length - 1] : '空'}`,
+      note: action,
+      expression: { input: text, pointer: i, brackets: [...stack], action },
       stackTop: stack.length ? stack.length - 1 : null,
       markers: stack.length ? [mk(stack.length - 1, 'top', 'gold')] : [],
-      ...extra,
     })
 
-  r.add(1, '要检查的串是 ' + text + '。规则只有一条：左括号压栈，右括号必须和栈顶配对。', snap(0), [
-    { k: '串', v: text },
-    { k: '栈', v: '空' },
-  ])
+  r.add(
+    1,
+    '要检查的串是 ' + text + '。规则只有一条：左括号压栈，右括号必须和栈顶配对。',
+    snap(0, '初始化 · 空栈'),
+    [
+      { k: '串', v: text },
+      { k: '栈', v: '空' },
+    ],
+  )
 
   for (let i = 0; i < text.length; i += 1) {
     const ch = text[i]
     if ('([{'.includes(ch)) {
       push(ch)
-      r.add(5, `代码下标 i = ${i}（第 ${i + 1} 个）是左括号 '${ch}'，压栈。`, snap(i), [
-        { k: 'i（下标）', v: String(i) },
-        { k: '字符序号', v: String(i + 1) },
-        { k: '栈深', v: String(stack.length) },
-      ])
+      r.add(
+        5,
+        `代码下标 i = ${i}（第 ${i + 1} 个）是左括号 '${ch}'，压栈。`,
+        snap(i, `压栈 · ${ch}`),
+        [
+          { k: 'i（下标）', v: String(i) },
+          { k: '字符序号', v: String(i + 1) },
+          { k: '栈深', v: String(stack.length) },
+        ],
+      )
     } else {
       const top = pop()
       const ok =
@@ -60,7 +70,7 @@ function buildBracket() {
         ok
           ? `代码下标 i = ${i}（第 ${i + 1} 个）是右括号 '${ch}'，弹出栈顶 '${top}'——正好配对，继续。`
           : `代码下标 i = ${i}（第 ${i + 1} 个）是 '${ch}'，栈顶却是 '${top}'，不匹配，直接返回 false。`,
-        snap(i),
+        snap(i, `弹出 ${top} · 与 ${ch} ${ok ? '配对' : '不匹配'}`),
         [
           { k: 'i（下标）', v: String(i) },
           { k: '字符序号', v: String(i + 1) },
@@ -74,7 +84,7 @@ function buildBracket() {
   r.add(
     12,
     `串扫完了，栈${stack.length ? '里还有 ' + stack.join('') + '，说明左括号多余' : '为空，说明左右完全配对'}。最后这一步别忘：只看中间过程不够，栈必须清空才算通过。`,
-    snap(text.length - 1),
+    snap(text.length, stack.length ? '扫描结束 · 不匹配' : '扫描结束 · 栈空，匹配'),
     [
       { k: 'i（下标）', v: String(text.length) },
       { k: '栈', v: stack.length ? stack.join('') : '空' },

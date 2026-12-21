@@ -45,6 +45,9 @@ const readable = computed(
     props.state?.elementIds &&
     !props.prediction,
 )
+const phoneBars = computed(
+  () => props.mobile && props.state?.bars && !readable.value && !heap.value && !props.prediction,
+)
 const bounds = computed(() => {
   if (heap.value) return `0 -460 ${VB_W.value} 930`
   if (!readable.value) return '0 0 ' + VB_W.value + ' ' + VB_H
@@ -180,7 +183,15 @@ function barHeight(cell) {
   return Math.max(
     2,
     (Math.abs(Number(cell.v) || 0) / maxVal.value) *
-      (heap.value ? 165 : readable.value ? (repeated.value.size ? 110 : 146) : 260),
+      (heap.value
+        ? 165
+        : readable.value
+          ? repeated.value.size
+            ? 110
+            : 146
+          : phoneBars.value
+            ? 190
+            : 260),
   )
 }
 
@@ -277,7 +288,14 @@ const frame = computed(() => {
   <svg
     v-if="arr.length"
     class="cv"
-    :class="{ readable, search, 'cv--heap': heap, 'cv--wide': wide, 'cv--long-value': digits > 3 }"
+    :class="{
+      phoneBars,
+      readable,
+      search,
+      'cv--heap': heap,
+      'cv--wide': wide,
+      'cv--long-value': digits > 3,
+    }"
     :style="
       heap
         ? { minWidth: VB_W * (mobile ? 0.25 : 0.34) + 'px', minHeight: mobile ? '226px' : '304px' }
@@ -478,7 +496,10 @@ const frame = computed(() => {
     </g>
 
     <!-- 幽灵值（枢轴暂存等） -->
-    <g v-if="state?.ghostText && !heap">
+    <g
+      v-if="state?.ghostText && !heap"
+      :transform="phoneBars ? 'translate(-50 -95) scale(2)' : undefined"
+    >
       <rect x="60" y="80" width="150" height="34" rx="4" class="cv__ghostBox" />
       <text v-if="state.held && repeated.has(state.held.value)" x="251" y="103" class="cv__origin">
         原{{ state.held.id }}
@@ -832,5 +853,16 @@ g:has(> [data-travelling]) > [data-sort-item]:not([data-travelling]) {
   .cv.cv--heap:not(.cv--long-value) .cv__barnum {
     font-size: 42px;
   }
+}
+.cv.phoneBars .cv__ghostText {
+  font-size: 17px;
+}
+.cv.phoneBars .cv__note {
+  font-size: 34px;
+  font-weight: 600;
+}
+.cv.phoneBars {
+  min-height: 184px;
+  min-width: 320px;
 }
 </style>
