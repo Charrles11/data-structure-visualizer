@@ -4,7 +4,7 @@
  * 图码实测：绝对定位 bottom 5 / left 5 / right 73 / height 50
  * 组成：进度条 + 播放 + 上一帧 / 下一帧 + 帧计数 + 速度
  */
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import DetailPreference from './DetailPreference.vue'
 import TimelineAction from './TimelineAction.vue'
 import StepSlider from './StepSlider.vue'
@@ -21,6 +21,7 @@ import {
   RefreshCw,
 } from 'lucide-vue-next'
 import { usePlayerStore } from '@/stores/player'
+import { useDismissableDetails } from '@/composables/useDismissableDetails'
 
 const props = defineProps({
   docked: Boolean,
@@ -31,8 +32,40 @@ const props = defineProps({
   reducedMotion: Boolean,
   systemReducedMotion: Boolean,
 })
-const emit = defineEmits(['reduce', 'answer'])
+const emit = defineEmits(['reduce', 'answer', 'preview', 'commit', 'cancel'])
 const player = usePlayerStore()
+const settings = ref(null)
+useDismissableDetails(settings)
+function resetPosition() {
+  const panel = settings.value
+  if (panel) panel.open = false
+  player.seek(0)
+  panel?.querySelector('summary')?.focus()
+}
+const previewIndex = ref(null)
+const displayCursor = computed(() => previewIndex.value ?? player.cursor)
+
+watch([() => player.cursor, () => player.total, () => player.algoKey], () => {
+  previewIndex.value = null
+})
+
+function onPreview(index) {
+  const maxIndex = Math.max(0, player.total - 1)
+  const clamped = Math.min(maxIndex, Math.max(0, index))
+  previewIndex.value = clamped
+  emit('preview', clamped)
+}
+
+function onCancel() {
+  previewIndex.value = null
+  emit('cancel')
+}
+
+function onCommit(index) {
+  previewIndex.value = null
+  player.seek(index)
+  emit('commit', index)
+}
 
 const speedLabel = computed(() => (player.speed === 1 ? '1×' : `${player.speed}×`))
 const playLabel = computed(() =>
@@ -78,7 +111,7 @@ function onSeek(e) {
     @keydown="adjust"
   >
     <div v-if="docked" class="pl__timeline">
-      <TimelineAction :disabled="player.atStart && !player.playing" @reset="player.seek(0)" />
+      <TimelineAction :disabled="player.atStart && !player.playing" @reset="resetPosition" />
       <StepSlider
         label="播放进度"
         :cursor="player.cursor"
@@ -86,15 +119,17 @@ function onSeek(e) {
         :offset="1"
         :format="(i) => framePreview(player.frames, i)"
         @pause="player.pause()"
-        @commit="player.seek($event)"
+        @preview="onPreview"
+        @cancel="onCancel"
+        @commit="onCommit"
       />
-      <output>{{ player.cursor + 1 }} / {{ player.total }}</output
+      <output>{{ displayCursor + 1 }} / {{ player.total }}</output
       ><TimelineAction :speed="player.speed" @speed="player.setSpeed" />
     </div>
     <div v-else class="pl__bar" @click="onSeek">
       <div class="pl__fill" :style="{ width: `${player.progress * 100}%` }" />
       <div class="pl__knob" :style="{ left: `${player.progress * 100}%` }" />
-      <span class="pl__count">{{ player.cursor + 1 }} / {{ player.total }}</span>
+      <span class="pl__count">{{ displayCursor + 1 }} / {{ player.total }}</span>
     </div>
 
     <div class="pl__btns">
@@ -149,7 +184,7 @@ function onSeek(e) {
         :disabled="!canReplay"
         @click="player.replayFrame()"
       />
-      <details v-if="docked" class="pl__settings">
+      <details ref="settings" v-if="docked" class="pl__settings">
         <summary aria-label="设置" title="设置">
           <Settings :size="19" aria-hidden="true" /><span>设置</span>
         </summary>
@@ -415,6 +450,7 @@ function onSeek(e) {
   display: grid;
   gap: 6px;
   width: max-content;
+  max-width: calc(100vw - 16px);
   max-height: 46dvh;
   overflow: auto;
   padding: 8px;
@@ -448,7 +484,9 @@ function onSeek(e) {
     flex-basis: 100%;
   }
   .pl--docked .pl__timeline input {
-    min-height: 24px;
+    height: 34px;
+    min-height: 34px;
+    margin: -5px 0;
   }
   .pl--docked .pl__btns {
     width: 100%;
@@ -479,7 +517,9 @@ function onSeek(e) {
     gap: 4px;
   }
   .pl--docked .pl__timeline input {
-    min-height: 22px;
+    height: 32px;
+    min-height: 32px;
+    margin: -5px 0;
   }
   .pl--docked .pl__btn,
   .pl--docked .pl__settings summary {

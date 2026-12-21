@@ -272,9 +272,6 @@ watch(
 .cp__num.has-step {
   box-shadow: inset 3px 0 var(--primary);
 }
-.cp__code > code {
-  font: inherit;
-}
 .cp__num.is-on {
   color: var(--primary);
   opacity: 1;

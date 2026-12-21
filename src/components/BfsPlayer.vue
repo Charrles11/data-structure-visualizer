@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import ActionButton from './ActionButton.vue'
 import { Settings, StepBack, StepForward, Play, Pause, Repeat1, RefreshCw } from 'lucide-vue-next'
 import DetailPreference from './DetailPreference.vue'
 import TimelineAction from './TimelineAction.vue'
 import StepSlider from './StepSlider.vue'
+import { useDismissableDetails } from '@/composables/useDismissableDetails'
 
 const props = defineProps<{
   cursor: number
@@ -24,6 +25,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   jump: [index: number]
   pause: []
+  preview: [index: number]
+  cancel: []
   answer: []
   move: [direction: -1 | 1]
   toggle: []
@@ -49,6 +52,36 @@ const primaryLabel = computed(() =>
 const visibleMilestones = computed(() => props.milestones.filter(({ index }) => index <= max.value))
 const hoveredMark = ref<{ index: number; label: string }>()
 const focusedMark = ref<{ index: number; label: string }>()
+const settings = ref<HTMLDetailsElement | null>(null)
+useDismissableDetails(settings)
+function resetPosition() {
+  const panel = settings.value
+  if (panel) panel.open = false
+  emit('jump', 0)
+  panel?.querySelector('summary')?.focus()
+}
+const previewIndex = ref<number | null>(null)
+const displayCursor = computed(() => previewIndex.value ?? props.cursor)
+
+watch([() => props.cursor, max], () => {
+  previewIndex.value = null
+})
+
+function onPreview(index: number) {
+  const clamped = Math.min(max.value, Math.max(0, index))
+  previewIndex.value = clamped
+  emit('preview', clamped)
+}
+
+function onCancel() {
+  previewIndex.value = null
+  emit('cancel')
+}
+
+function onCommit(index: number) {
+  previewIndex.value = null
+  emit('jump', index)
+}
 const markerPreview = computed(() => {
   const mark = focusedMark.value ?? hoveredMark.value
   return visibleMarks.value.find(({ index }) => index === mark?.index)
@@ -91,7 +124,7 @@ function useShortcuts(event: KeyboardEvent) {
     @keydown="useShortcuts"
   >
     <div class="timeline">
-      <TimelineAction :disabled="cursor === 0 && !playing" @reset="emit('jump', 0)" />
+      <TimelineAction :disabled="cursor === 0 && !playing" @reset="resetPosition" />
       <div class="timeline-track">
         <span v-if="markerPreview" class="timeline-preview" aria-hidden="true"
           >第 {{ markerPreview.index }} 步 · {{ markerPreview.label }}</span
@@ -103,7 +136,9 @@ function useShortcuts(event: KeyboardEvent) {
           :offset="0"
           :format="format"
           @pause="emit('pause')"
-          @commit="emit('jump', $event)"
+          @preview="onPreview"
+          @cancel="onCancel"
+          @commit="onCommit"
         />
         <div class="timeline-marks" aria-label="关键步骤标记">
           <button
@@ -122,7 +157,7 @@ function useShortcuts(event: KeyboardEvent) {
           />
         </div>
       </div>
-      <output for="step-cursor" class="mono">{{ cursor }} / {{ max }}</output
+      <output for="step-cursor" class="mono">{{ displayCursor }} / {{ max }}</output
       ><TimelineAction :speed="speed" @speed="speed = $event" />
     </div>
     <p v-if="limited" class="player-limit" role="status">
@@ -167,7 +202,7 @@ function useShortcuts(event: KeyboardEvent) {
         :disabled="!canReplay"
         @click="emit('replay')"
       />
-      <details class="player-settings">
+      <details ref="settings" class="player-settings">
         <summary aria-label="设置" title="设置">
           <Settings :size="19" aria-hidden="true" /><span>设置</span>
         </summary>
