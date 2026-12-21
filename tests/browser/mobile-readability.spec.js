@@ -75,6 +75,11 @@ for (const [group, slugs] of Object.entries(groups)) {
       await page.setViewportSize({ width: 640, height: 360 })
       await expect(slider).toHaveValue(last)
       await checkFrames(page)
+      if (slug === 'hash-open') {
+        expect(
+          await page.locator('.cvw').evaluate((el) => el.scrollHeight - el.clientHeight),
+        ).toBeLessThanOrEqual(1)
+      }
     })
   }
 }

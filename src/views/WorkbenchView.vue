@@ -1947,6 +1947,9 @@ onBeforeUnmount(() => {
   .wb__canvas:has(.phone, .small-tree, .compact, .naive, .expression) {
     min-height: 184px;
   }
+  .wb__canvas:has(.cv.small) {
+    min-height: 142px;
+  }
   .wb__canvas:has(.small.chain) {
     min-height: 208px;
   }

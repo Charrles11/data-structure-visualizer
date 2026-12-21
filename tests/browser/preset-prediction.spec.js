@@ -1,6 +1,32 @@
 import { expect, test } from '@playwright/test'
 import { presetQuizzes } from '../../src/practice/trackQuiz'
 
+test('首页预测标识与题库一致，刷新后可从待复习恢复原题', async ({ page }) => {
+  await page.goto('/')
+  const courses = page.locator('.catalog__course').filter({ hasText: '含预测练习' })
+  const slugs = [...new Set(presetQuizzes.map((question) => question.slug))].sort()
+  await expect(courses).toHaveCount(slugs.length)
+  expect(
+    await courses.evaluateAll((links) => links.map((link) => link.dataset.lesson).sort()),
+  ).toEqual(slugs)
+  const question = presetQuizzes[0]
+  await page.goto('/practice')
+  await page.locator('.pv__exercise').filter({ hasText: question.title }).click()
+  const wrong = question.options.find((option) => option !== question.answer)
+  await page.locator('.guided-quiz').getByRole('radio', { name: wrong, exact: true }).check()
+  await page.getByText('提交答案').click()
+  await expect(page.locator('.guided-quiz')).toContainText(question.optionFeedback[wrong])
+  await page.goto('/?status=retry')
+  await expect(page.locator('.catalog__retry')).toHaveCount(1)
+  await page.route('**/quizSummary-*.js', (route) => route.abort(), { times: 1 })
+  await page.reload()
+  await expect(page.getByText('作答记录暂时无法显示。')).toBeVisible()
+  await page.getByRole('button', { name: '重试', exact: true }).click()
+  await expect(page).toHaveURL(/status=retry/)
+  await page.locator('.catalog__retry').click()
+  await expect(page.locator('.guided-quiz')).toContainText(question.prompt)
+})
+
 for (const question of presetQuizzes) {
   test(question.title + ' · 锁步、答错、回看、重做', async ({ page }) => {
     await page.goto('/practice')
