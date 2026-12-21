@@ -498,7 +498,6 @@ test('expression evaluation aligns input, reductions and return on both layouts'
   await page.goto('/algorithms/stack/stack-expression')
   const { step, tab, code } = lesson(page, isMobile)
   const values = page.locator('.values')
-  await page.getByRole('button', { name: /查看变量/ }).click()
   const value = (label, text) =>
     expect(values.getByRole('button', { name: new RegExp('^' + label) })).toContainText(text)
   const checkCode = async (statement) => {
@@ -508,6 +507,8 @@ test('expression evaluation aligns input, reductions and return on both layouts'
   }
 
   await step()
+  // 初始帧仅有三项，桌面在第一个读取帧才出现展开按钮。
+  await page.getByRole('button', { name: /查看变量/ }).click()
   await value('当前字符', '3')
   await checkCode('ReadNumber(expr, &i)')
   await step()
