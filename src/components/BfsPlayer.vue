@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { Settings } from 'lucide-vue-next'
 import StepSlider from './StepSlider.vue'
 import { useDismissableDetails } from '@/composables/useDismissableDetails'
@@ -22,6 +22,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   jump: [index: number]
   pause: []
+  preview: [index: number]
+  cancel: []
   answer: []
   move: [direction: -1 | 1]
   toggle: []
@@ -49,6 +51,28 @@ const hoveredMark = ref<{ index: number; label: string }>()
 const focusedMark = ref<{ index: number; label: string }>()
 const settings = ref<HTMLDetailsElement | null>(null)
 useDismissableDetails(settings)
+const previewIndex = ref<number | null>(null)
+const displayCursor = computed(() => previewIndex.value ?? props.cursor)
+
+watch([() => props.cursor, max], () => {
+  previewIndex.value = null
+})
+
+function onPreview(index: number) {
+  const clamped = Math.min(max.value, Math.max(0, index))
+  previewIndex.value = clamped
+  emit('preview', clamped)
+}
+
+function onCancel() {
+  previewIndex.value = null
+  emit('cancel')
+}
+
+function onCommit(index: number) {
+  previewIndex.value = null
+  emit('jump', index)
+}
 const markerPreview = computed(() => {
   const mark = focusedMark.value ?? hoveredMark.value
   return visibleMarks.value.find(({ index }) => index === mark?.index)
@@ -94,7 +118,9 @@ function useShortcuts(event: KeyboardEvent) {
           :offset="0"
           :format="format"
           @pause="emit('pause')"
-          @commit="emit('jump', $event)"
+          @preview="onPreview"
+          @cancel="onCancel"
+          @commit="onCommit"
         />
         <div class="timeline-marks" aria-label="关键步骤标记">
           <button
@@ -113,7 +139,7 @@ function useShortcuts(event: KeyboardEvent) {
           />
         </div>
       </div>
-      <output for="step-cursor" class="mono">{{ cursor }} / {{ max }}</output>
+      <output for="step-cursor" class="mono">{{ displayCursor }} / {{ max }}</output>
     </div>
     <p v-if="limited" class="player-limit" role="status">
       {{

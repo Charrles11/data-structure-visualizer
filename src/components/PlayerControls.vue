@@ -4,7 +4,7 @@
  * 图码实测：绝对定位 bottom 5 / left 5 / right 73 / height 50
  * 组成：进度条 + 播放 + 上一帧 / 下一帧 + 帧计数 + 速度
  */
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import StepSlider from './StepSlider.vue'
 import { framePreview } from '@/workbench/inspection'
 import { Play, Pause, RotateCcw, ChevronLeft, ChevronRight } from 'lucide-vue-next'
@@ -20,10 +20,33 @@ const props = defineProps({
   reducedMotion: Boolean,
   systemReducedMotion: Boolean,
 })
-const emit = defineEmits(['reduce', 'answer'])
+const emit = defineEmits(['reduce', 'answer', 'preview', 'cancel'])
 const player = usePlayerStore()
 const settings = ref(null)
 useDismissableDetails(settings)
+const previewIndex = ref(null)
+const displayCursor = computed(() => previewIndex.value ?? player.cursor)
+
+watch([() => player.cursor, () => player.total, () => player.algoKey], () => {
+  previewIndex.value = null
+})
+
+function onPreview(index) {
+  const maxIndex = Math.max(0, player.total - 1)
+  const clamped = Math.min(maxIndex, Math.max(0, index))
+  previewIndex.value = clamped
+  emit('preview', clamped)
+}
+
+function onCancel() {
+  previewIndex.value = null
+  emit('cancel')
+}
+
+function onCommit(index) {
+  previewIndex.value = null
+  player.seek(index)
+}
 
 const speedLabel = computed(() => (player.speed === 1 ? '1×' : `${player.speed}×`))
 const playLabel = computed(() =>
@@ -54,9 +77,11 @@ function onSeek(e) {
         :offset="1"
         :format="(i) => framePreview(player.frames, i)"
         @pause="player.pause()"
-        @commit="player.seek($event)"
+        @preview="onPreview"
+        @cancel="onCancel"
+        @commit="onCommit"
       />
-      <output>{{ player.cursor + 1 }} / {{ player.total }}</output>
+      <output>{{ displayCursor + 1 }} / {{ player.total }}</output>
     </div>
     <div v-else class="pl__bar" @click="onSeek">
       <div class="pl__fill" :style="{ width: `${player.progress * 100}%` }" />
@@ -421,7 +446,9 @@ function onSeek(e) {
     flex-basis: 100%;
   }
   .pl--docked .pl__timeline input {
-    min-height: 24px;
+    height: 34px;
+    min-height: 34px;
+    margin: -5px 0;
   }
   .pl--docked .pl__btns {
     width: 100%;
@@ -450,7 +477,9 @@ function onSeek(e) {
     min-width: 96px;
   }
   .pl--docked .pl__timeline input {
-    min-height: 22px;
+    height: 32px;
+    min-height: 32px;
+    margin: -5px 0;
   }
   .pl--docked .pl__btn,
   .pl--docked .pl__settings summary {
