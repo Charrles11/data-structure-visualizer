@@ -293,6 +293,11 @@ watch(
   tab-size: 4;
 }
 
+/* 避免浏览器为 code 另选字体，导致行框逐行偏离左侧行号。 */
+.cp__code > code {
+  font: inherit;
+}
+
 .cp__line {
   display: inline;
   position: relative;
