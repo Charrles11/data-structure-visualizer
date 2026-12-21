@@ -5,6 +5,7 @@ import { Settings, StepBack, StepForward, Play, Pause, Repeat1, RefreshCw } from
 import DetailPreference from './DetailPreference.vue'
 import TimelineAction from './TimelineAction.vue'
 import StepSlider from './StepSlider.vue'
+import FrameJumpInput from './FrameJumpInput.vue'
 import { useDismissableDetails } from '@/composables/useDismissableDetails'
 
 const props = defineProps<{
@@ -157,6 +158,7 @@ function useShortcuts(event: KeyboardEvent) {
           />
         </div>
       </div>
+      <FrameJumpInput :cursor="displayCursor" :max="max" @jump="emit('jump', $event)" />
       <output for="step-cursor" class="mono">{{ displayCursor }} / {{ max }}</output
       ><TimelineAction :speed="speed" @speed="speed = $event" />
     </div>

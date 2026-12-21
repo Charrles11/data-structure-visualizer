@@ -8,6 +8,7 @@ import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import DetailPreference from './DetailPreference.vue'
 import TimelineAction from './TimelineAction.vue'
 import StepSlider from './StepSlider.vue'
+import FrameJumpInput from './FrameJumpInput.vue'
 import { framePreview } from '@/workbench/inspection'
 import ActionButton from './ActionButton.vue'
 import {
@@ -137,6 +138,12 @@ function onSeek(e) {
         @preview="onPreview"
         @cancel="onCancel"
         @commit="onCommit"
+      />
+      <FrameJumpInput
+        :cursor="displayCursor"
+        :max="Math.max(0, player.total - 1)"
+        :offset="1"
+        @jump="player.seek"
       />
       <output>{{ displayCursor + 1 }} / {{ player.total }}</output
       ><TimelineAction :speed="player.speed" @speed="player.setSpeed" />
