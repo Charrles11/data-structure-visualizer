@@ -77,6 +77,23 @@ const gutterEl = ref(null)
  * 手机必须软换行，一换行行号就跟内容错位。窄屏退回普通文本域，能读能改。 */
 const narrow = ref(false)
 const pane = ref('code')
+const layouts = [
+  { label: '并排', code: 42 },
+  { label: '代码优先', code: 70 },
+  { label: '画布优先', code: 30 },
+]
+const codeShare = ref(layouts[0].code)
+const canvas = ref(null)
+
+async function setLayout(share) {
+  if (codeShare.value === share) return
+  const restoreView = canvas.value?.captureView()
+  codeShare.value = share
+  await nextTick()
+  restoreView?.()
+  syncScroll()
+}
+
 let mq = null
 const onMq = () => {
   narrow.value = Boolean(mq?.matches)
@@ -585,9 +602,46 @@ function showEditor() {
         <span v-if="storageMessage" class="ed__storage-message" role="status">{{
           storageMessage
         }}</span>
+        <div v-if="!narrow" class="ed__tabs ed__layouts" role="group" aria-label="编辑器布局">
+          <button
+            v-for="mode in layouts"
+            :key="mode.code"
+            type="button"
+            :aria-pressed="codeShare === mode.code"
+            :title="`代码 ${mode.code}% · 画布 ${100 - mode.code}%`"
+            @mousedown.prevent
+            @click="setLayout(mode.code)"
+          >
+            <svg aria-hidden="true" width="18" height="14" viewBox="0 0 20 16">
+              <rect
+                x="1"
+                y="1"
+                width="18"
+                height="14"
+                rx="2"
+                stroke="currentColor"
+                fill="none"
+                stroke-width="1.5"
+              />
+              <rect
+                x="3"
+                y="3"
+                :width="(14 * mode.code) / 100"
+                height="10"
+                rx="0.7"
+                fill="currentColor"
+              />
+            </svg>
+            {{ mode.label }}
+          </button>
+        </div>
       </div>
     </div>
-    <div class="ed__main" :class="{ 'ed__main--diagnostic': diagnostic }">
+    <div
+      class="ed__main"
+      :style="{ '--code-share': codeShare + 'fr', '--view-share': 100 - codeShare + 'fr' }"
+      :class="{ 'ed__main--diagnostic': diagnostic }"
+    >
       <section
         v-if="diagnostic"
         class="ed__diagnostic"
@@ -746,6 +800,8 @@ function showEditor() {
             <template v-if="showList">
               <div class="ed__diagram" v-if="linked.state.nodes.length">
                 <VisualCanvas
+                  ref="canvas"
+                  desktop-zoom
                   :previewing="previewing"
                   kind="linked"
                   :state="linked.state"
@@ -765,6 +821,8 @@ function showEditor() {
               </div>
             </template>
             <VisualCanvas
+              ref="canvas"
+              desktop-zoom
               :previewing="previewing"
               v-else-if="!observingList && selectedArray?.length"
               kind="array"
@@ -1050,7 +1108,7 @@ function showEditor() {
   min-height: 0;
   display: grid;
   grid-template-rows: minmax(0, 1fr);
-  grid-template-columns: minmax(320px, 0.84fr) minmax(420px, 1.16fr);
+  grid-template-columns: minmax(0, var(--code-share)) minmax(0, var(--view-share));
   gap: 14px;
   padding: 14px 26px 16px;
 }
@@ -1683,10 +1741,74 @@ function showEditor() {
   opacity: 0.7;
 }
 
-/* ---------------- 窄屏 ---------------- */
-@media (max-width: 1080px) {
-  .ed__main {
-    grid-template-columns: minmax(300px, 46%) 1fr;
+/* ---------------- 编辑器布局 ---------------- */
+.ed__layouts {
+  margin-left: auto;
+  font-size: 13px;
+}
+.ed__layouts button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  font-weight: 600;
+}
+.ed__layouts button[aria-pressed='false']:hover {
+  color: var(--primary-deep);
+  background: var(--card);
+}
+@media (min-width: 901px) {
+  .ed__pane--code,
+  .ed__pane--viz {
+    container-type: inline-size;
+  }
+  .ed__canvas {
+    min-height: min(220px, 34vh);
+  }
+  .ed__canvas:not(.ed__canvas--linked) .ed__desc {
+    right: 40px;
+    max-height: 25%;
+    overflow: auto;
+    overflow-wrap: anywhere;
+  }
+  .ed__canvas :deep(.cv:not(.cv--wide, .cv--editor) :is(.cv__ptr, .cv__ptrArrow)) {
+    transform: translateY(54px);
+  }
+  .ed__canvas :deep(.cv:not(.cv--wide, .cv--editor) .cv__ptr) {
+    font-size: 21px;
+  }
+  @container (max-width: 460px) {
+    .ed__canvas :deep(.cv:not(.cv--wide, .cv--editor) .cv__val) {
+      font-size: 40px;
+    }
+    .ed__canvas :deep(.cv:not(.cv--wide, .cv--editor) .cv__idx) {
+      font-size: 32px;
+      transform: translateY(12px);
+    }
+  }
+  @container (max-width: 360px) {
+    .ed__file-meta,
+    .ed__dot {
+      display: none;
+    }
+    .ed__file {
+      padding: 0 8px;
+      gap: 5px;
+    }
+    .ed__trace {
+      overflow-x: auto;
+    }
+    .ed__trace span {
+      flex: none;
+    }
+    .ed__blank {
+      width: 90%;
+    }
+  }
+  @container (max-width: 260px) {
+    .ed__file:has(.line-picker) strong {
+      display: none;
+    }
   }
 }
 

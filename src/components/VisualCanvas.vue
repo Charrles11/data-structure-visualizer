@@ -18,6 +18,7 @@ import CvHash from './renderers/CvHash.vue'
 const props = defineProps({
   previewing: Boolean,
   zoomable: Boolean,
+  desktopZoom: Boolean,
   visiting: Boolean,
   kind: { type: String, default: 'array' },
   state: { type: Object, default: null },
@@ -59,6 +60,7 @@ const effects = computed(() =>
 )
 const media = globalThis.matchMedia?.('(max-width: 900px)')
 const mobile = ref(media?.matches ?? false)
+const canZoom = computed(() => !props.empty && (mobile.value ? props.zoomable : props.desktopZoom))
 const magnified = ref(false)
 const zoomStyle = ref(null)
 function toggleMagnification() {
@@ -81,12 +83,31 @@ onBeforeUnmount(() => media?.removeEventListener('change', updateSize))
 const viewport = ref(null)
 const overflow = ref(false)
 const horizontal = ref(false)
-function follow() {
+// Keep the same point in view when the editor changes column widths.
+let savedCenter
+function captureView() {
+  const el = viewport.value
+  if (!el) return
+  // A wider pane can clamp scrolling. Reuse the original center until the user pans.
+  const unchanged =
+    savedCenter && el.scrollLeft === savedCenter.left && el.scrollTop === savedCenter.top
+  const x = unchanged ? savedCenter.x : (el.scrollLeft + el.clientWidth / 2) / el.scrollWidth
+  const y = unchanged ? savedCenter.y : (el.scrollTop + el.clientHeight / 2) / el.scrollHeight
+  return () => {
+    el.scrollLeft = x * el.scrollWidth - el.clientWidth / 2
+    el.scrollTop = y * el.scrollHeight - el.clientHeight / 2
+    savedCenter = { x, y, left: el.scrollLeft, top: el.scrollTop }
+  }
+}
+defineExpose({ captureView })
+
+function follow(keepPosition = false) {
+  if (!keepPosition) savedCenter = undefined
   const el = viewport.value
   if (!el) return
   horizontal.value = el.scrollWidth > el.clientWidth + 1
   overflow.value = horizontal.value || el.scrollHeight > el.clientHeight + 1
-  if (!overflow.value) return
+  if (keepPosition || !overflow.value) return
   // 柱子本身可能比视口高，优先让柱顶数值完整可见。
   const focus =
     (magnified.value ? el.querySelector('.cv__barnum.is-on') : null) ??
@@ -107,7 +128,7 @@ function follow() {
 }
 let observer
 onMounted(() => {
-  observer = new ResizeObserver(follow)
+  observer = new ResizeObserver(() => follow(props.desktopZoom && !!savedCenter))
   observer.observe(viewport.value)
 })
 onBeforeUnmount(() => observer?.disconnect())
@@ -121,7 +142,11 @@ watch(
   },
   { flush: 'post' },
 )
-watch(() => props.state, follow, { flush: 'post' })
+watch(
+  () => props.state,
+  () => follow(),
+  { flush: 'post' },
+)
 </script>
 
 <template>
@@ -146,8 +171,9 @@ watch(() => props.state, follow, { flush: 'post' })
     />
   </div>
   <ActionButton
-    v-if="mobile && zoomable && !empty"
+    v-if="canZoom"
     class="cv-zoom"
+    :class="{ desktop: desktopZoom }"
     caption="never"
     :icon="magnified ? ZoomOut : ZoomIn"
     :aria-pressed="magnified"
@@ -181,6 +207,10 @@ watch(() => props.state, follow, { flush: 'post' })
   line-height: 1;
   font-size: 18px;
   cursor: pointer;
+}
+.cv-zoom.desktop {
+  color: var(--primary-deep);
+  background: var(--bg2);
 }
 .cv-zoom::after {
   content: '';
