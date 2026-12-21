@@ -4,11 +4,12 @@
  * 图码实测：绝对定位 bottom 5 / left 5 / right 73 / height 50
  * 组成：进度条 + 播放 + 上一帧 / 下一帧 + 帧计数 + 速度
  */
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import StepSlider from './StepSlider.vue'
 import { framePreview } from '@/workbench/inspection'
 import { Play, Pause, RotateCcw, ChevronLeft, ChevronRight } from 'lucide-vue-next'
 import { usePlayerStore } from '@/stores/player'
+import { useDismissableDetails } from '@/composables/useDismissableDetails'
 
 const props = defineProps({
   docked: Boolean,
@@ -21,6 +22,8 @@ const props = defineProps({
 })
 const emit = defineEmits(['reduce', 'answer'])
 const player = usePlayerStore()
+const settings = ref(null)
+useDismissableDetails(settings)
 
 const speedLabel = computed(() => (player.speed === 1 ? '1×' : `${player.speed}×`))
 const playLabel = computed(() =>
@@ -121,7 +124,7 @@ function onSeek(e) {
       >
         重看本步
       </button>
-      <details v-if="docked" class="pl__settings">
+      <details v-if="docked" ref="settings" class="pl__settings">
         <summary>设置</summary>
         <div class="pl__settings-panel">
           <label
@@ -384,6 +387,7 @@ function onSeek(e) {
   display: grid;
   gap: 6px;
   width: max-content;
+  max-width: calc(100vw - 16px);
   max-height: 46dvh;
   overflow: auto;
   padding: 8px;

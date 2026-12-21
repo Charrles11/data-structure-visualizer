@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { Settings } from 'lucide-vue-next'
 import StepSlider from './StepSlider.vue'
+import { useDismissableDetails } from '@/composables/useDismissableDetails'
 
 const props = defineProps<{
   cursor: number
@@ -46,6 +47,8 @@ const primaryLabel = computed(() =>
 const visibleMilestones = computed(() => props.milestones.filter(({ index }) => index <= max.value))
 const hoveredMark = ref<{ index: number; label: string }>()
 const focusedMark = ref<{ index: number; label: string }>()
+const settings = ref<HTMLDetailsElement | null>(null)
+useDismissableDetails(settings)
 const markerPreview = computed(() => {
   const mark = focusedMark.value ?? hoveredMark.value
   return visibleMarks.value.find(({ index }) => index === mark?.index)
@@ -134,7 +137,7 @@ function useShortcuts(event: KeyboardEvent) {
       </button>
       <button type="button" :disabled="cursor >= max" @click="emit('move', 1)">下一步</button>
       <button type="button" :disabled="!canReplay" @click="emit('replay')">重看本步</button>
-      <details class="player-settings">
+      <details ref="settings" class="player-settings">
         <summary aria-label="设置" title="设置">
           <Settings :size="19" aria-hidden="true" /><span>设置</span>
         </summary>
