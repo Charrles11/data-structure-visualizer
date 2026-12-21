@@ -451,7 +451,8 @@ function onSeek(e) {
 @media (max-width: 900px) and (max-height: 460px) {
   .pl--docked {
     flex-wrap: nowrap;
-    padding: 3px 10px;
+    /* 横屏保留 44px 触控高度，给画布留出完整的一行。 */
+    padding: 2px 10px;
     gap: 8px;
   }
   .pl--docked .pl__timeline {
