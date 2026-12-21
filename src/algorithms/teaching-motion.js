@@ -1,3 +1,5 @@
+import { describeFrameChange, pointerChanges } from './frame-change.js'
+
 // 仅投影已有快照，不改变算法步号、变量或学习记录。
 export const motionLessons = new Set([
   'binary-search',
@@ -13,7 +15,10 @@ export const motionLessons = new Set([
 export function teachingChange(slug, before, after) {
   if (!before || !after || before.kind !== after.kind) return null
   if (slug === 'binary-search' && (before.low !== after.low || before.high !== after.high)) {
-    return { range: { low: before.low, high: before.high } }
+    const pointers = pointerChanges(before, after)
+    return pointers
+      ? { range: { low: before.low, high: before.high }, pointers }
+      : { range: { low: before.low, high: before.high } }
   }
   if (slug === 'prim' && after.visited.length === before.visited.length + 1) {
     const to = after.visited.at(-1)
@@ -45,6 +50,10 @@ export function teachingChange(slug, before, after) {
   }
   if (slug === 'string-kmp' && after.fail && before.ti === after.ti && before.pi > after.pi) {
     return { shift: before.pi - after.pi }
+  }
+  if (after.kind === 'array' && !describeFrameChange(before, after)) {
+    const pointers = pointerChanges(before, after)
+    if (pointers) return { pointers }
   }
   return null
 }

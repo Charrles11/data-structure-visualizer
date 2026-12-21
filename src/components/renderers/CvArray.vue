@@ -13,6 +13,7 @@
  *   ghost      : [i]         幽灵值（枢轴暂存，不占位）
  *   note       : 画布顶部一句提示
  */
+import ArrayPointers from './ArrayPointers.vue'
 import HeapTree from './HeapTree.vue'
 import { useTeachingMotion } from '@/composables/useTeachingMotion'
 import { computed, ref, watch } from 'vue'
@@ -148,31 +149,6 @@ const cells = computed(() =>
     }
   }),
 )
-
-const markers = computed(() => {
-  const list = props.state?.markers || []
-  const { baseY, boxH } = layout.value
-  // 同一下标可能叠多个指针，按序号错开高度
-  const stack = {}
-  return list
-    .filter((m) => m && Number.isInteger(m.i))
-    .map((m) => {
-      const c = cells.value[m.i]
-      if (!c) return null
-      const k = m.i
-      stack[k] = (stack[k] || 0) + 1
-      return {
-        ...m,
-        x: c.cx,
-        y: readable.value
-          ? baseY + (bars.value ? 77 : 127) + (stack[k] - 1) * 36
-          : baseY +
-            (bars.value ? 0 : boxH / 2 + 12) +
-            (wide.value ? 50 + (stack[k] - 1) * 32 : (stack[k] - 1) * 22),
-      }
-    })
-    .filter(Boolean)
-})
 
 const maxVal = computed(() => props.state?.barMax ?? arrayMagnitude(arr.value))
 
@@ -437,17 +413,17 @@ const frame = computed(() => {
       </text>
     </g>
 
-    <!-- 指针标记 -->
-    <g v-for="(m, k) in markers" :key="'m' + k">
-      <path
-        :d="`M${m.x - 5},${m.y - 7} L${m.x + 5},${m.y - 7} L${m.x},${m.y} Z`"
-        class="cv__ptrArrow"
-        :class="`tone-${m.tone || 'pri'}`"
-      />
-      <text :x="m.x" :y="m.y + 14" class="cv__ptr" :class="`tone-${m.tone || 'pri'}`">
-        {{ m.label }}
-      </text>
-    </g>
+    <!-- 指针标记（独立组件，按名称身份平移） -->
+    <ArrayPointers
+      :state="state"
+      :cells="cells"
+      :layout="layout"
+      :bars="bars"
+      :readable="readable"
+      :wide="wide"
+      :change="change"
+      :motion="motion"
+    />
 
     <!-- 栈 / 队列外壳 -->
     <g v-if="frame">
@@ -686,38 +662,38 @@ g:has(> [data-travelling]) > [data-sort-item]:not([data-travelling]) {
   stroke-width: 1;
 }
 
-.cv__ptr {
+:deep(.cv__ptr) {
   font-family: var(--font-mono);
   font-size: 13px;
   text-anchor: middle;
   fill: var(--cv-ink);
 }
 
-.cv__ptr.tone-gold {
+:deep(.cv__ptr.tone-gold) {
   fill: var(--cv-amber);
 }
 
-.cv__ptr.tone-cyan {
+:deep(.cv__ptr.tone-cyan) {
   fill: var(--cv-cyan);
 }
 
-.cv__ptr.tone-pink {
+:deep(.cv__ptr.tone-pink) {
   fill: var(--cv-pink);
 }
 
-.cv__ptrArrow {
+:deep(.cv__ptrArrow) {
   fill: var(--cv-ink);
 }
 
-.cv__ptrArrow.tone-gold {
+:deep(.cv__ptrArrow.tone-gold) {
   fill: var(--cv-amber);
 }
 
-.cv__ptrArrow.tone-cyan {
+:deep(.cv__ptrArrow.tone-cyan) {
   fill: var(--cv-cyan);
 }
 
-.cv__ptrArrow.tone-pink {
+:deep(.cv__ptrArrow.tone-pink) {
   fill: var(--cv-pink);
 }
 
@@ -776,7 +752,7 @@ g:has(> [data-travelling]) > [data-sort-item]:not([data-travelling]) {
     font-size: 31px;
     transform: translateY(9px);
   }
-  .cv--wide .cv__ptr {
+  .cv--wide :deep(.cv__ptr) {
     font-size: 28px;
   }
   .cv--wide.search .cv__val {
@@ -795,11 +771,11 @@ g:has(> [data-travelling]) > [data-sort-item]:not([data-travelling]) {
   fill: var(--cv-ink-90);
   transform: translateY(17px);
 }
-.cv.readable .cv__ptr {
+.cv.readable :deep(.cv__ptr) {
   font-size: 33px;
   transform: translateY(8px);
 }
-.cv.readable .cv__ptrArrow {
+.cv.readable :deep(.cv__ptrArrow) {
   display: none;
 }
 .cv.cv--heap .cv__barnum {
