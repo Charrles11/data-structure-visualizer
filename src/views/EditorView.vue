@@ -545,13 +545,7 @@ function showEditor() {
 
       <div class="ed__status">
         <div v-if="narrow" class="ed__tabs" role="group" aria-label="代码实验视图">
-          <button
-            type="button"
-            :aria-pressed="pane === 'code'"
-            @click="showEditor"
-          >
-            代码
-          </button>
+          <button type="button" :aria-pressed="pane === 'code'" @click="showEditor">代码</button>
           <button type="button" :aria-pressed="pane === 'result'" @click="pane = 'result'">
             结果
           </button>
