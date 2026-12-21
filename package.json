@@ -19,6 +19,7 @@
     "verify:quicksort": "node --experimental-strip-types scripts/verify-quicksort.mjs",
     "verify:linked-list": "node --experimental-strip-types scripts/verify-linked-list.mjs",
     "verify:workbench-track": "node --experimental-strip-types scripts/verify-workbench-track.mjs",
+    "verify:kmp-avl": "node --experimental-strip-types scripts/verify-kmp-avl.mjs",
     "measure:performance": "node scripts/measure-performance.mjs",
     "verify:docs": "node scripts/verify-docs.mjs",
     "verify:bundle": "node scripts/verify-bundle.mjs",
