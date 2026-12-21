@@ -59,6 +59,17 @@ const isBfs = computed(() => route.params.category === 'graph' && route.params.s
 
 const algo = computed(() => findAlgorithm(route.params.category, route.params.slug))
 const supported = computed(() => hasDemo(route.params.slug))
+const milestones = computed(() =>
+  player.frames
+    .map((frame, index) => ({ index, label: frame.milestone?.label }))
+    .filter((item) => item.label),
+)
+function jumpMilestone(event) {
+  const field = event.target
+  if (field.value !== '') player.seek(Number(field.value))
+  field.value = ''
+}
+
 const courseSession = shallowRef(null)
 const linkedSetup = shallowRef({ mode: 'correct', input: linkedInsertSample })
 const canvasPane = ref(null)
@@ -1075,6 +1086,15 @@ onBeforeUnmount(() => {
                   </button>
                 </template>
               </p>
+              <label v-if="!practicing && milestones.length" class="wb__milestone-jump">
+                <span>关键步骤</span>
+                <select aria-label="跳到关键步骤" @change="jumpMilestone">
+                  <option value="">选择步骤</option>
+                  <option v-for="mark in milestones" :key="mark.index" :value="mark.index">
+                    第 {{ mark.index + 1 }} 帧 · {{ mark.label }}
+                  </option>
+                </select>
+              </label>
               <p v-if="change?.text" class="wb__diff">
                 <span v-if="!previewing && player.motionRequest?.replay">重看本步 · </span
                 >{{ change.text
@@ -1451,6 +1471,24 @@ onBeforeUnmount(() => {
   text-align: center;
 }
 
+.wb__milestone-jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  color: var(--text2);
+  font-size: 0.75rem;
+}
+.wb__milestone-jump select {
+  min-height: 28px;
+  max-width: min(100%, 240px);
+  padding-inline: 5px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg2);
+  color: var(--text1);
+}
+
 .wb__diff {
   margin: 4px 0 0;
   padding: 5px 7px;
@@ -1592,6 +1630,24 @@ onBeforeUnmount(() => {
   .wb__desc {
     font-size: 12px;
     line-height: 1.48;
+  }
+
+  .wb__milestone-jump {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 6px;
+    color: var(--text2);
+    font-size: 0.75rem;
+  }
+  .wb__milestone-jump select {
+    min-height: 28px;
+    max-width: min(100%, 240px);
+    padding-inline: 5px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: var(--bg2);
+    color: var(--text1);
   }
 
   .wb__diff {
@@ -1843,7 +1899,25 @@ onBeforeUnmount(() => {
   .wb__pane--guided .wb__desc {
     line-height: 1.35;
   }
-  .wb__pane--guided .wb__diff {
+  .wb__pane--guided .wb__milestone-jump {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 6px;
+    color: var(--text2);
+    font-size: 0.75rem;
+  }
+  .wb__milestone-jump select {
+    min-height: 28px;
+    max-width: min(100%, 240px);
+    padding-inline: 5px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: var(--bg2);
+    color: var(--text1);
+  }
+
+  .wb__diff {
     padding-block: 2px;
   }
 }
