@@ -20,6 +20,7 @@
     "verify:linked-list": "node --experimental-strip-types scripts/verify-linked-list.mjs",
     "verify:workbench-track": "node --experimental-strip-types scripts/verify-workbench-track.mjs",
     "verify:bundle": "node scripts/verify-bundle.mjs",
+    "verify:teaching": "playwright test course-audit playback-visibility player-preview player-p5 teaching-motion teaching-frames student-learning guided-p1 graph-teaching",
     "verify:browser": "playwright test",
     "verify:doubly-list": "node --experimental-strip-types scripts/verify-doubly-list.mjs",
     "lint": "eslint . --max-warnings=0",

@@ -71,6 +71,8 @@ npx playwright install chromium
 npm run verify:browser
 ```
 
+构建后可用 `npm run verify:teaching` 单独复测播放器、60 门课程与教学关键帧。详见[播放器行为与教学验收](docs/播放器行为与教学验收.md)。
+
 `npm run verify` 汇总 13 组算法与业务校验。其中 BFS、矩阵压缩和图算法对照需要支持 C++17 的编译器，默认从 PATH 调用 `g++`，也可通过 `CXX` 指定。浏览器回归使用生产构建，覆盖桌面 1366 × 768 和手机触屏模拟 360 × 640。检查顺序、分项命令和 CI 配置见[发布与回归验收](docs/发布与回归验收.md)。
 
 提交前优先用 `npm run lint` 和 `npm run format:check` 做只读检查。`npm run lint:fix` 修复可自动处理的规则，`npx prettier --write 文件路径` 格式化本次修改的文件，`npm run format` 格式化全部受检文件。格式采用两空格缩进、单引号、LF 换行并省略普通语句末尾分号。依赖、生成产物、锁文件、第三方打包和自动转换的 React Bits 文件按配置排除。
