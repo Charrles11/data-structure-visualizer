@@ -1,6 +1,9 @@
 import { chromium } from 'playwright'
 import { preview } from 'vite'
 import assert from 'node:assert/strict'
+const heap = process.argv.includes('--heap')
+const lesson = heap ? 'heap-sort' : 'linked-list-insert'
+const cursor = heap ? 9 : 4
 const rounds = process.argv.includes('--soak') ? 100 : 20
 const server = await preview({
   preview: { host: '127.0.0.1', port: 5434, strictPort: true, open: false },
@@ -62,51 +65,107 @@ try {
       return { heapKB: Math.round(usedSize / 1024), nodes, listeners: jsEventListeners }
     }
     await page.goto(url)
-    const home = page.locator('[data-lesson="linked-list-insert"]')
+    const home = page.locator(`[data-lesson="${lesson}"]`)
     const slider = page.locator('.pl input[type=range]')
     const samples = [],
       frames = []
     for (let round = 1; round <= rounds; round++) {
       await home.click()
       await slider.waitFor()
-      const gaps = await page.evaluate(async (animate) => {
-        const doc = globalThis.document
-        const control = doc.querySelector('.pl')
-        const next = control.querySelector('[aria-label="下一步"]')
-        const back = control.querySelector('[aria-label="上一步"]')
-        const range = control.querySelector('input[type=range]')
-        const go = async (el) => {
-          el.click()
-          await Promise.resolve()
-        }
-        range.value = '4'
-        range.dispatchEvent(new Event('change', { bubbles: true }))
-        await Promise.resolve()
-
-        const times = []
-        if (animate) {
-          const frame = () => new Promise((resolve) => globalThis.requestAnimationFrame(resolve))
-          await frame()
-          const start = await frame()
-          await go(next)
-          if (!doc.querySelector('.wb__canvas').getAnimations({ subtree: true }).length)
-            throw Error('missing motion')
-          let last = start
-          while (last - start < 600) {
-            const t = await frame()
-            times.push(t - last)
-            last = t
+      const gaps = await page.evaluate(
+        async ({ animate, heap, cursor }) => {
+          const doc = globalThis.document
+          const control = doc.querySelector('.pl')
+          const next = control.querySelector('[aria-label="下一步"]')
+          const back = control.querySelector('[aria-label="上一步"]')
+          const range = control.querySelector('input[type=range]')
+          const go = async (el) => {
+            el.click()
+            await Promise.resolve()
           }
-          await go(back)
-        }
-        for (let i = 0; i < 25; i++) {
-          await go(back)
-          await go(next)
-        }
-        return times
-      }, round <= 5)
+          range.value = String(cursor)
+          range.dispatchEvent(new Event('change', { bubbles: true }))
+          await Promise.resolve()
+
+          // 默认堆的第 10 帧已经建好堆，第 11 帧交换首尾，第 12 帧暂存下沉。
+          const ids = (selector, key) =>
+            [...doc.querySelectorAll(selector)].map((el) => el.dataset[key])
+          function checkHeap(expected) {
+            const tree = ids('[data-heap-id]', 'heapId')
+            const bars = ids('[data-sort-item]', 'sortItem')
+            if (
+              tree.length !== expected.length ||
+              new Set(tree).size !== tree.length ||
+              tree.join() !== bars.join() ||
+              tree.join() !== expected.join()
+            )
+              throw Error(`heap identity mismatch: ${tree} / ${bars} / ${expected}`)
+          }
+          const initial = heap ? ids('[data-heap-id]', 'heapId') : []
+          const swapped = [...initial]
+          if (heap) {
+            if (initial.length !== 8) throw Error('missing heap elements')
+            checkHeap(initial)
+            swapped[0] = initial[7]
+            swapped[7] = initial[0]
+          }
+          const times = []
+          if (animate) {
+            const frame = () => new Promise((resolve) => globalThis.requestAnimationFrame(resolve))
+            await frame()
+            const start = await frame()
+            await go(next)
+            if (!doc.querySelector('.wb__canvas').getAnimations({ subtree: true }).length)
+              throw Error('missing motion')
+            if (heap) {
+              checkHeap(swapped)
+              for (const selector of ['[data-heap-id]', '[data-sort-item]']) {
+                const moving = [...doc.querySelectorAll(selector)].filter(
+                  (el) => el.getAnimations().length,
+                )
+                if (
+                  moving.length !== 2 ||
+                  ![initial[0], initial[7]].every((id) =>
+                    moving.some((el) => (el.dataset.heapId ?? el.dataset.sortItem) === id),
+                  )
+                )
+                  throw Error('missing paired swap motion ' + selector)
+              }
+            }
+            let last = start
+            while (last - start < 600) {
+              const t = await frame()
+              times.push(t - last)
+              last = t
+            }
+            await go(back)
+          }
+          for (let i = 0; i < 25; i++) {
+            if (heap) {
+              await go(next)
+              checkHeap(swapped)
+              await go(next)
+              // 暂存堆顶，较大的左孩子上移。暂存元素不得同时留在两个视图中。
+              checkHeap(swapped.slice(1))
+              if (
+                !doc.querySelector('.heap-node.is-empty[data-heap-index="1"]') ||
+                !doc.querySelector('.cv__bar-slot')
+              )
+                throw Error('missing temporary hole')
+              await go(back)
+              await go(back)
+              checkHeap(initial)
+            } else {
+              await go(back)
+              await go(next)
+            }
+          }
+          return times
+        },
+        { animate: round <= 5, heap, cursor },
+      )
       frames.push(...gaps)
-      assert.equal(await slider.inputValue(), '4')
+      assert.equal(await slider.inputValue(), String(cursor))
       await page
         .locator('.logo')
         .first()
@@ -136,6 +195,7 @@ try {
     console.log(
       JSON.stringify({
         mobile,
+        lesson,
         loads,
         rounds,
         medianFCP: median(loads.map((s) => s.paint)),
