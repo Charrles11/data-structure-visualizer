@@ -34,6 +34,8 @@ const props = defineProps({
 })
 const emit = defineEmits(['reduce', 'answer', 'preview', 'commit', 'cancel'])
 const player = usePlayerStore()
+// 按「总帧数 / 总帧数」预留等宽字符，避免拖动跨位数时挤压轨道。
+const counterWidth = computed(() => `${String(player.total).length * 2 + 3}ch`)
 // 工作台和编辑器共用。BFS 由 useStepPlayback 自行处理。
 function pauseWhenHidden() {
   if (document.hidden) player.pause()
@@ -409,6 +411,9 @@ function onSeek(e) {
 }
 
 .pl__timeline output {
+  width: v-bind(counterWidth);
+  flex: none;
+  text-align: end;
   color: var(--text2);
   font: 13px var(--font-mono);
   font-variant-numeric: tabular-nums;
