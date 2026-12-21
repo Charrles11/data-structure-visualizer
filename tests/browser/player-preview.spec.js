@@ -543,6 +543,7 @@ const app = createApp({
           docked: true,
           onPreview: (i) => events.push(['pc:preview', i]),
           onCancel: () => events.push(['pc:cancel']),
+          onCommit: (i) => events.push(['pc:commit', i]),
         }),
       ]),
       h('div', { id: 'bfs-wrap' }, [
@@ -689,7 +690,24 @@ window.__unmountAll = () => app.unmount()
       ['pc:cancel'],
     ])
 
-    // 7. BfsPlayer 转发 preview / cancel 且严格不超过检查点 reach=6
+    // 7. 真实鼠标拖走再拖回起始帧后松手：游标没变，页面也必须收到 commit 才能退出预览
+    await page.evaluate(() => globalThis.window.__resetEvents())
+    const box = await pcSlider.boundingBox()
+    const at = (index) => box.x + 8 + (index / 7) * (box.width - 16)
+    const midY = box.y + box.height / 2
+    await page.mouse.move(at(2), midY)
+    await page.mouse.down()
+    await page.mouse.move(at(6), midY, { steps: 4 })
+    await expect(page.locator('#pc-wrap output')).toHaveText('7 / 8')
+    await page.mouse.move(at(2), midY, { steps: 4 })
+    await expect(page.locator('#pc-wrap output')).toHaveText('3 / 8')
+    await page.mouse.up()
+    await expect(page.locator('#pc-wrap .preview')).toHaveCount(0)
+    const returned = await page.evaluate(() => [...globalThis.window.__events])
+    expect(returned.at(-1)).toEqual(['pc:commit', 2])
+    expect(returned.filter(([name]) => name === 'pc:commit')).toHaveLength(1)
+    expect(returned.some(([name]) => name === 'pc:cancel')).toBe(false)
+    // 8. BfsPlayer 转发 preview / cancel 且严格不超过检查点 reach=6
     await page.evaluate(() => globalThis.window.__resetEvents())
     const bfsSlider = page.locator('#bfs-wrap input[type="range"]')
     await bfsSlider.dispatchEvent('pointerdown')
@@ -705,7 +723,7 @@ window.__unmountAll = () => app.unmount()
       ['bfs:cancel'],
     ])
 
-    // 8. 组件卸载时若发过 preview，清 rAF 并补发一次 cancel
+    // 9. 组件卸载时若发过 preview，清 rAF 并补发一次 cancel
     await page.evaluate(() => globalThis.window.__resetEvents())
     await raw.dispatchEvent('pointerdown')
     await scrubInput(raw, 2)

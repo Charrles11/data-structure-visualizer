@@ -20,7 +20,7 @@ const props = defineProps({
   reducedMotion: Boolean,
   systemReducedMotion: Boolean,
 })
-const emit = defineEmits(['reduce', 'answer', 'preview', 'cancel'])
+const emit = defineEmits(['reduce', 'answer', 'preview', 'commit', 'cancel'])
 const player = usePlayerStore()
 const settings = ref(null)
 useDismissableDetails(settings)
@@ -46,6 +46,7 @@ function onCancel() {
 function onCommit(index) {
   previewIndex.value = null
   player.seek(index)
+  emit('commit', index)
 }
 
 const speedLabel = computed(() => (player.speed === 1 ? '1×' : `${player.speed}×`))

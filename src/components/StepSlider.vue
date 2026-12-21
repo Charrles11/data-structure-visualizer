@@ -26,6 +26,7 @@ let rafId: number | null = null
 let pendingPreview: number | null = null
 let emittedPreview = false
 let lastPreviewed: number | null = null
+let releaseTimer: number | undefined
 
 const clamp = (raw: number) =>
   Math.min(props.max, Math.max(0, Number.isFinite(raw) ? Math.round(raw) : props.cursor))
@@ -118,12 +119,23 @@ watch(
 )
 
 onBeforeUnmount(() => {
+  window.removeEventListener('pointerup', settleAfterRelease, true)
+  clearTimeout(releaseTimer)
   abort(false)
 })
 
 function begin() {
   cancelled.value = false
+  clearTimeout(releaseTimer)
+  window.addEventListener('pointerup', settleAfterRelease, { capture: true, once: true })
   emit('pause')
+}
+
+// 拖回起始帧再松手时，浏览器不派发 change。等 change 的时机过去，仍在拖动就在这里收尾。
+function settleAfterRelease() {
+  releaseTimer = window.setTimeout(() => {
+    if (draft.value !== null && !cancelled.value) commitAt(draft.value)
+  })
 }
 
 function onInput(event: Event) {
@@ -147,7 +159,11 @@ function finish(event: Event) {
     resetThumb()
     return
   }
-  const next = clamp(Number(el.value))
+  commitAt(clamp(Number(el.value)))
+}
+
+function commitAt(next: number) {
+  cancelRaf()
   draft.value = null
   emittedPreview = false
   lastPreviewed = null
@@ -172,6 +188,7 @@ function onBlur() {
 }
 
 function onPointerCancel() {
+  window.removeEventListener('pointerup', settleAfterRelease, true)
   abort(true)
 }
 </script>
