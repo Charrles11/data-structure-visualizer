@@ -30,7 +30,7 @@ import { useUiStore } from '@/stores/ui'
 import { isLessonStorageKey, useRecordsStore } from '@/stores/records'
 
 import { isAnswerStorageKey, isPracticeAnswer, useAnswerStore } from '@/practice/answerRecords'
-import { trackQuizLocation, trackQuizzes } from '@/practice/trackQuiz'
+import { presetQuizzes, trackQuizLocation, trackQuizzes } from '@/practice/trackQuiz'
 import { bfsExerciseLocation } from '@/practice/bfsQuiz'
 
 import { answerLocation, isDemo, summarizeAnswers } from '@/practice/quizSummary'
@@ -70,7 +70,7 @@ const exercises = [
     description,
     to: bfsExerciseLocation(preset, true),
   })),
-  ...trackQuizzes.map((question) => ({
+  ...[...trackQuizzes, ...presetQuizzes].map((question) => ({
     id: question.id,
     title: question.title,
     description: question.description,
