@@ -1061,7 +1061,21 @@ onBeforeUnmount(() => {
               :aria-live="player.playing || previewing ? 'off' : 'polite'"
             >
               <p class="wb__desc">
-                <span class="wb__desc-idx">{{ displayCursor + 1 }}</span>
+                <label
+                  v-if="!practicing && milestones.length"
+                  class="wb__jump"
+                  title="跳到关键步骤"
+                >
+                  <span class="wb__desc-idx">{{ displayCursor + 1 }}</span>
+                  <ChevronDown :size="13" aria-hidden="true" />
+                  <select aria-label="跳到关键步骤" @change="jumpMilestone">
+                    <option value="">关键步骤</option>
+                    <option v-for="mark in milestones" :key="mark.index" :value="mark.index">
+                      第 {{ mark.index + 1 }} 帧 · {{ mark.label }}
+                    </option>
+                  </select>
+                </label>
+                <span v-else class="wb__desc-idx">{{ displayCursor + 1 }}</span>
                 <StepReason
                   v-if="
                     algo?.learningMode === 'guided' &&
@@ -1086,15 +1100,6 @@ onBeforeUnmount(() => {
                   </button>
                 </template>
               </p>
-              <label v-if="!practicing && milestones.length" class="wb__milestone-jump">
-                <span>关键步骤</span>
-                <select aria-label="跳到关键步骤" @change="jumpMilestone">
-                  <option value="">选择步骤</option>
-                  <option v-for="mark in milestones" :key="mark.index" :value="mark.index">
-                    第 {{ mark.index + 1 }} 帧 · {{ mark.label }}
-                  </option>
-                </select>
-              </label>
               <p v-if="change?.text" class="wb__diff">
                 <span v-if="!previewing && player.motionRequest?.replay">重看本步 · </span
                 >{{ change.text
@@ -1471,22 +1476,31 @@ onBeforeUnmount(() => {
   text-align: center;
 }
 
-.wb__milestone-jump {
+.wb__jump {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  margin-top: 6px;
-  color: var(--text2);
-  font-size: 0.75rem;
-}
-.wb__milestone-jump select {
-  min-height: 28px;
-  max-width: min(100%, 240px);
-  padding-inline: 5px;
-  border: 1px solid var(--border);
+  vertical-align: middle;
+  background: var(--primary-soft);
+  color: var(--primary-deep);
   border-radius: 4px;
-  background: var(--bg2);
-  color: var(--text1);
+  margin-right: 4px;
+  padding-right: 3px;
+}
+.wb__jump .wb__desc-idx {
+  margin-right: 0;
+  background: transparent;
+}
+.wb__jump:focus-within {
+  outline: 2px solid var(--primary);
+}
+.wb__jump select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  opacity: 0;
 }
 
 .wb__diff {
@@ -1630,24 +1644,6 @@ onBeforeUnmount(() => {
   .wb__desc {
     font-size: 12px;
     line-height: 1.48;
-  }
-
-  .wb__milestone-jump {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    margin-top: 6px;
-    color: var(--text2);
-    font-size: 0.75rem;
-  }
-  .wb__milestone-jump select {
-    min-height: 28px;
-    max-width: min(100%, 240px);
-    padding-inline: 5px;
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    background: var(--bg2);
-    color: var(--text1);
   }
 
   .wb__diff {
@@ -1899,25 +1895,7 @@ onBeforeUnmount(() => {
   .wb__pane--guided .wb__desc {
     line-height: 1.35;
   }
-  .wb__pane--guided .wb__milestone-jump {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    margin-top: 6px;
-    color: var(--text2);
-    font-size: 0.75rem;
-  }
-  .wb__milestone-jump select {
-    min-height: 28px;
-    max-width: min(100%, 240px);
-    padding-inline: 5px;
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    background: var(--bg2);
-    color: var(--text1);
-  }
-
-  .wb__diff {
+  .wb__pane--guided .wb__diff {
     padding-block: 2px;
   }
 }
