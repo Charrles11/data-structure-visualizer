@@ -7,6 +7,10 @@ const player = usePlayerStore()
 const list = computed(() => variableChanges(player.frames, player.cursor))
 const key = ref('')
 const expanded = ref(false)
+const root = ref(null)
+const extraRow = ref(false)
+const hasMore = ref(false)
+const atBottom = ref(false)
 const change = computed(() =>
   key.value ? lastChange(player.frames, player.cursor, key.value) : -1,
 )
@@ -15,24 +19,100 @@ watch(
   () => {
     key.value = ''
     expanded.value = false
+    extraRow.value = false
+    hasMore.value = false
+    atBottom.value = false
   },
 )
 function inspect(name) {
   player.pause()
   key.value = key.value === name ? '' : name
 }
+function onScroll() {
+  const el = root.value
+  if (!el || !hasMore.value) return
+  atBottom.value = el.scrollHeight - el.clientHeight - el.scrollTop <= 2
+}
+function syncSpace() {
+  const el = root.value
+  if (!el || !props.narrow || !expanded.value) {
+    extraRow.value = false
+    hasMore.value = false
+    atBottom.value = false
+    return
+  }
+  const baseCap = Math.max(46, Math.round(window.innerHeight * 0.15))
+  const needed = el.scrollHeight - baseCap
+  const pane = el.closest('.wb__pane')
+  const step = pane?.querySelector('.wb__step')
+  let allowExtra = false
+  if (needed > 2 && pane && step && window.innerHeight > 460) {
+    const paneRect = pane.getBoundingClientRect()
+    const stepRect = step.getBoundingClientRect()
+    const currentExtra = extraRow.value ? Math.max(0, el.clientHeight - baseCap) : 0
+    const stepRoom = paneRect.bottom - stepRect.bottom + currentExtra
+    const wantAdd = Math.min(needed + 2, 40)
+    allowExtra = stepRoom >= wantAdd + 4
+  }
+  if (extraRow.value !== allowExtra) {
+    extraRow.value = allowExtra
+    return
+  }
+  const overflow = el.scrollHeight - el.clientHeight
+  hasMore.value = overflow > 2
+  atBottom.value = overflow - el.scrollTop <= 2
+}
+function scrollMore() {
+  const el = root.value
+  if (!el) return
+  const nextTop = Math.min(
+    el.scrollHeight - el.clientHeight,
+    el.scrollTop + Math.max(36, el.clientHeight - 12),
+  )
+  el.scrollTo({ top: nextTop, behavior: props.reduced ? 'auto' : 'smooth' })
+  onScroll()
+}
+watch([list, expanded, key, () => props.narrow, () => player.cursor, extraRow], syncSpace, {
+  flush: 'post',
+})
+watch(
+  root,
+  (el, _, onCleanup) => {
+    if (!el) return
+    const observer = new ResizeObserver(syncSpace)
+    observer.observe(el)
+    const pane = el.closest('.wb__pane')
+    if (pane) observer.observe(pane)
+    syncSpace()
+    onCleanup(() => observer.disconnect())
+  },
+  { flush: 'post' },
+)
 </script>
 <template>
   <section
     v-if="list.length"
+    ref="root"
     class="values"
-    :class="{ still: props.reduced }"
+    :class="{ still: props.reduced, 'values--roomy': extraRow }"
     aria-label="变量变化"
+    @scroll.passive="onScroll"
   >
     <button v-if="narrow" type="button" :aria-expanded="expanded" @click="expanded = !expanded">
       {{ expanded ? '收起变量' : '查看变量' }} · {{ list.length }}
     </button>
     <span v-else class="caption">变量</span>
+    <button
+      v-if="narrow && expanded && hasMore"
+      type="button"
+      class="values__more"
+      :class="{ 'is-hidden': atBottom }"
+      :aria-hidden="atBottom ? 'true' : undefined"
+      :tabindex="atBottom ? -1 : undefined"
+      @click="scrollMore"
+    >
+      还有变量 ↓
+    </button>
     <template v-if="!narrow || expanded">
       <button
         v-for="v in list"
@@ -118,9 +198,22 @@ function inspect(name) {
     font-size: 12px;
     max-height: max(46px, 15dvh);
   }
+  .values.values--roomy {
+    max-height: max(84px, calc(15dvh + 40px));
+  }
   .values button {
     min-height: 32px;
     padding: 3px 8px;
+  }
+  .values .values__more {
+    border: 1px solid var(--primary-line);
+    background: var(--bg1);
+    color: var(--primary-deep);
+    font-weight: 600;
+  }
+  .values .values__more.is-hidden {
+    visibility: hidden;
+    pointer-events: none;
   }
 }
 @media (max-width: 900px) and (max-height: 460px) {
