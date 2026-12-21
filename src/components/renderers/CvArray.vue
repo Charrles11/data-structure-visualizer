@@ -15,6 +15,7 @@
  */
 import ArrayPointers from './ArrayPointers.vue'
 import HeapTree from './HeapTree.vue'
+import StackQueueMotion from './StackQueueMotion.vue'
 import { useTeachingMotion } from '@/composables/useTeachingMotion'
 import { computed, ref, watch } from 'vue'
 import { arrayMagnitude } from '@/data/algo/_util.js'
@@ -301,6 +302,7 @@ const frame = computed(() => {
       <g
         v-for="c in cells"
         :key="c.id ?? `slot-${c.i}`"
+        :data-slot-index="c.i"
         :data-sort-item="c.id"
         :data-follow="c.on || c.hot ? '' : null"
         :class="{ 'is-excluded': state?.excluded?.includes(c.i) }"
@@ -376,6 +378,7 @@ const frame = computed(() => {
       <g
         v-for="c in cells"
         :key="c.id ?? `slot-${c.i}`"
+        :data-slot-index="c.i"
         :data-sort-item="c.id"
         :data-follow="c.on || c.hot ? '' : null"
         :class="{ 'is-excluded': state?.excluded?.includes(c.i) }"
@@ -425,33 +428,18 @@ const frame = computed(() => {
       :motion="motion"
     />
 
-    <!-- 栈 / 队列外壳 -->
-    <g v-if="frame">
-      <text
-        v-if="frame.stackTop !== null"
-        :x="cells[frame.stackTop]?.cx ?? 0"
-        :y="layout.baseY - layout.boxH / 2 - 14"
-        class="cv__badge"
-      >
-        top
-      </text>
-      <text
-        v-if="frame.front !== null"
-        :x="cells[frame.front]?.cx ?? 0"
-        :y="layout.baseY + 96"
-        class="cv__badge tone-gold"
-      >
-        front
-      </text>
-      <text
-        v-if="frame.rear !== null"
-        :x="cells[frame.rear]?.cx ?? VB_W - 52"
-        :y="layout.baseY + 118"
-        class="cv__badge tone-cyan"
-      >
-        {{ frame.rear === cells.length ? 'rear=' + frame.rear : 'rear' }}
-      </text>
-    </g>
+    <!-- 栈 / 队列外壳与进出/回绕动效 -->
+    <StackQueueMotion
+      :frame="frame"
+      :state="state"
+      :cells="cells"
+      :layout="layout"
+      :vb-w="VB_W"
+      :wide="wide"
+      :item-layer="itemLayer"
+      :change="change"
+      :motion="motion"
+    />
 
     <!-- 幽灵值（枢轴暂存等） -->
     <g v-if="state?.ghostText && !heap">
@@ -697,7 +685,7 @@ g:has(> [data-travelling]) > [data-sort-item]:not([data-travelling]) {
   fill: var(--cv-pink);
 }
 
-.cv__badge {
+:deep(.cv__badge) {
   fill: var(--cv-ink);
   font-family: var(--font-mono);
   font-size: 13px;
@@ -705,11 +693,11 @@ g:has(> [data-travelling]) > [data-sort-item]:not([data-travelling]) {
   text-anchor: middle;
 }
 
-.cv__badge.tone-gold {
+:deep(.cv__badge.tone-gold) {
   fill: var(--cv-amber);
 }
 
-.cv__badge.tone-cyan {
+:deep(.cv__badge.tone-cyan) {
   fill: var(--cv-cyan);
 }
 
@@ -758,7 +746,7 @@ g:has(> [data-travelling]) > [data-sort-item]:not([data-travelling]) {
   .cv--wide.search .cv__val {
     font-size: 42px;
   }
-  .cv--wide .cv__badge {
+  .cv--wide :deep(.cv__badge) {
     font-size: 26px;
   }
 }

@@ -10,7 +10,135 @@ export const motionLessons = new Set([
   'matrix-symmetric',
   'matrix-triangle',
   'matrix-tridiagonal',
+  'stack-array',
+  'queue-array',
+  'queue-circular',
+  'queue-deque',
+  'stack-bracket',
 ])
+
+function stackQueueChange(slug, before, after) {
+  if (slug === 'stack-array' || slug === 'stack-bracket') {
+    const prevTop = Number.isInteger(before.stackTop) ? before.stackTop : -1
+    const nextTop = Number.isInteger(after.stackTop) ? after.stackTop : -1
+    if (nextTop === prevTop + 1 && after.arr?.[nextTop] != null) {
+      return {
+        enter: { slot: nextTop, from: 'top', value: after.arr[nextTop] },
+        badges: prevTop >= 0 ? [{ name: 'top', from: prevTop, to: nextTop }] : [],
+        wraps: [],
+      }
+    }
+    if (nextTop === prevTop - 1 && prevTop >= 0 && before.arr?.[prevTop] != null) {
+      return {
+        leave: { slot: prevTop, to: 'top', value: before.arr[prevTop] },
+        badges: nextTop >= 0 ? [{ name: 'top', from: prevTop, to: nextTop }] : [],
+        wraps: [],
+      }
+    }
+    return null
+  }
+
+  if (slug === 'queue-array') {
+    const prevF = before.queueFront
+    const nextF = after.queueFront
+    const prevR = before.queueRear
+    const nextR = after.queueRear
+    if (Number.isInteger(prevR) && nextR === prevR + 1 && after.arr?.[prevR] != null) {
+      return {
+        enter: { slot: prevR, from: 'right', value: after.arr[prevR] },
+        badges: [{ name: 'rear', from: prevR, to: nextR }],
+        wraps: [],
+      }
+    }
+    if (Number.isInteger(prevF) && nextF === prevF + 1 && before.arr?.[prevF] != null) {
+      return {
+        leave: { slot: prevF, to: 'left', value: before.arr[prevF] },
+        badges: [{ name: 'front', from: prevF, to: nextF }],
+        wraps: [],
+      }
+    }
+    return null
+  }
+
+  if (slug === 'queue-circular') {
+    const n = after.arr?.length ?? 0
+    if (n <= 0) return null
+    const prevF = before.queueFront
+    const nextF = after.queueFront
+    const prevR = before.queueRear
+    const nextR = after.queueRear
+    if (Number.isInteger(prevR) && nextR === (prevR + 1) % n && after.arr?.[prevR] != null) {
+      const wrap = prevR === n - 1 && nextR === 0 ? 'forward' : null
+      return {
+        enter: { slot: prevR, from: 'right', value: after.arr[prevR] },
+        badges: [{ name: 'rear', from: prevR, to: nextR, wrap }],
+        wraps: wrap ? [{ name: 'rear', from: prevR, to: nextR, dir: wrap }] : [],
+      }
+    }
+    if (Number.isInteger(prevF) && nextF === (prevF + 1) % n && before.arr?.[prevF] != null) {
+      const wrap = prevF === n - 1 && nextF === 0 ? 'forward' : null
+      return {
+        leave: { slot: prevF, to: 'left', value: before.arr[prevF] },
+        badges: [{ name: 'front', from: prevF, to: nextF, wrap }],
+        wraps: wrap ? [{ name: 'front', from: prevF, to: nextF, dir: wrap }] : [],
+      }
+    }
+    return null
+  }
+
+  if (slug === 'queue-deque') {
+    const n = after.arr?.length ?? 0
+    if (n <= 0) return null
+    const prevF = before.queueFront
+    const nextF = after.queueFront
+    const prevR = before.queueRear
+    const nextR = after.queueRear
+    const badges = []
+    const wraps = []
+    if (Number.isInteger(prevF) && Number.isInteger(nextF) && prevF !== nextF) {
+      const wrap =
+        prevF === n - 1 && nextF === 0
+          ? 'forward'
+          : prevF === 0 && nextF === n - 1
+            ? 'backward'
+            : null
+      badges.push({ name: 'front', from: prevF, to: nextF, wrap })
+      if (wrap) wraps.push({ name: 'front', from: prevF, to: nextF, dir: wrap })
+    }
+    if (Number.isInteger(prevR) && Number.isInteger(nextR) && prevR !== nextR) {
+      const wrap =
+        prevR === n - 1 && nextR === 0
+          ? 'forward'
+          : prevR === 0 && nextR === n - 1
+            ? 'backward'
+            : null
+      badges.push({ name: 'rear', from: prevR, to: nextR, wrap })
+      if (wrap) wraps.push({ name: 'rear', from: prevR, to: nextR, dir: wrap })
+    }
+    let enter = null
+    let leave = null
+    for (let i = 0; i < n; i++) {
+      const oldVal = before.arr?.[i]
+      const newVal = after.arr?.[i]
+      if (oldVal == null && newVal != null) {
+        const fromLeft =
+          (i === nextF && nextF !== nextR) ||
+          (Number.isInteger(prevF) && nextF === (prevF - 1 + n) % n)
+        enter = { slot: i, from: fromLeft ? 'left' : 'right', value: newVal }
+        break
+      }
+      if (oldVal != null && newVal == null) {
+        const toLeft = i === prevF
+        leave = { slot: i, to: toLeft ? 'left' : 'right', value: oldVal }
+        break
+      }
+    }
+    if (!enter && !leave && !badges.length) return null
+    return { enter, leave, badges, wraps }
+  }
+
+  return null
+}
 
 export function teachingChange(slug, before, after) {
   if (!before || !after || before.kind !== after.kind) return null
@@ -50,6 +178,11 @@ export function teachingChange(slug, before, after) {
   }
   if (slug === 'string-kmp' && after.fail && before.ti === after.ti && before.pi > after.pi) {
     return { shift: before.pi - after.pi }
+  }
+  const sq = stackQueueChange(slug, before, after)
+  if (sq) {
+    const pointers = pointerChanges(before, after)
+    return pointers ? { stackQueue: sq, pointers } : { stackQueue: sq }
   }
   if (after.kind === 'array' && !describeFrameChange(before, after)) {
     const pointers = pointerChanges(before, after)

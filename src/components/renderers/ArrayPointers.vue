@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useTeachingMotion } from '@/composables/useTeachingMotion'
 
 const props = defineProps({
@@ -49,6 +49,16 @@ const items = computed(() => {
   }
   return out
 })
+
+function cancelVisibleAnimations() {
+  if (!document.hidden || !layer.value) return
+  for (const el of layer.value.querySelectorAll('[data-pointer]')) {
+    for (const anim of el.getAnimations()) anim.cancel()
+  }
+}
+
+onMounted(() => document.addEventListener('visibilitychange', cancelVisibleAnimations))
+onBeforeUnmount(() => document.removeEventListener('visibilitychange', cancelVisibleAnimations))
 
 useTeachingMotion(props, ({ pointers }, animate) => {
   const root = layer.value
