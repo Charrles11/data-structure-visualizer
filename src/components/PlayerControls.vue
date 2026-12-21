@@ -4,7 +4,7 @@
  * 图码实测：绝对定位 bottom 5 / left 5 / right 73 / height 50
  * 组成：进度条 + 播放 + 上一帧 / 下一帧 + 帧计数 + 速度
  */
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import DetailPreference from './DetailPreference.vue'
 import TimelineAction from './TimelineAction.vue'
 import StepSlider from './StepSlider.vue'
@@ -34,6 +34,13 @@ const props = defineProps({
 })
 const emit = defineEmits(['reduce', 'answer', 'preview', 'commit', 'cancel'])
 const player = usePlayerStore()
+// 工作台和编辑器共用。BFS 由 useStepPlayback 自行处理。
+function pauseWhenHidden() {
+  if (document.hidden) player.pause()
+}
+onMounted(() => document.addEventListener('visibilitychange', pauseWhenHidden))
+onBeforeUnmount(() => document.removeEventListener('visibilitychange', pauseWhenHidden))
+
 const settings = ref(null)
 useDismissableDetails(settings)
 function resetPosition() {

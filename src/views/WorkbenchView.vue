@@ -731,10 +731,6 @@ function syncMotionPreference(event) {
   systemReducedMotion.value = event.matches
 }
 
-function pauseWhenHidden() {
-  if (document.hidden && !isBfs.value) player.pause()
-}
-
 watch(
   [
     () => player.cursor,
@@ -770,13 +766,11 @@ watch(
 
 onMounted(() => {
   window.addEventListener('keydown', onKey)
-  document.addEventListener('visibilitychange', pauseWhenHidden)
   mq?.addEventListener?.('change', syncNarrow)
   motionPreference.addEventListener('change', syncMotionPreference)
 })
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKey)
-  document.removeEventListener('visibilitychange', pauseWhenHidden)
   mq?.removeEventListener?.('change', syncNarrow)
   motionPreference.removeEventListener('change', syncMotionPreference)
   player.pause()

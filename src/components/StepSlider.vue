@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 const props = defineProps<{
   label: string
@@ -118,7 +118,14 @@ watch(
   { flush: 'post' },
 )
 
+// 切后台可能没有 blur / pointercancel，不能让旧手势在返回时落盘。
+function cancelHiddenPreview() {
+  if (document.hidden && draft.value !== null) onPointerCancel()
+}
+
+onMounted(() => document.addEventListener('visibilitychange', cancelHiddenPreview))
 onBeforeUnmount(() => {
+  document.removeEventListener('visibilitychange', cancelHiddenPreview)
   window.removeEventListener('pointerup', settleAfterRelease, true)
   clearTimeout(releaseTimer)
   abort(false)
@@ -188,6 +195,7 @@ function onBlur() {
 }
 
 function onPointerCancel() {
+  clearTimeout(releaseTimer)
   window.removeEventListener('pointerup', settleAfterRelease, true)
   abort(true)
 }
@@ -210,7 +218,6 @@ function onPointerCancel() {
       @input="onInput"
       @change="finish"
       @blur="onBlur"
-      @focus="cancelled = false"
     />
     <div v-if="draft !== null" ref="bubble" class="preview" :style="bubbleStyle" aria-hidden="true">
       {{ text }}
