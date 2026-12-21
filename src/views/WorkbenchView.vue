@@ -814,7 +814,7 @@ onBeforeUnmount(() => {
               type="button"
               :class="{ 'is-on': pane === 'code' }"
               :aria-pressed="pane === 'code'"
-              @click="pane = 'code'"
+              @click="showCode"
             >
               代码
             </button>

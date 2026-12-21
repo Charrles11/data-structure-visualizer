@@ -6,6 +6,7 @@
  */
 import { computed } from 'vue'
 import DetailPreference from './DetailPreference.vue'
+import TimelineAction from './TimelineAction.vue'
 import StepSlider from './StepSlider.vue'
 import { framePreview } from '@/workbench/inspection'
 import ActionButton from './ActionButton.vue'
@@ -44,6 +45,22 @@ function move(direction) {
   else player.stepBack()
 }
 
+function adjust(event) {
+  if (
+    !props.docked ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey ||
+    event.defaultPrevented ||
+    !event.target.closest('button') ||
+    event.target.closest('details')
+  )
+    return
+  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+  event.preventDefault()
+  move(event.key === 'ArrowRight' ? 1 : -1)
+}
 function onSeek(e) {
   const el = e.currentTarget
   const rect = el.getBoundingClientRect()
@@ -53,8 +70,15 @@ function onSeek(e) {
 </script>
 
 <template>
-  <div class="pl" :class="{ 'pl--docked': docked }" role="group" aria-label="播放控制">
+  <div
+    class="pl"
+    :class="{ 'pl--docked': docked }"
+    role="group"
+    aria-label="播放控制"
+    @keydown="adjust"
+  >
     <div v-if="docked" class="pl__timeline">
+      <TimelineAction :disabled="player.atStart && !player.playing" @reset="player.seek(0)" />
       <StepSlider
         label="播放进度"
         :cursor="player.cursor"
@@ -64,7 +88,8 @@ function onSeek(e) {
         @pause="player.pause()"
         @commit="player.seek($event)"
       />
-      <output>{{ player.cursor + 1 }} / {{ player.total }}</output>
+      <output>{{ player.cursor + 1 }} / {{ player.total }}</output
+      ><TimelineAction :speed="player.speed" @speed="player.setSpeed" />
     </div>
     <div v-else class="pl__bar" @click="onSeek">
       <div class="pl__fill" :style="{ width: `${player.progress * 100}%` }" />
@@ -151,16 +176,9 @@ function onSeek(e) {
             />
             {{ systemReducedMotion ? '减少动画（系统设置）' : '减少动画' }}
           </label>
+          <slot name="settings" />
           <DetailPreference
             v-if="['linked-list-insert', 'quick-sort-lomuto'].includes(player.algoKey)"
-          />
-          <ActionButton
-            class="pl__btn"
-            :icon="RotateCcw"
-            label="回到起点"
-            caption="always"
-            :disabled="player.atStart"
-            @click="player.seek(0)"
           />
         </div>
       </details>
@@ -456,8 +474,9 @@ function onSeek(e) {
     gap: 8px;
   }
   .pl--docked .pl__timeline {
-    flex: 1 1 120px;
-    min-width: 96px;
+    flex: 1 1 200px;
+    min-width: 190px;
+    gap: 4px;
   }
   .pl--docked .pl__timeline input {
     min-height: 22px;

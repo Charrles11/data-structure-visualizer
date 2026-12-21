@@ -412,9 +412,11 @@ function onGlobalKey(e) {
   )
     return
   if (e.key === 'ArrowRight') {
+    player.pause()
     player.stepForward()
     e.preventDefault()
   } else if (e.key === 'ArrowLeft') {
+    player.pause()
     player.stepBack()
     e.preventDefault()
   } else if (e.code === 'Space') {
@@ -498,6 +500,10 @@ onBeforeUnmount(() => {
   motionQuery.removeEventListener('change', updateMotion)
   player.pause()
 })
+function showEditor() {
+  player.pause()
+  pane.value = 'code'
+}
 </script>
 
 <template>
@@ -539,7 +545,13 @@ onBeforeUnmount(() => {
 
       <div class="ed__status">
         <div v-if="narrow" class="ed__tabs" role="group" aria-label="代码实验视图">
-          <button type="button" :aria-pressed="pane === 'code'" @click="pane = 'code'">代码</button>
+          <button
+            type="button"
+            :aria-pressed="pane === 'code'"
+            @click="showEditor"
+          >
+            代码
+          </button>
           <button type="button" :aria-pressed="pane === 'result'" @click="pane = 'result'">
             结果
           </button>

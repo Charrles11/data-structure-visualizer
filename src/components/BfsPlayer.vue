@@ -1,17 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import ActionButton from './ActionButton.vue'
-import {
-  Settings,
-  StepBack,
-  StepForward,
-  Play,
-  Pause,
-  RotateCcw,
-  Repeat1,
-  RefreshCw,
-} from 'lucide-vue-next'
+import { Settings, StepBack, StepForward, Play, Pause, Repeat1, RefreshCw } from 'lucide-vue-next'
 import DetailPreference from './DetailPreference.vue'
+import TimelineAction from './TimelineAction.vue'
 import StepSlider from './StepSlider.vue'
 
 const props = defineProps<{
@@ -69,7 +61,16 @@ function pickMilestone(event: Event) {
 }
 
 function useShortcuts(event: KeyboardEvent) {
-  if (event.target !== event.currentTarget || event.altKey || event.metaKey || event.ctrlKey) return
+  if (event.defaultPrevented || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey)
+    return
+  if (
+    event.target !== event.currentTarget &&
+    (!(event.target instanceof HTMLElement) ||
+      !event.target.closest('button') ||
+      event.target.closest('details') ||
+      event.key === ' ')
+  )
+    return
   if (event.key === ' ') {
     if (atLimit.value && !props.playing) emit('answer')
     else emit('toggle')
@@ -90,7 +91,7 @@ function useShortcuts(event: KeyboardEvent) {
     @keydown="useShortcuts"
   >
     <div class="timeline">
-      <label for="step-cursor">进度</label>
+      <TimelineAction :disabled="cursor === 0 && !playing" @reset="emit('jump', 0)" />
       <div class="timeline-track">
         <span v-if="markerPreview" class="timeline-preview" aria-hidden="true"
           >第 {{ markerPreview.index }} 步 · {{ markerPreview.label }}</span
@@ -121,7 +122,8 @@ function useShortcuts(event: KeyboardEvent) {
           />
         </div>
       </div>
-      <output for="step-cursor" class="mono">{{ cursor }} / {{ max }}</output>
+      <output for="step-cursor" class="mono">{{ cursor }} / {{ max }}</output
+      ><TimelineAction :speed="speed" @speed="speed = $event" />
     </div>
     <p v-if="limited" class="player-limit" role="status">
       {{
@@ -195,13 +197,6 @@ function useShortcuts(event: KeyboardEvent) {
             {{ systemReducedMotion ? '减少动画（系统设置）' : '减少动画' }}
           </label>
           <DetailPreference />
-          <ActionButton
-            :icon="RotateCcw"
-            label="回到起点"
-            caption="always"
-            :disabled="cursor === 0 && !playing"
-            @click="emit('jump', 0)"
-          />
         </div>
       </details>
     </div>
