@@ -34,6 +34,8 @@ const props = defineProps({
 })
 const emit = defineEmits(['reduce', 'answer', 'preview', 'commit', 'cancel'])
 const player = usePlayerStore()
+// 按「总帧数 / 总帧数」预留等宽字符，避免拖动跨位数时挤压轨道。
+const counterWidth = computed(() => `${String(player.total).length * 2 + 3}ch`)
 // 工作台和编辑器共用。BFS 由 useStepPlayback 自行处理。
 function pauseWhenHidden() {
   if (document.hidden) player.pause()
@@ -136,9 +138,7 @@ function onSeek(e) {
         @cancel="onCancel"
         @commit="onCommit"
       />
-      <!-- 预留总帧数对应的位数，拖动跨过 9、99 时轨道长度不变。 -->
-      <output :style="{ minWidth: String(player.total).length * 2 + 3 + 'ch' }"
-        >{{ displayCursor + 1 }} / {{ player.total }}</output
+      <output>{{ displayCursor + 1 }} / {{ player.total }}</output
       ><TimelineAction :speed="player.speed" @speed="player.setSpeed" />
     </div>
     <div v-else class="pl__bar" @click="onSeek">
@@ -411,6 +411,8 @@ function onSeek(e) {
 }
 
 .pl__timeline output {
+  width: v-bind(counterWidth);
+  flex: none;
   text-align: end;
   color: var(--text2);
   font: 13px var(--font-mono);
