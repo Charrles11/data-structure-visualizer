@@ -416,7 +416,8 @@ async function closeObjectHistory() {
   let trigger = item.trigger
   if (item.array) {
     const index = item.id == null ? item.index : player.canvasState?.elementIds?.indexOf(item.id)
-    trigger = canvasSurface.value?.querySelector(`[data-array-index="${index}"]`)
+    const attr = trigger?.hasAttribute('data-heap-index') ? 'data-heap-index' : 'data-array-index'
+    trigger = canvasSurface.value?.querySelector(`[${attr}="${index}"]`)
   }
   if (trigger?.isConnected && trigger.getClientRects().length) {
     trigger.focus()
@@ -968,7 +969,11 @@ onBeforeUnmount(() => {
               class="wb__canvas"
               :class="[
                 `is-${palette}`,
-                { 'is-reduced': reducedMotion, 'wb__canvas--sort': kind === 'array' },
+                {
+                  'is-reduced': reducedMotion,
+                  'wb__canvas--sort': kind === 'array',
+                  'wb__canvas--heap': player.algoKey === 'heap-sort',
+                },
               ]"
             >
               <div ref="canvasSurface" class="wb__canvas-inner">
@@ -1827,6 +1832,15 @@ onBeforeUnmount(() => {
   }
   .wb__pane--guided .wb__diff {
     padding-block: 2px;
+  }
+}
+.wb__canvas.wb__canvas--heap {
+  min-height: 312px;
+}
+@media (max-width: 900px) {
+  .wb__canvas.wb__canvas--heap {
+    height: clamp(232px, 39dvh, 365px);
+    min-height: 232px;
   }
 }
 </style>

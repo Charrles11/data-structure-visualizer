@@ -280,6 +280,7 @@ function buildHeapSort(vals) {
   const arr = vals.slice()
   const elementIds = arr.map((_, index) => index)
   const barMax = arrayMagnitude(arr)
+  const heapDigits = Math.max(...vals.map((v) => String(v).length))
   const n = arr.length
   const r = recorder()
 
@@ -288,7 +289,8 @@ function buildHeapSort(vals) {
       elementIds,
       barMax,
       empty: elementIds.flatMap((id, i) => (id === null ? [i] : [])),
-      markers: [{ i: 0, label: '堆顶', tone: 'gold' }, ...(extra.markers || [])],
+      heapSize: n - (extra.sorted?.length ?? 0),
+      heapDigits,
       ...extra,
     })
 
@@ -307,9 +309,11 @@ function buildHeapSort(vals) {
     const sorted = Array.from({ length: n - size }, (_, j) => size + j)
     const temp = arr[k]
     const tempId = elementIds[k]
+    let comparison = null
     let i = 2 * k + 1
     while (i < size) {
       if (i + 1 < size && arr[i] < arr[i + 1]) i += 1
+      comparison = { parent: k, child: i, temp, childValue: arr[i] }
       if (temp >= arr[i]) break
       arr[k] = arr[i]
       elementIds[k] = elementIds[i]
@@ -322,6 +326,7 @@ function buildHeapSort(vals) {
           sorted,
           ghostText: `暂存值 ${temp}`,
           held: { id: tempId, value: temp },
+          comparison,
         }),
         [
           { k: '堆大小', v: String(size) },
@@ -330,6 +335,7 @@ function buildHeapSort(vals) {
           { k: '上移到', v: String(k) },
         ],
       )
+      comparison = null
       k = i
       i = 2 * k + 1
     }
@@ -338,7 +344,7 @@ function buildHeapSort(vals) {
     r.add(
       8,
       `${tag}：${temp} 落到位置 ${k}。这条路径上父节点都不小于孩子了。`,
-      st(`${temp} 落到 ${k}`, { highlight: [k], sorted }),
+      st(`${temp} 落到 ${k}`, { highlight: [k], sorted, comparison }),
       [
         { k: '堆大小', v: String(size) },
         { k: 'temp', v: String(temp) },

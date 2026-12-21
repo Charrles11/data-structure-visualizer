@@ -1372,7 +1372,23 @@ try {
         const trace = buildSteps('heap-sort', input).frames
         const sorted = [...trace[0].state.arr].sort((a, b) => a - b)
         for (const f of trace) {
-          const { arr, empty, sorted: fixed } = f.state
+          const { arr, empty, sorted: fixed, heapSize, elementIds, held, comparison } = f.state
+          assert.equal(heapSize, arr.length - fixed.length)
+          assert(fixed.every((i) => i >= heapSize))
+          const ids = elementIds.filter((id) => id != null)
+          if (held) {
+            ids.push(held.id)
+            assert.equal(held.value, trace[0].state.arr[held.id])
+          }
+          assert.deepEqual(
+            ids.sort((a, b) => a - b),
+            arr.map((_, i) => i),
+          )
+          if (comparison) {
+            assert.equal(Math.floor((comparison.child - 1) / 2), comparison.parent)
+            assert(comparison.child < heapSize)
+            assert.equal(comparison.childValue > comparison.temp, !!held)
+          }
           const live = arr.filter((_, i) => !empty.includes(i))
           if (empty.length) {
             assert.deepEqual(empty, [Number(frameVars(f).k)])

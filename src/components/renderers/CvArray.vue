@@ -13,6 +13,7 @@
  *   ghost      : [i]         幽灵值（枢轴暂存，不占位）
  *   note       : 画布顶部一句提示
  */
+import HeapTree from './HeapTree.vue'
 import { useTeachingMotion } from '@/composables/useTeachingMotion'
 import { computed, ref, watch } from 'vue'
 import { arrayMagnitude } from '@/data/algo/_util.js'
@@ -29,12 +30,14 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['inspect', 'select'])
-function pick(index) {
+function pick(index, trigger) {
+  if (heap.value && props.state.elementIds[index] == null) return
   emit('inspect')
-  emit('select', index)
+  emit('select', index, trigger)
 }
 
 const VB_H = 540
+const heap = computed(() => props.state?.heapSize != null)
 const readable = computed(
   () =>
     props.mobile &&
@@ -43,6 +46,7 @@ const readable = computed(
     !props.prediction,
 )
 const bounds = computed(() => {
+  if (heap.value) return `0 -460 ${VB_W.value} 930`
   if (!readable.value) return '0 0 ' + VB_W.value + ' ' + VB_H
   const width = layout.value.slot * layout.value.n + 30
   const y = bars.value ? 130 : 96
@@ -52,10 +56,18 @@ const bounds = computed(() => {
 
 const arr = computed(() => (props.state?.arr ? props.state.arr : []))
 // 按整组数值的最大字符数留出槽宽，不让大整数相互覆盖。
-const digits = computed(() => Math.max(1, ...arr.value.map((value) => String(value ?? '').length)))
+const digits = computed(
+  () =>
+    props.state?.heapDigits ?? Math.max(1, ...arr.value.map((value) => String(value ?? '').length)),
+)
 const wide = computed(() => digits.value > 3 || arr.value.length > 6)
 const VB_W = computed(() =>
-  Math.max(1000, 90 + arr.value.length * Math.max(116, digits.value * 25 + 28)),
+  Math.max(
+    1000,
+    90 +
+      (heap.value ? Math.max(4, arr.value.length) : arr.value.length) *
+        Math.max(116, digits.value * 25 + 28),
+  ),
 )
 const repeated = computed(() => {
   const seen = new Set(),
@@ -168,13 +180,13 @@ function barHeight(cell) {
   return Math.max(
     2,
     (Math.abs(Number(cell.v) || 0) / maxVal.value) *
-      (readable.value ? (repeated.value.size ? 110 : 146) : 260),
+      (heap.value ? 165 : readable.value ? (repeated.value.size ? 110 : 146) : 260),
   )
 }
 
 // 先分开再横移。回退时按同一身份走原路，两个柱子采用相同比例，避免大小关系颠倒。
 function planMoves(elements, moves, reverse) {
-  const top = readable.value ? (bars.value ? 134 : 100) : 78
+  const top = heap.value ? 135 : readable.value ? (bars.value ? 134 : 100) : 78
   const lane = ((bars.value ? 396 : 370) - top) / 2
   let scale = 1
   const plans = []
@@ -265,19 +277,21 @@ const frame = computed(() => {
   <svg
     v-if="arr.length"
     class="cv"
-    :class="{ readable, search, 'cv--wide': wide, 'cv--long-value': digits > 3 }"
+    :class="{ readable, search, 'cv--heap': heap, 'cv--wide': wide, 'cv--long-value': digits > 3 }"
     :style="
-      readable
-        ? { minWidth: (layout.n * layout.slot + 30) * 0.3 + 'px' }
-        : wide && !(search && mobile)
-          ? { minWidth: VB_W * 0.34 + 'px', minHeight: '184px' }
-          : null
+      heap
+        ? { minWidth: VB_W * (mobile ? 0.25 : 0.34) + 'px', minHeight: mobile ? '226px' : '304px' }
+        : readable
+          ? { minWidth: (layout.n * layout.slot + 30) * 0.3 + 'px' }
+          : wide && !(search && mobile)
+            ? { minWidth: VB_W * 0.34 + 'px', minHeight: '184px' }
+            : null
     "
     :viewBox="bounds"
     preserveAspectRatio="xMidYMid meet"
   >
     <!-- 提示 -->
-    <text v-if="state?.note" :x="VB_W / 2" y="46" class="cv__note">{{ state.note }}</text>
+    <text v-if="state?.note && !heap" :x="VB_W / 2" y="46" class="cv__note">{{ state.note }}</text>
 
     <g v-if="search" pointer-events="none">
       <rect
@@ -318,7 +332,7 @@ const frame = computed(() => {
         <text
           v-if="origin(c)"
           :x="c.cx"
-          :y="c.baseY - barHeight(c) - (readable || wide || prediction || mobile ? 54 : 32)"
+          :y="c.baseY - barHeight(c) - (heap || readable || wide || prediction || mobile ? 54 : 32)"
           class="cv__origin"
         >
           {{ origin(c) }}
@@ -460,26 +474,38 @@ const frame = computed(() => {
     </g>
 
     <!-- 幽灵值（枢轴暂存等） -->
-    <g v-if="state?.ghostText">
+    <g v-if="state?.ghostText && !heap">
       <rect x="60" y="80" width="150" height="34" rx="4" class="cv__ghostBox" />
       <text v-if="state.held && repeated.has(state.held.value)" x="251" y="103" class="cv__origin">
         原{{ state.held.id }}
       </text>
       <text x="135" y="102" class="cv__ghostText">{{ state.ghostText }}</text>
     </g>
+    <HeapTree
+      v-if="heap"
+      :state="state"
+      :cells="cells"
+      :width="VB_W"
+      :motion="motion"
+      :selection="selection"
+      @pick="pick"
+    />
     <g v-if="interactive" class="slots">
       <g
         v-for="c in cells"
         :key="c.i"
         :data-array-index="c.i"
+        :aria-disabled="(heap && c.blank) || undefined"
         role="button"
         tabindex="0"
         :aria-label="
-          (prediction ? '预测基准归位到下标 ' : '查看数组下标 ') +
-          c.i +
-          '，值 ' +
-          c.v +
-          (origin(c) ? '，原下标 ' + origin(c).slice(1) : '')
+          heap && c.blank
+            ? '数组下标 ' + c.i + '，空位'
+            : (prediction ? '预测基准归位到下标 ' : '查看数组下标 ') +
+              c.i +
+              '，值 ' +
+              c.v +
+              (origin(c) ? '，原下标 ' + origin(c).slice(1) : '')
         "
         :aria-pressed="selection === c.i"
         @click="pick(c.i)"
@@ -488,9 +514,9 @@ const frame = computed(() => {
       >
         <rect
           :x="c.x - 4"
-          :y="bars ? (readable ? 205 : 94) : c.baseY - c.boxH / 2 - 8"
+          :y="heap ? 135 : bars ? (readable ? 205 : 94) : c.baseY - c.boxH / 2 - 8"
           :width="c.boxW + 8"
-          :height="bars ? (readable ? 232 : 332) : c.boxH + 40"
+          :height="heap ? 315 : bars ? (readable ? 232 : 332) : c.boxH + 40"
           rx="10"
           class="slot-hit"
         />
@@ -771,5 +797,24 @@ g:has(> [data-travelling]) > [data-sort-item]:not([data-travelling]) {
 }
 .cv.readable .cv__ptrArrow {
   display: none;
+}
+.cv.cv--heap .cv__barnum {
+  font-size: 36px;
+  font-weight: 650;
+}
+.cv.cv--heap .cv__idx {
+  font-size: 30px;
+  transform: translateY(17px);
+  fill: var(--cv-ink-82);
+}
+.cv.cv--heap .cv__origin {
+  font-size: 24px;
+}
+.cv.cv--heap .cv__bar-slot {
+  stroke: var(--cv-amber);
+  stroke-width: 3;
+}
+.cv.cv--heap .cv__bar.is-on:not(.is-done) {
+  fill: var(--cv-amber);
 }
 </style>
