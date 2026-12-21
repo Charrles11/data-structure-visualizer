@@ -680,7 +680,7 @@ export const treeDemos = {
     ...withIntegerInput(buildHuffman, MAX_HUFFMAN_WEIGHTS, {
       minItems: 2,
       nonNegative: true,
-      maxValue: Math.floor(Number.MAX_SAFE_INTEGER / MAX_HUFFMAN_WEIGHTS),
+      limitSum: true,
     }),
   },
   'tree-threaded': {

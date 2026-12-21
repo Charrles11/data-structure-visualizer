@@ -622,6 +622,6 @@ export const sortDemos2 = {
     code: radixCode,
     def: [278, 109, 63, 930, 589, 184, 505, 269],
     input: '278,109,63,930,589,184,505,269',
-    ...withIntegerInput(buildRadixSort, 8, { nonNegative: true }),
+    ...withIntegerInput(buildRadixSort, 8, { nonNegative: true, wide: true }),
   },
 }

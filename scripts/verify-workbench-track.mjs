@@ -661,6 +661,35 @@ try {
   )
 
   await check(
+    'integer lessons enforce their code domain in both parser and frame generation',
+    async () => {
+      const { demos } = await vite.ssrLoadModule('/src/data/algo/index.js')
+      for (const [slug, demo] of Object.entries(demos)) {
+        if (
+          !demo.parseInput ||
+          ['linked-list-insert', 'quick-sort-lomuto', 'radix-sort'].includes(slug)
+        )
+          continue
+        const low = slug === 'tree-huffman' ? 0 : -2147483648
+        const valid = [low, 2147483647]
+        assert.deepEqual(demo.parseInput(valid.join(',')).values, valid, slug)
+        assert.ok(demo.build(valid).length, slug)
+        for (const n of [-2147483649, 2147483648]) {
+          assert.match(demo.parseInput('1,' + n).error, /第 2 项/, slug)
+          assert.throws(() => demo.build([1, n]), RangeError, slug)
+        }
+      }
+      const huffman = demos['tree-huffman']
+      assert.match(huffman.parseInput('2147483647,1').error, /权值总和/)
+      assert.throws(() => huffman.build([1, 2147483647]), /权值总和/)
+      const radix = demos['radix-sort']
+      const large = [Number.MAX_SAFE_INTEGER, 2147483648]
+      assert.deepEqual(radix.parseInput(large.join(',')).values, large)
+      assert.deepEqual(radix.build(large).at(-1).state.arr, large.slice().reverse())
+      assert.match(radix.parseInput('9007199254740992').error, /安全整数/)
+    },
+  )
+  await check(
     'every editable demo validates the whole input and consumes the submitted values',
     async () => {
       const { buildSteps, demoMeta } = await vite.ssrLoadModule('/src/data/algo/index.js')

@@ -3,7 +3,7 @@
  * 数据输入区 —— 对齐图码：输入框 + 创建 / 随机 / 清空
  * 部分算法（图、矩阵压缩、串）不接受自定义数据，此时整块隐藏。
  */
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { Shuffle, Trash2, Play } from 'lucide-vue-next'
 import { usePlayerStore } from '@/stores/player'
 import { demoMeta } from '@/data/algo'
@@ -12,6 +12,7 @@ const player = usePlayerStore()
 const text = ref('')
 const error = ref('')
 const dataInput = ref(null)
+const errorMessage = ref(null)
 
 const meta = computed(() => demoMeta(player.algoKey))
 const editable = computed(() => !meta.value?.noInput && Boolean(meta.value?.parseInput))
@@ -36,6 +37,7 @@ function apply(source = text.value) {
   }
   if (error.value) {
     dataInput.value?.focus()
+    nextTick(() => errorMessage.value?.scrollIntoView({ block: 'nearest' }))
     return false
   }
   player.play()
@@ -97,7 +99,9 @@ function onKey(e) {
       <Trash2 :size="13" />
       清空
     </button>
-    <p v-if="error" id="demo-data-error" class="di__error" role="alert">{{ error }}</p>
+    <p v-if="error" ref="errorMessage" id="demo-data-error" class="di__error" role="alert">
+      {{ error }}
+    </p>
   </div>
 </template>
 
