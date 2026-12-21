@@ -545,7 +545,7 @@ const hints = computed(() => {
 }
 @media (max-width: 900px) {
   .traversal-info {
-    font-size: 30px;
+    font-size: 40px;
   }
 }
 .avl-pivot,
@@ -723,11 +723,11 @@ const hints = computed(() => {
 }
 @media (max-width: 900px) {
   .cv--focus .cv__node + .cv__val {
-    font-size: 34px;
+    font-size: 40px;
     transform: translateY(6px);
   }
   .cv--focus .cv__note {
-    font-size: 26px;
+    font-size: 40px;
   }
   .cv--focus .cv__hint {
     font-size: 22px;
@@ -743,16 +743,10 @@ const hints = computed(() => {
 @media (max-width: 900px) {
   .cv--avl .cv__hint,
   .cv--avl .cv__hint.is-unbalanced {
-    font-size: 36px;
+    font-size: 38px;
     paint-order: stroke;
     stroke: var(--am-bg);
     stroke-width: 6;
-  }
-  .cv--avl .cv__note {
-    font-size: 32px;
-  }
-  .cv--avl .cv__node + .cv__val {
-    font-size: 40px;
   }
 }
 </style>

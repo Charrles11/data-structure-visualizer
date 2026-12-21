@@ -179,20 +179,15 @@ const markers = computed(() => {
 
 const maxVal = computed(() => props.state?.barMax ?? arrayMagnitude(arr.value))
 
+// 堆排序有重复值时，为原下标和数组标题留出间距，整组柱子共用同一比例。
+const barLimit = computed(() => {
+  if (heap.value) return props.mobile && repeated.value.size ? 140 : 165
+  if (readable.value) return repeated.value.size ? 110 : 146
+  return phoneBars.value ? 190 : 260
+})
+
 function barHeight(cell) {
-  return Math.max(
-    2,
-    (Math.abs(Number(cell.v) || 0) / maxVal.value) *
-      (heap.value
-        ? 165
-        : readable.value
-          ? repeated.value.size
-            ? 110
-            : 146
-          : phoneBars.value
-            ? 190
-            : 260),
-  )
+  return Math.max(2, (Math.abs(Number(cell.v) || 0) / maxVal.value) * barLimit.value)
 }
 
 // 先分开再横移。回退时按同一身份走原路，两个柱子采用相同比例，避免大小关系颠倒。
@@ -848,7 +843,7 @@ g:has(> [data-travelling]) > [data-sort-item]:not([data-travelling]) {
     transform: translateY(25px);
   }
   .cv.cv--heap .cv__origin {
-    font-size: 34px;
+    font-size: 44px;
   }
   .cv.cv--heap:not(.cv--long-value) .cv__barnum {
     font-size: 42px;
