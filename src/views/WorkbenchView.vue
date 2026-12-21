@@ -59,6 +59,17 @@ const isBfs = computed(() => route.params.category === 'graph' && route.params.s
 
 const algo = computed(() => findAlgorithm(route.params.category, route.params.slug))
 const supported = computed(() => hasDemo(route.params.slug))
+const milestones = computed(() =>
+  player.frames
+    .map((frame, index) => ({ index, label: frame.milestone?.label }))
+    .filter((item) => item.label),
+)
+function jumpMilestone(event) {
+  const field = event.target
+  if (field.value !== '') player.seek(Number(field.value))
+  field.value = ''
+}
+
 const courseSession = shallowRef(null)
 const linkedSetup = shallowRef({ mode: 'correct', input: linkedInsertSample })
 const canvasPane = ref(null)
@@ -1050,7 +1061,21 @@ onBeforeUnmount(() => {
               :aria-live="player.playing || previewing ? 'off' : 'polite'"
             >
               <p class="wb__desc">
-                <span class="wb__desc-idx">{{ displayCursor + 1 }}</span>
+                <label
+                  v-if="!practicing && milestones.length"
+                  class="wb__jump"
+                  title="跳到关键步骤"
+                >
+                  <span class="wb__desc-idx">{{ displayCursor + 1 }}</span>
+                  <ChevronDown :size="13" aria-hidden="true" />
+                  <select aria-label="跳到关键步骤" @change="jumpMilestone">
+                    <option value="">关键步骤</option>
+                    <option v-for="mark in milestones" :key="mark.index" :value="mark.index">
+                      第 {{ mark.index + 1 }} 帧 · {{ mark.label }}
+                    </option>
+                  </select>
+                </label>
+                <span v-else class="wb__desc-idx">{{ displayCursor + 1 }}</span>
                 <StepReason
                   v-if="
                     algo?.learningMode === 'guided' &&
@@ -1449,6 +1474,33 @@ onBeforeUnmount(() => {
   font-family: var(--font-mono);
   font-size: 11px;
   text-align: center;
+}
+
+.wb__jump {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  background: var(--primary-soft);
+  color: var(--primary-deep);
+  border-radius: 4px;
+  margin-right: 4px;
+  padding-right: 3px;
+}
+.wb__jump .wb__desc-idx {
+  margin-right: 0;
+  background: transparent;
+}
+.wb__jump:focus-within {
+  outline: 2px solid var(--primary);
+}
+.wb__jump select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  opacity: 0;
 }
 
 .wb__diff {
