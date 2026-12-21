@@ -124,6 +124,13 @@ function buildExpr() {
   // p 是输入指针（0 基下标），读到末尾时 expr[p] 为结束哨兵 '#'
   const state = (p, note, extra = {}) =>
     arrState(nums.length ? nums : [null], {
+      expression: {
+        input: expr + '#',
+        pointer: p,
+        operators: ops.slice(),
+        operands: nums.slice(),
+        action: extra.stackAction ?? note,
+      },
       note: `输入指针 i = ${p}，当前 '${expr[p] ?? '#'}'　　OPTR：${ops.join(' ') || '(空)'}　　OPND：${nums.join(' ') || '(空)'}\n${note}`,
       stackTop: nums.length ? nums.length - 1 : null,
       markers: nums.length ? [mk(nums.length - 1, 'OPND 栈顶', 'gold')] : [],
@@ -139,7 +146,9 @@ function buildExpr() {
   r.add(
     1,
     `计算 ${expr}。两个栈：OPTR 先压哨兵 #，OPND 存数字。输入指针 i 从 0 开始。规则是「右边优先级更高就入栈，否则拿栈顶先算」。数字由 ReadNumber(expr, &i) 读取并按引用把 i 推进到下一字符；运算符入栈后 i 推进，归约时 i 不动，继续拿同一字符和新栈顶比。输入末尾补一个 #。`,
-    state(0, '初始化：OPTR 压入哨兵 #，i = 0，输入指针指向第一个字符。'),
+    state(0, '初始化：OPTR 压入哨兵 #，i = 0，输入指针指向第一个字符。', {
+      stackAction: '初始化 · # 为栈底哨兵',
+    }),
     [
       { k: '表达式', v: expr + '#' },
       { k: 'OPTR', v: '#' },
@@ -173,7 +182,9 @@ function buildExpr() {
       r.add(
         9,
         `i = ${p}，读到「${ch}」。OPTR 栈顶 '${top}'，${ch} 优先级更高，压栈。`,
-        state(p, `Precede('${top}', '${ch}') = '<'，${ch} 入 OPTR。`),
+        state(p, `Precede('${top}', '${ch}') = '<'，${ch} 入 OPTR。`, {
+          stackAction: `${ch} 入 OPTR`,
+        }),
         [...vars(p), { k: '比较', v: `${top} < ${ch}` }],
       )
       p += 1
@@ -186,7 +197,9 @@ function buildExpr() {
       r.add(
         11,
         `i = ${p}，读到「${ch}」。OPTR 栈顶 '${theta}' 优先级更高，弹出 '${theta}' 与操作数 ${a}、${b}。`,
-        state(p, `Precede('${theta}', '${ch}') = '>'，先算栈顶。`),
+        state(p, `Precede('${theta}', '${ch}') = '>'，先算栈顶。`, {
+          stackAction: `弹出 ${a} ${theta} ${b}`,
+        }),
         [...vars(p), { k: '弹出', v: `${a} ${theta} ${b}` }],
       )
       nums.push(val)
@@ -217,6 +230,7 @@ function buildExpr() {
     16,
     `OPTR 只剩哨兵 #、OPND 只剩一个数，它就是结果：${expr} = ${result}。`,
     state(p, `扫描结束，返回 OPND 栈顶。`, {
+      stackAction: `返回栈顶 · 结果 ${result}`,
       arr: [result],
       sorted: [0],
     }),
