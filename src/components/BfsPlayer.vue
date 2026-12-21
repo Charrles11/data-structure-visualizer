@@ -158,7 +158,12 @@ function useShortcuts(event: KeyboardEvent) {
           />
         </div>
       </div>
-      <FrameJumpInput :cursor="displayCursor" :max="max" @jump="emit('jump', $event)" />
+      <FrameJumpInput
+        :cursor="displayCursor"
+        :max="max"
+        @pause="emit('pause')"
+        @jump="emit('jump', $event)"
+      />
       <TimelineAction :speed="speed" @speed="speed = $event" />
     </div>
     <p v-if="limited" class="player-limit" role="status">

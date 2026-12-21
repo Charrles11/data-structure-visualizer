@@ -141,6 +141,7 @@ function onSeek(e) {
         :cursor="displayCursor"
         :max="Math.max(0, player.total - 1)"
         :offset="1"
+        @pause="player.pause()"
         @jump="player.seek"
       />
       <TimelineAction :speed="player.speed" @speed="player.setSpeed" />
