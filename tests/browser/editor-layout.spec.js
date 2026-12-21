@@ -38,7 +38,7 @@ test('手动布局切换保留源码、反向选区与原生撤销记录', async
       await input.evaluate((el) => [el.selectionStart, el.selectionEnd, el.selectionDirection]),
     ).toEqual([9, 18, 'backward'])
   }
-  await input.press('Control+z')
+  await input.press('ControlOrMeta+z')
   await expect(input).toHaveValue(original)
 })
 

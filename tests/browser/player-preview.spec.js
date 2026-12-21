@@ -739,3 +739,34 @@ window.__unmountAll = () => app.unmount()
     await server.close()
   }
 })
+
+test('编辑器连续拖过个位数帧后，轨道宽度和同一落点保持不变', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await page.goto('/editor')
+  await page.getByRole('button', { name: '运行代码', exact: true }).click()
+  const slider = page.locator('.pl__timeline input[type=range]')
+  const output = page.locator('.pl__timeline output')
+  await expect(slider).toBeVisible()
+  await page.evaluate(() => globalThis.document.fonts.ready.then(() => true))
+  const box = await slider.boundingBox()
+  const y = box.y + box.height / 2
+  const start = box.x + 8
+  const end = start + (box.width - 16) * 0.8
+  const drag = async (steps) => {
+    await page.mouse.move(start, y)
+    await page.mouse.down()
+    await page.mouse.move(end, y, { steps })
+    const text = await output.innerText()
+    const width = (await slider.boundingBox()).width
+    await page.mouse.up()
+    await expect(output).toHaveText(text)
+    return { text, width }
+  }
+  const direct = await drag(1)
+  expect(direct.text).not.toMatch(/^1 \/ /)
+  await slider.press('Home')
+  await expect(output).toHaveText(/^1 \/ /)
+  const gradual = await drag(5)
+  expect(gradual.text).toBe(direct.text)
+  expect(gradual.width).toBeCloseTo(box.width, 1)
+})

@@ -123,7 +123,9 @@ function onSeek(e) {
         @cancel="onCancel"
         @commit="onCommit"
       />
-      <output>{{ displayCursor + 1 }} / {{ player.total }}</output
+      <!-- 预留总帧数对应的位数，拖动跨过 9、99 时轨道长度不变。 -->
+      <output :style="{ minWidth: String(player.total).length * 2 + 3 + 'ch' }"
+        >{{ displayCursor + 1 }} / {{ player.total }}</output
       ><TimelineAction :speed="player.speed" @speed="player.setSpeed" />
     </div>
     <div v-else class="pl__bar" @click="onSeek">
@@ -396,6 +398,7 @@ function onSeek(e) {
 }
 
 .pl__timeline output {
+  text-align: end;
   color: var(--text2);
   font: 13px var(--font-mono);
   font-variant-numeric: tabular-nums;
