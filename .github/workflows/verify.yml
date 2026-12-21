@@ -32,6 +32,7 @@ jobs:
         run: npm ci
       - run: npm run lint
       - run: npm run format:check
+      - run: npm run verify:docs
       - run: npm run build
       - run: npm run verify:bundle
       - name: Verify algorithms and business rules (including C++17)
