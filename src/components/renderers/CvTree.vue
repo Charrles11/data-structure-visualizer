@@ -45,6 +45,11 @@ const { nodeProps, incident } = useNodeSelection(nodes, emit, props)
 
 function treeButton(n) {
   const attrs = nodeProps(n, n.keys?.join('、') ?? n.val ?? n.id)
+  if (props.state?.avl) {
+    const role =
+      n.id === adjustment.value?.pivotId ? '，旋转支点' : Math.abs(n.balance) > 1 ? '，失衡' : ''
+    attrs['aria-label'] += `，平衡因子 ${n.balance}${role}`
+  }
   if (props.visiting) {
     attrs['aria-label'] = '选择访问节点 ' + n.val
     attrs['aria-pressed'] = n.done
@@ -160,12 +165,24 @@ watch(
   },
   { immediate: true },
 )
+const adjustment = computed(() => props.state?.adjustment)
+const rotationNote = computed(() => {
+  const { rotation, nodes } = props.state
+  const { kind, steps, pivotId } = adjustment.value
+  const pivot = nodes.find((n) => n.id === pivotId)
+  if (!rotation) return `${props.state.note} · 支点 ${pivot.val}`
+  const from = nodes.find((n) => n.id === rotation.from)
+  return `${kind} ${rotation.step}/${steps} · 对 ${from.val} ${rotation.direction} · 支点 ${pivot.val}`
+})
 const oldEdges = computed(() => {
   if (phase.value === 1) return []
   const points = startPositions.value
+  const current = new Map(nodes.value.map((n) => [n.id, n]))
   return props.change.before.nodes.flatMap((n) =>
     [n.left, n.right]
-      .filter((id) => points.has(id))
+      .filter(
+        (id) => points.has(id) && current.get(n.id)?.left !== id && current.get(n.id)?.right !== id,
+      )
       .map((id) => ({ a: points.get(n.id), b: points.get(id), id })),
   )
 })
@@ -174,9 +191,11 @@ const pos = computed(() => {
     t = phase.value
   if (t === 1) return end
   const positions = new Map()
+  const { from, to, direction } = props.state.rotation
+  const toward = direction === '左旋' ? 1 : -1
   for (const [id, b] of end) {
     const a = startPositions.value.get(id) ?? b
-    const bend = id === props.state.rotation.to ? -1 : id === props.state.rotation.from ? 1 : 0
+    const bend = id === to ? toward : id === from ? -toward : 0
     positions.set(id, {
       x: a.x + (b.x - a.x) * t + bend * 36 * Math.sin(Math.PI * t),
       y: a.y + (b.y - a.y) * t,
@@ -284,7 +303,7 @@ const hints = computed(() => {
     .map((h) => {
       const n = byId.value.get(h.id)
       if (!n) return null
-      const left = n.cx > VB_W - 148
+      const left = n.cx > VB_W - (props.state.avl ? 175 : 148)
       return { ...h, x: n.cx + (left ? -1 : 1) * (R.value + 2), y: n.cy - R.value + 2, left }
     })
     .filter(Boolean)
@@ -313,7 +332,9 @@ const hints = computed(() => {
       </marker>
     </defs>
 
-    <text v-if="state?.note" :x="VB_W / 2" y="42" class="cv__note">{{ state.note }}</text>
+    <text v-if="state?.note" :x="VB_W / 2" y="42" class="cv__note">
+      {{ adjustment ? rotationNote : state.note }}
+    </text>
 
     <line
       v-for="edge in oldEdges"
@@ -351,7 +372,26 @@ const hints = computed(() => {
       <title>{{ t.label }}</title>
     </path>
 
-    <g v-for="n in items" :key="n.id" v-bind="treeButton(n)">
+    <g
+      v-for="n in items"
+      :key="n.id"
+      :data-avl-id="state.avl ? n.id : undefined"
+      v-bind="treeButton(n)"
+    >
+      <circle
+        v-if="n.id === adjustment?.pivotId"
+        class="avl-pivot"
+        :cx="n.cx"
+        :cy="n.cy"
+        :r="R + 12"
+      />
+      <circle
+        v-if="Math.abs(n.balance) > 1"
+        class="avl-imbalance"
+        :cx="n.cx"
+        :cy="n.cy"
+        :r="R + 12"
+      />
       <rect
         v-if="n.keys"
         :x="n.cx - n.w / 2 - 6"
@@ -430,7 +470,13 @@ const hints = computed(() => {
     </g>
 
     <g v-for="(h, k) in hints" :key="'h' + k">
-      <text :x="h.x" :y="h.y" :text-anchor="h.left ? 'end' : 'start'" class="cv__hint">
+      <text
+        :x="h.x"
+        :y="h.y"
+        :text-anchor="h.left ? 'end' : 'start'"
+        class="cv__hint"
+        :class="{ 'is-unbalanced': Math.abs(byId.get(h.id)?.balance) > 1 }"
+      >
         {{ h.text }}
       </text>
     </g>
@@ -448,6 +494,28 @@ const hints = computed(() => {
   display: block;
 }
 
+.avl-pivot,
+.avl-imbalance {
+  fill: none;
+  stroke: var(--cv-cyan);
+  stroke-width: 3;
+  pointer-events: none;
+}
+.avl-imbalance {
+  stroke: var(--cv-amber);
+  stroke-dasharray: 9 5;
+}
+.cv--focus .cv__hint {
+  paint-order: stroke;
+  stroke: var(--am-bg);
+  stroke-width: 5px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.cv--focus .cv__hint.is-unbalanced {
+  font-weight: 800;
+  font-size: 26px;
+}
 .cv__note {
   fill: var(--cv-ink-82);
   font-size: 15px;

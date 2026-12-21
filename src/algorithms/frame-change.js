@@ -82,7 +82,15 @@ export function describeFrameChange(before, after) {
     ]
     const transfer =
       transferred == null ? '' : '，子树 ' + name(transferred) + ' 转接到 ' + name(from)
-    return { before, text: direction + ' · 子树根 ' + name(from) + ' → ' + name(to) + transfer }
+    const previous = before.nodes.find((n) => n.id === from)
+    const current = after.nodes.find((n) => n.id === from)
+    const balance = after.avl
+      ? ` · ${current.val} 的 BF ${previous.balance} → ${current.balance}`
+      : ''
+    return {
+      before,
+      text: direction + ' · 子树根 ' + name(from) + ' → ' + name(to) + transfer + balance,
+    }
   }
   if (after.kind === 'linked') return linkedChange(before, after)
   if (after.kind === 'array') return sortedArrayChange(before, after)

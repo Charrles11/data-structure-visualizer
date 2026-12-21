@@ -501,13 +501,15 @@ function buildAvl(vals) {
     const hint = []
     const walk = (n) => {
       if (!n) return
+      const balance = height(n.left) - height(n.right)
       nodes.push({
         id: n.id,
         val: String(n.val),
         left: n.left?.id ?? null,
         right: n.right?.id ?? null,
+        balance,
       })
-      hint.push({ id: n.id, text: `BF=${height(n.left) - height(n.right)}` })
+      hint.push({ id: n.id, text: `BF=${balance}` })
       walk(n.left)
       walk(n.right)
     }
@@ -577,10 +579,15 @@ function buildAvl(vals) {
     const child = leftHeavy ? T.left : T.right
     const kind = leftHeavy ? (BF(child) >= 0 ? 'LL' : 'LR') : BF(child) <= 0 ? 'RR' : 'RL'
     const double = kind[0] !== kind[1]
+    const pivotId = double ? (leftHeavy ? child.right : child.left).id : child.id
+    const adjustment = { kind, pivotId, steps: double ? 2 : 1 }
     r.add(
       8,
       `${T.val} 的 BF = ${bf}，绝对值超过 1。${leftHeavy ? '左' : '右'}孩子 ${child.val} 的 BF = ${BF(child)}，判定为 ${kind} 型失衡，需${double ? '先转孩子，再转失衡节点' : '单旋'}。`,
-      collect({ active: T.id, note: `${kind} 型失衡，${T.val} 的 BF = ${bf}` }),
+      {
+        ...collect({ active: T.id, note: `${kind} 型失衡 · ${T.val} 的 BF = ${bf}` }),
+        adjustment,
+      },
       vv([
         { k: '类型', v: kind },
         { k: '旋转次数', v: double ? '2' : '1' },
@@ -597,7 +604,8 @@ function buildAvl(vals) {
         `${kind} 型第一步，先对${leftHeavy ? '左' : '右'}孩子 ${child.val} ${move}，${pivot.val} 接替它成为 ${T.val} 的${leftHeavy ? '左' : '右'}孩子。`,
         {
           ...collect({ active: pivot.id, note: `${kind} 第一步，${child.val} ${move}` }),
-          rotation: { from: child.id, to: pivot.id, direction: move },
+          adjustment,
+          rotation: { step: 1, from: child.id, to: pivot.id, direction: move },
         },
         vv([{ k: '步骤', v: '1 / 2' }]),
       )
@@ -612,7 +620,8 @@ function buildAvl(vals) {
       `${kind} 型${double ? '第二步' : '单旋'}，对 ${T.val} ${direction}。${next.val} 成为该子树的新根，${T.val} 成为它的${leftHeavy ? '右' : '左'}孩子。`,
       {
         ...collect({ active: next.id, note: `${kind} ${direction}完成，子树根为 ${next.val}` }),
-        rotation: { from: T.id, to: next.id, direction },
+        adjustment,
+        rotation: { step: adjustment.steps, from: T.id, to: next.id, direction },
       },
       vv([{ k: '子树新根', v: String(next.val) }]),
     )

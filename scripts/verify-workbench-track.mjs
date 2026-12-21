@@ -866,9 +866,32 @@ try {
       for (const [kind, input] of cases) {
         const { frames, code } = buildSteps('tree-avl', input)
         assert(frames.some((f) => f.desc.includes(kind + ' 型失衡')))
+        const rotations = frames.map((f) => f.state.rotation).filter(Boolean)
+        if (input.length === 3) {
+          const expected = {
+            LL: ['右旋'],
+            RR: ['左旋'],
+            LR: ['左旋', '右旋'],
+            RL: ['右旋', '左旋'],
+          }
+          assert.deepEqual(
+            rotations.map((r) => r.direction),
+            expected[kind],
+          )
+          assert.deepEqual(
+            rotations.map((r) => r.step),
+            expected[kind].map((_, i) => i + 1),
+          )
+          assert.equal(frames.at(-1).state.root, input.indexOf(20) + 1)
+        }
         let count = 0
         for (const [index, frame] of frames.entries()) {
-          const { nodes, root, active, hint, rotation } = frame.state
+          const { nodes, root, active, hint, rotation, adjustment } = frame.state
+          if (adjustment) {
+            assert.equal(adjustment.steps, adjustment.kind[0] === adjustment.kind[1] ? 1 : 2)
+            if (rotation) assert.equal(adjustment.pivotId, rotation.to)
+            else assert.equal(Math.abs(nodes.find((n) => n.id === active).balance), 2)
+          }
           if (frame.vars.some((v) => v.k === '步骤' || v.k === '子树新根')) assert(rotation)
           if (rotation) {
             const { from, to, direction } = rotation
@@ -921,6 +944,8 @@ try {
             const left = visit(n.left)
             ordered.push(Number(n.val))
             const right = visit(n.right)
+            assert.equal(n.balance, left - right)
+            assert.equal(Number(n.val), input[n.id - 1])
             assert.equal(hint.find((h) => h.id === id).text, 'BF=' + (left - right))
             if (frame === frames.at(-1)) assert(Math.abs(left - right) <= 1)
             return 1 + Math.max(left, right)
