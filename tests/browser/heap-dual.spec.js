@@ -116,3 +116,34 @@ test('空位和暂存跟随选中元素，放回后可定位原节点', async ({
   await button(page, '返回第 11 帧').click()
   await expect(tree(page, 0)).toBeFocused()
 })
+
+test('放大后取消预览恢复原视口，确认跳转仍跟随新帧', async ({ page }, info) => {
+  if (info.project.name !== 'mobile') await page.setViewportSize({ width: 800, height: 640 })
+  await seek(page, 11)
+  await button(page, '放大图形').click()
+  const canvas = page.locator('.cvw')
+  const position = () => canvas.evaluate((el) => [el.scrollLeft, el.scrollTop])
+  await expect.poll(() => canvas.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true)
+  await canvas.evaluate((el) => el.scrollTo(120, 0))
+  const initial = await position()
+  const slider = page.getByRole('slider')
+  const preview = async () => {
+    await slider.focus()
+    await slider.dispatchEvent('pointerdown')
+    await slider.evaluate((el) => {
+      el.value = el.max
+      el.dispatchEvent(new globalThis.Event('input', { bubbles: true }))
+    })
+    await expect(page.locator('.heap-node.is-fixed')).toHaveCount(8)
+    await expect.poll(position).not.toEqual(initial)
+  }
+  await preview()
+  await page.keyboard.press('Escape')
+  await expect(slider).toHaveValue('11')
+  await expect.poll(position).toEqual(initial)
+  await preview()
+  const destination = await position()
+  await slider.dispatchEvent('change')
+  await expect(page.locator('.cvw--preview')).toHaveCount(0)
+  await expect.poll(position).toEqual(destination)
+})

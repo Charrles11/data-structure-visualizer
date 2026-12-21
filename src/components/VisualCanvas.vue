@@ -142,9 +142,27 @@ watch(
   },
   { flush: 'post' },
 )
+// 在预览帧更新 DOM 前记住手动平移的位置。只有回到原帧时才还原视口。
+let previewOrigin
+watch([() => props.state, () => props.previewing], ([, preview], [state, wasPreview]) => {
+  const el = viewport.value
+  if (preview && !wasPreview && el)
+    previewOrigin = { state, left: el.scrollLeft, top: el.scrollTop }
+})
 watch(
-  () => props.state,
-  () => follow(),
+  [() => props.state, () => props.previewing],
+  ([state, preview], [previous, wasPreview]) => {
+    if (!preview && wasPreview) {
+      const origin = previewOrigin
+      previewOrigin = undefined
+      if (origin && origin.state === state) {
+        viewport.value?.scrollTo(origin.left, origin.top)
+        follow(true)
+        return
+      }
+    }
+    if (state !== previous) follow()
+  },
   { flush: 'post' },
 )
 </script>
