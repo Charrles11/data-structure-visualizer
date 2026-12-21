@@ -4,7 +4,10 @@ import { usePlayerStore } from '@/stores/player'
 import { demoMeta } from '@/data/algo'
 import { objectEvents } from '@/workbench/inspection'
 
-const props = defineProps({ target: { type: Object, required: true } })
+const props = defineProps({
+  cursor: { type: Number, required: true },
+  target: { type: Object, required: true },
+})
 const emit = defineEmits(['close', 'edit', 'code'])
 const player = usePlayerStore()
 const showAll = ref(false)
@@ -44,10 +47,10 @@ function apply() {
     <b>{{ target.name }}</b>
     <select
       aria-label="跳转到对象变化"
-      :value="player.cursor"
+      :value="cursor"
       @change="player.seek(Number($event.target.value))"
     >
-      <option v-if="!entries.includes(player.cursor)" :value="player.cursor" disabled>
+      <option v-if="!entries.includes(cursor)" :value="cursor" disabled>
         查看 {{ entries.length }} 次变化
       </option>
       <option v-for="i in entries" :key="i" :value="i">
@@ -62,7 +65,9 @@ function apply() {
     >
       {{ showAll ? '隐藏后续' : '查看后续' }}
     </button>
-    <button v-if="player.currentLine >= 0" type="button" @click="$emit('code')">看本步代码</button>
+    <button v-if="player.frames[cursor]?.line >= 0" type="button" @click="$emit('code')">
+      看本步代码
+    </button>
     <button type="button" @click="$emit('close')">返回第 {{ target.origin + 1 }} 帧</button>
     <form v-if="original >= 0" @submit.prevent="apply">
       <label

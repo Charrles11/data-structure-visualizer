@@ -16,6 +16,7 @@ import { nextMatch } from '@/workbench/inspection'
 import PlayerControls from '@/components/PlayerControls.vue'
 import { runCode, MAX_STEPS } from '@/lib/jstrace/adapt'
 import { samples, defaultSample } from '@/data/editorSamples'
+import { useFramePreview } from '@/composables/useFramePreview'
 import { usePlayerStore } from '@/stores/player'
 import { useUiStore } from '@/stores/ui'
 import {
@@ -28,6 +29,7 @@ import {
 } from '@/editor/editorDraft'
 
 const player = usePlayerStore()
+const { previewIndex, displayCursor, displayFrame, previewing } = useFramePreview(player)
 const ui = useUiStore()
 const loadedDraft = loadEditorSource(DRAFT_KEY, appStorage)
 const loadedSuccess = loadEditorSource(LAST_SUCCESS_KEY, appStorage)
@@ -82,8 +84,10 @@ const onMq = () => {
 
 const lines = computed(() => code.value.split('\n'))
 const lineCount = computed(() => lines.value.length)
-const curLine = computed(() => (!dirty.value && player.frames.length ? player.currentLine : -1))
-const logs = computed(() => player.frame?.output || [])
+const curLine = computed(() =>
+  !dirty.value && player.frames.length ? (displayFrame.value?.line ?? -1) : -1,
+)
+const logs = computed(() => displayFrame.value?.output || [])
 const chosenName = ref('')
 const fieldsOnly = ref(false)
 function observeArray(event) {
@@ -97,18 +101,18 @@ watch(
     fieldsOnly.value = false
   },
 )
-const views = computed(() => player.frame?.views ?? [])
+const views = computed(() => displayFrame.value?.views ?? [])
 const selectedArray = computed(
   () =>
     views.value.find((v) => v.name === chosenName.value) ??
-    views.value.find((v) => v.name === player.frame?.primary),
+    views.value.find((v) => v.name === displayFrame.value?.primary),
 )
-const linked = computed(() => player.frame?.linked)
+const linked = computed(() => displayFrame.value?.linked)
 const observingList = computed(
   () => linked.value && (!selectedArray.value || chosenName.value === '@linked'),
 )
 const showList = computed(
-  () => observingList.value && (!fieldsOnly.value || !player.frame?.objects?.length),
+  () => observingList.value && (!fieldsOnly.value || !displayFrame.value?.objects?.length),
 )
 const linkMotion = ref(null)
 const visibleList = computed(
@@ -116,10 +120,18 @@ const visibleList = computed(
 )
 let nextMotion = 0
 watch(
-  [() => player.motionRequest, visibleList, reducedMotion],
+  [() => player.motionRequest, visibleList, reducedMotion, previewing],
   ([request, visible, reduced], [last]) => {
     linkMotion.value = null
-    if (!request || request === last || !visible || reduced || !linked.value?.changed) return
+    if (
+      previewing.value ||
+      !request ||
+      request === last ||
+      !visible ||
+      reduced ||
+      !linked.value?.changed
+    )
+      return
     const now = performance.now()
     if (now < nextMotion && !request.replay) return
     const duration = 430 / player.speed
@@ -131,7 +143,7 @@ function switchFields() {
   player.pause()
   fieldsOnly.value = !fieldsOnly.value
 }
-const callPath = computed(() => player.frame?.stack?.join(' → ') ?? '')
+const callPath = computed(() => displayFrame.value?.stack?.join(' → ') ?? '')
 const tracedLines = computed(
   () => new Set(dirty.value ? [] : player.frames.map((frame) => frame.line)),
 )
@@ -710,7 +722,7 @@ function showEditor() {
             <template v-if="observingList">
               <span v-if="!selectedArray">单链表</span>
               <button
-                v-if="player.frame.objects.length"
+                v-if="displayFrame.objects.length"
                 type="button"
                 class="ed__fields"
                 :aria-pressed="fieldsOnly"
@@ -734,6 +746,7 @@ function showEditor() {
             <template v-if="showList">
               <div class="ed__diagram" v-if="linked.state.nodes.length">
                 <VisualCanvas
+                  :previewing="previewing"
                   kind="linked"
                   :state="linked.state"
                   :change="linked.change"
@@ -741,7 +754,7 @@ function showEditor() {
                 />
               </div>
               <div v-else class="ed__noarr">当前没有可达节点</div>
-              <div class="ed__delta" :aria-live="player.playing ? 'off' : 'polite'">
+              <div class="ed__delta" :aria-live="player.playing || previewing ? 'off' : 'polite'">
                 {{
                   linked.change.text ||
                   [
@@ -752,13 +765,14 @@ function showEditor() {
               </div>
             </template>
             <VisualCanvas
+              :previewing="previewing"
               v-else-if="!observingList && selectedArray?.length"
               kind="array"
               :state="selectedArray.state"
             />
 
-            <p v-if="player.description" class="ed__desc">
-              <span class="ed__desc-idx">{{ player.cursor + 1 }}</span>{{ player.description }}
+            <p v-if="displayFrame?.desc" class="ed__desc">
+              <span class="ed__desc-idx">{{ displayCursor + 1 }}</span>{{ displayFrame?.desc }}
             </p>
 
             <div v-if="!player.frames.length" class="ed__blank">
@@ -767,12 +781,12 @@ function showEditor() {
               </p>
             </div>
             <div
-              v-else-if="!showList && player.frame?.objects?.length"
+              v-else-if="!showList && displayFrame?.objects?.length"
               class="ed__objects"
               aria-label="对象快照"
               tabindex="0"
             >
-              <div v-for="obj in player.frame.objects" :key="obj.name">
+              <div v-for="obj in displayFrame.objects" :key="obj.name">
                 <b>{{ obj.name }}</b>
                 <span v-if="obj.before !== null">原来 {{ obj.before }}</span>
                 <strong>{{ obj.text }}</strong>
@@ -788,7 +802,12 @@ function showEditor() {
         </div>
 
         <div class="ed__info">
-          <FrameVariables v-if="!dirty" :narrow="narrow" :reduced="reducedMotion" />
+          <FrameVariables
+            :cursor="displayCursor"
+            v-if="!dirty"
+            :narrow="narrow"
+            :reduced="reducedMotion || previewing"
+          />
 
           <div class="ed__console">
             <header>
@@ -816,6 +835,9 @@ function showEditor() {
       </section>
     </div>
     <PlayerControls
+      @preview="previewIndex = $event"
+      @commit="previewIndex = null"
+      @cancel="previewIndex = null"
       v-if="player.total"
       docked
       :show-replay="!!showList"

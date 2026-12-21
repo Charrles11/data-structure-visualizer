@@ -16,6 +16,7 @@ import CvString from './renderers/CvString.vue'
 import CvHash from './renderers/CvHash.vue'
 
 const props = defineProps({
+  previewing: Boolean,
   zoomable: Boolean,
   visiting: Boolean,
   kind: { type: String, default: 'array' },
@@ -127,7 +128,7 @@ watch(() => props.state, follow, { flush: 'post' })
   <div
     ref="viewport"
     class="cvw"
-    :class="{ 'cvw--zoomable': mobile && zoomable && !empty }"
+    :class="{ 'cvw--preview': previewing, 'cvw--zoomable': mobile && zoomable && !empty }"
     :tabindex="overflow ? 0 : undefined"
     :role="overflow ? 'region' : undefined"
     :aria-label="overflow ? '可滚动画布，左右滑动查看完整数据' : undefined"
@@ -159,6 +160,11 @@ watch(() => props.state, follow, { flush: 'post' })
 </template>
 
 <style scoped>
+.cvw--preview :deep(*) {
+  transition: none !important;
+  animation: none !important;
+}
+
 .cv-zoom {
   position: absolute;
   right: 3px;

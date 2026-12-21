@@ -45,12 +45,14 @@ import { teachingChange, motionLessons } from '@/algorithms/teaching-motion'
 import { describeFrameChange } from '@/algorithms/frame-change'
 import { markStarted } from '@/stores/records'
 import { useLessonRecord, useStudyTime } from '@/composables/useStudyTime'
+import { useFramePreview } from '@/composables/useFramePreview'
 import { usePlayerStore } from '@/stores/player'
 import { useUiStore } from '@/stores/ui'
 
 const route = useRoute()
 const router = useRouter()
 const player = usePlayerStore()
+const { previewIndex, displayCursor, displayFrame, previewing } = useFramePreview(player)
 const ui = useUiStore()
 
 const isBfs = computed(() => route.params.category === 'graph' && route.params.slug === 'bfs')
@@ -251,7 +253,8 @@ const nextQuiz = computed(() =>
   trackQuizzes.find(({ slug }) => slug !== trackPractice.value?.question.slug),
 )
 
-const kind = computed(() => player.canvasState?.kind || 'array')
+const displayState = computed(() => displayFrame.value?.state)
+const kind = computed(() => displayState.value?.kind || 'array')
 
 const target = shallowRef(null)
 const completedFrames = shallowRef(null)
@@ -342,7 +345,7 @@ const selection = computed(() => {
   const item = target.value
   if (!item) return null
   if (!item.array) return item.id
-  return player.canvasState?.elementIds?.indexOf(item.id) ?? item.index
+  return displayState.value?.elementIds?.indexOf(item.id) ?? item.index
 })
 function inspectObject(id, trigger) {
   const s = player.canvasState
@@ -686,10 +689,10 @@ const reducedMotion = computed(() => systemReducedMotion.value || ui.reduceMotio
 const visibleCanvas = computed(() => !isBfs.value && (!narrow.value || pane.value === 'canvas'))
 const visibleCode = computed(() => !zoomed.value && (!narrow.value || pane.value === 'code'))
 const change = computed(() => {
-  const before = player.frames[player.cursor - 1]?.state
+  const before = player.frames[displayCursor.value - 1]?.state
   return (
-    teachingChange(player.algoKey, before, player.canvasState) ??
-    describeFrameChange(before, player.canvasState)
+    teachingChange(player.algoKey, before, displayState.value) ??
+    describeFrameChange(before, displayState.value)
   )
 })
 const showReplay = computed(
@@ -704,13 +707,13 @@ let lastRequestAt = -Infinity
 let motionEndsAt = 0
 
 watch(
-  [() => player.motionRequest, visibleCanvas, reducedMotion],
+  [() => player.motionRequest, visibleCanvas, reducedMotion, previewing],
   ([request, visible, reduced], [previous]) => {
     const now = performance.now()
     const skipMotion = now < motionEndsAt || now - lastRequestAt < 180
     motion.value = null
     motionEndsAt = 0
-    if (!request || request === previous) return
+    if (previewing.value || !request || request === previous) return
     lastRequestAt = now
     if (!visible || reduced || !change.value || (skipMotion && !request.replay)) return
     const duration =
@@ -916,6 +919,7 @@ onBeforeUnmount(() => {
             >
               <div ref="canvasSurface" class="wb__canvas-inner">
                 <VisualCanvas
+                  :previewing="previewing"
                   zoomable
                   :key="player.algoKey"
                   :interactive="choosing || !practicing"
@@ -929,7 +933,7 @@ onBeforeUnmount(() => {
                   "
                   @inspect="player.pause()"
                   :kind="kind"
-                  :state="player.canvasState"
+                  :state="displayState"
                   :empty="!supported"
                   :change="change"
                   :motion="motion"
@@ -947,6 +951,7 @@ onBeforeUnmount(() => {
             </div>
 
             <ObjectHistory
+              :cursor="displayCursor"
               v-if="target && !practicing"
               :target="target"
               @close="closeObjectHistory"
@@ -954,9 +959,10 @@ onBeforeUnmount(() => {
               @edit="editValues"
             />
             <FrameVariables
+              :cursor="displayCursor"
               v-if="supported && (!practicing || !choosing)"
               :narrow="narrow"
-              :reduced="reducedMotion"
+              :reduced="reducedMotion || previewing"
             />
             <div v-if="choosing" class="wb__prompt" role="status">
               <template v-if="kind === 'linked'">
@@ -968,30 +974,29 @@ onBeforeUnmount(() => {
               <template v-else>点柱子或下标选定基准位置，提交前可改选。</template>
             </div>
             <div
-              v-if="supported && player.description"
+              v-if="supported && displayFrame?.desc"
               ref="stepDetail"
               class="wb__step"
               tabindex="-1"
-              :aria-live="player.playing ? 'off' : 'polite'"
+              :aria-live="player.playing || previewing ? 'off' : 'polite'"
             >
               <p class="wb__desc">
-                <span class="wb__desc-idx">{{ player.cursor + 1 }}</span>
+                <span class="wb__desc-idx">{{ displayCursor + 1 }}</span>
                 <StepReason
                   v-if="
                     algo?.learningMode === 'guided' &&
                     !trackPractice &&
                     !(player.algoKey === 'linked-list-insert' && linkedSetup.mode === 'wrong-order')
                   "
-                  :text="player.description"
-                  :action="player.frame.action?.kind"
-                  :frame="player.frame"
+                  :text="displayFrame.desc"
+                  :action="displayFrame.action?.kind"
+                  :frame="displayFrame"
+                  :committed-frame="player.frame"
                 />
-                <template v-else>{{ player.description }}</template>
-                <template v-if="player.canvasState?.tied">
+                <template v-else>{{ displayFrame.desc }}</template>
+                <template v-if="displayState?.tied">
                   <button
-                    v-for="v in player.canvasState.tied.filter(
-                      (v) => v !== player.canvasState.current,
-                    )"
+                    v-for="v in displayState.tied.filter((v) => v !== displayState.current)"
                     :key="v"
                     type="button"
                     class="wb__example"
@@ -1002,14 +1007,15 @@ onBeforeUnmount(() => {
                 </template>
               </p>
               <p v-if="change?.text" class="wb__diff">
-                <span v-if="player.motionRequest?.replay">重看本步 · </span>{{ change.text
+                <span v-if="!previewing && player.motionRequest?.replay">重看本步 · </span
+                >{{ change.text
                 }}<span v-if="change.links?.some((link) => link.from != null)">
                   · 虚线为原连接</span
                 >
               </p>
             </div>
             <LessonSummary
-              v-if="summary"
+              v-if="summary && !previewing"
               :slug="player.algoKey"
               :result="summary"
               :can-predict="!!lessonPrediction"
@@ -1039,7 +1045,7 @@ onBeforeUnmount(() => {
 
           <CodePanel
             ref="listing"
-            :cursor="player.cursor"
+            :cursor="displayCursor"
             :frames="player.frames"
             @visit="visitLine"
             @inspect="player.pause()"
@@ -1048,7 +1054,7 @@ onBeforeUnmount(() => {
             :visible="visibleCode"
             :lesson="String(route.params.slug)"
             :lines="player.codeLines"
-            :current-line="supported ? player.currentLine : -1"
+            :current-line="supported ? (displayFrame?.line ?? -1) : -1"
           >
             <button v-if="editorExample" type="button" class="wb__example" @click="openExample">
               用当前数据试 JS
@@ -1076,6 +1082,9 @@ onBeforeUnmount(() => {
         />
       </div>
       <PlayerControls
+        @preview="previewIndex = $event"
+        @commit="previewIndex = null"
+        @cancel="previewIndex = null"
         v-if="supported && player.total"
         docked
         :show-replay="showReplay"
