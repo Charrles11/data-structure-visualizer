@@ -12,8 +12,16 @@ import {
 const MAX_RECIPE_LENGTH = 240
 
 export type BinarySearchQuizRecipe =
-  | { readonly kind: 'binary-next-range-v1'; readonly values: readonly number[]; readonly key: number }
-  | { readonly kind: 'binary-miss-stop-v1'; readonly values: readonly number[]; readonly key: number }
+  | {
+      readonly kind: 'binary-next-range-v1'
+      readonly values: readonly number[]
+      readonly key: number
+    }
+  | {
+      readonly kind: 'binary-miss-stop-v1'
+      readonly values: readonly number[]
+      readonly key: number
+    }
 
 export type BinarySearchTrack = {
   readonly frames: ReturnType<typeof buildBinarySearchFrames>
@@ -44,12 +52,17 @@ function formatRange(low: number, high: number): string {
   return `[${low}, ${high}]`
 }
 
-function resolveTrack(input: BinarySearchInput, track?: BinarySearchTrack): BinarySearchTrack | null {
+function resolveTrack(
+  input: BinarySearchInput,
+  track?: BinarySearchTrack,
+): BinarySearchTrack | null {
   if (validateBinarySearchInput(input) !== null) return null
-  return track ?? {
-    frames: buildBinarySearchFrames(input),
-    code: binarySearchWorkbenchDemo.code,
-  }
+  return (
+    track ?? {
+      frames: buildBinarySearchFrames(input),
+      code: binarySearchWorkbenchDemo.code,
+    }
+  )
 }
 
 /**
@@ -63,10 +76,11 @@ export function makeBinarySearchRangeQuiz(
   const resolved = resolveTrack(input, track)
   if (!resolved) return null
 
-  const revealAt = resolved.frames.findIndex(({ action }) => (
-    (action.kind === 'shrinkLeft' || action.kind === 'shrinkRight') &&
-    action.nextLow <= action.nextHigh
-  ))
+  const revealAt = resolved.frames.findIndex(
+    ({ action }) =>
+      (action.kind === 'shrinkLeft' || action.kind === 'shrinkRight') &&
+      action.nextLow <= action.nextHigh,
+  )
   if (revealAt <= 0) return null
 
   const before = resolved.frames[revealAt - 1]
@@ -105,9 +119,10 @@ export function makeBinarySearchRangeQuiz(
   }
 
   const symbol = before.action.relation === 'lt' ? '<' : '>'
-  const updateExpr = action.kind === 'shrinkRight'
-    ? `low = mid + 1 = ${action.nextLow}`
-    : `high = mid - 1 = ${action.nextHigh}`
+  const updateExpr =
+    action.kind === 'shrinkRight'
+      ? `low = mid + 1 = ${action.nextLow}`
+      : `high = mid - 1 = ${action.nextHigh}`
   const explanation = `因为 L.elem[${mid}] = ${midValue} ${symbol} ${key}，执行 ${updateExpr}，含中点共排除 ${action.excludedCount} 个元素，下一轮闭区间为 ${answer}。`
 
   return {
@@ -146,11 +161,12 @@ export function makeBinarySearchMissQuiz(
   const resolved = resolveTrack(input, track)
   if (!resolved) return null
 
-  const revealAt = resolved.frames.findIndex(({ action }, index) => (
-    (action.kind === 'shrinkLeft' || action.kind === 'shrinkRight') &&
-    action.nextLow > action.nextHigh &&
-    resolved.frames[index + 1]?.action.kind === 'notFound'
-  ))
+  const revealAt = resolved.frames.findIndex(
+    ({ action }, index) =>
+      (action.kind === 'shrinkLeft' || action.kind === 'shrinkRight') &&
+      action.nextLow > action.nextHigh &&
+      resolved.frames[index + 1]?.action.kind === 'notFound',
+  )
   if (revealAt <= 0) return null
 
   const before = resolved.frames[revealAt - 1]
@@ -188,9 +204,8 @@ export function makeBinarySearchMissQuiz(
   }
 
   const symbol = before.action.relation === 'lt' ? '<' : '>'
-  const updateExpr = action.kind === 'shrinkRight'
-    ? `low = mid + 1 = ${finalLow}`
-    : `high = mid - 1 = ${finalHigh}`
+  const updateExpr =
+    action.kind === 'shrinkRight' ? `low = mid + 1 = ${finalLow}` : `high = mid - 1 = ${finalHigh}`
   const explanation = `因为 L.elem[${mid}] = ${midValue} ${symbol} ${key}，执行 ${updateExpr} 后得到 low = ${finalLow}、high = ${finalHigh}。此时 low > high，循环条件 while (low <= high) 不再成立，算法返回 -1，最终 low = ${notFound.action.insertIndex} 即插入位置。`
 
   return {
@@ -219,7 +234,10 @@ export function makeBinarySearchMissQuiz(
 }
 
 /** 从序列化 recipe 恢复折半查找预测题；非法、过长或越界返回 null，不抛异常。 */
-export function restoreBinarySearchQuiz(raw: unknown, expectedId?: unknown): BinarySearchQuiz | null {
+export function restoreBinarySearchQuiz(
+  raw: unknown,
+  expectedId?: unknown,
+): BinarySearchQuiz | null {
   if (typeof raw !== 'string' || raw.length === 0 || raw.length > MAX_RECIPE_LENGTH) return null
   try {
     const parsed: unknown = JSON.parse(raw)
@@ -247,7 +265,4 @@ if (!defaultRangeQuiz || !defaultMissQuiz) {
   throw new Error('折半查找默认检查点题目构建失败。')
 }
 
-export const binarySearchQuizzes: readonly BinarySearchQuiz[] = [
-  defaultRangeQuiz,
-  defaultMissQuiz,
-]
+export const binarySearchQuizzes: readonly BinarySearchQuiz[] = [defaultRangeQuiz, defaultMissQuiz]

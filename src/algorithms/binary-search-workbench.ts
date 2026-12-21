@@ -47,7 +47,18 @@ export const binarySearchAnchorLines = {
 
 function toState(step: BinarySearchStep) {
   const { action, snapshot } = step
-  const { elements, key, low, high, mid, excluded, excludedRanges, comparisons, result, insertIndex } = snapshot
+  const {
+    elements,
+    key,
+    low,
+    high,
+    mid,
+    excluded,
+    excludedRanges,
+    comparisons,
+    result,
+    insertIndex,
+  } = snapshot
   const arr = elements.map(({ value }) => value)
   const ids = elements.map(({ id }) => id)
   const markers = []
@@ -76,9 +87,10 @@ function toState(step: BinarySearchStep) {
     const symbol = action.relation === 'eq' ? '==' : action.relation === 'gt' ? '>' : '<'
     note = `比较 ${action.midValue} ${symbol} ${key}`
   } else if (action.kind === 'shrinkLeft' || action.kind === 'shrinkRight') {
-    note = low <= high
-      ? `缩至 [${low}, ${high}]，排除 ${action.excludedCount} 个`
-      : `low = ${low} > high = ${high}，区间为空`
+    note =
+      low <= high
+        ? `缩至 [${low}, ${high}]，排除 ${action.excludedCount} 个`
+        : `low = ${low} > high = ${high}，区间为空`
   } else if (action.kind === 'found') {
     note = `命中下标 ${action.index}，共比较 ${comparisons} 次`
   } else if (action.kind === 'notFound') {
@@ -111,11 +123,12 @@ function toState(step: BinarySearchStep) {
 
 function toVars(snapshot: BinarySearchSnapshot) {
   const { key, low, high, mid, comparisons, result, insertIndex } = snapshot
-  const resultText = result === null
-    ? '查找中'
-    : result >= 0
-      ? `下标 ${result}`
-      : `未找到 (-1)，插入位 ${insertIndex}`
+  const resultText =
+    result === null
+      ? '查找中'
+      : result >= 0
+        ? `下标 ${result}`
+        : `未找到 (-1)，插入位 ${insertIndex}`
   return [
     { k: 'key', v: key },
     { k: 'low', v: low },
@@ -126,7 +139,10 @@ function toVars(snapshot: BinarySearchSnapshot) {
   ]
 }
 
-function resolveInput(input: BinarySearchInput | readonly number[] | string, fallbackKey?: number): BinarySearchInput {
+function resolveInput(
+  input: BinarySearchInput | readonly number[] | string,
+  fallbackKey?: number,
+): BinarySearchInput {
   if (typeof input === 'string') {
     const parsed = parseBinarySearchInput(input)
     if ('error' in parsed) throw new Error(parsed.error)

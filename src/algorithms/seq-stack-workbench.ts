@@ -8,12 +8,7 @@ import {
   seqStackDefaultSample,
   validateSeqStackInput,
 } from './seq-stack.ts'
-import type {
-  SeqStackAnchor,
-  SeqStackInput,
-  SeqStackOp,
-  SeqStackStep,
-} from './seq-stack.ts'
+import type { SeqStackAnchor, SeqStackInput, SeqStackOp, SeqStackStep } from './seq-stack.ts'
 
 export { parseSeqStackInput }
 
@@ -59,7 +54,9 @@ function toState(step: SeqStackStep) {
   const ids = slots.map((slot) => slot.id)
   const empty = slots.flatMap((slot) => (slot.value === null ? [slot.index] : []))
   // Pop 只移动 top 边界，淡化留在底层数组中的栈外旧值。
-  const excluded = slots.flatMap((slot) => (!slot.inStack && slot.value !== null ? [slot.index] : []))
+  const excluded = slots.flatMap((slot) =>
+    !slot.inStack && slot.value !== null ? [slot.index] : [],
+  )
 
   let highlight: number[] = top >= 0 ? [top] : []
   let compare: number[] = []

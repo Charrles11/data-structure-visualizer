@@ -215,7 +215,4 @@ if (!defaultPopQuiz || !defaultOverflowQuiz) {
   throw new Error('顺序栈默认检查点题目构建失败。')
 }
 
-export const seqStackQuizzes: readonly SeqStackQuiz[] = [
-  defaultPopQuiz,
-  defaultOverflowQuiz,
-]
+export const seqStackQuizzes: readonly SeqStackQuiz[] = [defaultPopQuiz, defaultOverflowQuiz]

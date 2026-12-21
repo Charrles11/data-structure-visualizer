@@ -111,10 +111,7 @@ function validateUppercaseString(
  *   3. parseKmpInput('ABABABCABAB, ABABC')（逗号或空白分隔的两段字符串）
  * 返回 { text, pattern } 或 { error }，绝不抛异常。
  */
-export function parseKmpInput(
-  first: unknown,
-  second?: unknown,
-): KmpParseResult {
+export function parseKmpInput(first: unknown, second?: unknown): KmpParseResult {
   let rawText: unknown
   let rawPattern: unknown
 
@@ -367,11 +364,7 @@ export function createKmpSteps(input: KmpInput = kmpDefaultSample): KmpStep[] {
   // 阶段一：GetNext
   next[0] = -1
   activeNextIndex = 0
-  emit(
-    { kind: 'nextInit' },
-    ['kmp.nextInit'],
-    `初始化 i = 0、j = -1，并设哨兵 next[0] = -1。`,
-  )
+  emit({ kind: 'nextInit' }, ['kmp.nextInit'], `初始化 i = 0、j = -1，并设哨兵 next[0] = -1。`)
 
   while (nextI < m - 1) {
     if (nextJ === -1) {
@@ -494,12 +487,19 @@ export function createKmpSteps(input: KmpInput = kmpDefaultSample): KmpStep[] {
         failPair = { ti: matchI, pi: fromJ }
         activeNextIndex = fromJ
         fallbackSeen += 1
-        const reuse = toJ > 0 ? `，复用已匹配前缀 ${pattern.slice(0, toJ)}` : toJ === -1 ? '，下一步将跳过当前主串字符' : ''
+        const reuse =
+          toJ > 0
+            ? `，复用已匹配前缀 ${pattern.slice(0, toJ)}`
+            : toJ === -1
+              ? '，下一步将跳过当前主串字符'
+              : ''
         emit(
           { kind: 'matchFallback', i: matchI, fromJ, toJ, nextUsedIndex: fromJ },
           ['kmp.matchFallback'],
           `失配回退：主串指针 i 保持 ${matchI} 不动，j 从 ${fromJ} 退到 next[${fromJ}] = ${toJ}${reuse}。`,
-          fallbackSeen === 1 ? { label: `首次失配回退：i = ${matchI} 不动，j → ${toJ}`, group: 'fallback' } : undefined,
+          fallbackSeen === 1
+            ? { label: `首次失配回退：i = ${matchI} 不动，j → ${toJ}`, group: 'fallback' }
+            : undefined,
         )
       }
     }

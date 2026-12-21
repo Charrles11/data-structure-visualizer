@@ -32,7 +32,10 @@ export interface KmpCourseQuiz {
   readonly recipe: KmpQuizRecipe
 }
 
-function resolveKmpTrack(input: KmpInput, track?: KmpTrack): { parsed: KmpInput; track: KmpTrack } | null {
+function resolveKmpTrack(
+  input: KmpInput,
+  track?: KmpTrack,
+): { parsed: KmpInput; track: KmpTrack } | null {
   const parsed = parseKmpInput(input.text, input.pattern)
   if ('error' in parsed) return null
   if (track) return { parsed, track }
@@ -74,7 +77,8 @@ export function makeKmpFallbackQuiz(
   // 干扰项 1：朴素匹配做法（i 回退到本轮起点下一位，j 归零）
   const naiveOption = `i 退回本轮起点下一位（${naiveI}），j 回到 0`
   distractors.push(naiveOption)
-  optionFeedback[naiveOption] = `这是朴素模式匹配的做法。KMP 的关键是主串指针 i 绝不回溯，应保持 i = ${i}，只把 j 退到 next[${fromJ}] = ${toJ}。`
+  optionFeedback[naiveOption] =
+    `这是朴素模式匹配的做法。KMP 的关键是主串指针 i 绝不回溯，应保持 i = ${i}，只把 j 退到 next[${fromJ}] = ${toJ}。`
 
   // 干扰项 2：j 回到 0（当正确答案本身就是 j 退到 0 时，改为混淆哨兵 -1）
   const usedJ = new Set<number>([toJ])
@@ -82,24 +86,30 @@ export function makeKmpFallbackQuiz(
     const zeroOption = `i 保持 ${i}，j 回到 0`
     distractors.push(zeroOption)
     usedJ.add(0)
-    optionFeedback[zeroOption] = toJ === -1
-      ? `此时已在 T[0] 处失配，next[0] = -1；若把 j 留在 0 会重复比较同一位置，应退到 -1 以便下一步跳过 S[${i}]。`
-      : `不需要把 j 无条件清零。next[${fromJ}] = ${toJ} 说明前 ${toJ} 位「${parsed.pattern.slice(0, toJ)}」已经匹配，直接令 j = ${toJ} 即可复用。`
+    optionFeedback[zeroOption] =
+      toJ === -1
+        ? `此时已在 T[0] 处失配，next[0] = -1；若把 j 留在 0 会重复比较同一位置，应退到 -1 以便下一步跳过 S[${i}]。`
+        : `不需要把 j 无条件清零。next[${fromJ}] = ${toJ} 说明前 ${toJ} 位「${parsed.pattern.slice(0, toJ)}」已经匹配，直接令 j = ${toJ} 即可复用。`
   } else {
     const sentinelOption = `i 保持 ${i}，j 退到 -1`
     distractors.push(sentinelOption)
     usedJ.add(-1)
-    optionFeedback[sentinelOption] = `只有 next[0] = -1 时 j 才退到 -1。这里 next[${fromJ}] = 0，应令 j 退到 0 重新比较 S[${i}] 与 T[0]。`
+    optionFeedback[sentinelOption] =
+      `只有 next[0] = -1 时 j 才退到 -1。这里 next[${fromJ}] = 0，应令 j 退到 0 重新比较 S[${i}] 与 T[0]。`
   }
 
   // 干扰项 3：查表偏移一位（优先 next[j] - 1）
   const offCandidates = [toJ - 1, toJ + 1, 1, -1]
-  const offJ = offCandidates.find((candidate) => candidate >= -1 && candidate <= fromJ && !usedJ.has(candidate)) ?? (toJ + 1)
+  const offJ =
+    offCandidates.find(
+      (candidate) => candidate >= -1 && candidate <= fromJ && !usedJ.has(candidate),
+    ) ?? toJ + 1
   const offOption = `i 保持 ${i}，j 退到 ${offJ}`
   distractors.push(offOption)
-  optionFeedback[offOption] = offJ === toJ - 1
-    ? `直接执行 j = next[${fromJ}] 即可得到 ${toJ}，不需要再减 1。`
-    : `查 next 表得 next[${fromJ}] = ${toJ}，退到 ${offJ} 与表项不符。`
+  optionFeedback[offOption] =
+    offJ === toJ - 1
+      ? `直接执行 j = next[${fromJ}] 即可得到 ${toJ}，不需要再减 1。`
+      : `查 next 表得 next[${fromJ}] = ${toJ}，退到 ${offJ} 与表项不符。`
 
   const options = [naiveOption, answer, distractors[1], distractors[2]]
 
@@ -174,18 +184,18 @@ export function makeKmpNextQuiz(
   // 干扰项 2：多算一位（value + 1）
   const plusOne = value + 1
   wrongValues.push(plusOne)
-  optionFeedback[String(plusOne)] = `next[${index}] 对应子串「${prefixSubstr}」的最长相等真前后缀长度，应为 ${value}，${plusOne} 多算了一位。`
+  optionFeedback[String(plusOne)] =
+    `next[${index}] 对应子串「${prefixSubstr}」的最长相等真前后缀长度，应为 ${value}，${plusOne} 多算了一位。`
 
   // 干扰项 3：混淆哨兵 -1（若 -1 已占，则改用 value + 2）
   const third = !wrongValues.includes(-1) && value !== -1 ? -1 : value + 2
   wrongValues.push(third)
-  optionFeedback[String(third)] = third === -1
-    ? `只有哨兵位 next[0] 为 -1，当 k ≥ 1 时 next[k] 表示真前后缀长度，不会是 -1。`
-    : `子串「${prefixSubstr}」不存在长度为 ${third} 的相等真前后缀，正确值为 ${value}。`
+  optionFeedback[String(third)] =
+    third === -1
+      ? `只有哨兵位 next[0] 为 -1，当 k ≥ 1 时 next[k] 表示真前后缀长度，不会是 -1。`
+      : `子串「${prefixSubstr}」不存在长度为 ${third} 的相等真前后缀，正确值为 ${value}。`
 
-  const options = [value, ...wrongValues]
-    .sort((a, b) => a - b)
-    .map(String)
+  const options = [value, ...wrongValues].sort((a, b) => a - b).map(String)
 
   const contextHint = fromReset
     ? `当前 i = ${prevI}、j 已回退到 -1`

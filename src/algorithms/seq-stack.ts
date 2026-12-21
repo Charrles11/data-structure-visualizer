@@ -22,9 +22,7 @@ export const seqStackRules = {
   maxValue: 99,
 } as const
 
-export type SeqStackOp =
-  | { readonly op: 'push'; readonly value: number }
-  | { readonly op: 'pop' }
+export type SeqStackOp = { readonly op: 'push'; readonly value: number } | { readonly op: 'pop' }
 
 export interface SeqStackInput {
   readonly capacity: number
@@ -57,11 +55,7 @@ export const seqStackOverflowSample: SeqStackInput = {
 /** 栈空出栈预设：入栈一次、出栈清空后再出栈，演示空栈 Pop 返回 false。 */
 export const seqStackUnderflowSample: SeqStackInput = {
   capacity: 4,
-  ops: [
-    { op: 'push', value: 10 },
-    { op: 'pop' },
-    { op: 'pop' },
-  ],
+  ops: [{ op: 'push', value: 10 }, { op: 'pop' }, { op: 'pop' }],
 }
 
 export const STACK_POP_RETENTION_CHECKPOINT = 'stack.before-first-pop'
@@ -81,8 +75,7 @@ export const seqStackAnchors = [
 export type SeqStackAnchor = (typeof seqStackAnchors)[number]
 
 export type SeqStackParseResult =
-  | { readonly capacity: number; readonly ops: SeqStackOp[] }
-  | { readonly error: string }
+  { readonly capacity: number; readonly ops: SeqStackOp[] } | { readonly error: string }
 
 function validateCapacity(capacity: unknown): string | null {
   if (typeof capacity !== 'number' || !Number.isInteger(capacity)) {
@@ -129,7 +122,10 @@ export function validateSeqStackInput(input: unknown): string | null {
  * 解析顺序栈操作序列：如「push 10, push 20, pop, push 30」。
  * 支持英文/中文逗号、分号、顿号或换行分隔；操作名大小写不敏感。不抛异常。
  */
-export function parseSeqStackInput(text: string, capacity = SEQ_STACK_MAX_SIZE): SeqStackParseResult {
+export function parseSeqStackInput(
+  text: string,
+  capacity = SEQ_STACK_MAX_SIZE,
+): SeqStackParseResult {
   const capError = validateCapacity(capacity)
   if (capError) return { error: capError }
   if (typeof text !== 'string') return { error: '请输入文本格式的栈操作序列。' }
@@ -408,7 +404,15 @@ export function createSeqStackSteps(input: SeqStackInput = seqStackDefaultSample
         lastOk = true
         completedOps += 1
         emit(
-          { kind: 'popOk', opIndex, value: popped, previousTop, top, slotId, retainedValue: popped },
+          {
+            kind: 'popOk',
+            opIndex,
+            value: popped,
+            previousTop,
+            top,
+            slotId,
+            retainedValue: popped,
+          },
           ['stack.popOk'],
           `先读出 data[${previousTop}] = ${popped} 赋给 x，再将 top 减为 ${top}；data[${previousTop}] 的值未被擦除，但已不属于栈。`,
           { label: `Pop 出栈 ${popped}（top → ${top}）` },

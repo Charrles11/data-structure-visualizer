@@ -1,10 +1,5 @@
 import { toPlayerFrames } from '../workbench/track.ts'
-import {
-  avlDefaultSample,
-  avlPresets,
-  createAvlSteps,
-  parseAvlInput,
-} from './avl.ts'
+import { avlDefaultSample, avlPresets, createAvlSteps, parseAvlInput } from './avl.ts'
 import type { AvlAnchor, AvlSnapshot, AvlStep } from './avl'
 
 export { avlDefaultSample, avlPresets, parseAvlInput }

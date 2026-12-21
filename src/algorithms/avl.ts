@@ -344,14 +344,24 @@ export function createAvlSteps(values: readonly number[] = avlDefaultSample): Av
     const movedSubtree = isLL ? lifted.right : lifted.left
     const isFinal = stage === totalStages
     const moveName = isLL ? '右旋（RotateLL）' : '左旋（RotateRR）'
-    const stagePrefix = totalStages === 2 ? `${fullType} 第 ${stage}/2 步（${moveName}）：` : `${fullType} 单旋（${moveName}）：`
+    const stagePrefix =
+      totalStages === 2
+        ? `${fullType} 第 ${stage}/2 步（${moveName}）：`
+        : `${fullType} 单旋（${moveName}）：`
 
     // 指针改写 1：A->lchild = B->rchild 或 A->rchild = B->lchild
     const pointer1 = isLL ? 'A->lchild' : 'A->rchild'
     const before1 = isLL ? (pivot.left?.id ?? null) : (pivot.right?.id ?? null)
     if (isLL) pivot.left = movedSubtree
     else pivot.right = movedSubtree
-    changedPointers = [{ pointer: pointer1, fromId: pivot.id, toId: movedSubtree?.id ?? null, beforeTargetId: before1 }]
+    changedPointers = [
+      {
+        pointer: pointer1,
+        fromId: pivot.id,
+        toId: movedSubtree?.id ?? null,
+        beforeTargetId: before1,
+      },
+    ]
     emit(
       {
         kind: 'rewritePointer',
@@ -376,7 +386,9 @@ export function createAvlSteps(values: readonly number[] = avlDefaultSample): Av
     const before2 = isLL ? (lifted.right?.id ?? null) : (lifted.left?.id ?? null)
     if (isLL) lifted.right = pivot
     else lifted.left = pivot
-    changedPointers = [{ pointer: pointer2, fromId: lifted.id, toId: pivot.id, beforeTargetId: before2 }]
+    changedPointers = [
+      { pointer: pointer2, fromId: lifted.id, toId: pivot.id, beforeTargetId: before2 },
+    ]
     emit(
       {
         kind: 'rewritePointer',
@@ -408,11 +420,18 @@ export function createAvlSteps(values: readonly number[] = avlDefaultSample): Av
       unbalancedNodeId = null
     }
 
-    const doneAnchor: AvlAnchor = totalStages === 1
-      ? (isLL ? 'avl.llDone' : 'avl.rrDone')
-      : fullType === 'LR'
-        ? (stage === 1 ? 'avl.lrFirst' : 'avl.lrSecond')
-        : (stage === 1 ? 'avl.rlFirst' : 'avl.rlSecond')
+    const doneAnchor: AvlAnchor =
+      totalStages === 1
+        ? isLL
+          ? 'avl.llDone'
+          : 'avl.rrDone'
+        : fullType === 'LR'
+          ? stage === 1
+            ? 'avl.lrFirst'
+            : 'avl.lrSecond'
+          : stage === 1
+            ? 'avl.rlFirst'
+            : 'avl.rlSecond'
 
     const doneDesc = isFinal
       ? `${fullType} 旋转完成：更新 ${pivot.value} 与 ${lifted.value} 的高度，${lifted.value} 上位成为该子树的新根。`
@@ -544,15 +563,20 @@ export function createAvlSteps(values: readonly number[] = avlDefaultSample): Av
     const heavyChild = leftHeavy ? current.left! : current.right!
     const childBf = BF(heavyChild)
     const detectedType: AvlRotationType = leftHeavy
-      ? (childBf >= 0 ? 'LL' : 'LR')
-      : (childBf <= 0 ? 'RR' : 'RL')
-    const grandchild = detectedType === 'LL'
-      ? (heavyChild.left ?? heavyChild.right)!
-      : detectedType === 'RR'
-        ? (heavyChild.right ?? heavyChild.left)!
-        : detectedType === 'LR'
-          ? heavyChild.right!
-          : heavyChild.left!
+      ? childBf >= 0
+        ? 'LL'
+        : 'LR'
+      : childBf <= 0
+        ? 'RR'
+        : 'RL'
+    const grandchild =
+      detectedType === 'LL'
+        ? (heavyChild.left ?? heavyChild.right)!
+        : detectedType === 'RR'
+          ? (heavyChild.right ?? heavyChild.left)!
+          : detectedType === 'LR'
+            ? heavyChild.right!
+            : heavyChild.left!
 
     unbalancedNodeId = current.id
     rotationType = detectedType
@@ -600,23 +624,18 @@ export function createAvlSteps(values: readonly number[] = avlDefaultSample): Av
         (nextChild) => {
           const before = current.left?.id ?? null
           current.left = nextChild
-          return { pointer: 'T->lchild', fromId: current.id, toId: nextChild.id, beforeTargetId: before }
+          return {
+            pointer: 'T->lchild',
+            fromId: current.id,
+            toId: nextChild.id,
+            beforeTargetId: before,
+          }
         },
         current,
         heavyChild,
         grandchild,
       )
-      executeSingleRotation(
-        current,
-        'LL',
-        'LR',
-        2,
-        2,
-        attach,
-        current,
-        heavyChild,
-        grandchild,
-      )
+      executeSingleRotation(current, 'LL', 'LR', 2, 2, attach, current, heavyChild, grandchild)
     } else {
       executeSingleRotation(
         heavyChild,
@@ -627,23 +646,18 @@ export function createAvlSteps(values: readonly number[] = avlDefaultSample): Av
         (nextChild) => {
           const before = current.right?.id ?? null
           current.right = nextChild
-          return { pointer: 'T->rchild', fromId: current.id, toId: nextChild.id, beforeTargetId: before }
+          return {
+            pointer: 'T->rchild',
+            fromId: current.id,
+            toId: nextChild.id,
+            beforeTargetId: before,
+          }
         },
         current,
         heavyChild,
         grandchild,
       )
-      executeSingleRotation(
-        current,
-        'RR',
-        'RL',
-        2,
-        2,
-        attach,
-        current,
-        heavyChild,
-        grandchild,
-      )
+      executeSingleRotation(current, 'RR', 'RL', 2, 2, attach, current, heavyChild, grandchild)
     }
   }
 

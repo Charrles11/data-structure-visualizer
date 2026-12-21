@@ -1,10 +1,5 @@
 import { toPlayerFrames } from '../workbench/track.ts'
-import {
-  createKmpSteps,
-  kmpDefaultSample,
-  kmpPresets,
-  parseKmpInput,
-} from './kmp.ts'
+import { createKmpSteps, kmpDefaultSample, kmpPresets, parseKmpInput } from './kmp.ts'
 import type { KmpAnchor, KmpInput, KmpSnapshot, KmpStep } from './kmp'
 
 export { kmpDefaultSample, kmpPresets, parseKmpInput }
@@ -113,7 +108,10 @@ function toVars(snapshot: KmpSnapshot) {
     { k: '匹配比较', v: snapshot.matchComparisons },
   ]
   if (snapshot.foundIndex !== null) {
-    vars.push({ k: '匹配结果', v: snapshot.foundIndex >= 0 ? `起点 ${snapshot.foundIndex}` : '未找到 (-1)' })
+    vars.push({
+      k: '匹配结果',
+      v: snapshot.foundIndex >= 0 ? `起点 ${snapshot.foundIndex}` : '未找到 (-1)',
+    })
   }
   return vars
 }

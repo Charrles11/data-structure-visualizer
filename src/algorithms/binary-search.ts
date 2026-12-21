@@ -59,8 +59,7 @@ export const binarySearchAnchors = [
 export type BinarySearchAnchor = (typeof binarySearchAnchors)[number]
 
 export type BinarySearchParseResult =
-  | { readonly values: number[]; readonly key: number }
-  | { readonly error: string }
+  { readonly values: number[]; readonly key: number } | { readonly error: string }
 
 function parseBoundedInteger(token: string): number | null {
   if (!/^[+-]?\d+$/u.test(token)) return null
@@ -136,7 +135,9 @@ export function parseBinarySearchInput(text: string, keyText?: string): BinarySe
   }
 
   if (!arrayPart) {
-    return { error: `数组不能为空，请输入 ${binarySearchRules.minCount}–${binarySearchRules.maxCount} 个严格升序的整数。` }
+    return {
+      error: `数组不能为空，请输入 ${binarySearchRules.minCount}–${binarySearchRules.maxCount} 个严格升序的整数。`,
+    }
   }
   const tokens = splitIntegerInput(arrayPart)
   if (!tokens) return { error: '数组分隔符两侧都需要整数。' }
@@ -167,17 +168,23 @@ export function parseBinarySearchInput(text: string, keyText?: string): BinarySe
       return { error: `数组必须严格升序，第 ${index + 1} 个数 ${curr} 与第 ${index} 个数重复。` }
     }
     if (curr < prev) {
-      return { error: `数组必须严格升序，第 ${index + 1} 个数 ${curr} 小于第 ${index} 个数 ${prev}。` }
+      return {
+        error: `数组必须严格升序，第 ${index + 1} 个数 ${curr} 小于第 ${index} 个数 ${prev}。`,
+      }
     }
   }
 
   if (!keyPart) {
-    return { error: `请输入查找键 key（${binarySearchRules.minValue}…${binarySearchRules.maxValue} 之间的整数）。` }
+    return {
+      error: `请输入查找键 key（${binarySearchRules.minValue}…${binarySearchRules.maxValue} 之间的整数）。`,
+    }
   }
   const key = parseBoundedInteger(keyPart)
   if (key === null) return { error: `查找键「${keyPart}」不是整数。` }
   if (key < binarySearchRules.minValue || key > binarySearchRules.maxValue) {
-    return { error: `查找键 ${keyPart} 超出范围，需在 ${binarySearchRules.minValue}…${binarySearchRules.maxValue} 之间。` }
+    return {
+      error: `查找键 ${keyPart} 超出范围，需在 ${binarySearchRules.minValue}…${binarySearchRules.maxValue} 之间。`,
+    }
   }
 
   return { values, key }
@@ -216,7 +223,13 @@ export interface BinarySearchSnapshot {
 
 export type BinarySearchAction =
   | { readonly kind: 'init'; readonly key: number; readonly low: number; readonly high: number }
-  | { readonly kind: 'calcMid'; readonly low: number; readonly high: number; readonly mid: number; readonly value: number }
+  | {
+      readonly kind: 'calcMid'
+      readonly low: number
+      readonly high: number
+      readonly mid: number
+      readonly value: number
+    }
   | {
       readonly kind: 'compare'
       readonly mid: number
@@ -241,8 +254,20 @@ export type BinarySearchAction =
       readonly nextHigh: number
       readonly excludedCount: number
     }
-  | { readonly kind: 'found'; readonly index: number; readonly elementId: string; readonly value: number; readonly comparisons: number }
-  | { readonly kind: 'notFound'; readonly low: number; readonly high: number; readonly insertIndex: number; readonly comparisons: number }
+  | {
+      readonly kind: 'found'
+      readonly index: number
+      readonly elementId: string
+      readonly value: number
+      readonly comparisons: number
+    }
+  | {
+      readonly kind: 'notFound'
+      readonly low: number
+      readonly high: number
+      readonly insertIndex: number
+      readonly comparisons: number
+    }
 
 export type BinarySearchStep = AlgorithmStep<BinarySearchSnapshot, BinarySearchAction>
 
@@ -255,7 +280,9 @@ function computeExcludedRanges(length: number, low: number, high: number): Binar
   return ranges
 }
 
-export function createBinarySearchSteps(input: BinarySearchInput = binarySearchDefaultSample): BinarySearchStep[] {
+export function createBinarySearchSteps(
+  input: BinarySearchInput = binarySearchDefaultSample,
+): BinarySearchStep[] {
   const error = validateBinarySearchInput(input)
   if (error) throw new RangeError(error)
 
@@ -330,13 +357,26 @@ export function createBinarySearchSteps(input: BinarySearchInput = binarySearchD
     comparisons += 1
     if (current.value === key) {
       emit(
-        { kind: 'compare', mid: currentMid, elementId: current.id, midValue: current.value, key, relation: 'eq' },
+        {
+          kind: 'compare',
+          mid: currentMid,
+          elementId: current.id,
+          midValue: current.value,
+          key,
+          relation: 'eq',
+        },
         ['binary.compareEq'],
         `第 ${comparisons} 次比较：L.elem[${currentMid}] = ${current.value} == ${key}，命中目标。`,
       )
       result = currentMid
       emit(
-        { kind: 'found', index: currentMid, elementId: current.id, value: current.value, comparisons },
+        {
+          kind: 'found',
+          index: currentMid,
+          elementId: current.id,
+          value: current.value,
+          comparisons,
+        },
         ['binary.found'],
         `查找成功，返回下标 ${currentMid}，共比较 ${comparisons} 次。`,
         { label: `命中下标 ${currentMid}` },
@@ -355,7 +395,14 @@ export function createBinarySearchSteps(input: BinarySearchInput = binarySearchD
       if (!willExit && !firstShrinkMarked) firstShrinkMarked = true
 
       emit(
-        { kind: 'compare', mid: currentMid, elementId: current.id, midValue: current.value, key, relation: 'gt' },
+        {
+          kind: 'compare',
+          mid: currentMid,
+          elementId: current.id,
+          midValue: current.value,
+          key,
+          relation: 'gt',
+        },
         ['binary.compareGt'],
         `第 ${comparisons} 次比较：L.elem[${currentMid}] = ${current.value} > ${key}，目标只可能在左半区。`,
         undefined,
@@ -392,7 +439,14 @@ export function createBinarySearchSteps(input: BinarySearchInput = binarySearchD
       if (!willExit && !firstShrinkMarked) firstShrinkMarked = true
 
       emit(
-        { kind: 'compare', mid: currentMid, elementId: current.id, midValue: current.value, key, relation: 'lt' },
+        {
+          kind: 'compare',
+          mid: currentMid,
+          elementId: current.id,
+          midValue: current.value,
+          key,
+          relation: 'lt',
+        },
         ['binary.compareLt'],
         `第 ${comparisons} 次比较：L.elem[${currentMid}] = ${current.value} < ${key}，目标只可能在右半区。`,
         undefined,
