@@ -398,10 +398,6 @@
   min-height: 34px;
   margin: 0;
 }
-:where(.bfs-lab) .timeline output {
-  min-width: 7ch;
-  text-align: end;
-}
 :where(.bfs-lab) .timeline-marks {
   position: relative;
   height: 20px;

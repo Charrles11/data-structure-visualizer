@@ -18,13 +18,13 @@ watch(
 )
 function clamp(value) {
   const raw = Number(value)
-  if (!Number.isFinite(raw)) return props.cursor + props.offset
+  if (value === '' || !Number.isFinite(raw)) return props.cursor + props.offset
   return Math.min(upper.value, Math.max(props.offset, Math.round(raw)))
 }
 function commit() {
   const displayed = clamp(draft.value)
   draft.value = String(displayed)
-  emit('jump', displayed - props.offset)
+  if (displayed !== props.cursor + props.offset) emit('jump', displayed - props.offset)
 }
 function reset() {
   draft.value = String(props.cursor + props.offset)
@@ -32,8 +32,7 @@ function reset() {
 </script>
 
 <template>
-  <label class="frame-jump">
-    <span class="sr-only">{{ label }}</span>
+  <div class="frame-jump" :style="{ '--digits': String(upper).length + 'ch' }">
     <input
       v-model="draft"
       type="number"
@@ -41,38 +40,56 @@ function reset() {
       :min="offset"
       :max="upper"
       :aria-label="label"
+      @focus="$event.target.select()"
       @change="commit"
-      @keydown.enter.prevent="commit"
+      @keydown.enter.prevent="$event.target.blur()"
+      @keydown.esc.stop.prevent="reset"
       @blur="reset"
     />
-  </label>
+    <output :for="offset ? undefined : 'step-cursor'"
+      ><span>{{ cursor + offset }}</span> / {{ upper }}</output
+    >
+  </div>
 </template>
 
 <style scoped>
+/* 输入框和总数共用原计数区，位数只取决于轨迹长度。 */
 .frame-jump {
-  display: inline-flex;
-  flex: 0 0 auto;
+  flex: none;
+  display: flex;
   align-items: center;
+  font: 13px var(--font-mono);
+  color: var(--text2);
+  white-space: pre;
 }
 .frame-jump input {
-  width: 4.5ch;
-  min-width: 4.5ch;
-  min-height: 30px;
-  padding: 0 0.25rem;
-  border: 1px solid var(--border);
-  border-radius: 0.35rem;
-  background: var(--bg1);
-  color: var(--text1);
-  font: 13px var(--font-mono);
+  appearance: textfield;
+  font: inherit;
+  width: calc(var(--digits) + 1ch);
+  min-width: 0;
+  min-height: 32px;
+  padding: 0;
   text-align: center;
+  color: var(--text1);
+  background: var(--bg1);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+.frame-jump input::-webkit-inner-spin-button,
+.frame-jump input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
 }
 .frame-jump input:focus-visible {
   outline: 2px solid var(--primary);
-  outline-offset: 2px;
 }
-@media (max-width: 560px) {
-  .frame-jump input {
-    min-height: 34px;
-  }
+.frame-jump output {
+  min-width: 0;
+  white-space: nowrap;
+}
+.frame-jump output span {
+  display: inline-block;
+  width: 0;
+  clip-path: inset(50%);
 }
 </style>

@@ -159,8 +159,7 @@ function useShortcuts(event: KeyboardEvent) {
         </div>
       </div>
       <FrameJumpInput :cursor="displayCursor" :max="max" @jump="emit('jump', $event)" />
-      <output for="step-cursor" class="mono">{{ displayCursor }} / {{ max }}</output
-      ><TimelineAction :speed="speed" @speed="speed = $event" />
+      <TimelineAction :speed="speed" @speed="speed = $event" />
     </div>
     <p v-if="limited" class="player-limit" role="status">
       {{
