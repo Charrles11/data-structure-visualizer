@@ -1,3 +1,4 @@
+import { openData } from './open-data.js'
 import { test, expect } from '@playwright/test'
 const button = (page, name) => page.getByRole('button', { name, exact: true })
 const summary = (page) => page.locator('.lesson-summary')
@@ -49,6 +50,7 @@ test('三课自然完成后按顺序推荐，进度按课程去重，刷新和�
 })
 test('先看链表时跳过已看完的课，错序和自定义头插的总结互不混用', async ({ page }) => {
   await page.goto('/algorithms/' + courses[1])
+  await openData(page)
   const mode = page.getByLabel('插入方式')
   await mode.selectOption('wrong-order')
   await finish(page)
@@ -56,6 +58,7 @@ test('先看链表时跳过已看完的课，错序和自定义头插的总结�
   await expect(summary(page)).toContainText('自环')
   await mode.selectOption('correct')
   await expect(summary(page)).toHaveCount(0)
+  await openData(page)
   await page.getByLabel('初始链表').fill('7, 7, 9')
   await page.getByLabel('新节点值').fill('11')
   await page.getByLabel('插入下标（从 0 开始）').fill('0')
@@ -84,6 +87,7 @@ test('非连通图只统计可达节点，负数快排总结按实际结果生�
   await open(page)
   await expect(summary(page)).toContainText('个节点不可达')
   await page.goto('/algorithms/' + courses[2])
+  await openData(page)
   await page.getByLabel('输入演示数据').fill('4, 2, 2, -1, 2')
   await button(page, '创建').click()
   await button(page, '暂停').click()

@@ -1,3 +1,4 @@
+import { openData } from './open-data.js'
 import { test, expect } from '@playwright/test'
 
 const button = (page, name) => page.getByRole('button', { name, exact: true })
@@ -116,6 +117,7 @@ test('长链表与九位整数可读，首尾可达且不撑开页面', async ({
     ],
   ]) {
     await page.goto('/algorithms/' + path)
+    await openData(page)
     await page.getByLabel('输入演示数据').fill(input)
     await button(page, '创建').click()
     await goEnd(page)

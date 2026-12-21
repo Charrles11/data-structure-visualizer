@@ -7,6 +7,16 @@ const player = usePlayerStore()
 const list = computed(() => variableChanges(player.frames, player.cursor))
 const key = ref('')
 const expanded = ref(false)
+// 归约与返回值只出现一帧，优先于常驻栈内容。
+function priority({ k, changed }) {
+  if (/^(计算|归约|结果)$/.test(k)) return 4
+  const pointer = /^(队首|基准|指针|front|pivot|[ijk]\b|当前字符)/i.test(k)
+  return Number(changed) * 2 + Number(pointer)
+}
+const highlights = computed(() =>
+  [...list.value].sort((a, b) => priority(b) - priority(a)).slice(0, 3),
+)
+const preview = computed(() => highlights.value.map((v) => v.k + '=' + v.v).join(' · '))
 const change = computed(() =>
   key.value ? lastChange(player.frames, player.cursor, key.value) : -1,
 )
@@ -29,13 +39,19 @@ function inspect(name) {
     :class="{ still: props.reduced }"
     aria-label="变量变化"
   >
-    <button v-if="narrow" type="button" :aria-expanded="expanded" @click="expanded = !expanded">
+    <button
+      v-if="narrow || list.length > 3"
+      type="button"
+      :aria-expanded="expanded"
+      @click="expanded = !expanded"
+    >
       {{ expanded ? '收起变量' : '查看变量' }} · {{ list.length }}
     </button>
     <span v-else class="caption">变量</span>
     <template v-if="!narrow || expanded">
       <button
         v-for="v in list"
+        v-show="expanded || highlights.includes(v) || key === v.k"
         :key="v.k"
         type="button"
         :aria-pressed="key === v.k"
@@ -53,15 +69,7 @@ function inspect(name) {
         <span v-else>{{ key }} 暂无连续的值变化记录</span>
       </div>
     </template>
-    <span v-else-if="list.some((v) => v.changed)" class="caption"
-      >{{
-        list
-          .filter((v) => v.changed)
-          .map((v) => v.k)
-          .join('、')
-      }}
-      有变化</span
-    >
+    <span v-else class="caption preview" :title="preview">{{ preview }}</span>
   </section>
 </template>
 <style scoped>
@@ -78,6 +86,13 @@ function inspect(name) {
   overflow: auto;
   border-bottom: 1px solid var(--border);
   font-size: 13px;
+}
+.preview {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .caption {
   color: var(--text2);

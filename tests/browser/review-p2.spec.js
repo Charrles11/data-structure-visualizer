@@ -1,3 +1,4 @@
+import { openData } from './open-data.js'
 import { test, expect } from '@playwright/test'
 
 const button = (page, name) => page.getByRole('button', { name, exact: true })
@@ -148,6 +149,7 @@ test('两轮演示各自完成，已打开的统计页同步新增并保留自�
   await statistics(page)
   const other = await context.newPage()
   await other.goto('/algorithms/list/linked-list-insert')
+  await openData(other)
   await other.getByLabel('初始链表').fill('7,7,9')
   await other.getByLabel('插入下标（从 0 开始）').fill('1')
   await other.getByLabel('新节点值').fill('-3')
@@ -157,6 +159,7 @@ test('两轮演示各自完成，已打开的统计页同步新增并保留自�
   await expect(page.locator('.row').first().locator('.row__vals')).toHaveText(
     '[7,7,9] · 下标 1 插入 -3',
   )
+  await openData(other)
   await other.getByLabel('插入方式').selectOption('wrong-order')
   await controls(other).getByRole('slider').press('End')
   await finishAgain(other)

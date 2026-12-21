@@ -1,3 +1,4 @@
+import { openData } from './open-data.js'
 import { expect, test } from '@playwright/test'
 
 const controls = (page) => page.getByRole('group', { name: '播放控制' })
@@ -64,6 +65,7 @@ test('课程 03 错序末帧在窄屏默认不滚动即可读完说明与关键�
   isMobile,
 }) => {
   await page.goto('/algorithms/list/linked-list-insert')
+  await openData(page)
   await page.getByLabel('插入方式').selectOption('wrong-order')
 
   const next = controls(page).getByRole('button', { name: '下一步', exact: true })
@@ -249,6 +251,7 @@ test('课程 03 展开变量后，第 5、6 帧的完整变化行可读且不被
 }) => {
   test.skip(!isMobile, '触屏窄屏验收')
   await page.goto('/algorithms/list/linked-list-insert')
+  await openData(page)
   await page.getByLabel('插入方式').selectOption('wrong-order')
   const next = controls(page).getByRole('button', { name: '下一步', exact: true })
   for (let i = 0; i < 4; i += 1) await next.tap()

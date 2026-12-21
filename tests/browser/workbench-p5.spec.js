@@ -1,0 +1,77 @@
+import { test, expect } from '@playwright/test'
+import { openData } from './open-data.js'
+const quick = '/algorithms/sort/quick-sort-lomuto'
+test('桌面目录偏好独立于窄屏抽屉，跨断点和刷新保持', async ({ page }) => {
+  await page.setViewportSize({ width: 1360, height: 840 })
+  await page.goto(quick)
+  const toggle = page.locator('#workbench-sidebar-toggle')
+  const side = page.locator('#workbench-course-sidebar')
+  await expect(side).toBeVisible()
+  await toggle.click()
+  await expect(side).toBeHidden()
+  await page.reload()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(side).toBeHidden()
+  await page.setViewportSize({ width: 375, height: 720 })
+  await toggle.click()
+  await expect(side).toBeInViewport()
+  await page.setViewportSize({ width: 1360, height: 840 })
+  await expect(side).toBeHidden()
+  await toggle.click()
+  await page.reload()
+  await expect(side).toBeVisible()
+  await page.setViewportSize({ width: 375, height: 720 })
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+})
+test('自定义草稿折叠保留，画布配色设置刷新后生效', async ({ page }) => {
+  await page.goto(quick)
+  const input = page.getByLabel('输入演示数据')
+  const toggle = page.getByRole('button', { name: '自定义数据' })
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(input).toBeHidden()
+  await openData(page)
+  await expect(input).toBeInViewport()
+  await input.fill('8,4,8')
+  await toggle.click()
+  await expect(input).toBeHidden()
+  await openData(page)
+  await expect(input).toHaveValue('8,4,8')
+  await page.locator('.pl__settings summary').click()
+  await page.getByLabel('画布配色').selectOption('slate')
+  await page.reload()
+  await expect(page.locator('.wb__canvas')).toHaveClass(/is-slate/)
+  await expect(input).toBeHidden()
+})
+test('变量摘要与展开值一致，回退后同步恢复', async ({ page, isMobile }, info) => {
+  await page.goto('/algorithms/stack/stack-expression')
+  const box = page.locator('.values')
+  const toggle = box.getByRole('button', { name: /查看变量/ })
+  await expect(box).toBeVisible()
+  const summary = async () =>
+    isMobile
+      ? box.locator('.preview').textContent()
+      : box.locator('button[aria-pressed]:visible').allTextContents()
+  const before = await summary()
+  await page.getByRole('button', { name: '下一步', exact: true }).click()
+  await expect.poll(summary).not.toEqual(before)
+  const current = await summary()
+  if (globalThis.process.env.P5_EVIDENCE)
+    await page.screenshot({
+      path: globalThis.process.env.P5_EVIDENCE + '/' + info.project.name + '-variables.png',
+    })
+  if (await toggle.count()) {
+    await toggle.click()
+    for (const item of isMobile ? current.split(' · ') : current) {
+      const [key, value] = item.split('=')
+      const row = box.locator('button[aria-pressed]').filter({ hasText: key.trim() }).first()
+      await expect(row).toBeVisible()
+      if (isMobile) await expect(row).toContainText(value)
+    }
+    await box.getByRole('button', { name: /收起变量/ }).click()
+  }
+  await page.getByRole('button', { name: '上一步', exact: true }).click()
+  await expect.poll(summary).toEqual(before)
+  for (let n = 0; n < 7; n++)
+    await page.getByRole('button', { name: '下一步', exact: true }).click()
+  expect(String(await summary())).toContain('5 * 2 = 10')
+})

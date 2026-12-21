@@ -429,11 +429,22 @@ const palettes = [
 /* v3：'auto' 是新的默认——画布底色跟全局主题走，浅色主题下不再是一块深紫。
  * 老的 v2 里存着 'light'（那个配色本身是坏的），直接换 key 不继承。 */
 const palette = ref(appStorage.getItem('wb-palette-v3') || 'auto')
-const paletteOpen = ref(false)
+const dataOpen = ref(false)
+async function toggleData() {
+  dataOpen.value = !dataOpen.value
+  if (!dataOpen.value) return
+  player.pause()
+  pane.value = 'canvas'
+  zoomed.value = false
+  await nextTick()
+  document.getElementById('demo-inputs')?.scrollIntoView({ block: 'nearest' })
+}
+function editValues(values) {
+  if (dataBar.value?.replaceValues(values) === false && !dataOpen.value) toggleData()
+}
 
 watch(palette, (v) => {
   appStorage.setItem('wb-palette-v3', v)
-  paletteOpen.value = false
 })
 
 function loadPracticeTrack(question, revealed) {
@@ -497,6 +508,7 @@ let lastCursor
 const sessionKey = ref(0)
 function boot() {
   sessionKey.value++
+  dataOpen.value = false
   initializeLesson()
   lastFrames = player.frames
   lastCursor = player.cursor
@@ -825,25 +837,23 @@ onBeforeUnmount(() => {
             :values="player.values"
             @inspect="player.pause()"
           />
-          <div class="wb__palette">
-            <button
-              type="button"
-              class="wb__pill"
-              :aria-expanded="paletteOpen"
-              @click="paletteOpen = !paletteOpen"
-            >
-              配色
-              <ChevronDown :size="13" />
-            </button>
-            <ul v-if="paletteOpen" class="wb__palette-menu">
-              <li v-for="p in palettes" :key="p.id">
-                <button :class="{ 'is-on': palette === p.id }" @click="palette = p.id">
-                  <span class="wb__swatch" :class="`wb__swatch--${p.id}`" />
-                  {{ p.name }}
-                </button>
-              </li>
-            </ul>
-          </div>
+          <button
+            v-if="
+              supported &&
+              !fixedExample &&
+              !routeTrack &&
+              !courseSession &&
+              player.algoKey !== 'tree-binary-link'
+            "
+            class="wb__pill"
+            type="button"
+            aria-label="自定义数据"
+            :aria-expanded="dataOpen"
+            aria-controls="demo-inputs"
+            @click="toggleData"
+          >
+            数据 <ChevronDown :size="13" aria-hidden="true" />
+          </button>
           <button
             v-if="canScrollMore"
             class="wb__scroll-cue"
@@ -931,7 +941,7 @@ onBeforeUnmount(() => {
               :target="target"
               @close="closeObjectHistory"
               @code="showCode"
-              @edit="dataBar?.replaceValues($event)"
+              @edit="editValues"
             />
             <FrameVariables
               v-if="supported && (!practicing || !choosing)"
@@ -1003,14 +1013,16 @@ onBeforeUnmount(() => {
                 :key="sessionKey"
                 :initial="linkedSetup"
                 v-if="route.params.slug === 'linked-list-insert'"
-                v-show="!courseSession"
+                id="demo-inputs"
+                v-show="dataOpen && !courseSession"
                 @applied="applyLinkedSetup"
               />
               <DataInputBar
                 :key="sessionKey"
                 ref="dataBar"
                 v-else-if="supported && player.algoKey !== 'tree-binary-link'"
-                v-show="!courseSession"
+                id="demo-inputs"
+                v-show="dataOpen && !courseSession"
               />
             </template>
           </div>
@@ -1064,7 +1076,15 @@ onBeforeUnmount(() => {
         :reduced-motion="reducedMotion"
         :system-reduced-motion="systemReducedMotion"
         @reduce="ui.setReducedMotion"
-      />
+      >
+        <template #settings>
+          <label class="wb__color"
+            >画布配色<select v-model="palette" aria-label="画布配色">
+              <option v-for="p in palettes" :key="p.id" :value="p.id">{{ p.name }}</option>
+            </select></label
+          >
+        </template>
+      </PlayerControls>
     </section>
   </div>
 </template>
@@ -1242,6 +1262,17 @@ onBeforeUnmount(() => {
   flex: none;
 }
 
+.wb__color {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  font-size: 0.86rem;
+}
+.wb__color select {
+  min-height: 32px;
+  padding-inline: 5px;
+}
 .wb__pill {
   display: inline-flex;
   align-items: center;
@@ -1262,63 +1293,6 @@ onBeforeUnmount(() => {
   color: var(--primary);
 }
 
-.wb__palette {
-  position: relative;
-}
-
-.wb__palette-menu {
-  position: absolute;
-  right: 0;
-  top: 34px;
-  z-index: 20;
-  min-width: 120px;
-  margin: 0;
-  padding: 5px;
-  list-style: none;
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  background: var(--bg1);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
-}
-
-.wb__palette-menu button {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  width: 100%;
-  padding: 7px 9px;
-  border-radius: 4px;
-  font-size: 13px;
-  text-align: left;
-  color: var(--text1);
-}
-
-.wb__palette-menu button:hover,
-.wb__palette-menu button.is-on {
-  background: rgba(var(--primary-rgb), 0.1);
-  color: var(--primary);
-}
-
-.wb__swatch {
-  width: 12px;
-  height: 12px;
-  border-radius: 3px;
-  flex: none;
-}
-
-.wb__swatch--blue {
-  background: #241a45;
-}
-
-.wb__swatch--slate {
-  background: #393939;
-}
-
-.wb__swatch--light {
-  background: #f2f4f8;
-  border: 1px solid var(--border);
-}
-
 /* ---------- 画布 ---------- */
 /* 画布底色与编辑器页同源（--am-bg 深紫）。
  * 原来这里是图码的 #1362e8 亮蓝，占屏一半、跟紫主色打架，全站最刺眼的一块 */
@@ -1330,14 +1304,11 @@ onBeforeUnmount(() => {
   border-radius: 14px;
   overflow: hidden;
   background-color: var(--am-bg);
+  --quiet-grid: color-mix(in srgb, var(--am-grid) 50%, transparent);
   background-image:
-    radial-gradient(120% 90% at 50% 0%, rgba(91, 77, 240, 0.28), transparent 70%),
-    linear-gradient(var(--am-grid) 1px, transparent 1px),
-    linear-gradient(90deg, var(--am-grid) 1px, transparent 1px);
-  background-size:
-    100% 100%,
-    21px 21px,
-    21px 21px;
+    linear-gradient(var(--quiet-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--quiet-grid) 1px, transparent 1px);
+  background-size: 32px 32px;
   transition: background-color 0.3s ease;
 }
 
@@ -1348,9 +1319,9 @@ onBeforeUnmount(() => {
 .wb__canvas.is-slate {
   background-color: #1f2126;
   background-image:
-    linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
-  background-size: 21px 21px;
+    linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+  background-size: 32px 32px;
 }
 
 .wb__canvas-inner {
@@ -1636,7 +1607,6 @@ onBeforeUnmount(() => {
     padding: 2px;
     border-radius: 999px;
     background: var(--primary-soft);
-    box-shadow: inset 0 0 0 1px var(--primary-line);
   }
 
   .wb__seg button {

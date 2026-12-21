@@ -1,3 +1,4 @@
+import { openData } from './open-data.js'
 import { expect, test } from '@playwright/test'
 
 const quiz = (page) => page.locator('.guided-quiz')
@@ -20,6 +21,7 @@ test('链表课内预测区分重复值，退出保留输入并可按原题回�
   const entry = page.locator('[data-lesson="linked-list-insert"]')
   await expect(entry).toContainText('引导学习')
   await touch(entry, isMobile)
+  await openData(page)
   const list = page.getByLabel('初始链表')
   await list.fill('7, 7, 9')
   await page.getByLabel('插入下标（从 0 开始）').fill('1')
@@ -76,6 +78,7 @@ test('链表课内预测区分重复值，退出保留输入并可按原题回�
 
 test('Lomuto 课内预测使用负数和重复值，提交后可继续对应轨迹', async ({ page, isMobile }) => {
   await page.goto('/algorithms/sort/quick-sort-lomuto')
+  await openData(page)
   const data = page.getByLabel('输入演示数据')
   await data.fill('4, 2, 2, -1, 2')
   await touch(page.getByRole('button', { name: '创建', exact: true }), isMobile)
@@ -108,6 +111,7 @@ test('Lomuto 课内预测使用负数和重复值，提交后可继续对应轨�
 
 test('从课内错误顺序轨迹预测自环，关闭结果仍保留原示例和步号', async ({ page, isMobile }) => {
   await page.goto('/algorithms/list/linked-list-insert')
+  await openData(page)
   const mode = page.getByLabel('插入方式')
   await mode.selectOption('wrong-order')
   await touch(controls(page).getByRole('button', { name: '下一步' }), isMobile)
@@ -126,6 +130,7 @@ test('从课内错误顺序轨迹预测自环，关闭结果仍保留原示例�
 
 test('两个自定义 Lomuto 错题独立回看、重做，退出恢复原语言和帧号', async ({ page, isMobile }) => {
   await page.goto('/algorithms/sort/quick-sort-lomuto')
+  await openData(page)
   const data = page.getByLabel('输入演示数据')
   const trigger = page.getByRole('button', { name: '首轮归位预测', exact: true })
   const choose = async (choice) => {
@@ -176,6 +181,7 @@ test('两个自定义 Lomuto 错题独立回看、重做，退出恢复原语言
 
 test('空链表头插可预测 NULL，继续演示后能完成头指针更新', async ({ page, isMobile }) => {
   await page.goto('/algorithms/list/linked-list-insert')
+  await openData(page)
   await page.getByLabel('初始链表').fill('')
   await page.getByLabel('插入下标（从 0 开始）').fill('0')
   await page.getByLabel('新节点值').fill('9')

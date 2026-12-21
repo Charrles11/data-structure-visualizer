@@ -1,3 +1,4 @@
+import { openData } from './open-data.js'
 import { test, expect } from '@playwright/test'
 const list = '/algorithms/list/linked-list-insert'
 const sort = '/algorithms/sort/quick-sort-lomuto'
@@ -111,6 +112,7 @@ test('先接后继再归位，重看和中断保持节点与边一致', async ({
 })
 test('错序先脱链再自环，重复值、空表、头尾插与越界保留快照', async ({ page }) => {
   await page.goto(list)
+  await openData(page)
   const mode = page.getByLabel('插入方式')
   await mode.selectOption('wrong-order')
   const slider = page.getByRole('slider').first()
@@ -129,6 +131,7 @@ test('错序先脱链再自环，重复值、空表、头尾插与越界保留�
     ['7,7', 0, ['n2', 'n0', 'n1']],
     ['7,7', 2, ['n0', 'n1', 'n2']],
   ]) {
+    await openData(page)
     await page.getByLabel('初始链表').fill(values)
     await index.fill(String(i))
     await page.getByLabel('新节点值').fill('7')

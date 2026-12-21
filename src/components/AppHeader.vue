@@ -5,7 +5,7 @@ import ActionButton from '@/components/ActionButton.vue'
  * 白底半透明 + 极淡下边线；中间白色胶囊 tab，选中项紫底白字。
  * 左侧 logo 块 + 品牌；右侧只留主题开关（删掉登录、翻译等与学习无关的入口）。
  */
-import { computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { Moon, Sun, PanelLeft, LayoutGrid, NotebookPen, Info, Code2 } from 'lucide-vue-next'
 import { useUiStore } from '@/stores/ui'
@@ -15,6 +15,18 @@ import { bit } from '@/lib/bits'
 
 const route = useRoute()
 const ui = useUiStore()
+const mobileLayout = window.matchMedia('(max-width: 900px)')
+const mobile = ref(mobileLayout.matches)
+function syncLayout() {
+  mobile.value = mobileLayout.matches
+  ui.closeSidebar()
+}
+function toggleSidebar() {
+  if (mobile.value) ui.sidebarOpen = !ui.sidebarOpen
+  else ui.toggleDesktopSidebar()
+}
+onMounted(() => mobileLayout.addEventListener('change', syncLayout))
+onBeforeUnmount(() => mobileLayout.removeEventListener('change', syncLayout))
 
 const isWorkbench = computed(() => route.meta.chrome === 'full')
 const homeTarget = computed(() => (isWorkbench.value ? ui.catalogLocation : { name: 'home' }))
@@ -124,8 +136,8 @@ onBeforeUnmount(() => {
           caption="never"
           id="workbench-sidebar-toggle"
           aria-controls="workbench-course-sidebar"
-          :aria-expanded="ui.sidebarOpen"
-          @click="ui.sidebarOpen = !ui.sidebarOpen"
+          :aria-expanded="mobile ? ui.sidebarOpen : ui.desktopSidebarOpen"
+          @click="toggleSidebar"
         />
 
         <RouterLink :to="homeTarget" class="logo">

@@ -1,3 +1,4 @@
+import { openData } from './open-data.js'
 import { expect, test } from '@playwright/test'
 import { runCode } from '../../src/lib/jstrace/adapt.js'
 import { samples } from '../../src/data/editorSamples.js'
@@ -86,6 +87,7 @@ test('重复值保留身份，Lomuto 用相同数据进入 JS，不自动覆盖�
   await page.goto('/editor')
   await source.fill('let saved = 8')
   await page.goto('/algorithms/sort/quick-sort-lomuto')
+  await openData(page)
   await page.getByLabel('输入演示数据').fill('2,2,2')
   await hit(button(page, '创建'), isMobile)
   await hit(button(page, '暂停'), isMobile)

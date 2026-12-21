@@ -66,7 +66,7 @@ function closeOnMobile(event) {
   <aside
     id="workbench-course-sidebar"
     class="side"
-    :class="{ 'side--open': ui.sidebarOpen }"
+    :class="{ 'side--open': ui.sidebarOpen, 'side--collapsed': !ui.desktopSidebarOpen }"
     @keydown.esc="closeOnMobile"
   >
     <div class="side__top">
@@ -386,6 +386,11 @@ function closeOnMobile(event) {
   color: var(--primary);
 }
 
+@media not all and (max-width: 900px) {
+  .side.side--collapsed {
+    display: none;
+  }
+}
 @media (max-width: 900px) {
   .side {
     position: fixed;

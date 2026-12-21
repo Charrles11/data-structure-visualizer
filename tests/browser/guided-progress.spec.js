@@ -1,3 +1,4 @@
+import { openData } from './open-data.js'
 import { test, expect } from '@playwright/test'
 const list = '/algorithms/list/linked-list-insert'
 const sort = '/algorithms/sort/quick-sort-lomuto'
@@ -14,11 +15,13 @@ test('三课各自续学，首页指向最近操作，已完成可回看', async
   await expect(banner(page)).toContainText('继续学习 BFS')
   const entry = page.locator('[data-lesson="linked-list-insert"]')
   await entry.click()
+  await openData(page)
   await page.getByLabel('初始链表').fill('7,7,9')
   await page.getByLabel('插入下标（从 0 开始）').fill('1')
   await page.getByLabel('新节点值').fill('-3')
   await button(page, '创建').click()
   await next(page)
+  await openData(page)
   await page.getByLabel('初始链表').fill('8')
   await page.goBack()
   await expect(banner(page)).toContainText('继续学习 无头单链表插入')
@@ -26,12 +29,14 @@ test('三课各自续学，首页指向最近操作，已完成可回看', async
   await expect(step(page)).toHaveText('2 / 5')
   await expect(page.getByLabel('初始链表')).toHaveValue('7, 7, 9')
   await expect(page.getByLabel('新节点值')).toHaveValue('-3')
+  await openData(page)
   await page.getByLabel('插入方式').selectOption('wrong-order')
   for (let i = 0; i < 4; i++) await next(page)
   await page.reload()
   await expect(step(page)).toHaveText('5 / 6')
   await expect(page.getByLabel('插入方式')).toHaveValue('wrong-order')
   await page.goto(sort)
+  await openData(page)
   const data = page.getByLabel('输入演示数据')
   await data.fill('4,2,2,-1,2')
   await button(page, '创建').click()
@@ -58,6 +63,7 @@ test('三课各自续学，首页指向最近操作，已完成可回看', async
   await expect(banner(page)).toContainText('回看 Lomuto 快排')
   await entry.click()
   await expect(step(page)).toHaveText('5 / 6')
+  await openData(page)
   await page.getByLabel('插入方式').selectOption('correct')
   await expect(page.getByLabel('新节点值')).toHaveValue('-3')
   await page.goto(bfs)
@@ -149,6 +155,7 @@ test('BFS 设置在小屏可触达，切换横竖屏不丢步骤', async ({ page
 
 test('空链表与零值能恢复，未应用的错误输入不会覆盖存档', async ({ page }) => {
   await page.goto(list)
+  await openData(page)
   const values = page.getByLabel('初始链表')
   const index = page.getByLabel('插入下标（从 0 开始）')
   const value = page.getByLabel('新节点值')

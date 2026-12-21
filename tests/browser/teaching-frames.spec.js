@@ -1,3 +1,4 @@
+import { openData } from './open-data.js'
 import { expect, test } from '@playwright/test'
 
 function lesson(page, mobile) {
@@ -184,6 +185,7 @@ for (const [slug, values] of [
     await expect(page.locator('.cv__link.is-prior')).toHaveCount(values.length - 1)
     await expect(page.locator('.cv__link:not(.is-prior)')).toHaveCount(values.length - 1)
 
+    await openData(page)
     await page.getByLabel('输入演示数据').fill('7')
     await page.getByRole('button', { name: '创建', exact: true }).click()
     await step()
@@ -242,6 +244,7 @@ for (const [path, frame, statement, selector, text, variable] of [
     await page.goto('/algorithms/' + path)
     const { step, tab, code } = lesson(page, isMobile)
     if (path === 'sort/merge-sort') {
+      await openData(page)
       await page.getByLabel('输入演示数据').fill('2,1,2')
       await page.getByRole('button', { name: '创建', exact: true }).click()
     }
@@ -272,6 +275,7 @@ test('P1 left rotation shows the new black root at the rotation statement', asyn
 }) => {
   await page.goto('/algorithms/search/red-black-tree')
   const { step, tab, code } = lesson(page, isMobile)
+  await openData(page)
   await page.getByLabel('输入演示数据').fill('10,20,30')
   await page.getByRole('button', { name: '创建', exact: true }).click()
   for (let i = 1; i < 13; i++) await step()
@@ -331,6 +335,7 @@ for (const [path, frame, checks] of [
     await page.goto('/algorithms/' + path)
     const { step, tab, code } = lesson(page, isMobile)
     if (path === 'search/b-tree') {
+      await openData(page)
       await page.getByLabel('输入演示数据').fill('10,20,30')
       await page.getByRole('button', { name: '创建', exact: true }).click()
     }
@@ -464,6 +469,7 @@ test('结构复核 单个输入只入队一次，顺序队列写满后区分前�
     ['queue-array', '1,2,3,4,5,6,7,8', 10],
   ]) {
     await page.goto('/algorithms/stack/' + slug)
+    await openData(page)
     await page.getByLabel('输入演示数据').fill(data)
     await page.getByRole('button', { name: '创建', exact: true }).click()
     const slider = page.locator('.slider input')
@@ -492,7 +498,7 @@ test('expression evaluation aligns input, reductions and return on both layouts'
   await page.goto('/algorithms/stack/stack-expression')
   const { step, tab, code } = lesson(page, isMobile)
   const values = page.locator('.values')
-  if (isMobile) await page.getByRole('button', { name: /查看变量/ }).tap()
+  await page.getByRole('button', { name: /查看变量/ }).click()
   const value = (label, text) =>
     expect(values.getByRole('button', { name: new RegExp('^' + label) })).toContainText(text)
   const checkCode = async (statement) => {
