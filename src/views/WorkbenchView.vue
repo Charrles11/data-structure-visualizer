@@ -45,12 +45,14 @@ import { teachingChange, motionLessons } from '@/algorithms/teaching-motion'
 import { describeFrameChange } from '@/algorithms/frame-change'
 import { markStarted } from '@/stores/records'
 import { useLessonRecord, useStudyTime } from '@/composables/useStudyTime'
+import { useFramePreview } from '@/composables/useFramePreview'
 import { usePlayerStore } from '@/stores/player'
 import { useUiStore } from '@/stores/ui'
 
 const route = useRoute()
 const router = useRouter()
 const player = usePlayerStore()
+const { previewIndex, displayCursor, displayFrame, previewing } = useFramePreview(player)
 const ui = useUiStore()
 
 const isBfs = computed(() => route.params.category === 'graph' && route.params.slug === 'bfs')
@@ -207,6 +209,29 @@ const rules = {
 }
 const walkCursor = ref(null)
 const walkFeedback = ref('')
+let mistakes = 0
+function walkHint(state) {
+  if (state.traversal === 'level')
+    return '看第 ' + state.level + ' 层，从左往右找第一个未访问的节点。'
+  const parent = state.path.at(-2)
+  if (!parent) return state.traversal === 'pre' ? '先看整棵树的根。' : '回到整棵树的根。'
+  const side = state.nodes.find((n) => n.id === parent).left === state.visitId ? '左' : '右'
+  const node = state.nodes.find((n) => n.id === state.visitId)
+  const tip =
+    node.left == null ? '这是一个叶节点。' : rules[state.traversal] + '，现在轮到子树的根。'
+  return '看 ' + parent + ' 的' + side + '子树。' + tip
+}
+function undoVisit() {
+  const count = player.canvasState.visited.length
+  if (!count) return
+  const previous = player.frames.findIndex(
+    (f) => f.state.visitId != null && f.state.visited.length === count - 1,
+  )
+  walkCursor.value = Math.max(0, previous)
+  player.seek(walkCursor.value)
+  mistakes = 0
+  walkFeedback.value = '重新选择第 ' + count + ' 个节点。'
+}
 function changeTraversal(mode) {
   walkCursor.value = null
   traversal.value = mode
@@ -222,6 +247,7 @@ function toggleWalk() {
   }
   target.value = null
   player.seek(0)
+  mistakes = 0
   walkCursor.value = 0
   walkFeedback.value = '点选第 1 个要输出的节点'
 }
@@ -233,11 +259,17 @@ function tryVisit(id) {
   const next = player.frames.findIndex((f, i) => i > player.cursor && f.state.visitId != null)
   if (next < 0) return
   if (player.frames[next].state.visitId !== id) {
+    mistakes++
+    if (mistakes >= 2) {
+      walkFeedback.value = '提示 · ' + walkHint(player.frames[next].state)
+      return
+    }
     walkFeedback.value = player.canvasState.visited.includes(id)
       ? id + ' 已经输出过了，再试一次。'
       : '还没轮到 ' + id + '，按顺序再试一次。'
     return
   }
+  mistakes = 0
   const last = !player.frames.slice(next + 1).some((f) => f.state.visitId != null)
   walkCursor.value = last ? player.total - 1 : next
   player.seek(walkCursor.value)
@@ -261,7 +293,8 @@ const nextQuiz = computed(() =>
   trackQuizzes.find(({ slug }) => slug !== trackPractice.value?.question.slug),
 )
 
-const kind = computed(() => player.canvasState?.kind || 'array')
+const displayState = computed(() => displayFrame.value?.state)
+const kind = computed(() => displayState.value?.kind || 'array')
 
 const target = shallowRef(null)
 const completedFrames = shallowRef(null)
@@ -352,7 +385,7 @@ const selection = computed(() => {
   const item = target.value
   if (!item) return null
   if (!item.array) return item.id
-  return player.canvasState?.elementIds?.indexOf(item.id) ?? item.index
+  return displayState.value?.elementIds?.indexOf(item.id) ?? item.index
 })
 function inspectObject(id, trigger) {
   const s = player.canvasState
@@ -393,7 +426,8 @@ async function closeObjectHistory() {
   let trigger = item.trigger
   if (item.array) {
     const index = item.id == null ? item.index : player.canvasState?.elementIds?.indexOf(item.id)
-    trigger = canvasSurface.value?.querySelector(`[data-array-index="${index}"]`)
+    const attr = trigger?.hasAttribute('data-heap-index') ? 'data-heap-index' : 'data-array-index'
+    trigger = canvasSurface.value?.querySelector(`[${attr}="${index}"]`)
   }
   if (trigger?.isConnected && trigger.getClientRects().length) {
     trigger.focus()
@@ -696,10 +730,10 @@ const reducedMotion = computed(() => systemReducedMotion.value || ui.reduceMotio
 const visibleCanvas = computed(() => !isBfs.value && (!narrow.value || pane.value === 'canvas'))
 const visibleCode = computed(() => !zoomed.value && (!narrow.value || pane.value === 'code'))
 const change = computed(() => {
-  const before = player.frames[player.cursor - 1]?.state
+  const before = player.frames[displayCursor.value - 1]?.state
   return (
-    teachingChange(player.algoKey, before, player.canvasState) ??
-    describeFrameChange(before, player.canvasState)
+    teachingChange(player.algoKey, before, displayState.value) ??
+    describeFrameChange(before, displayState.value)
   )
 })
 const showReplay = computed(
@@ -709,26 +743,43 @@ const showReplay = computed(
     kind.value === 'linked' ||
     !!player.canvasState?.elementIds,
 )
+// Only a deliberate step back retraces a move. Seeking and previews stay static.
+const reverseRequest = shallowRef(null)
+player.$onAction(({ name }) => {
+  if (name === 'setSpeed' || name === 'tick') return
+  reverseRequest.value = null
+  if (name !== 'stepBack' || !player.canvasState?.elementIds || player.atStart) return
+  const reverse = describeFrameChange(player.canvasState, player.frames[player.cursor - 1].state)
+  if (reverse?.moves) reverseRequest.value = { reverse }
+})
 const motion = shallowRef(null)
 let lastRequestAt = -Infinity
 let motionEndsAt = 0
 
 watch(
-  [() => player.motionRequest, visibleCanvas, reducedMotion],
+  [() => reverseRequest.value ?? player.motionRequest, visibleCanvas, reducedMotion, previewing],
   ([request, visible, reduced], [previous]) => {
     const now = performance.now()
     const skipMotion = now < motionEndsAt || now - lastRequestAt < 180
     motion.value = null
     motionEndsAt = 0
-    if (!request || request === previous) return
+    if (previewing.value || !request || request === previous) return
     lastRequestAt = now
-    if (!visible || reduced || !change.value || (skipMotion && !request.replay)) return
+    const transition = request.reverse ?? change.value
+    if (!visible || reduced || !transition || (skipMotion && !request.replay)) return
     const duration =
-      (player.canvasState?.rotation ? 610 : motionLessons.has(player.algoKey) ? 480 : 340) /
-      player.speed
+      (player.canvasState?.rotation
+        ? 610
+        : transition.moves
+          ? 560
+          : motionLessons.has(player.algoKey)
+            ? 480
+            : 340) / player.speed
     motionEndsAt = now + duration
     motion.value = {
       duration,
+      reverse: !!request.reverse,
+      moves: transition.moves,
       stagedId:
         player.algoKey === 'linked-list-insert'
           ? player.frames[player.cursor - 1]?.state.newId
@@ -913,18 +964,30 @@ onBeforeUnmount(() => {
               <button type="button" :aria-pressed="walkCursor !== null" @click="toggleWalk">
                 {{ walkCursor === null ? '自己走一遍' : '退出练习' }}
               </button>
-              <span>{{ rules[traversal] }}</span>
+              <button
+                v-if="walkCursor !== null && player.canvasState.visited.length"
+                type="button"
+                @click="undoVisit"
+              >
+                撤回一步
+              </button>
+              <span v-else>{{ rules[traversal] }}</span>
               <strong v-if="walkCursor !== null" role="status">{{ walkFeedback }}</strong>
             </div>
             <div
               class="wb__canvas"
               :class="[
                 `is-${palette}`,
-                { 'is-reduced': reducedMotion, 'wb__canvas--sort': kind === 'array' },
+                {
+                  'is-reduced': reducedMotion,
+                  'wb__canvas--sort': kind === 'array',
+                  'wb__canvas--heap': player.algoKey === 'heap-sort',
+                },
               ]"
             >
               <div ref="canvasSurface" class="wb__canvas-inner">
                 <VisualCanvas
+                  :previewing="previewing"
                   zoomable
                   :key="player.algoKey"
                   :interactive="choosing || !practicing"
@@ -938,7 +1001,7 @@ onBeforeUnmount(() => {
                   "
                   @inspect="player.pause()"
                   :kind="kind"
-                  :state="player.canvasState"
+                  :state="displayState"
                   :empty="!supported"
                   :change="change"
                   :motion="motion"
@@ -956,6 +1019,7 @@ onBeforeUnmount(() => {
             </div>
 
             <ObjectHistory
+              :cursor="displayCursor"
               v-if="target && !practicing"
               :target="target"
               @close="closeObjectHistory"
@@ -963,9 +1027,10 @@ onBeforeUnmount(() => {
               @edit="editValues"
             />
             <FrameVariables
+              :cursor="displayCursor"
               v-if="supported && (!practicing || !choosing)"
               :narrow="narrow"
-              :reduced="reducedMotion"
+              :reduced="reducedMotion || previewing"
             />
             <div v-if="choosing" class="wb__prompt" role="status">
               <template v-if="kind === 'linked'">
@@ -977,30 +1042,29 @@ onBeforeUnmount(() => {
               <template v-else>点柱子或下标选定基准位置，提交前可改选。</template>
             </div>
             <div
-              v-if="supported && player.description"
+              v-if="supported && displayFrame?.desc"
               ref="stepDetail"
               class="wb__step"
               tabindex="-1"
-              :aria-live="player.playing ? 'off' : 'polite'"
+              :aria-live="player.playing || previewing ? 'off' : 'polite'"
             >
               <p class="wb__desc">
-                <span class="wb__desc-idx">{{ player.cursor + 1 }}</span>
+                <span class="wb__desc-idx">{{ displayCursor + 1 }}</span>
                 <StepReason
                   v-if="
                     algo?.learningMode === 'guided' &&
                     !trackPractice &&
                     !(player.algoKey === 'linked-list-insert' && linkedSetup.mode === 'wrong-order')
                   "
-                  :text="player.description"
-                  :action="player.frame.action?.kind"
-                  :frame="player.frame"
+                  :text="displayFrame.desc"
+                  :action="displayFrame.action?.kind"
+                  :frame="displayFrame"
+                  :committed-frame="player.frame"
                 />
-                <template v-else>{{ player.description }}</template>
-                <template v-if="player.canvasState?.tied">
+                <template v-else>{{ displayFrame.desc }}</template>
+                <template v-if="displayState?.tied">
                   <button
-                    v-for="v in player.canvasState.tied.filter(
-                      (v) => v !== player.canvasState.current,
-                    )"
+                    v-for="v in displayState.tied.filter((v) => v !== displayState.current)"
                     :key="v"
                     type="button"
                     class="wb__example"
@@ -1011,14 +1075,15 @@ onBeforeUnmount(() => {
                 </template>
               </p>
               <p v-if="change?.text" class="wb__diff">
-                <span v-if="player.motionRequest?.replay">重看本步 · </span>{{ change.text
+                <span v-if="!previewing && player.motionRequest?.replay">重看本步 · </span
+                >{{ change.text
                 }}<span v-if="change.links?.some((link) => link.from != null)">
                   · 虚线为原连接</span
                 >
               </p>
             </div>
             <LessonSummary
-              v-if="summary"
+              v-if="summary && !previewing"
               :slug="player.algoKey"
               :result="summary"
               :can-predict="!!lessonPrediction"
@@ -1048,7 +1113,7 @@ onBeforeUnmount(() => {
 
           <CodePanel
             ref="listing"
-            :cursor="player.cursor"
+            :cursor="displayCursor"
             :frames="player.frames"
             @visit="visitLine"
             @inspect="player.pause()"
@@ -1057,7 +1122,7 @@ onBeforeUnmount(() => {
             :visible="visibleCode"
             :lesson="String(route.params.slug)"
             :lines="player.codeLines"
-            :current-line="supported ? player.currentLine : -1"
+            :current-line="supported ? (displayFrame?.line ?? -1) : -1"
           >
             <button v-if="editorExample" type="button" class="wb__example" @click="openExample">
               用当前数据试 JS
@@ -1085,6 +1150,9 @@ onBeforeUnmount(() => {
         />
       </div>
       <PlayerControls
+        @preview="previewIndex = $event"
+        @commit="previewIndex = null"
+        @cancel="previewIndex = null"
         v-if="supported && player.total"
         docked
         :show-replay="showReplay"
@@ -1773,6 +1841,15 @@ onBeforeUnmount(() => {
   }
   .wb__pane--guided .wb__diff {
     padding-block: 2px;
+  }
+}
+.wb__canvas.wb__canvas--heap {
+  min-height: 312px;
+}
+@media (max-width: 900px) {
+  .wb__canvas.wb__canvas--heap {
+    height: clamp(232px, 39dvh, 365px);
+    min-height: 232px;
   }
 }
 </style>

@@ -81,8 +81,7 @@ const limit = computed(() =>
 const reducedMotion = computed(() => props.reducedMotion)
 const {
   cursor,
-  step,
-  previous,
+  step: committedStep,
   last,
   reach,
   playing,
@@ -97,6 +96,17 @@ const {
   restore,
   onCommit,
 } = useStepPlayback(steps, bfsPacing, reducedMotion, { limit })
+const previewIndex = ref<number | null>(null)
+const displayCursor = computed(() => previewIndex.value ?? cursor.value)
+const step = computed(() => steps.value[displayCursor.value])
+const previous = computed(() => steps.value[Math.max(0, displayCursor.value - 1)])
+watch([cursor, steps, limit], () => {
+  previewIndex.value = null
+})
+function commitJump(index: number) {
+  previewIndex.value = null
+  jump(index)
+}
 const answerStore = useAnswerStore()
 const attemptId = ref('')
 const attemptSeconds = useStudyTime(() => attemptId.value)
@@ -157,7 +167,7 @@ const summary = computed(() => {
     fromPractice.value
   )
     return null
-  const { distance, processed } = step.value.snapshot
+  const { distance, processed } = committedStep.value.snapshot
   const missing = input.value.nodes.length - distance.size
   return {
     outcome:
@@ -777,8 +787,8 @@ onUnmounted(() => {
           :input="input"
           :step="step"
           :diamond="presetId === 'diamond'"
-          :motion="motion"
-          :reduced-motion="reducedMotion"
+          :motion="previewIndex === null ? motion : null"
+          :reduced-motion="reducedMotion || previewIndex !== null"
           :visible="showQueue && pane !== 'state'"
         >
           <template #queue-label>
@@ -788,12 +798,13 @@ onUnmounted(() => {
           <p
             v-if="isNarrow && showQueue"
             class="graph-reason"
-            :aria-live="playing ? 'off' : 'polite'"
+            :aria-live="playing || previewIndex !== null ? 'off' : 'polite'"
           >
             <span v-if="replaying">重看本步 · </span
             ><StepReason
               v-if="!practicing"
               :frame="step"
+              :committed-frame="committedStep"
               :text="step.explanation"
               :action="step.action.kind"
             /><template v-else>{{ step.explanation }}</template>
@@ -808,7 +819,7 @@ onUnmounted(() => {
               为什么跳过 {{ skipped }}？查看首次入队
             </button>
             <LessonSummary
-              v-else-if="summary && showQueue"
+              v-else-if="summary && previewIndex === null && showQueue"
               slug="bfs"
               :result="summary"
               :can-predict="!!question"
@@ -828,7 +839,7 @@ onUnmounted(() => {
               :input="input"
               :steps="steps"
               :origin="trail.step"
-              :cursor="cursor"
+              :cursor="displayCursor"
               :origin-order="trail.input.order"
               @visit="visit"
               @close="endTrail()"
@@ -844,7 +855,7 @@ onUnmounted(() => {
             <button type="button" @click="showTrail">返回节点经历</button>
           </div>
           <p class="eyebrow">本步变化</p>
-          <div :aria-live="playing ? 'off' : 'polite'" aria-atomic="true">
+          <div :aria-live="playing || previewIndex !== null ? 'off' : 'polite'" aria-atomic="true">
             <h2 id="step-title" ref="stepHeading" tabindex="-1" aria-describedby="step-explanation">
               {{ actionLabel }}
             </h2>
@@ -862,6 +873,7 @@ onUnmounted(() => {
               <StepReason
                 v-if="!practicing"
                 :frame="step"
+                :committed-frame="committedStep"
                 :text="step.explanation"
                 :action="step.action.kind"
               /><template v-else>{{ step.explanation }}</template>
@@ -908,7 +920,7 @@ onUnmounted(() => {
             <li v-for="mark in milestones" :key="mark.index">
               <button
                 type="button"
-                :aria-current="cursor === mark.index ? 'step' : undefined"
+                :aria-current="displayCursor === mark.index ? 'step' : undefined"
                 @click="jumpFromList(mark.index)"
               >
                 <span class="mono">{{ mark.index }}</span> {{ mark.label }}
@@ -956,7 +968,9 @@ onUnmounted(() => {
       :marks="marks"
       :milestones="milestones"
       v-model:speed="speed"
-      @jump="jump"
+      @preview="previewIndex = $event"
+      @cancel="previewIndex = null"
+      @jump="commitJump"
       @pause="stop"
       @move="move"
       @toggle="toggle"

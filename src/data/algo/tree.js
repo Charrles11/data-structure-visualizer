@@ -73,6 +73,8 @@ export function binaryTraversal(mode = 'in') {
         visited: [...visited],
         path: [...path],
         traversal: mode,
+        queue: [...queue],
+        level: mode === 'level' && id != null ? Math.floor(Math.log2(id)) + 1 : null,
         note: name + ' · ' + seq,
         ...extra,
       }),
@@ -85,7 +87,13 @@ export function binaryTraversal(mode = 'in') {
   add(5, name + '遍历：' + rule + '。进入节点与输出节点是两件事，只有 visit 才写入序列。', null)
   function visit(id, line) {
     visited.push(id)
-    add(line, '访问 ' + id + '，写入序列的第 ' + visited.length + ' 位。' + rule + '。', id, {
+    const reason = {
+      pre: '先访问根，再遍历左右子树。',
+      in: '左子树已处理，现在访问根，再进入右子树。',
+      post: '左右子树都已处理，现在访问根并返回。',
+      level: '访问刚出队的节点，再按左右顺序让孩子入队。',
+    }
+    add(line, '访问 ' + id + '，写入序列的第 ' + visited.length + ' 位。' + reason[mode], id, {
       visitId: id,
     })
   }
@@ -108,7 +116,12 @@ export function binaryTraversal(mode = 'in') {
     })
     path.pop()
     if (path.length)
-      add(code.length - 2, '节点 ' + id + ' 的子树已处理，返回 ' + path.at(-1) + '。', path.at(-1))
+      add(
+        code.length - 2,
+        '节点 ' + id + ' 的子树已处理，返回 ' + path.at(-1) + '。',
+        path.at(-1),
+        { returned: id },
+      )
   }
   if (ops.length) walk(1)
   else {
@@ -501,13 +514,15 @@ function buildAvl(vals) {
     const hint = []
     const walk = (n) => {
       if (!n) return
+      const balance = height(n.left) - height(n.right)
       nodes.push({
         id: n.id,
         val: String(n.val),
         left: n.left?.id ?? null,
         right: n.right?.id ?? null,
+        balance,
       })
-      hint.push({ id: n.id, text: `BF=${height(n.left) - height(n.right)}` })
+      hint.push({ id: n.id, text: `BF=${balance}` })
       walk(n.left)
       walk(n.right)
     }
@@ -577,10 +592,15 @@ function buildAvl(vals) {
     const child = leftHeavy ? T.left : T.right
     const kind = leftHeavy ? (BF(child) >= 0 ? 'LL' : 'LR') : BF(child) <= 0 ? 'RR' : 'RL'
     const double = kind[0] !== kind[1]
+    const pivotId = double ? (leftHeavy ? child.right : child.left).id : child.id
+    const adjustment = { kind, pivotId, steps: double ? 2 : 1 }
     r.add(
       8,
       `${T.val} 的 BF = ${bf}，绝对值超过 1。${leftHeavy ? '左' : '右'}孩子 ${child.val} 的 BF = ${BF(child)}，判定为 ${kind} 型失衡，需${double ? '先转孩子，再转失衡节点' : '单旋'}。`,
-      collect({ active: T.id, note: `${kind} 型失衡，${T.val} 的 BF = ${bf}` }),
+      {
+        ...collect({ active: T.id, note: `${kind} 型失衡 · ${T.val} 的 BF = ${bf}` }),
+        adjustment,
+      },
       vv([
         { k: '类型', v: kind },
         { k: '旋转次数', v: double ? '2' : '1' },
@@ -597,7 +617,8 @@ function buildAvl(vals) {
         `${kind} 型第一步，先对${leftHeavy ? '左' : '右'}孩子 ${child.val} ${move}，${pivot.val} 接替它成为 ${T.val} 的${leftHeavy ? '左' : '右'}孩子。`,
         {
           ...collect({ active: pivot.id, note: `${kind} 第一步，${child.val} ${move}` }),
-          rotation: { from: child.id, to: pivot.id, direction: move },
+          adjustment,
+          rotation: { step: 1, from: child.id, to: pivot.id, direction: move },
         },
         vv([{ k: '步骤', v: '1 / 2' }]),
       )
@@ -612,7 +633,8 @@ function buildAvl(vals) {
       `${kind} 型${double ? '第二步' : '单旋'}，对 ${T.val} ${direction}。${next.val} 成为该子树的新根，${T.val} 成为它的${leftHeavy ? '右' : '左'}孩子。`,
       {
         ...collect({ active: next.id, note: `${kind} ${direction}完成，子树根为 ${next.val}` }),
-        rotation: { from: T.id, to: next.id, direction },
+        adjustment,
+        rotation: { step: adjustment.steps, from: T.id, to: next.id, direction },
       },
       vv([{ k: '子树新根', v: String(next.val) }]),
     )

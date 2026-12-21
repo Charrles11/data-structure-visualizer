@@ -13,6 +13,7 @@
  *   ghost      : [i]         幽灵值（枢轴暂存，不占位）
  *   note       : 画布顶部一句提示
  */
+import HeapTree from './HeapTree.vue'
 import { useTeachingMotion } from '@/composables/useTeachingMotion'
 import { computed, ref, watch } from 'vue'
 import { arrayMagnitude } from '@/data/algo/_util.js'
@@ -29,12 +30,14 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['inspect', 'select'])
-function pick(index) {
+function pick(index, trigger) {
+  if (heap.value && props.state.elementIds[index] == null) return
   emit('inspect')
-  emit('select', index)
+  emit('select', index, trigger)
 }
 
 const VB_H = 540
+const heap = computed(() => props.state?.heapSize != null)
 const readable = computed(
   () =>
     props.mobile &&
@@ -43,28 +46,33 @@ const readable = computed(
     !props.prediction,
 )
 const bounds = computed(() => {
+  if (heap.value) return `0 -460 ${VB_W.value} 930`
   if (!readable.value) return '0 0 ' + VB_W.value + ' ' + VB_H
   const width = layout.value.slot * layout.value.n + 30
-  return (
-    (VB_W.value - width) / 2 +
-    ' ' +
-    (bars.value ? '200 ' : '135 ') +
-    width +
-    ' ' +
-    (bars.value ? 350 : 310)
-  )
+  const y = bars.value ? 130 : 96
+  const height = bars.value ? 550 - y : 445 - y
+  return `${(VB_W.value - width) / 2} ${y} ${width} ${height}`
 })
 
 const arr = computed(() => (props.state?.arr ? props.state.arr : []))
 // 按整组数值的最大字符数留出槽宽，不让大整数相互覆盖。
-const digits = computed(() => Math.max(1, ...arr.value.map((value) => String(value ?? '').length)))
+const digits = computed(
+  () =>
+    props.state?.heapDigits ?? Math.max(1, ...arr.value.map((value) => String(value ?? '').length)),
+)
 const wide = computed(() => digits.value > 3 || arr.value.length > 6)
 const VB_W = computed(() =>
-  Math.max(1000, 90 + arr.value.length * Math.max(116, digits.value * 25 + 28)),
+  Math.max(
+    1000,
+    90 +
+      (heap.value ? Math.max(4, arr.value.length) : arr.value.length) *
+        Math.max(116, digits.value * 25 + 28),
+  ),
 )
 const repeated = computed(() => {
   const seen = new Set(),
     duplicates = new Set()
+  if (props.state?.held) seen.add(props.state.held.value)
   arr.value.forEach((v, i) => {
     if (props.state?.elementIds?.[i] == null) return
     if (seen.has(v)) duplicates.add(v)
@@ -172,44 +180,83 @@ function barHeight(cell) {
   return Math.max(
     2,
     (Math.abs(Number(cell.v) || 0) / maxVal.value) *
-      (readable.value ? (repeated.value.size ? 110 : 146) : 260),
+      (heap.value ? 165 : readable.value ? (repeated.value.size ? 110 : 146) : 260),
   )
 }
 
-watch(
-  () => props.motion,
-  (motion, _previous, onCleanup) => {
-    if (!motion || !itemLayer.value) return
-    const moves = props.change?.moves ?? []
-    const elements = new Map(
-      [...itemLayer.value.querySelectorAll('[data-sort-item]')].map((element) => [
-        element.dataset.sortItem,
-        element,
-      ]),
-    )
-    const animations = []
-
-    for (const move of moves) {
-      const node = elements.get(String(move.id))
-      if (!node?.animate) continue
-      const offset = (move.from - move.to) * layout.value.slot
-      const height = Math.min(66, 30 + Math.abs(offset) * 0.08)
-      const lift = offset < 0 ? -height : height * 0.55
-      animations.push(
-        node.animate(
-          [
-            { transform: `translateX(${offset}px)` },
-            { transform: `translate(${offset * 0.8}px, ${lift * 0.7}px)`, offset: 0.25 },
-            { transform: `translate(${offset / 2}px, ${lift}px)`, offset: 0.5 },
-            { transform: `translate(${offset * 0.2}px, ${lift * 0.7}px)`, offset: 0.75 },
-            { transform: 'translate(0)' },
-          ],
-          { duration: motion.duration, easing: 'ease-in-out' },
-        ),
-      )
+// 先分开再横移。回退时按同一身份走原路，两个柱子采用相同比例，避免大小关系颠倒。
+function planMoves(elements, moves, reverse) {
+  const top = heap.value ? 135 : readable.value ? (bars.value ? 134 : 100) : 78
+  const lane = ((bars.value ? 396 : 370) - top) / 2
+  let scale = 1
+  const plans = []
+  for (const move of moves) {
+    const node = elements.get(String(move.id))
+    if (!node?.animate) continue
+    const dx = (move.from - move.to) * layout.value.slot
+    const upper = reverse ? dx > 0 : dx < 0
+    const box = node.getBBox()
+    const bar = node.querySelector('.cv__bar')
+    const height = bar?.getBBox().height ?? 0
+    if (height) {
+      const labels = box.height - height
+      scale = Math.min(scale, Math.max(2, lane - labels - 10) / height)
     }
+    plans.push({ node, bar, box, height, dx, center: top + lane * (upper ? 0.5 : 1.5) })
+  }
+  return { plans, scale }
+}
 
-    onCleanup(() => animations.forEach((animation) => animation.cancel()))
+function animateMove({ node, bar, box, height, dx, center }, scale, motion, animations) {
+  const options = { duration: motion.duration, easing: 'ease-in-out' }
+  if (bar && scale < 1) {
+    const compact = `scaleY(${scale})`
+    animations.push(
+      bar.animate(
+        [
+          { transform: 'scaleY(1)' },
+          { transform: compact, offset: 0.22 },
+          { transform: compact, offset: 0.78 },
+          { transform: 'scaleY(1)' },
+        ],
+        options,
+      ),
+    )
+  }
+  const dy = center - (box.y + (box.height - height * (1 - scale)) / 2)
+  const animation = node.animate(
+    [
+      { transform: `translate(${dx}px, 0px)` },
+      { transform: `translate(${dx}px, ${dy}px)`, offset: 0.22 },
+      { transform: `translate(0px, ${dy}px)`, offset: 0.78 },
+      { transform: 'translate(0px, 0px)' },
+    ],
+    options,
+  )
+  animations.push(animation)
+  node.setAttribute('data-travelling', '')
+  animation.onfinish = () => node.removeAttribute('data-travelling')
+}
+
+watch(
+  [() => props.motion, () => props.state],
+  ([motion], [previous], onCleanup) => {
+    const moves = motion?.moves ?? props.change?.moves
+    const layer = itemLayer.value
+    if (!motion || motion === previous || !layer || !moves?.length) return
+    const elements = new Map(
+      [...layer.querySelectorAll('[data-sort-item]')].map((el) => [el.dataset.sortItem, el]),
+    )
+    const { plans, scale } = planMoves(elements, moves, motion.reverse)
+    const animations = []
+    for (const plan of plans) animateMove(plan, scale, motion, animations)
+    onCleanup(() => {
+      for (const animation of animations) {
+        animation.onfinish = null
+        animation.effect.target.removeAttribute('data-travelling')
+        animation.cancel()
+      }
+    })
   },
   { flush: 'post' },
 )
@@ -230,19 +277,21 @@ const frame = computed(() => {
   <svg
     v-if="arr.length"
     class="cv"
-    :class="{ readable, search, 'cv--wide': wide, 'cv--long-value': digits > 3 }"
+    :class="{ readable, search, 'cv--heap': heap, 'cv--wide': wide, 'cv--long-value': digits > 3 }"
     :style="
-      readable
-        ? { minWidth: (layout.n * layout.slot + 30) * 0.3 + 'px' }
-        : wide && !(search && mobile)
-          ? { minWidth: VB_W * 0.34 + 'px', minHeight: '184px' }
-          : null
+      heap
+        ? { minWidth: VB_W * (mobile ? 0.25 : 0.34) + 'px', minHeight: mobile ? '226px' : '304px' }
+        : readable
+          ? { minWidth: (layout.n * layout.slot + 30) * 0.3 + 'px' }
+          : wide && !(search && mobile)
+            ? { minWidth: VB_W * 0.34 + 'px', minHeight: '184px' }
+            : null
     "
     :viewBox="bounds"
     preserveAspectRatio="xMidYMid meet"
   >
     <!-- 提示 -->
-    <text v-if="state?.note" :x="VB_W / 2" y="46" class="cv__note">{{ state.note }}</text>
+    <text v-if="state?.note && !heap" :x="VB_W / 2" y="46" class="cv__note">{{ state.note }}</text>
 
     <g v-if="search" pointer-events="none">
       <rect
@@ -283,7 +332,7 @@ const frame = computed(() => {
         <text
           v-if="origin(c)"
           :x="c.cx"
-          :y="c.baseY - barHeight(c) - (readable || wide || prediction ? 54 : 32)"
+          :y="c.baseY - barHeight(c) - (heap || readable || wide || prediction || mobile ? 54 : 32)"
           class="cv__origin"
         >
           {{ origin(c) }}
@@ -366,6 +415,9 @@ const frame = computed(() => {
             'is-moved': c.moving,
           }"
         />
+        <text v-if="origin(c)" :x="c.cx" :y="c.baseY - c.boxH / 2 - 12" class="cv__origin">
+          {{ origin(c) }}
+        </text>
         <text v-if="!c.blank" :x="c.cx" :y="c.baseY + 8" class="cv__val">
           {{ c.v }}
         </text>
@@ -422,23 +474,38 @@ const frame = computed(() => {
     </g>
 
     <!-- 幽灵值（枢轴暂存等） -->
-    <g v-if="state?.ghostText">
+    <g v-if="state?.ghostText && !heap">
       <rect x="60" y="80" width="150" height="34" rx="4" class="cv__ghostBox" />
+      <text v-if="state.held && repeated.has(state.held.value)" x="251" y="103" class="cv__origin">
+        原{{ state.held.id }}
+      </text>
       <text x="135" y="102" class="cv__ghostText">{{ state.ghostText }}</text>
     </g>
+    <HeapTree
+      v-if="heap"
+      :state="state"
+      :cells="cells"
+      :width="VB_W"
+      :motion="motion"
+      :selection="selection"
+      @pick="pick"
+    />
     <g v-if="interactive" class="slots">
       <g
         v-for="c in cells"
         :key="c.i"
         :data-array-index="c.i"
+        :aria-disabled="(heap && c.blank) || undefined"
         role="button"
         tabindex="0"
         :aria-label="
-          (prediction ? '预测基准归位到下标 ' : '查看数组下标 ') +
-          c.i +
-          '，值 ' +
-          c.v +
-          (origin(c) ? '，原下标 ' + origin(c).slice(1) : '')
+          heap && c.blank
+            ? '数组下标 ' + c.i + '，空位'
+            : (prediction ? '预测基准归位到下标 ' : '查看数组下标 ') +
+              c.i +
+              '，值 ' +
+              c.v +
+              (origin(c) ? '，原下标 ' + origin(c).slice(1) : '')
         "
         :aria-pressed="selection === c.i"
         @click="pick(c.i)"
@@ -447,9 +514,9 @@ const frame = computed(() => {
       >
         <rect
           :x="c.x - 4"
-          :y="bars ? (readable ? 205 : 94) : c.baseY - c.boxH / 2 - 8"
+          :y="heap ? 135 : bars ? (readable ? 205 : 94) : c.baseY - c.boxH / 2 - 8"
           :width="c.boxW + 8"
-          :height="bars ? (readable ? 232 : 332) : c.boxH + 40"
+          :height="heap ? 315 : bars ? (readable ? 232 : 332) : c.boxH + 40"
           rx="10"
           class="slot-hit"
         />
@@ -493,6 +560,11 @@ const frame = computed(() => {
 
 .is-excluded {
   opacity: 0.45;
+}
+
+/* 远距离交叉时透出后方移动的元素，静止项仍留在各自槽位。 */
+g:has(> [data-travelling]) > [data-sort-item]:not([data-travelling]) {
+  opacity: 0.32;
 }
 
 .cv__cell {
@@ -554,6 +626,8 @@ const frame = computed(() => {
 }
 
 .cv__bar {
+  transform-box: fill-box;
+  transform-origin: center top;
   fill: var(--cv-bar);
   transition: fill 0.22s ease;
 }
@@ -689,6 +763,7 @@ const frame = computed(() => {
   transform: translateY(9px);
 }
 @media (max-width: 900px) {
+  .cv:has([data-sort-item]) .cv__barnum,
   .cv--wide .cv__barnum,
   .cv--wide .cv__val {
     font-size: 36px;
@@ -722,5 +797,24 @@ const frame = computed(() => {
 }
 .cv.readable .cv__ptrArrow {
   display: none;
+}
+.cv.cv--heap .cv__barnum {
+  font-size: 36px;
+  font-weight: 650;
+}
+.cv.cv--heap .cv__idx {
+  font-size: 30px;
+  transform: translateY(17px);
+  fill: var(--cv-ink-82);
+}
+.cv.cv--heap .cv__origin {
+  font-size: 24px;
+}
+.cv.cv--heap .cv__bar-slot {
+  stroke: var(--cv-amber);
+  stroke-width: 3;
+}
+.cv.cv--heap .cv__bar.is-on:not(.is-done) {
+  fill: var(--cv-amber);
 }
 </style>

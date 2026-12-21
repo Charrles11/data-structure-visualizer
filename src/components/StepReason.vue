@@ -2,12 +2,12 @@
 import { computed, ref, useId, watch } from 'vue'
 import { useUiStore } from '@/stores/ui'
 
-const props = defineProps({ text: String, action: String, frame: Object })
+const props = defineProps({ text: String, action: String, frame: Object, committedFrame: Object })
 const ui = useUiStore()
 const id = useId()
 const local = ref(null)
 const open = computed(() => local.value ?? ui.detailedSteps)
-watch([() => props.frame, () => ui.detailedSteps], () => {
+watch([() => props.committedFrame ?? props.frame, () => ui.detailedSteps], () => {
   local.value = null
 })
 

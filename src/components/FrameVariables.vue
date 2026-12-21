@@ -2,9 +2,13 @@
 import { computed, ref, watch } from 'vue'
 import { usePlayerStore } from '@/stores/player'
 import { variableChanges, lastChange } from '@/workbench/inspection'
-const props = defineProps({ narrow: Boolean, reduced: Boolean })
+const props = defineProps({
+  cursor: { type: Number, required: true },
+  narrow: Boolean,
+  reduced: Boolean,
+})
 const player = usePlayerStore()
-const list = computed(() => variableChanges(player.frames, player.cursor))
+const list = computed(() => variableChanges(player.frames, props.cursor))
 const key = ref('')
 const expanded = ref(false)
 // 归约与返回值只出现一帧，优先于常驻栈内容。
@@ -20,9 +24,7 @@ const preview = computed(() => highlights.value.map((v) => v.k + '=' + v.v).join
 const root = ref(null)
 const hasMore = ref(false)
 const atBottom = ref(false)
-const change = computed(() =>
-  key.value ? lastChange(player.frames, player.cursor, key.value) : -1,
-)
+const change = computed(() => (key.value ? lastChange(player.frames, props.cursor, key.value) : -1))
 watch(
   () => player.frames,
   () => {
@@ -64,7 +66,7 @@ function scrollMore() {
   el.scrollTo({ top: nextTop, behavior: props.reduced ? 'auto' : 'smooth' })
   onScroll()
 }
-watch([list, expanded, key, () => props.narrow, () => player.cursor], syncSpace, {
+watch([list, expanded, key, () => props.narrow, () => props.cursor], syncSpace, {
   flush: 'post',
 })
 watch(
@@ -120,7 +122,7 @@ watch(
         @click="inspect(v.k)"
       >
         {{ v.k }}
-        <span :key="player.cursor" :class="{ delta: v.changed }"
+        <span :key="props.cursor" :class="{ delta: v.changed }"
           ><template v-if="v.changed">{{ v.before }} → </template>{{ v.v }}</span
         >
       </button>
