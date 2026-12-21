@@ -1,29 +1,128 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import CourseThumbnail from '@/components/CourseThumbnail.vue'
+import { SlidersHorizontal } from 'lucide-vue-next'
+import { useRecordsStore, isLessonStorageKey } from '@/stores/records'
+import { useAnswerStore, isAnswerStorageKey } from '@/practice/answerRecords'
+import { summarizeAnswers, answerLocation } from '@/practice/quizSummary'
+import { appStorage } from '../lib/appStorage.js'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { RouterLink, onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { ArrowRight, ChevronRight, Search, X } from 'lucide-vue-next'
 import { algorithmModeLabel, allAlgorithms, categories, matchesAlgorithm } from '@/data/algorithms'
 import { catIcon } from '@/lib/catIcons'
 import { workbenchLocation } from '@/router/locations'
-import { BFS_COURSE_ID, progressCourses, readContinueLearning } from '@/progress/learningProgress'
+import {
+  BFS_COURSE_ID,
+  PROGRESS_KEY,
+  progressCourses,
+  readContinueLearning,
+} from '@/progress/learningProgress'
+import { guided as featured, finishedSlugs, nextGuided } from '@/progress/guided'
+import { trackSummaries } from '@/progress/trackProgress'
 import { useUiStore } from '@/stores/ui'
 
 const route = useRoute()
 const router = useRouter()
 const ui = useUiStore()
-const lastLearning = readContinueLearning()
-const learningTarget = lastLearning?.to ?? progressCourses[BFS_COURSE_ID].to
+function readSummaries() {
+  const bfs = readContinueLearning(appStorage)
+  const summaries = trackSummaries()
+  if (bfs) summaries.push({ ...bfs, slug: 'bfs', title: 'BFS' })
+  return summaries.sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
+}
+const summaries = shallowRef(readSummaries())
+const bySlug = computed(() => new Map(summaries.value.map((item) => [item.slug, item])))
+const lastLearning = computed(() => summaries.value[0])
+const learningTarget = computed(() => lastLearning.value?.to ?? progressCourses[BFS_COURSE_ID].to)
 const categoriesWithAll = [{ id: '', name: '全部' }, ...categories]
-const featured = ['bfs', 'link-head-node', 'quick-sort']
 const learningPaths = [
-  { name: '线性表与栈队列', to: workbenchLocation('list', 'link-head-node') },
+  { name: '线性表与栈队列', to: workbenchLocation('list', 'linked-list-insert') },
   { name: '树与图', to: workbenchLocation('tree', 'tree-bst') },
-  { name: '查找与排序', to: workbenchLocation('sort', 'quick-sort') },
+  { name: '查找与排序', to: workbenchLocation('sort', 'quick-sort-lomuto') },
 ]
-const catalog = [
-  ...featured.map((slug) => allAlgorithms.find((entry) => entry.slug === slug)),
-  ...allAlgorithms.filter((entry) => !featured.includes(entry.slug)),
-]
+const catalog = [...featured, ...allAlgorithms.filter((entry) => entry.learningMode !== 'guided')]
+
+const lessons = useRecordsStore()
+const answers = useAnswerStore()
+lessons.load()
+answers.load()
+
+function syncRecords({ key }) {
+  if (key == null || key === PROGRESS_KEY || key.startsWith(PROGRESS_KEY + '.')) {
+    summaries.value = readSummaries()
+  }
+  if (isLessonStorageKey(key)) lessons.load()
+  if (isAnswerStorageKey(key)) answers.load()
+}
+
+const filters = {
+  all: '全部状态',
+  new: '未开始',
+  active: '学习中',
+  done: '已看完',
+  practiced: '已练习',
+  retry: '待复习',
+}
+const readStatus = () =>
+  typeof route.query.status === 'string' && Object.hasOwn(filters, route.query.status)
+    ? route.query.status
+    : 'all'
+const status = ref(readStatus())
+const stats = computed(() => summarizeAnswers(answers.records))
+// 末帧只是续学位置，只有正常播放或单步结束才有完成记录。
+const completed = computed(() => finishedSlugs(lessons.actual))
+const finishedCount = computed(() => catalog.filter((c) => completed.value.has(c.slug)).length)
+const guidedCount = computed(() => featured.filter((c) => completed.value.has(c.slug)).length)
+const showStats = ref(false)
+const hasActivity = computed(
+  () =>
+    !!(
+      lastLearning.value ||
+      finishedCount.value ||
+      lessons.started.size ||
+      stats.value.practiced.size
+    ),
+)
+const recommended = computed(() =>
+  nextGuided(
+    completed.value,
+    lastLearning.value?.finished && completed.value.has(lastLearning.value.slug)
+      ? lastLearning.value.slug
+      : undefined,
+  ),
+)
+const courses = computed(() => {
+  const started = new Set(lessons.actual.map((r) => r.algoKey))
+  const retries = new Map()
+  for (const record of stats.value.pending) {
+    const group = retries.get(record.algoKey) ?? []
+    group.push(record)
+    retries.set(record.algoKey, group)
+  }
+  return catalog.map((item) => {
+    const slug = item.slug
+    const progress = bySlug.value.get(slug)
+    const pending = retries.get(slug) ?? []
+    const practiced = stats.value.practiced.has(slug)
+    const state = completed.value.has(slug)
+      ? 'done'
+      : progress || started.has(slug) || lessons.started.has(slug)
+        ? 'active'
+        : 'new'
+    return {
+      ...item,
+      progress,
+      pending,
+      practiced,
+      state: state === 'new' && practiced ? 'practiced' : state,
+    }
+  })
+})
+function matchesStatus(item) {
+  if (status.value === 'retry') return item.pending.length > 0
+  if (status.value === 'practiced') return item.practiced
+  return status.value === 'all' || item.state === status.value
+}
 
 function readSearch() {
   return typeof route.query.q === 'string' ? route.query.q : ''
@@ -35,36 +134,78 @@ function readCategory() {
 
 const keyword = ref(readSearch())
 const category = ref(readCategory())
+const expandedFilters = ref(Boolean(category.value) || status.value !== 'all')
+const categoryLabel = computed(
+  () => categories.find((item) => item.id === category.value)?.name ?? '全部',
+)
 const searchField = ref(null)
 const catalogRoot = ref(null)
+const statusFilter = ref(null)
 let activatedLesson = ''
 let restoreFrame
 
 const homeLocation = computed(() => ({
   name: 'home',
-  query: { q: keyword.value || undefined, cat: category.value || undefined },
+  query: {
+    q: keyword.value || undefined,
+    cat: category.value || undefined,
+    status: status.value === 'all' ? undefined : status.value,
+  },
 }))
 
 // The filters are shareable without adding a browser history entry for every keystroke.
-watch([keyword, category], () => {
-  if (route.name !== 'home' || (keyword.value === readSearch() && category.value === readCategory())) return
+watch([keyword, category, status], () => {
+  if (
+    route.name !== 'home' ||
+    (keyword.value === readSearch() &&
+      category.value === readCategory() &&
+      status.value === readStatus())
+  )
+    return
   void router.replace(homeLocation.value)
 })
 
-watch(() => route.fullPath, () => {
-  if (route.name !== 'home') return
-  keyword.value = readSearch()
-  category.value = readCategory()
-})
+watch(
+  () => route.fullPath,
+  () => {
+    if (route.name !== 'home') return
+    keyword.value = readSearch()
+    category.value = readCategory()
+    status.value = readStatus()
+  },
+)
 
-const matches = computed(() => catalog.filter((item) =>
-  (!category.value || item.category === category.value) && matchesAlgorithm(item, keyword.value)
-))
+const matches = computed(() =>
+  courses.value.filter(
+    (item) =>
+      matchesStatus(item) &&
+      (!category.value || item.category === category.value) &&
+      matchesAlgorithm(item, keyword.value),
+  ),
+)
 
 function clearSearch(resetCategory = false) {
   keyword.value = ''
-  if (resetCategory) category.value = ''
+  if (resetCategory) {
+    category.value = ''
+    status.value = 'all'
+  }
   searchField.value?.focus()
+}
+
+function toggleAllRetries() {
+  const showingAll = status.value === 'retry' && !keyword.value && !category.value
+  keyword.value = ''
+  category.value = ''
+  status.value = showingAll ? 'all' : 'retry'
+}
+
+// 返回目录的信息只跟随当前历史条目，刷新回练页后仍可恢复筛选。
+function retryLocation(item, index) {
+  return {
+    ...answerLocation(item.pending[0], true),
+    state: { catalogRetry: { query: homeLocation.value.query, index } },
+  }
 }
 
 function rememberLesson(event, slug) {
@@ -74,31 +215,62 @@ function rememberLesson(event, slug) {
 }
 
 onBeforeRouteLeave((to) => {
-  ui.catalogReturn = to.name === 'workbench'
-    ? {
-        location: homeLocation.value,
-        scrollY: window.scrollY,
-        lesson: activatedLesson || document.activeElement?.dataset.lesson,
-      }
-    : null
+  const lesson = activatedLesson || document.activeElement?.dataset.lesson
+  const retry = lesson?.startsWith('retry-') ?? false
+  const slug = retry ? lesson.slice(6) : lesson
+  ui.catalogReturn =
+    to.name === 'workbench'
+      ? {
+          location: homeLocation.value,
+          scrollY: window.scrollY,
+          lesson,
+          retry,
+          slug,
+          index: matches.value.findIndex((item) => item.slug === slug),
+        }
+      : null
 })
 
 onMounted(() => {
+  window.addEventListener('storage', syncRecords)
   const position = ui.catalogReturn
   if (!position) return
-  const { q = '', cat = '' } = position.location.query
-  if (q !== keyword.value || cat !== category.value) return
+  const { q = '', cat = '', status: previousStatus = 'all' } = position.location.query
+  if (q !== keyword.value || cat !== category.value || previousStatus !== status.value) {
+    ui.catalogReturn = null
+    return
+  }
   // Wait for the previous route's out-in transition before restoring the directory.
   restoreFrame = requestAnimationFrame(() => {
     if (route.name !== 'home' || ui.catalogReturn !== position) return
-    const previousLink = [...(catalogRoot.value?.querySelectorAll('[data-lesson]') ?? [])]
-      .find((link) => link.dataset.lesson === position.lesson)
-    previousLink?.focus({ preventScroll: true })
-    window.scrollTo({ top: position.scrollY, behavior: 'instant' })
+    const previousLink = [...(catalogRoot.value?.querySelectorAll('[data-lesson]') ?? [])].find(
+      (link) => link.dataset.lesson === position.lesson,
+    )
+    if (previousLink) {
+      previousLink.focus({ preventScroll: true })
+      if (position.scrollY != null) {
+        window.scrollTo({ top: position.scrollY, behavior: 'instant' })
+        const rect = previousLink.getBoundingClientRect()
+        if (rect.top < 64 || rect.bottom > window.innerHeight - 64)
+          previousLink.scrollIntoView({ block: 'center', behavior: 'instant' })
+      } else previousLink.scrollIntoView({ block: 'center', behavior: 'instant' })
+    } else if (position.index >= 0) {
+      // 答对或开始学习后，原入口可能已不符合筛选条件。
+      const links = [...catalogRoot.value.querySelectorAll('.catalog__course')]
+      const target =
+        links.find((link) => link.dataset.lesson === position.slug) ??
+        links[Math.min(position.index, links.length - 1)] ??
+        statusFilter.value
+      target.focus({ preventScroll: true })
+      target.scrollIntoView({ block: 'center', behavior: 'instant' })
+    }
     ui.catalogReturn = null
   })
 })
-onBeforeUnmount(() => cancelAnimationFrame(restoreFrame))
+onBeforeUnmount(() => {
+  window.removeEventListener('storage', syncRecords)
+  cancelAnimationFrame(restoreFrame)
+})
 </script>
 
 <template>
@@ -106,16 +278,24 @@ onBeforeUnmount(() => cancelAnimationFrame(restoreFrame))
     <header class="catalog__intro">
       <div>
         <h1>算法目录</h1>
-        <p>选择一个算法，逐步观察代码如何改变数据。</p>
       </div>
-      <RouterLink class="catalog__continue" data-lesson="continue-bfs" :to="learningTarget"
-        @click="rememberLesson($event, 'continue-bfs')">
+      <RouterLink
+        class="catalog__continue"
+        data-lesson="continue-guided"
+        :to="learningTarget"
+        @click="rememberLesson($event, 'continue-guided')"
+      >
         <span>
           <strong v-if="!lastLearning">开始 BFS 引导课</strong>
-          <strong v-else-if="lastLearning.finished">回看 BFS 演示</strong>
-          <strong v-else>继续学习 BFS</strong>
+          <strong v-else-if="lastLearning.finished && completed.has(lastLearning.slug)"
+            >回看 {{ lastLearning.title }} 演示</strong
+          >
+          <strong v-else>继续学习 {{ lastLearning.title }}</strong>
           <small v-if="lastLearning">
-            {{ lastLearning.inputLabel }} · {{ lastLearning.order === 'desc' ? '邻居降序' : '邻居升序' }} ·
+            {{ lastLearning.inputLabel }} ·
+            <template v-if="lastLearning.order"
+              >{{ lastLearning.order === 'desc' ? '邻居降序' : '邻居升序' }} ·
+            </template>
             <span>{{ lastLearning.stepLabel }}</span>
           </small>
           <small v-else>观察节点如何逐层入队、出队</small>
@@ -124,52 +304,184 @@ onBeforeUnmount(() => cancelAnimationFrame(restoreFrame))
       </RouterLink>
     </header>
 
+    <section class="overview" aria-label="学习进度">
+      <button
+        v-if="!hasActivity"
+        type="button"
+        class="stats-toggle"
+        :aria-expanded="showStats"
+        aria-controls="course-stats"
+        @click="showStats = !showStats"
+      >
+        学习进度 <span aria-hidden="true">{{ showStats ? '−' : '＋' }}</span>
+      </button>
+      <div v-show="hasActivity || showStats" id="course-stats" class="stats-body">
+        <div class="overview-line">
+          <strong>已看完 {{ finishedCount }} / {{ catalog.length }} 门</strong>
+          <span>引导课 {{ guidedCount }} / {{ featured.length }}</span>
+          <span>已练习 {{ stats.practiced.size }} 门</span>
+        </div>
+        <progress aria-label="课程完成进度" :value="finishedCount" :max="catalog.length"></progress>
+      </div>
+      <RouterLink
+        v-if="recommended && lastLearning && recommended.slug !== lastLearning.slug"
+        :to="workbenchLocation(recommended.category, recommended.slug)"
+        data-lesson="recommend-guided"
+        @click="rememberLesson($event, 'recommend-guided')"
+        >推荐下一课 · {{ recommended.name }} →</RouterLink
+      >
+      <span v-else-if="!recommended">引导课已全部看完</span>
+    </section>
+
     <div class="catalog__search" role="search">
       <Search :size="21" aria-hidden="true" />
-      <input ref="searchField" v-model="keyword" type="search" aria-label="搜索算法"
-        placeholder="搜索算法，例如 BFS、单链表、快速排序" @keydown.esc.prevent="clearSearch()" />
+      <input
+        ref="searchField"
+        v-model="keyword"
+        type="search"
+        aria-label="搜索算法"
+        placeholder="搜索 BFS、单链表、快排…"
+        @keydown.esc.prevent="clearSearch()"
+      />
       <button v-if="keyword" type="button" aria-label="清空搜索" @click="clearSearch()">
         <X :size="19" aria-hidden="true" />
       </button>
     </div>
 
-    <div class="catalog__filters" role="group" aria-label="算法分类">
-      <button v-for="item in categoriesWithAll" :key="item.id" type="button"
-        :aria-pressed="category === item.id" @click="category = item.id">
-        {{ item.name }}
-      </button>
-    </div>
+    <div class="catalog__toolbar">
+      <div
+        id="category-options"
+        class="catalog__filters"
+        :class="{ 'is-expanded': expandedFilters }"
+        role="group"
+        aria-label="算法分类"
+      >
+        <button
+          v-for="item in categoriesWithAll"
+          :key="item.id"
+          type="button"
+          :aria-pressed="category === item.id"
+          @click="category = item.id"
+        >
+          {{ item.name }}
+        </button>
+      </div>
 
-    <p class="catalog__count" role="status">共 {{ matches.length }} 项</p>
+      <div class="catalog__count">
+        <button
+          class="category-toggle"
+          :aria-label="(expandedFilters ? '收起分类' : '展开分类') + '，当前' + categoryLabel"
+          type="button"
+          aria-controls="category-options"
+          :aria-expanded="expandedFilters"
+          @click="expandedFilters = !expandedFilters"
+        >
+          <SlidersHorizontal :size="16" aria-hidden="true" /> {{ categoryLabel }}
+        </button>
+        <span role="status">共 {{ matches.length }} 项</span>
+        <button
+          v-if="matches.length && (keyword || category || status !== 'all')"
+          type="button"
+          class="reset-filters"
+          @click="clearSearch(true)"
+        >
+          清空筛选
+        </button>
+        <button
+          v-if="stats.pending.length"
+          type="button"
+          :aria-pressed="status === 'retry' && !keyword && !category"
+          @click="toggleAllRetries"
+        >
+          待复习 {{ stats.pending.length }} 题
+        </button>
+        <select ref="statusFilter" v-model="status" aria-label="学习状态">
+          <option v-for="(label, key) in filters" :key="key" :value="key">{{ label }}</option>
+        </select>
+      </div>
+    </div>
     <ul v-if="matches.length" class="catalog__results" aria-label="算法列表">
-      <li v-for="item in matches" :key="item.slug">
-        <RouterLink class="catalog__course" :data-lesson="item.slug" :to="workbenchLocation(item.category, item.slug)"
-          @click="rememberLesson($event, item.slug)">
-          <span class="catalog__icon"><component :is="catIcon(item.category)" :size="19" aria-hidden="true" /></span>
+      <li v-for="(item, index) in matches" :key="item.slug">
+        <RouterLink
+          class="catalog__course"
+          :data-lesson="item.slug"
+          :to="workbenchLocation(item.category, item.slug)"
+          @click="rememberLesson($event, item.slug)"
+        >
+          <CourseThumbnail v-if="item.learningMode === 'guided'" :slug="item.slug" />
+          <span v-else class="catalog__icon"
+            ><component :is="catIcon(item.category)" :size="19" aria-hidden="true"
+          /></span>
           <div class="catalog__course-info">
             <p class="catalog__meta">
               {{ item.categoryName }}
-              <span class="catalog__mode" :class="{ 'catalog__guided': item.learningMode === 'guided' }">
+              <span
+                class="catalog__mode"
+                :class="{ catalog__guided: item.learningMode === 'guided' }"
+              >
                 {{ algorithmModeLabel(item) }}
               </span>
+              <span class="catalog__state" :data-state="item.state">{{ filters[item.state] }}</span>
             </p>
             <h2>{{ item.name }}</h2>
-            <p class="catalog__description">{{ item.desc }}</p>
+            <p
+              v-if="item.progress || (item.practiced && item.state !== 'practiced')"
+              class="catalog__progress"
+            >
+              <span v-if="item.progress"
+                >{{ item.progress.finished && completed.has(item.slug) ? '回看' : '继续' }}
+                {{ item.progress.stepLabel }}</span
+              >
+              <span v-if="item.practiced">已练习</span>
+            </p>
+
+            <p
+              class="catalog__description"
+              :class="{ compact: item.learningMode !== 'guided' }"
+              :title="item.desc"
+            >
+              {{ item.desc }}
+            </p>
           </div>
           <ChevronRight class="catalog__arrow" :size="16" aria-hidden="true" />
+        </RouterLink>
+        <RouterLink
+          v-if="item.pending.length"
+          class="catalog__retry"
+          :data-lesson="'retry-' + item.slug"
+          @click="rememberLesson($event, 'retry-' + item.slug)"
+          :to="retryLocation(item, index)"
+          :aria-label="item.name + '，待复习 ' + item.pending.length + ' 题，重做最近错题'"
+        >
+          待复习 {{ item.pending.length }} 题 <span>重做最近错题 →</span>
         </RouterLink>
       </li>
     </ul>
     <section v-else class="catalog__empty" aria-label="无搜索结果">
-      <h2>没有找到匹配的算法</h2>
-      <p>试试名称、简称，或清除分类筛选。</p>
+      <template v-if="status === 'retry' && !stats.pending.length">
+        <h2>暂无待复习的错题</h2>
+        <p>可以清空筛选，继续学习其他课程。</p>
+      </template>
+      <template v-else>
+        <h2>没有找到匹配的算法</h2>
+        <p>试试其他关键词，或清空分类和学习状态筛选。</p>
+      </template>
       <button type="button" class="btn btn--ghost" @click="clearSearch(true)">清空筛选</button>
     </section>
-    <nav v-if="!keyword && !category" class="catalog__paths" aria-labelledby="catalog-paths-title">
+    <nav
+      v-if="!keyword && !category && status === 'all'"
+      class="catalog__paths"
+      aria-labelledby="catalog-paths-title"
+    >
       <h2 id="catalog-paths-title">学习路径</h2>
-      <RouterLink v-for="path in learningPaths" :key="path.name" :to="path.to"
+      <RouterLink
+        v-for="path in learningPaths"
+        :key="path.name"
+        :to="path.to"
         :data-lesson="`path-${path.to.params.slug}`"
-        @click="rememberLesson($event, `path-${path.to.params.slug}`)">{{ path.name }}</RouterLink>
+        @click="rememberLesson($event, `path-${path.to.params.slug}`)"
+        >{{ path.name }}</RouterLink
+      >
     </nav>
   </div>
 </template>
@@ -177,20 +489,96 @@ onBeforeUnmount(() => cancelAnimationFrame(restoreFrame))
 <style scoped>
 .catalog {
   max-width: 1144px;
-  padding: clamp(18px, 4vw, 48px) clamp(14px, 4vw, 30px) 46px;
+  padding: clamp(14px, 3vw, 32px) clamp(14px, 4vw, 30px) 46px;
 }
 
-.catalog :is(a, button):focus-visible {
+.catalog :is(a, button, select):focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 3px;
 }
 
+.overview {
+  display: grid;
+  gap: 7px 24px;
+  margin: 0 0 12px;
+  font-size: 0.88rem;
+  color: var(--text2);
+}
+.stats-toggle {
+  border: 0;
+  background: transparent;
+  color: var(--text2);
+  font: inherit;
+  padding: 6px 0;
+  justify-self: start;
+  cursor: pointer;
+}
+.stats-toggle:hover,
+.stats-toggle:focus-visible {
+  color: var(--primary);
+}
+.stats-body {
+  display: grid;
+  gap: 7px;
+}
+.overview-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 1.1em;
+  align-items: baseline;
+}
+.overview strong {
+  color: var(--text1);
+}
+.overview progress {
+  width: 100%;
+  height: 7px;
+  appearance: none;
+  border: none;
+  background: var(--bg2);
+  border-radius: 6px;
+  overflow: hidden;
+  accent-color: var(--primary);
+}
+.overview progress::-webkit-progress-bar {
+  background: var(--bg2);
+}
+.overview progress::-webkit-progress-value {
+  background: var(--primary);
+  border-radius: 6px;
+}
+.overview a {
+  color: var(--primary);
+  font-weight: 600;
+  justify-self: start;
+  line-height: 2;
+}
+@media (min-width: 760px) {
+  .overview {
+    grid-template-columns: 1fr auto;
+  }
+  .overview .stats-toggle {
+    grid-column: 1/-1;
+  }
+  .overview > :is(a, span) {
+    grid-area: 1/2/2/3;
+    align-self: center;
+  }
+}
+@media (max-width: 380px) {
+  .overview {
+    font-size: 0.8rem;
+  }
+  .overview-line {
+    gap: 3px 9px;
+  }
+}
 .catalog__intro {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 18px;
-  margin-bottom: 22px;
+  margin-bottom: 12px;
 }
 
 .catalog__intro h1 {
@@ -203,7 +591,7 @@ onBeforeUnmount(() => cancelAnimationFrame(restoreFrame))
 .catalog__intro p {
   margin: 8px 0 0;
   color: var(--text2);
-  font-size: .94rem;
+  font-size: 0.94rem;
 }
 
 .catalog__continue {
@@ -233,7 +621,9 @@ onBeforeUnmount(() => cancelAnimationFrame(restoreFrame))
   color: var(--text2);
 }
 
-.catalog__continue small span { white-space: nowrap; }
+.catalog__continue small span {
+  white-space: nowrap;
+}
 
 .catalog__search {
   display: flex;
@@ -263,8 +653,13 @@ onBeforeUnmount(() => cancelAnimationFrame(restoreFrame))
   font: 1rem var(--font-sans);
 }
 
-.catalog__search input::-webkit-search-cancel-button { appearance: none; }
-.catalog__search input::placeholder { color: var(--text2); opacity: .9; }
+.catalog__search input::-webkit-search-cancel-button {
+  appearance: none;
+}
+.catalog__search input::placeholder {
+  color: var(--text2);
+  opacity: 0.9;
+}
 
 .catalog__search button {
   display: grid;
@@ -275,7 +670,9 @@ onBeforeUnmount(() => cancelAnimationFrame(restoreFrame))
   color: var(--text2);
 }
 
-.catalog__search button:hover { background: var(--hover); }
+.catalog__search button:hover {
+  background: var(--hover);
+}
 
 .catalog__filters {
   display: flex;
@@ -290,11 +687,13 @@ onBeforeUnmount(() => cancelAnimationFrame(restoreFrame))
   border: 1px solid var(--border);
   border-radius: var(--radius-xs);
   color: var(--text2);
-  font-size: .88rem;
+  font-size: 0.88rem;
   background: var(--bg2);
 }
 
-.catalog__filters button:hover { border-color: var(--primary); }
+.catalog__filters button:hover {
+  border-color: var(--primary);
+}
 
 .catalog__filters button[aria-pressed='true'] {
   border-color: var(--primary-line);
@@ -304,12 +703,80 @@ onBeforeUnmount(() => cancelAnimationFrame(restoreFrame))
 }
 
 .catalog__count {
-  margin: 16px 0 8px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 8px;
   color: var(--text2);
-  font-size: .85rem;
+  font-size: 0.85rem;
   font-variant-numeric: tabular-nums;
 }
 
+.catalog__count select,
+.catalog__count button {
+  min-height: 40px;
+  padding: 0 10px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border);
+  background: var(--bg2);
+  color: var(--text1);
+  font: inherit;
+  cursor: pointer;
+}
+.catalog__count select {
+  margin-left: auto;
+}
+.catalog__count button,
+.catalog__retry {
+  background: rgba(var(--warning-rgb), 0.14);
+  color: var(--text1);
+}
+.catalog__count button[aria-pressed='true'] {
+  border-color: var(--warning);
+}
+.catalog__results li {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.catalog__retry {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 6px 13px;
+  min-height: 44px;
+  font-size: 0.84rem;
+  border-radius: var(--radius-xs);
+}
+.catalog__retry:hover span {
+  text-decoration: underline;
+}
+.catalog__progress {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 3px 0;
+  color: var(--primary-deep);
+  font-size: 0.8rem;
+}
+.catalog__state {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.catalog__state:not([data-state='new'])::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: var(--success);
+}
+.catalog__state[data-state='active']::before {
+  background: var(--primary);
+}
 .catalog__results {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -324,7 +791,7 @@ onBeforeUnmount(() => cancelAnimationFrame(restoreFrame))
   grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 11px;
   align-items: start;
-  height: 100%;
+  flex: 1;
   padding: 13px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -348,20 +815,34 @@ onBeforeUnmount(() => cancelAnimationFrame(restoreFrame))
 }
 
 .catalog__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   margin: 0;
   color: var(--text2);
-  font-size: .76rem;
+  font-size: 0.76rem;
 }
 
-.catalog__mode { margin-inline-start: 7px; }
-.catalog__guided { color: var(--primary-deep); }
-.catalog__course h2 { margin: 3px 0; font-size: 1rem; line-height: 1.35; }
-.catalog__arrow { align-self: center; color: var(--text2); }
+.catalog__mode {
+  margin-inline-start: 7px;
+}
+.catalog__guided {
+  color: var(--primary-deep);
+}
+.catalog__course h2 {
+  margin: 3px 0;
+  font-size: 1rem;
+  line-height: 1.35;
+}
+.catalog__arrow {
+  align-self: center;
+  color: var(--text2);
+}
 
 .catalog__description {
   margin: 0;
   color: var(--text2);
-  font-size: .82rem;
+  font-size: 0.82rem;
   line-height: 1.5;
 }
 
@@ -372,8 +853,14 @@ onBeforeUnmount(() => cancelAnimationFrame(restoreFrame))
   background: var(--bg2);
 }
 
-.catalog__empty h2 { margin: 0; font-size: 1rem; }
-.catalog__empty p { margin: 6px 0 12px; color: var(--text2); }
+.catalog__empty h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+.catalog__empty p {
+  margin: 6px 0 12px;
+  color: var(--text2);
+}
 
 .catalog__paths {
   display: flex;
@@ -383,21 +870,116 @@ onBeforeUnmount(() => cancelAnimationFrame(restoreFrame))
   margin-top: 22px;
   padding-top: 12px;
   border-top: 1px solid var(--border);
-  font-size: .9rem;
+  font-size: 0.9rem;
 }
 
-.catalog__paths h2 { margin: 0; font-size: inherit; }
-.catalog__paths a { color: var(--primary-deep); }
-.catalog__paths a:hover { text-decoration: underline; }
+.catalog__paths h2 {
+  margin: 0;
+  font-size: inherit;
+}
+.catalog__paths a {
+  color: var(--primary-deep);
+}
+.catalog__paths a:hover {
+  text-decoration: underline;
+}
 
 @media (max-width: 860px) {
-  .catalog__results { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .catalog__results {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 560px) {
-  .catalog__intro { display: grid; gap: 12px; margin-bottom: 12px; }
-  .catalog__continue { min-height: 54px; }
-  .catalog__filters button { min-height: 36px; padding-inline: 9px; }
-  .catalog__results { grid-template-columns: minmax(0, 1fr); }
+  .catalog__intro p {
+    display: none;
+  }
+  .catalog__intro {
+    display: grid;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .catalog__continue {
+    min-height: 54px;
+  }
+  .catalog__filters button {
+    min-height: 36px;
+    padding-inline: 9px;
+  }
+  .catalog__results {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.catalog__course-info {
+  min-width: 0;
+}
+.catalog__description.compact {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.catalog__state[data-state='new'] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.catalog__count .category-toggle {
+  display: none;
+}
+.catalog__count .reset-filters {
+  color: var(--primary-deep);
+  border: none;
+  background: none;
+  padding-inline: 3px;
+}
+@media (max-width: 760px) {
+  .catalog__filters:not(.is-expanded) {
+    display: none;
+  }
+  .catalog__count .category-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background: var(--bg2);
+    color: var(--text1);
+  }
+  .catalog__count {
+    gap: 6px;
+  }
+  .catalog__count button,
+  .catalog__count select,
+  .catalog__filters button,
+  .catalog__search button {
+    min-height: 44px;
+  }
+  .catalog__search button {
+    min-width: 44px;
+  }
+  .catalog__count select {
+    padding-inline: 4px;
+  }
+  .catalog__course {
+    gap: 8px;
+    padding: 11px;
+  }
+}
+@media (min-width: 1000px) {
+  .catalog__toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 12px 0;
+  }
+  .catalog__toolbar > div {
+    margin: 0;
+  }
+  .catalog__count {
+    margin-inline-start: auto;
+  }
 }
 </style>

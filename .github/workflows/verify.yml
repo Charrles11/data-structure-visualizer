@@ -2,7 +2,7 @@ name: Project verification
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, codex/ui-main-integration]
   push:
     branches: [main]
   workflow_dispatch:
@@ -10,11 +10,15 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: verification-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   verify:
     name: Build and algorithm checks
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
@@ -26,24 +30,33 @@ jobs:
 
       - name: Install locked dependencies
         run: npm ci
-      - name: Type-check and build
-        run: npm run build
-      - name: Verify BFS and C++17 trace
-        run: npm run verify:bfs
-      - name: Verify playback and resume
-        run: npm run verify:playback
-      - name: Verify practice and attempt storage
-        run: npm run verify:practice
-      - name: Verify Lomuto quicksort trace
-        run: npm run verify:quicksort
-      - name: Verify editor drafts and diagnostics
-        run: npm run verify:editor
-      - name: Verify linked-list insertion
-        run: npm run verify:linked-list
-      - name: Verify workbench track integration
-        run: npm run verify:workbench-track
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run verify:docs
+      - run: npm run build
+      - run: npm run verify:bundle
+      - name: Verify algorithms and business rules (including C++17)
+        run: npm run verify
 
-      - name: Install Chromium for browser regressions
-        run: npx playwright install --with-deps chromium
-      - name: Verify practice navigation and focus on desktop and mobile
-        run: npm run verify:browser
+  browser:
+    name: Playwright (${{ matrix.project }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [desktop, mobile]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run verify:browser -- --project=${{ matrix.project }} --workers=2

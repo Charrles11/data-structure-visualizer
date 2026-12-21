@@ -8,7 +8,22 @@ import { fileURLToPath, URL } from 'node:url'
 const port = Number(process.env.PORT) || 5180
 
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [
+    vue(),
+    {
+      name: 'preview-release-headers',
+      configurePreviewServer(server) {
+        server.middlewares.use((req, res, next) => {
+          // 静态资源缺失时禁止 SPA 回退。HTML 每次复验，避免继续引用旧资源。
+          if (req.url?.startsWith('/assets/')) {
+            req.headers.accept = 'application/octet-stream'
+          }
+          res.setHeader('Cache-Control', 'no-cache')
+          next()
+        })
+      },
+    },
+  ],
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },

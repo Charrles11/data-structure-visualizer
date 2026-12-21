@@ -1,5 +1,5 @@
 export function predictQueue(queue: readonly string[], selected: string) {
-  return '[' + queue.filter(node => node !== selected).join(', ') + ']'
+  return '[' + queue.filter((node) => node !== selected).join(', ') + ']'
 }
 
 export function predictPlacement(array: readonly number[], high: number, target: number) {

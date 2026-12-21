@@ -2,11 +2,11 @@ import { createBfsSteps, parseBfsInput } from '../algorithms/bfs.ts'
 import type { BfsInput, Edge, NeighborOrder } from '../algorithms/bfs'
 import { bfsPresets } from '../algorithms/bfs-presets.ts'
 
-/** 学习进度只保存在这一个键里。值里另带 version，键名和值的版本一起变。 */
+/** BFS 沿用原有存档键，链表与快排使用独立的课程键，见 trackProgress.js。 */
 export const PROGRESS_KEY = 'tuzhan.progress.v1'
 export const PROGRESS_VERSION = 1
 
-/** 认识的课程。courseId 与工作台路由的 `category/slug` 对应。 */
+/** 使用 BFS 图输入的课程。courseId 与工作台路由的 `category/slug` 对应。 */
 export const progressCourses = {
   'graph/bfs': {
     title: '广度优先搜索 BFS',
@@ -38,16 +38,15 @@ export interface ProgressRecord {
   readonly updatedAt: string
 }
 
-export type InvalidReason =
-  | 'json'
-  | 'shape'
-  | 'version'
-  | 'course'
-  | 'input'
-  | 'step'
+export type InvalidReason = 'json' | 'shape' | 'version' | 'course' | 'input' | 'step'
 
 export type ProgressLoadResult =
-  | { readonly status: 'ok'; readonly record: ProgressRecord; readonly input: BfsInput; readonly total: number }
+  | {
+      readonly status: 'ok'
+      readonly record: ProgressRecord
+      readonly input: BfsInput
+      readonly total: number
+    }
   | { readonly status: 'empty' }
   | { readonly status: 'invalid'; readonly reason: InvalidReason }
 
@@ -61,7 +60,7 @@ export interface ProgressStorage {
 /** 拿到 localStorage；浏览器禁用存储时连访问属性都可能抛错，这时返回 null。 */
 export function defaultStorage(): ProgressStorage | null {
   try {
-    return typeof window === 'undefined' ? null : window.localStorage ?? null
+    return typeof window === 'undefined' ? null : (window.localStorage ?? null)
   } catch {
     return null
   }
@@ -82,8 +81,10 @@ function isEdgeArray(value: unknown): value is Edge[] {
 function presetMatches(presetId: string, input: StoredBfsInput) {
   const preset = bfsPresets.find((item) => item.id === presetId)
   if (!preset) return false
-  return JSON.stringify([preset.nodes, preset.edges, preset.start])
-    === JSON.stringify([input.nodes, input.edges, input.start])
+  return (
+    JSON.stringify([preset.nodes, preset.edges, preset.start]) ===
+    JSON.stringify([input.nodes, input.edges, input.start])
+  )
 }
 
 /** 只校验，不读写存储。 */
@@ -101,22 +102,33 @@ export function validateProgress(raw: string | null): ProgressLoadResult {
     return { status: 'invalid', reason: 'course' }
   }
   const stored = data.input
-  if (!isObject(stored) || !isStringArray(stored.nodes) || !isEdgeArray(stored.edges)
-      || typeof stored.start !== 'string' || (stored.order !== 'asc' && stored.order !== 'desc')
-      || !(stored.presetId === null || typeof stored.presetId === 'string')
-      || !Number.isSafeInteger(data.step) || typeof data.updatedAt !== 'string') {
+  if (
+    !isObject(stored) ||
+    !isStringArray(stored.nodes) ||
+    !isEdgeArray(stored.edges) ||
+    typeof stored.start !== 'string' ||
+    (stored.order !== 'asc' && stored.order !== 'desc') ||
+    !(stored.presetId === null || typeof stored.presetId === 'string') ||
+    !Number.isSafeInteger(data.step) ||
+    typeof data.updatedAt !== 'string'
+  ) {
     return { status: 'invalid', reason: 'shape' }
   }
 
   // 走和「自定义输入」同一个解析器；解析结果必须和保存的内容逐项一致。
-  const parsed = parseBfsInput({
-    nodes: stored.nodes.join(' '),
-    edges: stored.edges.map((edge) => edge.join('-')).join(' '),
-    start: stored.start,
-  }, stored.order)
-  if ('errors' in parsed
-      || JSON.stringify([parsed.input.nodes, parsed.input.edges, parsed.input.start])
-        !== JSON.stringify([stored.nodes, stored.edges, stored.start])) {
+  const parsed = parseBfsInput(
+    {
+      nodes: stored.nodes.join(' '),
+      edges: stored.edges.map((edge) => edge.join('-')).join(' '),
+      start: stored.start,
+    },
+    stored.order,
+  )
+  if (
+    'errors' in parsed ||
+    JSON.stringify([parsed.input.nodes, parsed.input.edges, parsed.input.start]) !==
+      JSON.stringify([stored.nodes, stored.edges, stored.start])
+  ) {
     return { status: 'invalid', reason: 'input' }
   }
 
@@ -124,9 +136,10 @@ export function validateProgress(raw: string | null): ProgressLoadResult {
   const step = data.step as number
   if (step < 0 || step > total) return { status: 'invalid', reason: 'step' }
 
-  const presetId = stored.presetId && presetMatches(stored.presetId, stored as unknown as StoredBfsInput)
-    ? stored.presetId
-    : null
+  const presetId =
+    stored.presetId && presetMatches(stored.presetId, stored as unknown as StoredBfsInput)
+      ? stored.presetId
+      : null
   const record: ProgressRecord = {
     version: PROGRESS_VERSION,
     courseId: data.courseId as CourseId,
@@ -161,7 +174,9 @@ export function clearProgress(storage: ProgressStorage | null = defaultStorage()
  * 工作台启动时调用：读出并校验。任何一项不通过就删掉这条坏记录并返回 invalid，
  * 调用方回到课程默认示例。存储不可用时返回 empty。
  */
-export function loadProgress(storage: ProgressStorage | null = defaultStorage()): ProgressLoadResult {
+export function loadProgress(
+  storage: ProgressStorage | null = defaultStorage(),
+): ProgressLoadResult {
   const result = validateProgress(readRaw(storage))
   if (result.status === 'invalid') clearProgress(storage)
   return result
@@ -219,7 +234,9 @@ export interface ContinueLearning {
  * 首页「继续学习」用的只读接口：不写、不删存储。
  * 没有记录、记录无效或存储不可用时返回 null。
  */
-export function readContinueLearning(storage: ProgressStorage | null = defaultStorage()): ContinueLearning | null {
+export function readContinueLearning(
+  storage: ProgressStorage | null = defaultStorage(),
+): ContinueLearning | null {
   const result = validateProgress(readRaw(storage))
   if (result.status !== 'ok') return null
   const { record, total } = result

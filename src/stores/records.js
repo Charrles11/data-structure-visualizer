@@ -1,7 +1,33 @@
+import { appStorage } from '../lib/appStorage.js'
 import { defineStore } from 'pinia'
 import { isStoredRecord } from '../practice/recordSummary.js'
 
 export const RECORDS_STORAGE_KEY = 'tuzhan.practice.records'
+const startedPrefix = 'tuzhan.started.v1:'
+export function markStarted(slug) {
+  const key = startedPrefix + slug
+  if (!appStorage.getItem(key)) appStorage.setItem(key, '1')
+}
+const lessonPrefix = 'tuzhan.practice.lesson.v1:'
+export const isLessonStorageKey = (key) =>
+  key == null ||
+  key === RECORDS_STORAGE_KEY ||
+  key.startsWith(startedPrefix) ||
+  key.startsWith(lessonPrefix)
+
+function lessonKeys() {
+  return appStorage.keys().filter((key) => key?.startsWith(lessonPrefix))
+}
+
+function readLegacy() {
+  try {
+    const raw = appStorage.getItem(RECORDS_STORAGE_KEY)
+    const records = raw === null ? seedRecords() : JSON.parse(raw)
+    return Array.isArray(records) ? records.filter(isStoredRecord) : []
+  } catch {
+    return []
+  }
+}
 
 /**
  * 练习记录：数据持久化（localStorage）——课程要求「至少实现一次数据持久化」
@@ -10,14 +36,15 @@ export const RECORDS_STORAGE_KEY = 'tuzhan.practice.records'
 export const useRecordsStore = defineStore('records', {
   state: () => ({
     records: [],
-    loaded: false,
+    started: new Set(),
   }),
 
   getters: {
-    count: (s) => s.records.length,
-    totalMinutes: (s) => Math.round(s.records.reduce((a, r) => a + (r.seconds || 0), 0) / 60),
+    actual: (s) => s.records.filter((r) => !r.id.startsWith('seed') && r.demo !== true),
+    count: (s) => s.actual.length,
+    totalMinutes: (s) => Math.round(s.actual.reduce((a, r) => a + (r.seconds || 0), 0) / 60),
     streakDays: (s) => {
-      const days = new Set(s.records.map((r) => r.date))
+      const days = new Set(s.actual.map((r) => r.date))
       let n = 0
       const d = new Date()
       for (;;) {
@@ -32,57 +59,66 @@ export const useRecordsStore = defineStore('records', {
 
   actions: {
     load() {
-      if (this.loaded) return
-      try {
-        const raw = localStorage.getItem(RECORDS_STORAGE_KEY)
-        const records = raw === null ? seedRecords() : JSON.parse(raw)
-        this.records = Array.isArray(records) ? records.filter(isStoredRecord) : []
-      } catch {
-        this.records = []
+      const rows = []
+      const started = new Set()
+      for (const key of appStorage.keys()) {
+        if (key?.startsWith(startedPrefix) && appStorage.getItem(key) === '1')
+          started.add(key.slice(startedPrefix.length))
+        if (!key?.startsWith(lessonPrefix)) continue
+        try {
+          const record = JSON.parse(appStorage.getItem(key))
+          if (isStoredRecord(record) && lessonPrefix + record.id === key) rows.push(record)
+        } catch {
+          // 单条损坏不影响其他演示。
+        }
       }
-      this.loaded = true
+      this.started = started
+      this.records = [...rows.sort((a, b) => b.savedAt - a.savedAt), ...readLegacy()]
     },
 
-    persist() {
-      try {
-        localStorage.setItem(RECORDS_STORAGE_KEY, JSON.stringify(this.records))
-      } catch {
-        /* 隐私模式下忽略 */
-      }
-    },
-
-    add({ algoKey, algoName, categoryName, values, seconds, finished }) {
-      this.load()
+    // 每次演示独立存储，避免两个标签页完成不同课程时相互覆盖。
+    add({ algoKey, algoName, categoryName, values, seconds }) {
       const now = new Date()
-      this.records.unshift({
-        id: 'r' + now.getTime(),
+      const record = {
+        id: 'lesson-' + now.getTime() + '-' + Math.random().toString(36).slice(2),
+        savedAt: now.getTime(),
         date: dayKey(now),
         time: now.toTimeString().slice(0, 5),
         algoKey,
         algoName,
         categoryName,
-        values: values.join(','),
+        values: Array.isArray(values) ? values.join(',') : values,
         seconds: Math.max(1, Math.round(seconds)),
-        finished: Boolean(finished),
-      })
-      this.persist()
+        finished: true,
+      }
+      appStorage.setItem(lessonPrefix + record.id, JSON.stringify(record))
+      this.load()
     },
 
     remove(id) {
-      this.records = this.records.filter((r) => r.id !== id)
-      this.persist()
+      const key = lessonPrefix + id
+      if (appStorage.getItem(key) !== null) appStorage.removeItem(key)
+      else
+        appStorage.setItem(
+          RECORDS_STORAGE_KEY,
+          JSON.stringify(readLegacy().filter((r) => r.id !== id)),
+        )
+      this.load()
     },
 
     clear() {
+      for (const key of appStorage.keys())
+        if (key?.startsWith(startedPrefix)) appStorage.removeItem(key)
+      for (const key of lessonKeys()) appStorage.removeItem(key)
+      appStorage.setItem(RECORDS_STORAGE_KEY, '[]')
+      this.started.clear()
       this.records = []
-      this.loaded = true
-      this.persist()
     },
 
     reset() {
+      const legacy = readLegacy().filter((record) => !record.id.startsWith('seed'))
+      appStorage.setItem(RECORDS_STORAGE_KEY, JSON.stringify([...legacy, ...seedRecords()]))
       this.load()
-      this.records = [...this.records.filter((record) => !record.id.startsWith('seed')), ...seedRecords()]
-      this.persist()
     },
   },
 })

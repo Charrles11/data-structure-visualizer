@@ -1,14 +1,17 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN" data-theme="dark" style="color-scheme: dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>图栈 · 数据结构与算法可视化平台</title>
-    <meta name="description" content="把每行代码执行时的数据结构以动画形式展示，指针变化、递归过程一目了然。" />
+    <meta
+      name="description"
+      content="把每行代码执行时的数据结构以动画形式展示，指针变化、递归过程一目了然。"
+    />
     <meta name="theme-color" content="#14141f" />
     <!-- 首屏先定主题再渲染，避免浅色闪一下再跳深色 -->
     <script>
-      (function () {
+      ;(function () {
         try {
           var t = localStorage.getItem('tuzhan.theme.v2')
           if (t === 'light') {
@@ -18,13 +21,58 @@
         } catch (e) {}
       })()
     </script>
-    <script
-      async
-      src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"
-    ></script>
   </head>
   <body>
     <div id="app"></div>
+    <section
+      id="boot-fallback"
+      role="alert"
+      hidden
+      style="
+        position: fixed;
+        inset: 0;
+        z-index: 2147483647;
+        background: #14141f;
+        color: #f5f4ff;
+        padding: 10vh 7vw;
+        overflow: auto;
+        font: 16px/1.7 system-ui;
+      "
+    >
+      <h1 style="font-size: 22px">图栈暂时无法打开</h1>
+      <p>页面加载失败或等待时间过长。请检查网络后重试，重新加载会保留本地学习记录。</p>
+      <button type="button" style="min-height: 44px; padding: 0 16px; font: inherit">
+        重新加载
+      </button>
+      <a href="/" style="color: #c9c3ff; padding: 12px">返回首页</a>
+    </section>
+    <noscript>请启用 JavaScript 后重新加载图栈。</noscript>
+    <script>
+      // 独立于 Vue 和外部样式。慢请求成功后仍可正常进入，无自动重试。
+      ;(function () {
+        const panel = document.getElementById('boot-fallback')
+        const retry = panel.querySelector('button')
+        const show = () => {
+          panel.hidden = false
+          retry.focus()
+        }
+        const failed = (event) => {
+          if (event.target instanceof HTMLScriptElement && event.target.type === 'module') show()
+        }
+        retry.addEventListener('click', () => location.reload())
+        const timeout = setTimeout(show, 12000)
+        window.addEventListener('error', failed, true)
+        window.addEventListener(
+          'tuzhan:mounted',
+          () => {
+            clearTimeout(timeout)
+            window.removeEventListener('error', failed, true)
+            panel.remove()
+          },
+          { once: true },
+        )
+      })()
+    </script>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

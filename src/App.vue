@@ -1,11 +1,13 @@
 <script setup>
-import { onMounted } from 'vue'
+import { storageLimited } from './lib/appStorage.js'
+import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { clearNavigationFailure, failedNavigation } from './router'
 import NotFoundView from '@/views/NotFoundView.vue'
 import AppHeader from '@/components/AppHeader.vue'
 import { useUiStore } from '@/stores/ui'
 
+const dismissed = ref(false)
 const route = useRoute()
 const router = useRouter()
 const ui = useUiStore()
@@ -31,9 +33,18 @@ onMounted(() => ui.init())
     }"
   >
     <AppHeader />
+    <div v-if="storageLimited && !dismissed" class="storage-notice" role="status">
+      <span>本地存储受限，部分更改仅在本页有效。刷新前请备份代码。</span>
+      <button type="button" @click="dismissed = true">知道了</button>
+    </div>
     <main class="app__main">
-      <NotFoundView v-if="failedNavigation" reason="load-error" :can-return="route.matched.length > 0"
-        @retry="retryNavigation" @return="clearNavigationFailure(route)" />
+      <NotFoundView
+        v-if="failedNavigation"
+        reason="load-error"
+        :can-return="route.matched.length > 0"
+        @retry="retryNavigation"
+        @return="clearNavigationFailure(route)"
+      />
       <router-view v-slot="{ Component }">
         <transition name="fade" mode="out-in">
           <component v-if="Component" :is="Component" v-show="!failedNavigation" />
@@ -50,6 +61,22 @@ onMounted(() => ui.init())
 </template>
 
 <style scoped>
+.storage-notice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 5px 12px;
+  background: var(--primary-soft);
+  color: var(--text);
+  font-size: 0.82rem;
+  flex-shrink: 0;
+}
+.storage-notice button {
+  white-space: nowrap;
+  color: var(--primary-deep);
+  min-height: 36px;
+}
 .app {
   display: flex;
   flex-direction: column;
