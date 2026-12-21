@@ -982,6 +982,7 @@ onBeforeUnmount(() => {
                   'is-reduced': reducedMotion,
                   'wb__canvas--sort': kind === 'array',
                   'wb__canvas--heap': player.algoKey === 'heap-sort',
+                  'wb__canvas--detail': displayState?.layout === 'mst' || displayState?.avl,
                 },
               ]"
             >
@@ -1751,6 +1752,9 @@ onBeforeUnmount(() => {
   .wb__canvas {
     min-height: 112px;
     height: clamp(112px, 34dvh, 150px);
+  }
+  .wb__canvas--detail {
+    min-height: 150px;
   }
 }
 

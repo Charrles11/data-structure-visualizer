@@ -70,7 +70,7 @@ watch(
 </script>
 
 <template>
-  <g ref="surface" class="heap-tree">
+  <g ref="surface" class="heap-tree" :class="{ 'long-values': state.heapDigits > 3 }">
     <text x="40" y="-410" class="heap-size">有效堆 {{ state.heapSize }} / {{ cells.length }}</text>
     <text :x="width - 44" y="-410" text-anchor="end" class="heap-fixed"
       >已归位 {{ state.sorted.length }}</text
@@ -221,5 +221,16 @@ watch(
   stroke: var(--cv-cyan);
   stroke-width: 7;
   stroke-dasharray: none;
+}
+@media (max-width: 900px) {
+  .heap-index {
+    font-size: 42px;
+  }
+  .heap-tree {
+    font-size: 37px;
+  }
+  .heap-tree:not(.long-values) .heap-value {
+    font-size: 42px;
+  }
 }
 </style>

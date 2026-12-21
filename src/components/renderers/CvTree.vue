@@ -313,8 +313,16 @@ const hints = computed(() => {
     .map((h) => {
       const n = byId.value.get(h.id)
       if (!n) return null
+      // 密集叶节点两侧的标注会相向重叠，叶节点下方没有子树。
+      if (props.mobile && props.state.avl && n.left == null && n.right == null)
+        return { ...h, x: n.cx, y: n.cy + R.value + 39, anchor: 'middle' }
       const left = n.cx > VB_W - (props.state.avl ? 175 : 148)
-      return { ...h, x: n.cx + (left ? -1 : 1) * (R.value + 2), y: n.cy - R.value + 2, left }
+      return {
+        ...h,
+        x: n.cx + (left ? -1 : 1) * (R.value + 2),
+        y: props.mobile && props.state.avl ? n.cy - 10 : n.cy - R.value + 2,
+        anchor: left ? 'end' : 'start',
+      }
     })
     .filter(Boolean)
 })
@@ -324,7 +332,7 @@ const hints = computed(() => {
   <svg
     v-if="items.length || state?.note"
     class="cv"
-    :class="{ 'cv--focus': focusTree }"
+    :class="{ 'cv--focus': focusTree, 'cv--avl': state?.avl }"
     :viewBox="`0 0 ${VB_W} ${VB_H}`"
     preserveAspectRatio="xMidYMid meet"
   >
@@ -511,7 +519,7 @@ const hints = computed(() => {
       <text
         :x="h.x"
         :y="h.y"
-        :text-anchor="h.left ? 'end' : 'start'"
+        :text-anchor="h.anchor"
         class="cv__hint"
         :class="{ 'is-unbalanced': Math.abs(byId.get(h.id)?.balance) > 1 }"
       >
@@ -730,6 +738,21 @@ const hints = computed(() => {
   }
   .cv__hint {
     font-size: 18px;
+  }
+}
+@media (max-width: 900px) {
+  .cv--avl .cv__hint,
+  .cv--avl .cv__hint.is-unbalanced {
+    font-size: 36px;
+    paint-order: stroke;
+    stroke: var(--am-bg);
+    stroke-width: 6;
+  }
+  .cv--avl .cv__note {
+    font-size: 32px;
+  }
+  .cv--avl .cv__node + .cv__val {
+    font-size: 40px;
   }
 }
 </style>

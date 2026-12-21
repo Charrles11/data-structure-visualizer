@@ -33,9 +33,19 @@ const compact = computed(() => props.state?.compact === true)
 const readable = computed(
   () => props.mobile && compact.value && props.state.nodes.every((n) => n.id.length <= 2),
 )
-const VB_W = computed(() => (compact.value ? 520 : 1000))
-const VB_H = computed(() => (readable.value ? 188 : compact.value ? 310 : 520))
-const R = computed(() => (compact.value ? 23 : 22))
+// Prim 与 Kruskal 共用固定图。把 C 放在环内，十条边无需交叉。
+const mst = computed(() => props.mobile && props.state?.layout === 'mst')
+const mstPositions = {
+  A: { x: 38, y: 155 },
+  B: { x: 167, y: 76 },
+  C: { x: 240, y: 165 },
+  D: { x: 155, y: 262 },
+  E: { x: 372, y: 76 },
+  F: { x: 472, y: 240 },
+}
+const VB_W = computed(() => (mst.value || compact.value ? 520 : 1000))
+const VB_H = computed(() => (mst.value ? 300 : readable.value ? 188 : compact.value ? 310 : 520))
+const R = computed(() => (mst.value ? 28 : compact.value ? 23 : 22))
 const padX = computed(() => (compact.value ? 43 : 90))
 const padTop = computed(() => (readable.value ? 22 : compact.value ? 34 : 70))
 const padBottom = computed(() => (readable.value ? 22 : compact.value ? 44 : 100))
@@ -45,6 +55,7 @@ const { selected, nodeProps, incident } = useNodeSelection(nodes, emit, props)
 const pos = computed(() => {
   const m = new Map()
   nodes.value.forEach((n) => {
+    if (mst.value) return m.set(n.id, mstPositions[n.id])
     m.set(n.id, {
       x: padX.value + (n.x ?? 0.5) * (VB_W.value - 2 * padX.value),
       y: padTop.value + (n.y ?? 0.5) * (VB_H.value - padTop.value - padBottom.value),
@@ -93,7 +104,7 @@ const edges = computed(() =>
         x2: b.cx - ux * (R.value + 2),
         y2: b.cy - uy * (R.value + 2),
         mx: (a.cx + b.cx) / 2,
-        my: (a.cy + b.cy) / 2 - 8,
+        my: (a.cy + b.cy) / 2 + (mst.value ? 8 : -8),
         cls: e.state || (e.inTree ? 'tree' : ''),
         w: e.w,
         directed: Boolean(props.state?.directed),
@@ -157,7 +168,7 @@ const bar = computed(() => {
   <svg
     v-if="items.length"
     class="cv"
-    :class="{ readable }"
+    :class="{ readable, mst }"
     :viewBox="`0 0 ${VB_W} ${VB_H}`"
     preserveAspectRatio="xMidYMid meet"
   >
@@ -245,7 +256,7 @@ const bar = computed(() => {
       />
       <text
         :x="n.cx"
-        :y="n.cy + 6"
+        :y="n.cy + (mst ? 9 : 6)"
         class="cv__val"
         :class="{ 'is-long': compact && n.id.length > 4 }"
       >
@@ -458,5 +469,29 @@ const bar = computed(() => {
   paint-order: stroke;
   stroke: var(--am-bg);
   stroke-width: 4px;
+}
+
+.mst .cv__val {
+  font-size: 27px;
+}
+.mst .cv__note,
+.mst .cv__w {
+  font-size: 24px;
+}
+.mst .cv__w {
+  paint-order: stroke;
+  stroke: var(--am-bg);
+  stroke-width: 10;
+  stroke-linejoin: round;
+  fill: var(--cv-ink);
+}
+.mst .cv__w.is-hot {
+  fill: var(--cv-amber);
+}
+.mst .cv__edge {
+  stroke-width: 3;
+}
+.mst .cv__edge:is(.is-tree, .is-hot) {
+  stroke-width: 5;
 }
 </style>

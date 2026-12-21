@@ -332,7 +332,11 @@ const frame = computed(() => {
         <text
           v-if="origin(c)"
           :x="c.cx"
-          :y="c.baseY - barHeight(c) - (heap || readable || wide || prediction || mobile ? 54 : 32)"
+          :y="
+            c.baseY -
+            barHeight(c) -
+            (heap && mobile ? 69 : readable || heap || wide || prediction || mobile ? 54 : 32)
+          "
           class="cv__origin"
         >
           {{ origin(c) }}
@@ -816,5 +820,17 @@ g:has(> [data-travelling]) > [data-sort-item]:not([data-travelling]) {
 }
 .cv.cv--heap .cv__bar.is-on:not(.is-done) {
   fill: var(--cv-amber);
+}
+@media (max-width: 900px) {
+  .cv.cv--heap .cv__idx {
+    font-size: 42px;
+    transform: translateY(25px);
+  }
+  .cv.cv--heap .cv__origin {
+    font-size: 34px;
+  }
+  .cv.cv--heap:not(.cv--long-value) .cv__barnum {
+    font-size: 42px;
+  }
 }
 </style>

@@ -57,6 +57,7 @@ function buildPrim() {
   const st = (note, extra = {}) => ({
     kind: 'graph',
     directed: false,
+    layout: 'mst',
     nodes: NODES.map((n) => ({ ...n })),
     edges: EDGES.map(([u, v, w]) => ({
       u,
@@ -158,6 +159,7 @@ function buildKruskal() {
 
   const st = (note, extra = {}) => ({
     kind: 'graph',
+    layout: 'mst',
     nodes: NODES.map((n) => ({ ...n })),
     directed: false,
     edges: EDGES.map(([u, v, w]) => {
