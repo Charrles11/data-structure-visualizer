@@ -19,6 +19,7 @@
     "verify:quicksort": "node --experimental-strip-types scripts/verify-quicksort.mjs",
     "verify:linked-list": "node --experimental-strip-types scripts/verify-linked-list.mjs",
     "verify:workbench-track": "node --experimental-strip-types scripts/verify-workbench-track.mjs",
+    "measure:performance": "node scripts/measure-performance.mjs",
     "verify:docs": "node scripts/verify-docs.mjs",
     "verify:bundle": "node scripts/verify-bundle.mjs",
     "verify:teaching": "playwright test course-audit playback-visibility player-preview player-p5 teaching-motion teaching-frames student-learning guided-p1 graph-teaching",

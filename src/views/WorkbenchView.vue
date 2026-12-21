@@ -62,6 +62,16 @@ const linkedSetup = shallowRef({ mode: 'correct', input: linkedInsertSample })
 const canvasPane = ref(null)
 const canScrollMore = ref(false)
 
+// SVG 逐帧改坐标时不测量整块工作区。每个刷新周期最多安排一次滚动提示检查。
+let scrollRequest = 0
+function schedulePaneScroll() {
+  if (scrollRequest) return
+  scrollRequest = requestAnimationFrame(() => {
+    scrollRequest = 0
+    updatePaneScroll()
+  })
+}
+
 function updatePaneScroll() {
   const el = canvasPane.value
   if (!el || !visibleCanvas.value || practicing.value) {
@@ -75,7 +85,7 @@ function resetPaneScroll() {
   const el = canvasPane.value
   if (!el || !narrow.value || practicing.value) return
   if (el.scrollTop > 0) el.scrollTop = 0
-  updatePaneScroll()
+  schedulePaneScroll()
 }
 
 function scrollPaneDown() {
@@ -84,7 +94,7 @@ function scrollPaneDown() {
   const stepDistance = Math.max(120, Math.round(el.clientHeight * 0.75))
   const nextTop = Math.min(el.scrollHeight - el.clientHeight, el.scrollTop + stepDistance)
   el.scrollTo({ top: nextTop, behavior: reducedMotion.value ? 'auto' : 'smooth' })
-  requestAnimationFrame(updatePaneScroll)
+  schedulePaneScroll()
 }
 
 function applyLinkedSetup(setup) {
@@ -549,7 +559,7 @@ function initializeLesson() {
   choice.value = ''
   answer.value = null
   if (isBfs.value) {
-    player.pause()
+    player.release()
     return
   }
   const current = routeTrack.value
@@ -742,7 +752,7 @@ watch(
   ],
   ([cursor], [prevCursor]) => {
     if (cursor !== prevCursor) resetPaneScroll()
-    updatePaneScroll()
+    schedulePaneScroll()
   },
   { flush: 'post' },
 )
@@ -753,8 +763,12 @@ watch(
     if (!el) return
     const resizeObserver = new ResizeObserver(updatePaneScroll)
     resizeObserver.observe(el)
-    const mutationObserver = new MutationObserver(updatePaneScroll)
-    mutationObserver.observe(el, { childList: true, subtree: true, attributes: true })
+    const mutationObserver = new MutationObserver(schedulePaneScroll)
+    mutationObserver.observe(el, {
+      childList: true,
+      subtree: true,
+      attributeFilter: ['class', 'open', 'hidden', 'aria-expanded'],
+    })
     updatePaneScroll()
     onCleanup(() => {
       resizeObserver.disconnect()
@@ -773,7 +787,8 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKey)
   mq?.removeEventListener?.('change', syncNarrow)
   motionPreference.removeEventListener('change', syncMotionPreference)
-  player.pause()
+  cancelAnimationFrame(scrollRequest)
+  player.release()
 })
 </script>
 

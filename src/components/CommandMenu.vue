@@ -5,11 +5,11 @@ import { Search } from 'lucide-vue-next'
 import { allAlgorithms, matchesAlgorithm } from '@/data/algorithms'
 import { workbenchLocation } from '@/router/locations'
 import { useUiStore } from '@/stores/ui'
-import { usePlayerStore } from '@/stores/player'
 
 const ui = useUiStore()
 const router = useRouter()
 const modal = ref(null)
+const opened = ref(false)
 const field = ref(null)
 const query = ref('')
 const active = ref(0)
@@ -41,7 +41,7 @@ watch(query, () => {
 })
 async function open() {
   if (document.querySelector('dialog[open]')) return
-  usePlayerStore().pause()
+  opened.value = true
   window.dispatchEvent(new Event('tuzhan:inspect'))
   ui.closeSidebar()
   query.value = ''
@@ -84,7 +84,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
     <Search :size="17" /><kbd>Ctrl K</kbd>
   </button>
   <Teleport to="body">
-    <dialog ref="modal" class="commands" aria-label="课程和快捷操作" @click.self="modal.close()">
+    <dialog
+      ref="modal"
+      class="commands"
+      @close="opened = modal.open"
+      aria-label="课程和快捷操作"
+      @click.self="modal.close()"
+    >
       <div class="inner">
         <div class="bar">
           <Search :size="19" />
@@ -103,7 +109,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
           />
           <button type="button" @click="modal.close()">关闭</button>
         </div>
-        <ul id="cmd-list" role="listbox" aria-label="匹配结果">
+        <ul v-if="opened" id="cmd-list" role="listbox" aria-label="匹配结果">
           <li
             v-for="(item, i) in results"
             :id="'cmd-' + i"
@@ -116,7 +122,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
             {{ item.name }}<small>{{ item.category || '快捷操作' }}</small>
           </li>
         </ul>
-        <p v-if="!results.length">没有匹配结果，试试 BFS 或快排。</p>
+        <p v-if="opened && !results.length">没有匹配结果，试试 BFS 或快排。</p>
       </div>
     </dialog>
   </Teleport>

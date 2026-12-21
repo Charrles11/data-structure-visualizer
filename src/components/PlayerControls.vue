@@ -38,8 +38,14 @@ const player = usePlayerStore()
 function pauseWhenHidden() {
   if (document.hidden) player.pause()
 }
-onMounted(() => document.addEventListener('visibilitychange', pauseWhenHidden))
-onBeforeUnmount(() => document.removeEventListener('visibilitychange', pauseWhenHidden))
+onMounted(() => {
+  document.addEventListener('visibilitychange', pauseWhenHidden)
+  window.addEventListener('tuzhan:inspect', player.pause)
+})
+onBeforeUnmount(() => {
+  document.removeEventListener('visibilitychange', pauseWhenHidden)
+  window.removeEventListener('tuzhan:inspect', player.pause)
+})
 
 const settings = ref(null)
 useDismissableDetails(settings)

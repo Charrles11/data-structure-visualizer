@@ -498,7 +498,7 @@ onBeforeUnmount(() => {
   mq?.removeEventListener?.('change', onMq)
   mq = null
   motionQuery.removeEventListener('change', updateMotion)
-  player.pause()
+  player.release()
 })
 function showEditor() {
   player.pause()
