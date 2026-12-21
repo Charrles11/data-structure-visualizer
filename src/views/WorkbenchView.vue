@@ -993,7 +993,8 @@ onBeforeUnmount(() => {
                   'is-reduced': reducedMotion,
                   'wb__canvas--sort': kind === 'array',
                   'wb__canvas--heap': player.algoKey === 'heap-sort',
-                  'wb__canvas--detail': displayState?.layout === 'mst' || displayState?.avl,
+                  'wb__canvas--detail':
+                    displayState?.layout === 'mst' || displayState?.avl || displayState?.traversal,
                 },
               ]"
             >

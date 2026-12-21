@@ -227,7 +227,7 @@ watch(
     font-size: 42px;
   }
   .heap-tree {
-    font-size: 37px;
+    font-size: 44px;
   }
   .heap-tree:not(.long-values) .heap-value {
     font-size: 42px;

@@ -2,10 +2,14 @@
 import { computed } from 'vue'
 const props = defineProps({ state: { type: Object, required: true } })
 const frame = computed(() => props.state.expression)
-const stacks = computed(() => [
-  { label: '操作数栈 OPND', values: frame.value.operands },
-  { label: '运算符栈 OPTR', values: frame.value.operators },
-])
+const stacks = computed(() =>
+  frame.value.brackets
+    ? [{ label: '括号栈', values: frame.value.brackets }]
+    : [
+        { label: '操作数栈 OPND', values: frame.value.operands },
+        { label: '运算符栈 OPTR', values: frame.value.operators },
+      ],
+)
 </script>
 <template>
   <svg
@@ -34,7 +38,7 @@ const stacks = computed(() => [
       v-for="(stack, k) in stacks"
       :key="stack.label"
       class="stack"
-      :transform="'translate(' + (85 + 170 * k) + ' 0)'"
+      :transform="'translate(' + (stacks.length === 1 ? 170 : 85 + 170 * k) + ' 0)'"
     >
       <text y="91">{{ stack.label }}</text>
       <path d="M-37 101V207H37V101" stroke="currentColor" fill="none" stroke-width="2" />

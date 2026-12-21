@@ -152,10 +152,14 @@ function buildSingly(vals, headNode) {
 
   const ptrs = (headId, tailId) => {
     const out = []
-    if (headId !== null && headId !== undefined)
-      out.push({ id: headId, label: 'pHead', tone: 'pri' })
+    const headLabel = headNode ? 'pHead' : 'L'
+    if (headId != null && headId !== tailId) out.push({ id: headId, label: headLabel, tone: 'pri' })
     if (tailId !== null && tailId !== undefined) {
-      out.push({ id: tailId, label: tailId === headId ? 'pHead / pTail' : 'pTail', tone: 'gold' })
+      out.push({
+        id: tailId,
+        label: tailId === headId ? headLabel + ' / pTail' : 'pTail',
+        tone: 'gold',
+      })
     }
     return out
   }
@@ -322,6 +326,7 @@ function buildSingly(vals, headNode) {
     ],
   )
 
+  for (const frame of r.frames) frame.state.tailInsert = true
   return r.frames
 }
 
