@@ -199,6 +199,29 @@ const rules = {
 }
 const walkCursor = ref(null)
 const walkFeedback = ref('')
+let mistakes = 0
+function walkHint(state) {
+  if (state.traversal === 'level')
+    return '看第 ' + state.level + ' 层，从左往右找第一个未访问的节点。'
+  const parent = state.path.at(-2)
+  if (!parent) return state.traversal === 'pre' ? '先看整棵树的根。' : '回到整棵树的根。'
+  const side = state.nodes.find((n) => n.id === parent).left === state.visitId ? '左' : '右'
+  const node = state.nodes.find((n) => n.id === state.visitId)
+  const tip =
+    node.left == null ? '这是一个叶节点。' : rules[state.traversal] + '，现在轮到子树的根。'
+  return '看 ' + parent + ' 的' + side + '子树。' + tip
+}
+function undoVisit() {
+  const count = player.canvasState.visited.length
+  if (!count) return
+  const previous = player.frames.findIndex(
+    (f) => f.state.visitId != null && f.state.visited.length === count - 1,
+  )
+  walkCursor.value = Math.max(0, previous)
+  player.seek(walkCursor.value)
+  mistakes = 0
+  walkFeedback.value = '重新选择第 ' + count + ' 个节点。'
+}
 function changeTraversal(mode) {
   walkCursor.value = null
   traversal.value = mode
@@ -214,6 +237,7 @@ function toggleWalk() {
   }
   target.value = null
   player.seek(0)
+  mistakes = 0
   walkCursor.value = 0
   walkFeedback.value = '点选第 1 个要输出的节点'
 }
@@ -225,11 +249,17 @@ function tryVisit(id) {
   const next = player.frames.findIndex((f, i) => i > player.cursor && f.state.visitId != null)
   if (next < 0) return
   if (player.frames[next].state.visitId !== id) {
+    mistakes++
+    if (mistakes >= 2) {
+      walkFeedback.value = '提示 · ' + walkHint(player.frames[next].state)
+      return
+    }
     walkFeedback.value = player.canvasState.visited.includes(id)
       ? id + ' 已经输出过了，再试一次。'
       : '还没轮到 ' + id + '，按顺序再试一次。'
     return
   }
+  mistakes = 0
   const last = !player.frames.slice(next + 1).some((f) => f.state.visitId != null)
   walkCursor.value = last ? player.total - 1 : next
   player.seek(walkCursor.value)
@@ -924,7 +954,14 @@ onBeforeUnmount(() => {
               <button type="button" :aria-pressed="walkCursor !== null" @click="toggleWalk">
                 {{ walkCursor === null ? '自己走一遍' : '退出练习' }}
               </button>
-              <span>{{ rules[traversal] }}</span>
+              <button
+                v-if="walkCursor !== null && player.canvasState.visited.length"
+                type="button"
+                @click="undoVisit"
+              >
+                撤回一步
+              </button>
+              <span v-else>{{ rules[traversal] }}</span>
               <strong v-if="walkCursor !== null" role="status">{{ walkFeedback }}</strong>
             </div>
             <div

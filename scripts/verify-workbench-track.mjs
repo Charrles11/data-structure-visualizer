@@ -846,6 +846,14 @@ try {
           output.push(state.visitId)
         }
         assert.deepEqual(state.visited, output)
+        if (mode === 'level') {
+          assert.equal(state.queue.join(' → ') || '空', frames[i].vars[1].v)
+          assert(state.queue.every((id) => !output.includes(id)))
+          if (state.active) assert.equal(state.level, Math.floor(Math.log2(state.active)) + 1)
+        } else if (state.returned) {
+          assert.equal(state.active, Math.floor(state.returned / 2))
+          assert(state.visited.includes(state.returned))
+        }
       }
       assert.equal(output.join(''), sequence)
     }

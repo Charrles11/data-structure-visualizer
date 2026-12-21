@@ -204,6 +204,14 @@ const pos = computed(() => {
   return positions
 })
 
+const traversalLabel = computed(() => {
+  const s = props.state
+  if (s.visitId != null) return '访问 ' + s.visitId + ' · 写入序列'
+  if (s.returned != null) return '从 ' + s.returned + ' 返回 ' + s.active
+  if (s.active == null) return s.visited.length ? '遍历完成' : '等待开始'
+  if (s.traversal === 'level') return (s.queue.includes(s.active) ? '入队 ' : '出队 ') + s.active
+  return '经过 ' + s.active + ' · 检查孩子'
+})
 const items = computed(() =>
   nodes.value.map((n) => {
     const p = pos.value.get(n.id) || { x: VB_W / 2, y: VB_H / 2 }
@@ -216,7 +224,9 @@ const items = computed(() =>
       h: 40,
       cx: p.x,
       cy: p.y,
-      on: n.id === props.state?.active,
+      on: n.id === (props.state?.traversal ? props.state.visitId : props.state?.active),
+      passing: !!props.state?.traversal && n.id === props.state.active && !props.state.visitId,
+      queued: props.state?.queue?.includes(n.id),
       done: (props.state?.visited || []).includes(n.id),
       hot: (props.state?.path || []).includes(n.id),
       tone: n.tone || '',
@@ -261,7 +271,7 @@ const edges = computed(() => {
         y1: a.y,
         x2: b.x,
         y2: b.y,
-        hot: n.hot && c.hot,
+        hot: (n.hot && c.hot) || (n.id === props.state.active && cid === props.state.returned),
         related: incident(n.id, cid),
       })
     })
@@ -402,6 +412,17 @@ const hints = computed(() => {
         class="selection-ring"
       />
       <circle v-else :cx="n.cx" :cy="n.cy" :r="R + 7" class="selection-ring" />
+      <circle
+        v-if="n.passing || n.queued"
+        :cx="n.cx"
+        :cy="n.cy"
+        :r="R + 11"
+        fill="none"
+        :stroke="n.passing ? 'var(--cv-amber)' : 'var(--cv-cyan)'"
+        stroke-width="4"
+        :stroke-dasharray="n.passing ? '9 5' : null"
+        :class="n.passing ? 'traversal-pass' : 'traversal-queued'"
+      />
       <!-- B 树：多关键字矩形节点 -->
       <template v-if="n.keys">
         <rect
@@ -469,6 +490,23 @@ const hints = computed(() => {
       </template>
     </g>
 
+    <g v-if="state.traversal" class="traversal-info" pointer-events="none">
+      <text x="44" y="521" fill="var(--cv-amber)">{{ traversalLabel }}</text>
+      <text
+        v-if="state.traversal === 'level'"
+        x="956"
+        y="521"
+        text-anchor="end"
+        fill="var(--cv-cyan)"
+        class="traversal-queue"
+      >
+        {{ state.level ? '第 ' + state.level + ' 层 · ' : '' }}队首
+        {{ state.queue.join(' → ') || '空' }}
+      </text>
+      <text v-else x="956" y="521" text-anchor="end" fill="var(--cv-ink-82)">
+        路径 {{ state.path.join(' → ') || '空' }}
+      </text>
+    </g>
     <g v-for="(h, k) in hints" :key="'h' + k">
       <text
         :x="h.x"
@@ -494,6 +532,14 @@ const hints = computed(() => {
   display: block;
 }
 
+.traversal-info {
+  font: 600 26px var(--font-sans);
+}
+@media (max-width: 900px) {
+  .traversal-info {
+    font-size: 30px;
+  }
+}
 .avl-pivot,
 .avl-imbalance {
   fill: none;

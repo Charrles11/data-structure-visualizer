@@ -73,6 +73,8 @@ export function binaryTraversal(mode = 'in') {
         visited: [...visited],
         path: [...path],
         traversal: mode,
+        queue: [...queue],
+        level: mode === 'level' && id != null ? Math.floor(Math.log2(id)) + 1 : null,
         note: name + ' · ' + seq,
         ...extra,
       }),
@@ -85,7 +87,13 @@ export function binaryTraversal(mode = 'in') {
   add(5, name + '遍历：' + rule + '。进入节点与输出节点是两件事，只有 visit 才写入序列。', null)
   function visit(id, line) {
     visited.push(id)
-    add(line, '访问 ' + id + '，写入序列的第 ' + visited.length + ' 位。' + rule + '。', id, {
+    const reason = {
+      pre: '先访问根，再遍历左右子树。',
+      in: '左子树已处理，现在访问根，再进入右子树。',
+      post: '左右子树都已处理，现在访问根并返回。',
+      level: '访问刚出队的节点，再按左右顺序让孩子入队。',
+    }
+    add(line, '访问 ' + id + '，写入序列的第 ' + visited.length + ' 位。' + reason[mode], id, {
       visitId: id,
     })
   }
@@ -108,7 +116,12 @@ export function binaryTraversal(mode = 'in') {
     })
     path.pop()
     if (path.length)
-      add(code.length - 2, '节点 ' + id + ' 的子树已处理，返回 ' + path.at(-1) + '。', path.at(-1))
+      add(
+        code.length - 2,
+        '节点 ' + id + ' 的子树已处理，返回 ' + path.at(-1) + '。',
+        path.at(-1),
+        { returned: id },
+      )
   }
   if (ops.length) walk(1)
   else {
