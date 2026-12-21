@@ -554,3 +554,40 @@ test('expression evaluation aligns input, reductions and return on both layouts'
   await checkCode('return GetTop(OPND)')
   expect(errors).toEqual([])
 })
+
+test('表达式双栈在弹出、回压、回退时同步', async ({ page }, info) => {
+  await page.goto('/algorithms/stack/stack-expression')
+  const next = page.getByRole('button', { name: '下一步', exact: true })
+  const svg = page.locator('svg.expression')
+  const check = async (nums, ops, token) => {
+    await expect(svg.locator('.stack').first().locator('.entry')).toHaveText(nums)
+    await expect(svg.locator('.stack').last().locator('.entry')).toHaveText(ops)
+    await expect(svg.locator('.current text')).toHaveText(token)
+  }
+  await check([], ['#'], '3')
+  for (let i = 0; i < 5; i++) await next.click()
+  await check(['3', '5', '2'], ['#', '+', '*'], '2')
+  if (process.env.EXPRESSION_OUT)
+    await page.screenshot({ path: process.env.EXPRESSION_OUT + '/' + info.project.name + '.png' })
+  for (const [a, b, token, pop, result] of [
+    [['3'], ['#', '+'], '-', '5 * 2', '10'],
+    [[], ['#'], '-', '3 + 10', '13'],
+    [[], ['#'], '#', '13 - 4', '9'],
+  ]) {
+    if (token === '#') {
+      await next.click()
+      await next.click()
+    }
+    await next.click()
+    await check(a, b, token)
+    await expect(svg.locator('.action')).toContainText('弹出 ' + pop)
+    await next.click()
+    await check([...a, result], b, token)
+    await expect(svg.locator('.action')).toContainText(pop + ' = ' + result)
+    await page.getByRole('button', { name: '上一步', exact: true }).click()
+    await check(a, b, token)
+    await next.click()
+  }
+  await next.click()
+  await expect(svg.locator('.action')).toContainText('结果 9')
+})
