@@ -27,6 +27,35 @@ test('首页预测标识与题库一致，刷新后可从待复习恢复原题',
   await expect(page.locator('.guided-quiz')).toContainText(question.prompt)
 })
 
+test('残缺、冲突和过期的练习链接不会静默进入演示或覆盖作答', async ({ page }) => {
+  const path = '/algorithms/string/string-kmp'
+  for (const query of [
+    '?practice',
+    '?review=retired',
+    '?practice=kmp-bad&input=%7B',
+    '?practice=a&review=b',
+  ]) {
+    await page.goto(path + query)
+    await expect(page.getByRole('heading', { name: '无法恢复这道练习' })).toBeVisible()
+    await expect(page.locator('.guided-quiz, .pl')).toHaveCount(0)
+    await page.keyboard.press('End')
+  }
+  await page.getByRole('link', { name: '打开本课演示' }).click()
+  await expect(page.locator('.frame-jump input')).toHaveValue('1')
+  await expect(page).toHaveURL(/string-kmp$/)
+  await page.goto(path + '?review=retired')
+  await page.getByRole('link', { name: '返回练习', exact: true }).click()
+  await expect(page).toHaveURL(/\/practice$/)
+  await expect(page.locator('.pv__exercise')).toHaveCount(12)
+  expect(
+    await page.evaluate(() =>
+      Object.keys(globalThis.localStorage).filter((k) =>
+        k.startsWith('tuzhan.practice.answer.v2:'),
+      ),
+    ),
+  ).toEqual([])
+})
+
 for (const question of presetQuizzes) {
   test(question.title + ' · 锁步、答错、回看、重做', async ({ page }) => {
     await page.goto('/practice')

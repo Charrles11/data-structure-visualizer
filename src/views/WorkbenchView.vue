@@ -125,6 +125,15 @@ const routeTrack = computed(() =>
     route.query.input,
   ),
 )
+// Vue Router 将没有值的查询参数解析为 null，不能当作普通课程入口。
+const invalidQuizLink = computed(() => {
+  if (isBfs.value) return false
+  const { query } = route
+  const practice = Object.hasOwn(query, 'practice')
+  const review = Object.hasOwn(query, 'review')
+  if (!practice && !review) return false
+  return (practice && review) || !routeTrack.value || query.input === null
+})
 const trackPractice = computed(() =>
   courseSession.value
     ? { question: courseSession.value.question, mode: 'practice' }
@@ -619,7 +628,7 @@ function initializeLesson() {
   zoomed.value = false
   choice.value = ''
   answer.value = null
-  if (isBfs.value) {
+  if (isBfs.value || invalidQuizLink.value) {
     player.release()
     return
   }
@@ -687,6 +696,7 @@ function closePrediction() {
 function onKey(e) {
   if (
     isBfs.value ||
+    invalidQuizLink.value ||
     !supported.value ||
     document.querySelector('dialog[open]') ||
     e.altKey ||
@@ -885,6 +895,16 @@ onBeforeUnmount(() => {
       :system-reduced-motion="systemReducedMotion"
       @reduce="ui.setReducedMotion"
     />
+    <section
+      v-else-if="invalidQuizLink"
+      class="wb__stage wb__invalid"
+      aria-labelledby="quiz-link-title"
+    >
+      <h1 id="quiz-link-title">无法恢复这道练习</h1>
+      <p>链接缺少题目信息或已失效。你可以重新选题，或打开本课演示。</p>
+      <RouterLink class="btn btn--primary" :to="{ name: 'practice' }">返回练习</RouterLink>
+      <RouterLink class="btn btn--ghost" :to="route.path" replace>打开本课演示</RouterLink>
+    </section>
     <section v-else class="wb__stage">
       <header class="wb__bar">
         <div class="wb__title-wrap">
@@ -1266,6 +1286,13 @@ onBeforeUnmount(() => {
   scroll-padding-block: 8px;
 }
 
+.wb__invalid {
+  align-items: center;
+  text-align: center;
+  padding: 32px 16px;
+  gap: 16px;
+  overflow: auto;
+}
 .wb__stage {
   flex: 1;
   min-width: 0;
