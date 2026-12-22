@@ -1,3 +1,4 @@
+import { markRaw } from 'vue'
 import { defineStore } from 'pinia'
 import { buildSteps, hasDemo, demoMeta } from '@/data/algo'
 
@@ -15,6 +16,7 @@ export const usePlayerStore = defineStore('player', {
     playing: false,
     speed: 1,
     timer: null,
+    motionRequest: null,
   }),
 
   getters: {
@@ -32,24 +34,38 @@ export const usePlayerStore = defineStore('player', {
   },
 
   actions: {
+    // 快照只读，换课整体替换。离开页面时仅释放运行数据，保留倍速与持久化记录。
+    release() {
+      this.pause()
+      this.frames = []
+      this.code = []
+      this.values = []
+      this.cursor = 0
+      this.algoKey = ''
+    },
+
     load(algoKey, values) {
+      const meta = demoMeta(algoKey)
+      const hasInput = Boolean(values?.length)
+      const vals = hasInput ? values : meta?.def || []
+      const { frames, code } = buildSteps(algoKey, vals)
+      if (hasInput && !frames.length) return false
+
       this.pause()
       this.algoKey = algoKey
-      const meta = demoMeta(algoKey)
-      const vals = values && values.length ? values : meta?.def || []
       this.values = vals
-      const { frames, code } = buildSteps(algoKey, vals)
-      this.frames = frames
+      this.frames = markRaw(frames)
       this.code = code
       this.cursor = 0
+      return true
     },
 
     /** 自定义代码：帧由解释器现算，直接灌进来 */
-    loadFrames(frames, codeLines, key = '@custom') {
+    loadFrames(frames, codeLines, key = '@custom', values = []) {
       this.pause()
       this.algoKey = key
-      this.values = []
-      this.frames = Array.isArray(frames) ? frames : []
+      this.values = values
+      this.frames = Array.isArray(frames) ? markRaw(frames) : []
       this.code = Array.isArray(codeLines) ? codeLines : []
       this.cursor = 0
     },
@@ -58,14 +74,27 @@ export const usePlayerStore = defineStore('player', {
      * 否则连点「下一帧」会先跳一格、定时器到点再跳一格，视觉上像吞帧/多走一步。
      * 重排用 tick() 自己 clearTimeout 的语义，最终画面永远等于最新 cursor。 */
     stepForward() {
-      if (this.cursor < this.frames.length - 1) this.cursor++
-      if (this.atEnd) this.pause()
-      else if (this.playing) this.tick()
+      if (this.atEnd) return
+      this.cursor++
+      this.motionRequest = { replay: false }
+      if (this.atEnd) {
+        clearTimeout(this.timer)
+        this.timer = null
+        this.playing = false
+      } else if (this.playing) {
+        this.tick()
+      }
     },
 
     stepBack() {
+      this.motionRequest = null
       if (this.cursor > 0) this.cursor--
       if (this.playing) this.tick()
+    },
+
+    replayFrame() {
+      this.pause()
+      if (!this.atStart) this.motionRequest = { replay: true }
     },
 
     /** 拖动或点击进度条：先暂停，落定后保持暂停（与 useStepPlayback 一致）。 */
@@ -80,7 +109,8 @@ export const usePlayerStore = defineStore('player', {
     },
 
     play() {
-      if (!this.frames.length) return
+      if (this.frames.length < 2) return
+      this.motionRequest = null
       if (this.atEnd) this.cursor = 0
       this.playing = true
       this.tick()
@@ -89,18 +119,12 @@ export const usePlayerStore = defineStore('player', {
     tick() {
       clearTimeout(this.timer)
       if (!this.playing) return
-      this.timer = setTimeout(() => {
-        if (this.atEnd) {
-          this.pause()
-          return
-        }
-        this.cursor++
-        this.tick()
-      }, 1100 / this.speed)
+      this.timer = setTimeout(() => this.stepForward(), 1100 / this.speed)
     },
 
     pause() {
       this.playing = false
+      this.motionRequest = null
       clearTimeout(this.timer)
       this.timer = null
     },

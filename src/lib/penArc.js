@@ -38,10 +38,7 @@ function buildPath(w, h) {
       // 收笔处往外飘一点，像手腕甩出去（幅度别大，飘多了缺口会显得没画完）
       (t > 0.9 ? (t - 0.9) * 0.06 : 0)
 
-    pts.push([
-      cx + Math.cos(a + TILT) * rx * wob,
-      cy + Math.sin(a + TILT) * ry * wob,
-    ])
+    pts.push([cx + Math.cos(a + TILT) * rx * wob, cy + Math.sin(a + TILT) * ry * wob])
   }
 
   let d = `M ${pts[0][0].toFixed(2)} ${pts[0][1].toFixed(2)}`

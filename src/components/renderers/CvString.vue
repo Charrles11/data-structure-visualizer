@@ -12,13 +12,18 @@
  *   nextOn     : 当前高亮的 next 下标
  *   note       : 顶部提示
  */
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
+import { useTeachingMotion } from '@/composables/useTeachingMotion'
 
 const props = defineProps({
+  mobile: Boolean,
+  motion: Object,
+  change: Object,
   state: { type: Object, default: null },
   empty: { type: Boolean, default: false },
 })
 
+const naive = computed(() => props.mobile && !nextArr.value.length)
 const VB_W = 1000
 const VB_H = 540
 const CW = 46
@@ -40,7 +45,7 @@ const textCells = computed(() => {
     i,
     ch,
     x: x0 + i * CW,
-    on: i === ti.value,
+    on: i === ti.value && pi.value >= 0 && pi.value < pattern.value.length,
     inRange: i >= offset.value && i < offset.value + pattern.value.length,
   }))
 })
@@ -54,51 +59,81 @@ const patCells = computed(() => {
     x: x0 + (start + i) * CW,
     on: i === pi.value,
     ok: matched.value.has(i),
-    bad: fail.value && fail.value.pi === i,
+    bad: fail.value?.pi === i && fail.value.ti === start + i,
   }))
 })
 
 const nextArr = computed(() => props.state?.next || [])
+const patternLayer = ref(null)
+useTeachingMotion(props, ({ shift }, animate) => {
+  if (shift)
+    animate(patternLayer.value, [
+      { transform: 'translateX(' + -shift * CW + 'px)' },
+      { transform: 'translateX(0)' },
+    ])
+})
 </script>
 
 <template>
-  <svg v-if="text.length" class="cv" :viewBox="`0 0 ${VB_W} ${VB_H}`" preserveAspectRatio="xMidYMid meet">
+  <svg
+    v-if="text.length"
+    class="cv"
+    :class="{ kmp: nextArr.length, naive }"
+    :viewBox="naive ? '166 132 610 296' : `0 0 ${VB_W} ${VB_H}`"
+    preserveAspectRatio="xMidYMid meet"
+  >
     <text v-if="state?.note" :x="VB_W / 2" y="60" class="cv__note">{{ state.note }}</text>
 
     <!-- 主串 -->
-    <text x="24" y="196" class="cv__side">主串</text>
+    <text :x="naive ? 181 : 24" y="196" class="cv__side">主串</text>
     <g v-for="c in textCells" :key="'t' + c.i">
-      <rect :x="c.x + 1.5" :y="170" :width="CW - 3" height="44" rx="3" class="cv__cell" :class="{ 'is-on': c.on, 'is-range': c.inRange }" />
-      <text :x="c.x + CW / 2" :y="199" class="cv__val" :class="{ 'is-on': c.on }">{{ c.ch }}</text>
-      <text :x="c.x + CW / 2" :y="232" class="cv__idx">{{ c.i }}</text>
-    </g>
-
-    <!-- 模式串 -->
-    <text x="24" y="306" class="cv__side">模式</text>
-    <g v-for="c in patCells" :key="'p' + c.i">
       <rect
         :x="c.x + 1.5"
-        :y="280"
+        :y="170"
         :width="CW - 3"
         height="44"
         rx="3"
         class="cv__cell"
-        :class="{ 'is-on': c.on, 'is-ok': c.ok && !c.on, 'is-bad': c.bad }"
+        :class="{ 'is-on': c.on, 'is-range': c.inRange }"
       />
-      <text :x="c.x + CW / 2" :y="309" class="cv__val" :class="{ 'is-on': c.on, 'is-bad': c.bad }">{{ c.ch }}</text>
+      <text :x="c.x + CW / 2" :y="199" class="cv__val" :class="{ 'is-on': c.on }">{{ c.ch }}</text>
+      <text :x="c.x + CW / 2" :y="naive ? 240 : 232" class="cv__idx">{{ c.i }}</text>
     </g>
 
-    <!-- 当前对齐框 -->
-    <rect
-      v-if="pattern.length"
-      :x="offsetX(text.length) + offset * CW + 0.5"
-      y="278"
-      :width="pattern.length * CW - 1"
-      height="48"
-      rx="4"
-      class="cv__frame"
-    />
+    <!-- 模式串 -->
+    <text :x="naive ? 181 : 24" y="306" class="cv__side">模式</text>
+    <g ref="patternLayer" class="pattern-window">
+      <g v-for="c in patCells" :key="'p' + c.i">
+        <rect
+          :x="c.x + 1.5"
+          :y="280"
+          :width="CW - 3"
+          height="44"
+          rx="3"
+          class="cv__cell"
+          :class="{ 'is-on': c.on, 'is-ok': c.ok && !c.on, 'is-bad': c.bad }"
+        />
+        <text
+          :x="c.x + CW / 2"
+          :y="309"
+          class="cv__val"
+          :class="{ 'is-on': c.on, 'is-bad': c.bad }"
+        >
+          {{ c.ch }}
+        </text>
+      </g>
 
+      <!-- 当前对齐框 -->
+      <rect
+        v-if="pattern.length"
+        :x="offsetX(text.length) + offset * CW + 0.5"
+        y="278"
+        :width="pattern.length * CW - 1"
+        height="48"
+        rx="4"
+        class="cv__frame"
+      />
+    </g>
     <!-- next 数组 -->
     <g v-if="nextArr.length" :transform="`translate(0, 380)`">
       <text x="24" y="20" class="cv__side">next</text>
@@ -112,7 +147,12 @@ const nextArr = computed(() => props.state?.next || [])
           class="cv__cell"
           :class="{ 'is-on': state?.nextOn === k }"
         />
-        <text :x="offsetX(text.length) + k * CW + CW / 2" y="25" class="cv__val" :class="{ 'is-on': state?.nextOn === k }">
+        <text
+          :x="offsetX(text.length) + k * CW + CW / 2"
+          y="25"
+          class="cv__val"
+          :class="{ 'is-on': state?.nextOn === k }"
+        >
           {{ v }}
         </text>
       </g>
@@ -120,8 +160,8 @@ const nextArr = computed(() => props.state?.next || [])
 
     <!-- 失配说明 -->
     <g v-if="fail">
-      <text :x="VB_W / 2" y="472" class="cv__fail">
-        失配：主串第 {{ fail.ti }} 位 '{{ text[fail.ti] }}' ≠ 模式第 {{ fail.pi }} 位 '{{ pattern[fail.pi] }}'
+      <text :x="VB_W / 2" :y="naive ? 398 : 472" class="cv__fail">
+        失配：S[{{ fail.ti }}] = '{{ text[fail.ti] }}' ≠ T[{{ fail.pi }}] = '{{ pattern[fail.pi] }}'
       </text>
     </g>
   </svg>
@@ -218,5 +258,30 @@ const nextArr = computed(() => props.state?.next || [])
   height: 100%;
   font-size: 14px;
   color: var(--cv-ink-60);
+}
+@media (max-width: 900px) {
+  .kmp .cv__val {
+    font-size: 28px;
+    transform: translateY(3px);
+  }
+  .kmp .cv__idx {
+    font-size: 21px;
+    transform: translateY(5px);
+  }
+  .kmp :is(.cv__side, .cv__fail, .cv__note) {
+    font-size: 23px;
+  }
+}
+.naive {
+  min-width: 260px;
+  min-height: 127px;
+  flex-shrink: 0;
+}
+.naive .cv__val {
+  font-size: 30px;
+  transform: translateY(3px);
+}
+.naive :is(.cv__idx, .cv__side, .cv__fail) {
+  font-size: 24px;
 }
 </style>

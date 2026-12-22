@@ -4,45 +4,39 @@
  * 实测样式：atom-one-light 配色（浅色）/ atom-one-dark（深色）
  * 当前行高亮用左侧色条 + 浅底，不整行反白，避免抢画布
  */
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { makeCodeListings } from '@/data/algo/code-listings'
 
 const props = defineProps({
   lesson: { type: String, required: true },
+  frames: { type: Array, default: () => [] },
   lines: { type: Array, default: () => [] },
+  cursor: { type: Number, default: 0 },
   currentLine: { type: Number, default: -1 },
+  visible: { type: Boolean, default: true },
 })
 
-const languages = [
-  { id: 'c', label: 'C' },
-  { id: 'cpp', label: 'C++' },
-  { id: 'java', label: 'Java' },
-  { id: 'python', label: 'Python' },
-]
+const emit = defineEmits(['inspect', 'visit'])
+const languageLabels = { c: 'C', cpp: 'C++' }
 const selected = ref('c')
-const lastCodeLanguage = ref('c')
-const selector = ref(null)
+const body = ref(null)
 const listings = computed(() => makeCodeListings(props.lesson, props.lines))
+const languages = computed(() => Object.keys(listings.value))
 const language = computed({
-  get: () => selected.value === 'c' && !listings.value.c && listings.value.cpp ? 'cpp' : selected.value,
+  get: () => (listings.value[selected.value] ? selected.value : languages.value[0]),
   set: (value) => {
+    if (!listings.value[value]) return
+    emit('inspect')
     selected.value = value
-    if (listings.value[value]) lastCodeLanguage.value = value
   },
 })
 const listing = computed(() => listings.value[language.value])
-const languageLabel = computed(() => languages.find(({ id }) => id === language.value).label)
-const returnLanguage = computed(() => listings.value[lastCodeLanguage.value] ? lastCodeLanguage.value : 'cpp')
-
-function returnToCode() {
-  language.value = returnLanguage.value
-  selector.value?.focus()
-}
 
 const KEYWORDS =
   /^(if|else|for|while|do|switch|case|default|break|continue|return|typedef|struct|void|int|char|float|double|long|short|bool|unsigned|const|static|sizeof|extern|using|namespace|nullptr|NULL|true|false|define|include)$/
 
-const TYPES = /^(LinkList|LNode|SqList|SqStack|LiStack|SqQueue|LinkQueue|BiTree|BiTNode|BiThrTree|DNode|Graph|MGraph|ALGraph|ArcNode|VNode|AdjList|HuffmanTree|BTNode|RBTree|RBNode|Deque|Triple|TSMatrix|ElemType|MaxVertexNum|MAXSIZE|INF|EMPTY|RED|BLACK)$/
+const TYPES =
+  /^(LinkList|LNode|SqList|SqStack|LiStack|SqQueue|LinkQueue|BiTree|BiTNode|BiThrTree|DNode|Graph|MGraph|ALGraph|ArcNode|VNode|AdjList|HuffmanTree|BTNode|RBTree|RBNode|Deque|Triple|TSMatrix|ElemType|MaxVertexNum|MAXSIZE|INF|EMPTY|RED|BLACK)$/
 
 /** 极简分词：注释 > 字符串 > 数字 > 标识符，够用且不会误伤 */
 function tokenize(line) {
@@ -97,39 +91,101 @@ function tokenize(line) {
   return out
 }
 
+const executed = computed(() => {
+  const hits = new Map()
+  for (const { line } of props.frames) hits.set(line, (hits.get(line) ?? 0) + 1)
+  return hits
+})
+function visit(row) {
+  if (row.runnable) emit('visit', row.source)
+}
+defineExpose({
+  focusLine() {
+    revealCurrentLine()
+    body.value?.querySelector('.cp__line.is-on')?.focus({ preventScroll: true })
+  },
+})
 const rows = computed(() => {
   if (!listing.value) return []
   const { lines, lineOffset } = listing.value
   const highlighted = props.currentLine >= 0 ? props.currentLine + lineOffset : -1
-  return lines.map((text, i) => ({ i, on: i === highlighted, tokens: tokenize(text) }))
+  return lines.map((text, i) => ({
+    i,
+    source: i - lineOffset,
+    runnable: executed.value.has(i - lineOffset) && i >= lineOffset,
+    on: i === highlighted,
+    tokens: tokenize(text),
+  }))
 })
+
+function revealCurrentLine() {
+  if (!props.visible || !body.value) return
+  const line = body.value.querySelector('.cp__line.is-on')
+  if (!line) return
+  const viewport = body.value.getBoundingClientRect()
+  const active = line.getBoundingClientRect()
+  if (active.top < viewport.top || active.bottom > viewport.top + body.value.clientHeight) {
+    body.value.scrollTop += active.top - viewport.top - body.value.clientHeight / 3
+  }
+}
+
+watch(
+  [() => props.cursor, () => props.currentLine, () => props.visible, listing],
+  revealCurrentLine,
+  { flush: 'post' },
+)
+// 手机从画布切到代码时，面板可能在更新后才获得实际高度。
+watch(
+  body,
+  (element, _, onCleanup) => {
+    if (!element) return
+    const observer = new ResizeObserver(revealCurrentLine)
+    observer.observe(element)
+    onCleanup(() => observer.disconnect())
+  },
+  { flush: 'post' },
+)
 </script>
 
 <template>
   <div class="cp">
     <div class="cp__tabs">
-      <select ref="selector" v-model="language" class="cp__lang" aria-label="选择代码语言">
-        <option v-for="item in languages" :key="item.id" :value="item.id" :disabled="item.id === 'c' && !listings.c">
-          {{ item.id === 'c' && !listings.c ? 'C（暂无）' : item.label }}
-        </option>
+      <select
+        v-if="languages.length"
+        @pointerdown="emit('inspect')"
+        @keydown.enter="emit('inspect')"
+        @keydown.space="emit('inspect')"
+        v-model="language"
+        class="cp__lang"
+        aria-label="选择代码语言"
+      >
+        <option v-for="id in languages" :key="id" :value="id">{{ languageLabels[id] }}</option>
       </select>
+      <small v-if="listing" class="cp__tip">教学片段</small>
+      <slot />
+      <span v-if="listing && currentLine >= 0" class="cp__location"
+        >第 {{ currentLine + listing.lineOffset + 1 }} 行</span
+      >
     </div>
 
-    <div v-if="!listing" class="cp__placeholder">
-      <p role="status">当前演示暂无 {{ languageLabel }} 代码。</p>
-      <button v-if="listings[returnLanguage]" type="button" class="btn btn--ghost" @click="returnToCode">
-        返回 {{ returnLanguage === 'c' ? 'C' : 'C++' }} 代码
-      </button>
-    </div>
-
-    <div v-else class="cp__body">
+    <div v-if="!listing" class="cp__placeholder" role="status">本课暂无教学片段。</div>
+    <div v-else ref="body" class="cp__body">
       <div class="cp__gutter">
-        <span v-for="r in rows" :key="r.i" class="cp__num" :class="{ 'is-on': r.on }">{{ r.i + 1 }}</span>
+        <span
+          v-for="r in rows"
+          :key="r.i"
+          class="cp__num"
+          :class="{ 'is-on': r.on, 'has-step': r.runnable }"
+          >{{ r.i + 1 }}</span
+        >
       </div>
       <pre class="cp__code"><code><span
         v-for="(r, k) in rows"
         :key="r.i"
-        class="cp__line"
+        :role="r.runnable ? 'button' : undefined" :tabindex="r.runnable ? 0 : undefined"
+        :title="r.runnable ? '点击定位 · 共 '+executed.get(r.source)+' 帧' : undefined"
+        @click="visit(r)" @keydown.enter.prevent="visit(r)" @keydown.space.stop.prevent="visit(r)"
+        class="cp__line" :aria-current="r.on ? 'step' : undefined"
         :class="{ 'is-on': r.on }"
       ><span v-for="(tk, j) in r.tokens" :key="j" :class="tk.c ? `tk-${tk.c}` : ''">{{ tk.t }}</span>{{ k < rows.length - 1 ? '\n' : '' }}</span></code></pre>
     </div>
@@ -157,6 +213,17 @@ const rows = computed(() => {
   background: var(--bg1);
 }
 
+@media (max-width: 380px) {
+  .cp__tabs:has(button) .cp__tip {
+    font-size: 10px;
+    margin-inline: 1px;
+  }
+}
+.cp__location {
+  margin-inline-start: auto;
+  color: var(--text2);
+  font-size: 13px;
+}
 .cp__lang {
   min-width: 88px;
   min-height: 32px;
@@ -202,6 +269,9 @@ const rows = computed(() => {
   opacity: 0.55;
 }
 
+.cp__num.has-step {
+  box-shadow: inset 3px 0 var(--primary);
+}
 .cp__num.is-on {
   color: var(--primary);
   opacity: 1;
@@ -220,12 +290,29 @@ const rows = computed(() => {
   tab-size: 4;
 }
 
+/* 避免浏览器为 code 另选字体，导致行框逐行偏离左侧行号。 */
+.cp__code > code {
+  font: inherit;
+}
+
 .cp__line {
   display: inline;
   position: relative;
   border-radius: 2px;
 }
 
+.cp__tip {
+  color: var(--text2);
+  margin-inline: 6px;
+  font-size: 12px;
+}
+.cp__line[role='button'] {
+  cursor: pointer;
+}
+.cp__line[role='button']:hover {
+  background: var(--primary-soft);
+  text-decoration: underline;
+}
 .cp__line.is-on {
   background: var(--code-selected-bg);
   box-shadow: -3px 0 0 var(--code-selected-border);
@@ -293,22 +380,16 @@ const rows = computed(() => {
   color: var(--text3);
 }
 
-.cp__placeholder .btn {
-  align-self: flex-start;
-}
-
-.cp__placeholder p {
-  margin: 0;
+@media (max-width: 380px) {
+  .cp__lang {
+    min-width: 68px;
+  }
+  .cp__tip {
+    font-size: 11px;
+    margin-inline: 4px;
+  }
+  .cp__location {
+    font-size: 12px;
+  }
 }
 </style>
-
-@media (max-width: 900px) {
-  .cp__code {
-    font-size: 11.5px;
-    line-height: 1.72;
-  }
-
-  .cp__head {
-    padding: 6px 10px;
-  }
-}

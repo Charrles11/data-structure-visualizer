@@ -1,4 +1,5 @@
 import type { AlgorithmStep } from './step'
+import { splitIntegerInput } from './integer-input.ts'
 
 /**
  * 末元素 Lomuto 快排的教学轨迹（纯函数，不依赖 DOM）。
@@ -34,19 +35,24 @@ export type QuickSortParseResult = { readonly values: number[] } | { readonly er
  * 先逐个检查整数与值域（能指出第几个数），再检查个数。
  */
 export function parseQuickSortInput(text: string): QuickSortParseResult {
-  const tokens = text.trim().split(/[\s,，]+/u).filter(Boolean)
+  const tokens = splitIntegerInput(text)
+  if (!tokens) return { error: '分隔符两侧都需要整数。' }
   const values: number[] = []
   for (const [index, token] of tokens.entries()) {
     const position = index + 1
     if (!/^-?\d+$/u.test(token)) return { error: `第 ${position} 个数「${token}」不是整数。` }
     const value = Number(token) + 0 // 加 0 把 -0 变成 0
     if (value < quickSortRules.minValue || value > quickSortRules.maxValue) {
-      return { error: `第 ${position} 个数 ${token} 超出范围，需在 ${quickSortRules.minValue}…${quickSortRules.maxValue} 之间。` }
+      return {
+        error: `第 ${position} 个数 ${token} 超出范围，需在 ${quickSortRules.minValue}…${quickSortRules.maxValue} 之间。`,
+      }
     }
     values.push(value)
   }
   if (values.length < quickSortRules.minCount || values.length > quickSortRules.maxCount) {
-    return { error: `请输入 ${quickSortRules.minCount}–${quickSortRules.maxCount} 个整数，当前识别到 ${values.length} 个。` }
+    return {
+      error: `请输入 ${quickSortRules.minCount}–${quickSortRules.maxCount} 个整数，当前识别到 ${values.length} 个。`,
+    }
   }
   return { values }
 }
@@ -85,12 +91,34 @@ export interface QuickSortSnapshot {
 
 export type QuickSortAction =
   | { readonly kind: 'init' }
-  | { readonly kind: 'enter'; readonly low: number; readonly high: number; readonly side: 'root' | 'left' | 'right' }
+  | {
+      readonly kind: 'enter'
+      readonly low: number
+      readonly high: number
+      readonly side: 'root' | 'left' | 'right'
+    }
   | { readonly kind: 'pickPivot'; readonly pivotId: string; readonly index: number }
-  | { readonly kind: 'compare'; readonly j: number; readonly elementId: string; readonly result: 'le' | 'gt' }
+  | {
+      readonly kind: 'compare'
+      readonly j: number
+      readonly elementId: string
+      readonly result: 'le' | 'gt'
+    }
   | { readonly kind: 'stay'; readonly j: number; readonly elementId: string }
-  | { readonly kind: 'swap'; readonly i: number; readonly j: number; readonly ids: readonly [string, string]; readonly inPlace: boolean }
-  | { readonly kind: 'placePivot'; readonly from: number; readonly to: number; readonly pivotId: string; readonly moved: boolean }
+  | {
+      readonly kind: 'swap'
+      readonly i: number
+      readonly j: number
+      readonly ids: readonly [string, string]
+      readonly inPlace: boolean
+    }
+  | {
+      readonly kind: 'placePivot'
+      readonly from: number
+      readonly to: number
+      readonly pivotId: string
+      readonly moved: boolean
+    }
   | { readonly kind: 'done' }
 
 export type QuickSortStep = AlgorithmStep<QuickSortSnapshot, QuickSortAction>
@@ -137,7 +165,12 @@ export function createQuickSortSteps(values: readonly number[]): QuickSortStep[]
     }
   }
 
-  function emit(action: QuickSortAction, codeAnchors: readonly QuickSortAnchor[], explanation: string, milestone?: { label: string }) {
+  function emit(
+    action: QuickSortAction,
+    codeAnchors: readonly QuickSortAnchor[],
+    explanation: string,
+    milestone?: { label: string },
+  ) {
     steps.push({
       snapshot: snapshot(),
       codeAnchors,
@@ -177,7 +210,7 @@ export function createQuickSortSteps(values: readonly number[]): QuickSortStep[]
     emit(
       { kind: 'pickPivot', pivotId: pivot.id, index: high },
       ['quick.pickPivot'],
-      `取末元素 ${pivot.value} 作基准（下标 ${high}）。扫描 [${low}, ${high - 1}]，分区边界 i 从 ${boundary} 开始。`,
+      `取末元素 ${pivot.value} 作基准（下标 ${high}）。左区还为空，所以 i = ${low} − 1 = ${boundary}。只扫描 [${low}, ${high - 1}]。`,
     )
 
     for (let scan = low; scan < high; scan += 1) {
@@ -189,19 +222,25 @@ export function createQuickSortSteps(values: readonly number[]): QuickSortStep[]
       emit(
         { kind: 'compare', j: scan, elementId: current.id, result: lessOrEqual ? 'le' : 'gt' },
         ['quick.compare'],
-        lessOrEqual ? `${current.value} ≤ ${pivot.value}，移入左侧区域` : `${current.value} > ${pivot.value}，留在右侧`,
+        lessOrEqual
+          ? `${current.value} ≤ ${pivot.value}，下一步扩大左区。当前只做比较。`
+          : `${current.value} > ${pivot.value}，下一步保留在右区。当前只做比较。`,
       )
 
       if (lessOrEqual) {
         boundary += 1
         i = boundary
+        const leftReason =
+          current.value === pivot.value
+            ? `与基准 ${pivot.value} 相等也满足 ≤`
+            : `${current.value} < ${pivot.value}`
         const target = elements[boundary]
         const ids: [string, string] = [target.id, current.id]
         if (boundary === scan) {
           emit(
             { kind: 'swap', i: boundary, j: scan, ids, inPlace: true },
             ['quick.swap'],
-            `i 前进到 ${boundary}，与 j 位置相同，原地交换，不计入交换次数。`,
+            `${leftReason}，左区扩大到 i = ${boundary}。此时 i = j，原地交换不计次数。`,
           )
         } else {
           exchange(boundary, scan)
@@ -209,14 +248,15 @@ export function createQuickSortSteps(values: readonly number[]): QuickSortStep[]
           emit(
             { kind: 'swap', i: boundary, j: scan, ids, inPlace: false },
             ['quick.swap'],
-            `i 前进到 ${boundary}，交换 A[${boundary}] 与 A[${scan}]（${target.value} ↔ ${current.value}）。`,
+            `${leftReason}，左区扩大到 i = ${boundary}。交换 A[${boundary}] 与 A[${scan}]，把 ${target.value} 移到右区。`,
+            { label: `交换 A[${boundary}] 与 A[${scan}]` },
           )
         }
       } else {
         emit(
           { kind: 'stay', j: scan, elementId: current.id },
           ['quick.keepGreater'],
-          `${current.value} 留在原位，属于右侧区域，j 继续右移。`,
+          `${current.value} > ${pivot.value}，不能扩大左区。i 保持 ${boundary}，j 仍为 ${scan}。${scan + 1 < high ? `下一步比较 A[${scan + 1}]。` : '扫描结束，下一步放置基准。'}`,
         )
       }
     }
@@ -255,7 +295,7 @@ export function createQuickSortSteps(values: readonly number[]): QuickSortStep[]
     emit(
       { kind: 'placePivot', from: high, to, pivotId: pivot.id, moved },
       ['quick.placePivot'],
-      `扫描结束。${moveText}：左边都 ≤ ${pivot.value}，右边都 > ${pivot.value}${tail}。`,
+      `左区有 ${leftWidth} 个元素，基准紧跟左区，位置是 i + 1 = ${to}。${moveText}；左边都 ≤ ${pivot.value}，右边都 > ${pivot.value}${tail}。`,
       { label: `基准 ${pivot.value} 已归位（下标 ${to}）` },
     )
   }

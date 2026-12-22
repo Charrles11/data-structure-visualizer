@@ -1,6 +1,11 @@
 import { BFS_NEXT_DEQUEUE_CHECKPOINT, createBfsSteps } from '../algorithms/bfs.ts'
 import type { BfsInput, BfsStep } from '../algorithms/bfs.ts'
 import { createBfsPracticeScenarios } from '../algorithms/bfs-teaching.ts'
+import { bfsLinkQuery, readBfsLink } from '../algorithms/bfs-link.ts'
+import type { BfsPosition } from '../algorithms/bfs-link.ts'
+import { saveProgress } from '../progress/learningProgress.ts'
+import type { ProgressStorage } from '../progress/learningProgress.ts'
+import { bfsWorkbench } from '../router/locations.js'
 
 /** 出队预测的题面、答案和展示都使用同一条 BFS 轨迹。 */
 export const BFS_QUIZ_ID = 'bfs-dequeue-guided'
@@ -37,7 +42,10 @@ export interface AnswerRecord {
   readonly step: number
 }
 
-export function getBfsQuizQuestion(input: BfsInput, steps: readonly BfsStep[]): BfsQuizQuestion | null {
+export function getBfsQuizQuestion(
+  input: BfsInput,
+  steps: readonly BfsStep[],
+): BfsQuizQuestion | null {
   const reach = steps.findIndex(({ checkpointId }) => checkpointId === BFS_NEXT_DEQUEUE_CHECKPOINT)
   const answer = steps[reach + 1]?.action
   if (reach < 0 || answer?.kind !== 'dequeue') return null
@@ -63,13 +71,58 @@ export function createBfsQuizQuestion(): BfsQuizQuestion {
   return question
 }
 
+export function bfsFromPractice(query: Readonly<Record<string, unknown>>): boolean {
+  return query.from === 'practice'
+}
+
+export function commitBfsPosition(
+  position: BfsPosition,
+  { practicing, fromPractice }: { practicing: boolean; fromPractice: boolean },
+  storage?: ProgressStorage | null,
+) {
+  if (practicing) return { kind: 'prediction' } as const
+  if (fromPractice)
+    return { kind: 'review', query: { ...bfsLinkQuery(position), from: 'practice' } } as const
+  saveProgress(position, storage)
+  return { kind: 'course' } as const
+}
+
+export function bfsExerciseLocation(preset: string, fromPractice: boolean) {
+  return {
+    ...bfsWorkbench,
+    query: { preset, practice: '1', from: fromPractice ? 'practice' : undefined },
+  }
+}
+
+export function bfsAnswerLocation(record: Pick<AnswerRecord, 'input' | 'step'>, retry = false) {
+  if (!Number.isInteger(record.step) || record.step < 1 || !record.input) return null
+  try {
+    const query = bfsLinkQuery({
+      input: record.input,
+      presetId: null,
+      step: record.step - Number(retry),
+    })
+    if (!readBfsLink(query)) return null
+    return {
+      ...bfsWorkbench,
+      query: { ...query, practice: retry ? '1' : undefined, from: 'practice' },
+    }
+  } catch {
+    return null
+  }
+}
+
 export function isAnswerCorrect(selected: string, answer: string): boolean {
   return selected === answer
 }
 
 /** 一次作答一个标识，刷新页面不会重复新增。 */
-export function createAttemptId(now = Date.now(), salt = Math.random()): string {
-  return `bfs-answer-${now.toString(36)}-${salt.toString(36).slice(2, 8)}`
+export function createAttemptId(
+  now = Date.now(),
+  salt = Math.random(),
+  kind = 'bfs-answer',
+): string {
+  return `${kind}-${now.toString(36)}-${salt.toString(36).slice(2, 8)}`
 }
 
 export function buildAnswerRecord(

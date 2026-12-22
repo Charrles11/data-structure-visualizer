@@ -1,21 +1,31 @@
 <script setup>
-/**
- * 关于页 —— 答辩时可以直接投屏的一页
- *   版式：Hero（定位 + 四个数字）→ 四层结构（纵向架构图）→ 技术栈（卡片网格）
- *        → 动效组件 → 怎么验证（编号步骤）
- */
 import { RouterLink } from 'vue-router'
 import { bfsWorkbench } from '@/router/locations'
 import {
-  ArrowLeft, Boxes, GitBranch, Layers, Radar, Atom, Route, Database,
-  Zap, Shapes, PenTool, ArrowRight,
+  ArrowLeft,
+  Boxes,
+  GitBranch,
+  Layers,
+  Radar,
+  Atom,
+  Route,
+  Database,
+  Zap,
+  Shapes,
+  PenTool,
+  ArrowRight,
 } from 'lucide-vue-next'
-import { totalCount, categories } from '@/data/algorithms'
+import { totalCount, categories, allAlgorithms } from '@/data/algorithms'
 
+const guided = allAlgorithms.filter((lesson) => lesson.learningMode === 'guided')
 const stack = [
   { k: 'Vue 3', icon: Atom, v: '组合式 API + <script setup>，全站 SFC' },
   { k: 'Vue Router 4', icon: Route, v: '历史模式支持直接访问课程与指定步骤。' },
-  { k: 'Pinia', icon: Database, v: '管理通用工作台与练习的状态。BFS 播放器为各次演示维护独立游标。' },
+  {
+    k: 'Pinia',
+    icon: Database,
+    v: '管理通用工作台与练习的状态。BFS 播放器为各次演示维护独立游标。',
+  },
   { k: 'Vite 5', icon: Zap, v: '构建与开发，产物按需分包' },
   { k: 'lucide-vue-next', icon: Shapes, v: '图标库，全部离线内联，无外部请求' },
   { k: '原生 SVG', icon: PenTool, v: '共享渲染器用于数组、链表、树、图、字符串、矩阵与哈希表。' },
@@ -26,12 +36,12 @@ const layers = [
     n: '01',
     t: '数据层',
     d: '基础演示使用代码片段和帧生成器。BFS 使用同步图、队列、代码高亮与预测答案的统一轨迹。',
-    tags: ['58 个算法', '纯函数', '无副作用'],
+    tags: [`${totalCount} 门课程`, '内置示例', '逐步快照'],
   },
   {
     n: '02',
     t: '渲染层',
-    d: 'components/renderers/ 下 7 个组件，按 state.kind 分发到 8 类数据结构的画法',
+    d: '工作台根据每一步的数据类型选择画布。BFS 同时显示图、队列和访问状态。',
     tags: ['SVG 手写', '令牌化配色'],
   },
   {
@@ -48,25 +58,53 @@ const layers = [
   },
 ]
 
-const arsenal = [
-  { n: 'pen-arc', w: '首页标题手绘圈', d: '按实际盒子算路径，留缺口不画闭合' },
-  { n: 'spotlight-card', w: '全部算法卡', d: '鼠标聚光 + 边框高光，只追加不改结构' },
-  { n: 'squish-switch', w: '顶栏主题开关', d: '按压回弹，比原生 checkbox 手感好' },
-  { n: 'ripple-grid', w: '算法墙背景', d: '指针推起涟漪，滚出视口即暂停' },
+const interactions = [
+  {
+    n: '01',
+    w: '搜索与续学',
+    d: '用课程名或别名搜索。返回目录时保留筛选条件，首页可继续最近一次引导课。',
+  },
+  { n: '02', w: '对象历史', d: '在 BFS 中选中节点，回看它被发现、入队和出队的步骤，再返回原处。' },
+  {
+    n: '03',
+    w: '代码与画布',
+    d: '点击执行过的代码行定位对应步骤。通用课程提供教学片段，BFS 另有可编译的 C++17 示例。',
+  },
+  {
+    n: '04',
+    w: '预测与回练',
+    d: '在检查点预测下一步，提交后对照实际变化。练习页可按原输入重做错题。',
+  },
 ]
 
 const checks = [
-  { text: 'BFS 逐步观察队列，预测下一次出队，提交后查看对应代码和解释。', to: bfsWorkbench, label: '打开 BFS' },
-  { text: '访问 BFS 的第 7 步深链接，刷新后核对课程和步号。', to: { ...bfsWorkbench, query: { step: '7' } }, label: '打开第 7 步' },
-  { text: '运行编辑器的 JavaScript 示例，暂停后点击下一帧。', to: { name: 'editor' }, label: '打开编辑器' },
-  { text: '进入练习记录，刷新后查找本机已保存的作答。', to: { name: 'practice' }, label: '查看练习记录' },
+  {
+    text: 'BFS 逐步观察队列，预测下一次出队，提交后查看对应代码和解释。',
+    to: bfsWorkbench,
+    label: '打开 BFS',
+  },
+  {
+    text: '访问 BFS 的第 7 步深链接，刷新后核对课程和步号。',
+    to: { ...bfsWorkbench, query: { preset: 'diamond', step: '7' } },
+    label: '打开第 7 步',
+  },
+  {
+    text: '运行 JavaScript 示例，点击「下一步」观察数组和变量，再检查输出。',
+    to: { name: 'editor' },
+    label: '打开编辑器',
+  },
+  {
+    text: '进入练习记录，刷新后查找本机已保存的作答。',
+    to: { name: 'practice' },
+    label: '查看练习记录',
+  },
 ]
 
 const numbers = [
-  { v: totalCount, l: '个目录条目' },
-  { v: categories.length, l: '类数据结构' },
-  { v: 7, l: '个渲染器' },
-  { v: 4, l: '层结构' },
+  { v: totalCount, l: '门课程' },
+  { v: categories.length, l: '个分类' },
+  { v: guided.length, l: '门引导课' },
+  { v: totalCount - guided.length, l: '门基础演示' },
 ]
 </script>
 
@@ -82,7 +120,8 @@ const numbers = [
         <span class="head__eyebrow">前端开发实训 · 期末大作业</span>
         <h1>图栈 · 数据结构与算法可视化平台</h1>
         <p class="head__lead">
-          在画布上观察数据结构随算法执行而变化。目录包含 {{ totalCount }} 个条目，BFS 引导课支持自定义图、预测、回放和续学。
+          在画布上逐步观察算法。{{ guided.map((lesson) => lesson.name).join('、') }}
+          支持课内预测、回放和续学。
         </p>
         <div class="head__meta">
           <span>五人小组前端项目</span>
@@ -140,16 +179,16 @@ const numbers = [
         </div>
       </section>
 
-      <!-- 动效组件 -->
+      <!-- 学习交互 -->
       <section class="blk">
         <div class="blk__head">
           <Boxes :size="16" />
-          <h2>用到的动效组件</h2>
-          <span class="blk__hint">用于首页动效和主题切换</span>
+          <h2>学习交互</h2>
+          <span class="blk__hint">从目录到错题回练</span>
         </div>
 
         <div class="ars">
-          <div v-for="a in arsenal" :key="a.n" class="ars__item">
+          <div v-for="a in interactions" :key="a.n" class="ars__item">
             <code>{{ a.n }}</code>
             <strong>{{ a.w }}</strong>
             <span>{{ a.d }}</span>
@@ -169,7 +208,9 @@ const numbers = [
           <li v-for="(c, i) in checks" :key="c.label">
             <span class="checks__n">{{ String(i + 1).padStart(2, '0') }}</span>
             <span class="checks__t">{{ c.text }}</span>
-            <RouterLink :to="c.to" class="checks__ok">{{ c.label }} <ArrowRight :size="13" aria-hidden="true" /></RouterLink>
+            <RouterLink :to="c.to" class="checks__ok"
+              >{{ c.label }} <ArrowRight :size="13" aria-hidden="true"
+            /></RouterLink>
           </li>
         </ol>
       </section>
@@ -194,7 +235,9 @@ const numbers = [
   margin-bottom: 26px;
   font-size: 13px;
   color: var(--text3);
-  transition: color 0.2s ease, gap 0.2s ease;
+  transition:
+    color 0.2s ease,
+    gap 0.2s ease;
 }
 
 .back:hover {
@@ -349,7 +392,9 @@ const numbers = [
   border: 1px solid var(--border);
   border-radius: 14px;
   background: var(--bg1);
-  transition: border-color 0.2s ease, transform 0.2s ease;
+  transition:
+    border-color 0.2s ease,
+    transform 0.2s ease;
 }
 
 .lay:hover .lay__body {
@@ -513,7 +558,7 @@ const numbers = [
   gap: 4px;
   color: var(--primary);
   text-decoration: underline;
-  text-underline-offset: .18em;
+  text-underline-offset: 0.18em;
 }
 
 .checks__ok:focus-visible {

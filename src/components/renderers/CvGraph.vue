@@ -14,25 +14,59 @@
  *   labels    : [{ id, text, tone }]  节点旁小标注（dist / 入度 / 最早开始）
  *   note      : 顶部提示
  */
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
+import { useTeachingMotion } from '@/composables/useTeachingMotion'
 
+import { useNodeSelection } from '@/composables/useNodeSelection'
+
+const emit = defineEmits(['inspect', 'select'])
 const props = defineProps({
+  motion: Object,
+  change: Object,
+  mobile: Boolean,
+  selection: { default: undefined },
   state: { type: Object, default: null },
   empty: { type: Boolean, default: false },
 })
 
 const compact = computed(() => props.state?.compact === true)
-const VB_W = computed(() => compact.value ? 520 : 1000)
-const VB_H = computed(() => compact.value ? 310 : 520)
-const R = computed(() => compact.value ? 23 : 22)
-const padX = computed(() => compact.value ? 43 : 90)
-const padTop = computed(() => compact.value ? 34 : 70)
-const padBottom = computed(() => compact.value ? 44 : 100)
+const readable = computed(
+  () => props.mobile && compact.value && props.state.nodes.every((n) => n.id.length <= 2),
+)
+// Prim 与 Kruskal 共用固定图。把 C 放在环内，十条边无需交叉。
+const mst = computed(() => props.mobile && props.state?.layout === 'mst')
+const phone = computed(() => props.mobile && !compact.value && !mst.value)
+const mstPositions = {
+  A: { x: 38, y: 155 },
+  B: { x: 167, y: 76 },
+  C: { x: 240, y: 165 },
+  D: { x: 155, y: 262 },
+  E: { x: 372, y: 76 },
+  F: { x: 472, y: 240 },
+}
+const VB_W = computed(() => (phone.value || mst.value || compact.value ? 520 : 1000))
+const VB_H = computed(() =>
+  phone.value ? 360 : mst.value ? 300 : readable.value ? 188 : compact.value ? 310 : 520,
+)
+const R = computed(() => (phone.value ? 25 : mst.value ? 28 : compact.value ? 23 : 22))
+const padX = computed(() => (compact.value ? 43 : 90))
+const padTop = computed(() => (readable.value ? 22 : compact.value ? 34 : 70))
+const padBottom = computed(() => (readable.value ? 22 : compact.value ? 44 : 100))
 
 const nodes = computed(() => props.state?.nodes || [])
+const { selected, nodeProps, incident } = useNodeSelection(nodes, emit, props)
 const pos = computed(() => {
   const m = new Map()
   nodes.value.forEach((n) => {
+    if (mst.value) return m.set(n.id, mstPositions[n.id])
+    if (phone.value) {
+      // 与 Prim 共用同一带权图时沿用相同的平面布局。
+      if (props.state.layout === 'distance') {
+        const pos = mstPositions[n.id]
+        return m.set(n.id, { x: pos.x, y: pos.y * 0.91 })
+      }
+      return m.set(n.id, { x: 12 + n.x * 535, y: 53 + n.y * 228 })
+    }
     m.set(n.id, {
       x: padX.value + (n.x ?? 0.5) * (VB_W.value - 2 * padX.value),
       y: padTop.value + (n.y ?? 0.5) * (VB_H.value - padTop.value - padBottom.value),
@@ -55,9 +89,10 @@ const items = computed(() =>
       on: n.id === props.state?.current,
       done: visited.value.has(n.id),
       scan: scanning.value.has(n.id),
-      queued: discovered.value.has(n.id) && !visited.value.has(n.id) && n.id !== props.state?.current,
+      queued:
+        discovered.value.has(n.id) && !visited.value.has(n.id) && n.id !== props.state?.current,
     }
-  })
+  }),
 )
 
 const byId = computed(() => new Map(items.value.map((n) => [n.id, n])))
@@ -80,21 +115,70 @@ const edges = computed(() =>
         x2: b.cx - ux * (R.value + 2),
         y2: b.cy - uy * (R.value + 2),
         mx: (a.cx + b.cx) / 2,
-        my: (a.cy + b.cy) / 2 - 8,
+        my: (a.cy + b.cy) / 2 + (mst.value || phone.value ? 8 : -8),
         cls: e.state || (e.inTree ? 'tree' : ''),
         w: e.w,
         directed: Boolean(props.state?.directed),
       }
     })
-    .filter(Boolean)
+    .filter(Boolean),
 )
 
+// 以本步实际访问的端点定向。无向边的存储顺序不代表本次访问方向。
+const trace = ref(null)
+const path = computed(() => {
+  const visit = props.change?.edge
+  if (!visit) return null
+  const e = edges.value.find(
+    ({ u, v }) =>
+      (u === visit.from && v === visit.to) ||
+      (!props.state.directed && v === visit.from && u === visit.to),
+  )
+  if (!e) return null
+  const reverse = e.u !== visit.from
+  return {
+    x: reverse ? e.x2 : e.x1,
+    y: reverse ? e.y2 : e.y1,
+    dx: (e.x2 - e.x1) * (reverse ? -1 : 1),
+    dy: (e.y2 - e.y1) * (reverse ? -1 : 1),
+  }
+})
+useTeachingMotion(props, ({ edge }, animate) => {
+  if (!edge || !path.value) return
+  const { dx, dy } = path.value
+  animate(trace.value, [
+    { transform: 'translate(0,0)', opacity: 0 },
+    { opacity: 1, offset: 0.12 },
+    { opacity: 1, offset: 0.85 },
+    { transform: `translate(${dx}px,${dy}px)`, opacity: 0 },
+  ])
+})
 const labels = computed(() => {
   const list = props.state?.labels || []
   return list
-    .map((l) => {
+    .map((l, i) => {
       const n = byId.value.get(l.id)
       if (!n) return null
+      // 邻接表较长，分两行排列。其他算法将每个顶点与对应数值排成一列。
+      if (phone.value) {
+        if (props.state.layout === 'adjacency')
+          return {
+            ...l,
+            x: 41 + (i % 3) * 172,
+            y: 307 + Math.floor(i / 3) * 40,
+            titleX: 10 + (i % 3) * 172,
+            titleY: 307 + Math.floor(i / 3) * 40,
+          }
+        return {
+          ...l,
+          x: ((i + 0.5) * 520) / list.length,
+          y: bar.value ? 300 : 343,
+          titleX: ((i + 0.5) * 520) / list.length,
+          titleY: bar.value ? 273 : 311,
+        }
+      }
+      if (readable.value)
+        return { ...l, x: n.cx + (n.cx > 400 ? -76 : 26), y: n.cy + (n.cy < 60 ? 6 : -16) }
       return { ...l, x: n.cx + 30, y: n.cy - 24 }
     })
     .filter(Boolean)
@@ -110,12 +194,34 @@ const bar = computed(() => {
 </script>
 
 <template>
-  <svg v-if="items.length" class="cv" :viewBox="`0 0 ${VB_W} ${VB_H}`" preserveAspectRatio="xMidYMid meet">
+  <svg
+    v-if="items.length"
+    class="cv"
+    :class="{ readable, mst, phone }"
+    :viewBox="`0 0 ${VB_W} ${VB_H}`"
+    preserveAspectRatio="xMidYMid meet"
+  >
     <defs>
-      <marker id="gArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <marker
+        id="gArrow"
+        viewBox="0 0 10 10"
+        refX="9"
+        refY="5"
+        markerWidth="6"
+        markerHeight="6"
+        orient="auto-start-reverse"
+      >
         <path d="M0,0 L10,5 L0,10 z" fill="var(--cv-ink-75)" />
       </marker>
-      <marker id="gArrowHot" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <marker
+        id="gArrowHot"
+        viewBox="0 0 10 10"
+        refX="9"
+        refY="5"
+        markerWidth="6"
+        markerHeight="6"
+        orient="auto-start-reverse"
+      >
         <path d="M0,0 L10,5 L0,10 z" fill="var(--cv-amber)" />
       </marker>
     </defs>
@@ -131,29 +237,114 @@ const bar = computed(() => {
         :x2="e.x2"
         :y2="e.y2"
         class="cv__edge"
-        :class="`is-${e.cls || 'plain'}`"
-        :marker-end="state?.directed === false ? undefined : e.cls === 'hot' ? 'url(#gArrowHot)' : 'url(#gArrow)'"
+        :class="[`is-${e.cls || 'plain'}`, { 'is-related': incident(e.u, e.v) }]"
+        :marker-end="
+          state?.directed === false
+            ? undefined
+            : e.cls === 'hot'
+              ? 'url(#gArrowHot)'
+              : 'url(#gArrow)'
+        "
       />
-      <text v-for="(e, k) in edges" :key="'w' + k" :x="e.mx" :y="e.my" class="cv__w" :class="`is-${e.cls || 'plain'}`">
+      <circle
+        v-if="path"
+        ref="trace"
+        class="edge-visit"
+        :cx="path.x"
+        :cy="path.y"
+        :data-from="change.edge.from"
+        :data-to="change.edge.to"
+        r="10"
+        opacity="0"
+        fill="var(--cv-cyan)"
+        stroke="var(--am-bg)"
+        stroke-width="3"
+        pointer-events="none"
+        aria-hidden="true"
+      />
+      <text
+        v-for="(e, k) in edges"
+        :key="'w' + k"
+        :x="e.mx"
+        :y="e.my"
+        class="cv__w"
+        :class="`is-${e.cls || 'plain'}`"
+      >
         {{ e.w }}
       </text>
     </g>
 
-    <g v-for="n in items" :key="n.id" :data-graph-node="n.id">
-      <circle :cx="n.cx" :cy="n.cy" :r="R" class="cv__node node-body" :class="{ 'is-on': n.on, 'is-done': n.done, 'is-scan': n.scan, 'is-queued': n.queued }" />
-      <text :x="n.cx" :y="n.cy + 6" class="cv__val" :class="{ 'is-long': compact && n.id.length > 4 }">{{ n.id }}</text>
+    <g v-for="n in items" :key="n.id" :data-graph-node="n.id" v-bind="nodeProps(n, n.id)">
+      <circle :cx="n.cx" :cy="n.cy" :r="R + 7" class="selection-ring" />
+      <circle
+        :cx="n.cx"
+        :cy="n.cy"
+        :r="R"
+        class="cv__node node-body"
+        :class="{ 'is-on': n.on, 'is-done': n.done, 'is-scan': n.scan, 'is-queued': n.queued }"
+      />
+      <text
+        :x="n.cx"
+        :y="n.cy + (phone || mst ? 9 : 6)"
+        class="cv__val"
+        :class="{ 'is-long': compact && n.id.length > 4 }"
+      >
+        {{ n.id }}
+      </text>
     </g>
 
-    <g v-for="(l, k) in labels" :key="'l' + k">
-      <text :x="l.x" :y="l.y" class="cv__label" :class="`tone-${l.tone || 'gold'}`">{{ l.text }}</text>
+    <g pointer-events="none" v-for="(l, k) in labels" :key="'l' + k">
+      <text
+        v-if="phone"
+        :x="l.titleX"
+        :y="l.titleY"
+        class="legend-id"
+        :text-anchor="state.layout === 'adjacency' ? 'start' : 'middle'"
+      >
+        {{ l.id }}
+      </text>
+      <rect
+        v-if="change?.edge?.updated && change.edge.to === l.id"
+        class="distance-update"
+        :x="phone ? l.x - 24 : l.x - 5"
+        :y="l.y - 20"
+        :width="phone ? 48 : l.text.length * 12 + 12"
+        height="27"
+        rx="5"
+        fill="var(--cv-fill-10)"
+        stroke="var(--cv-cyan)"
+        stroke-width="2"
+      />
+      <text
+        :x="l.x"
+        :y="l.y"
+        class="cv__label"
+        :text-anchor="phone && state.layout !== 'adjacency' ? 'middle' : 'start'"
+        :class="`tone-${l.tone || 'gold'}`"
+      >
+        {{ l.text }}
+      </text>
     </g>
 
     <!-- 队列 / 栈条 -->
-    <g v-if="bar" :transform="`translate(${VB_W / 2 - 160}, ${VB_H - 62})`">
+    <g
+      v-if="bar"
+      :transform="
+        phone ? 'translate(36 310) scale(1.4)' : `translate(${VB_W / 2 - 160}, ${VB_H - 62})`
+      "
+    >
       <rect x="0" y="0" width="320" height="34" rx="4" class="cv__barBox" />
       <text x="10" y="22" class="cv__barTitle">{{ bar.title }}</text>
       <g v-for="(v, k) in bar.list" :key="k">
-        <rect :x="66 + k * 34" y="5" width="28" height="24" rx="3" class="cv__barItem" :class="`tone-${bar.tone}`" />
+        <rect
+          :x="66 + k * 34"
+          y="5"
+          width="28"
+          height="24"
+          rx="3"
+          class="cv__barItem"
+          :class="[`tone-${bar.tone}`, { 'is-related': selected === v }]"
+        />
         <text :x="80 + k * 34" y="22" class="cv__barVal">{{ v }}</text>
       </g>
       <text v-if="!bar.list.length" x="72" y="22" class="cv__barEmpty">空</text>
@@ -181,7 +372,9 @@ const bar = computed(() => {
 .cv__edge {
   stroke: var(--cv-ink-45);
   stroke-width: 1.5;
-  transition: stroke 0.22s ease, stroke-width 0.22s ease;
+  transition:
+    stroke 0.22s ease,
+    stroke-width 0.22s ease;
 }
 
 .cv__edge.is-tree {
@@ -315,5 +508,69 @@ const bar = computed(() => {
   height: 100%;
   font-size: 14px;
   color: var(--cv-ink-60);
+}
+.readable .cv__val {
+  font-size: 26px;
+  transform: translateY(3px);
+}
+.readable .cv__label {
+  font-size: 22px;
+  paint-order: stroke;
+  stroke: var(--am-bg);
+  stroke-width: 4px;
+}
+
+.mst .cv__val {
+  font-size: 27px;
+}
+.mst .cv__note,
+.mst .cv__w {
+  font-size: 24px;
+}
+.mst .cv__w {
+  paint-order: stroke;
+  stroke: var(--am-bg);
+  stroke-width: 10;
+  stroke-linejoin: round;
+  fill: var(--cv-ink);
+}
+.mst .cv__w.is-hot {
+  fill: var(--cv-amber);
+}
+.mst .cv__edge {
+  stroke-width: 3;
+}
+.mst .cv__edge:is(.is-tree, .is-hot) {
+  stroke-width: 5;
+}
+.phone {
+  min-width: 260px;
+  min-height: 180px;
+  flex-shrink: 0;
+}
+.phone .cv__val {
+  font-size: 26px;
+}
+.phone .cv__edge {
+  stroke-width: 3;
+}
+.phone .cv__edge:is(.is-tree, .is-hot) {
+  stroke-width: 5;
+}
+.phone :is(.cv__label, .cv__w, .cv__note, .legend-id) {
+  font-size: 21px;
+}
+.phone .legend-id {
+  fill: var(--cv-ink-82);
+  font-weight: 700;
+}
+.phone .cv__w {
+  paint-order: stroke;
+  stroke: var(--am-bg);
+  stroke-width: 8;
+  stroke-linejoin: round;
+}
+.phone :is(.cv__barTitle, .cv__barVal) {
+  font-size: 16px;
 }
 </style>

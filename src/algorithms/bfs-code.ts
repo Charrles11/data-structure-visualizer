@@ -3,10 +3,13 @@ import type { BfsInput } from './bfs'
 
 const cppMarker = /\s+\/\/ @(bfs\.\w+)$/
 
-export const bfsCppLines = annotatedCpp.trimEnd().split(/\r?\n/).map((source) => ({
-  text: source.replace(cppMarker, ''),
-  anchor: source.match(cppMarker)?.[1],
-}))
+export const bfsCppLines = annotatedCpp
+  .trimEnd()
+  .split(/\r?\n/)
+  .map((source) => ({
+    text: source.replace(cppMarker, ''),
+    anchor: source.match(cppMarker)?.[1],
+  }))
 
 export const bfsCppSource = bfsCppLines.map(({ text }) => text).join('\n') + '\n'
 
@@ -25,5 +28,11 @@ export const bfsPseudocode = [
 ]
 
 export function bfsCommandArguments(input: BfsInput): string {
-  return [input.order, input.start, ...input.nodes, '--', ...input.edges.map((edge) => edge.join('-'))].join(' ')
+  return [
+    input.order,
+    input.start,
+    ...input.nodes,
+    '--',
+    ...input.edges.map((edge) => edge.join('-')),
+  ].join(' ')
 }

@@ -3,63 +3,91 @@
  * 数据输入区 —— 对齐图码：输入框 + 创建 / 随机 / 清空
  * 部分算法（图、矩阵压缩、串）不接受自定义数据，此时整块隐藏。
  */
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { Shuffle, Trash2, Play } from 'lucide-vue-next'
 import { usePlayerStore } from '@/stores/player'
 import { demoMeta } from '@/data/algo'
-import { parseNums } from '@/data/algo/_util'
 
 const player = usePlayerStore()
 const text = ref('')
+const error = ref('')
+const dataInput = ref(null)
+const errorMessage = ref(null)
 
 const meta = computed(() => demoMeta(player.algoKey))
-const hidden = computed(() => !meta.value || meta.value.noInput)
+const editable = computed(() => !meta.value?.noInput && Boolean(meta.value?.parseInput))
 
 watch(
   () => player.algoKey,
   () => {
-    text.value = meta.value?.input || (meta.value?.def || []).join(',')
+    error.value = ''
+    text.value =
+      player.algoKey === 'quick-sort-lomuto'
+        ? player.values.join(',')
+        : meta.value?.input || (meta.value?.def || []).join(',')
   },
-  { immediate: true }
+  { immediate: true },
 )
 
-function apply() {
-  const nums = parseNums(text.value, meta.value?.def || [])
-  text.value = nums.join(',')
-  player.load(player.algoKey, nums)
-  /* 点「创建」的意图是「跑给我看」，只重建不播等于没反应 */
+function apply(source = text.value) {
+  const parsed = meta.value?.parseInput?.(source)
+  error.value = parsed?.error ?? ''
+  if (!error.value && (!parsed?.values || !player.load(player.algoKey, parsed.values))) {
+    error.value = '无法用这组数据生成演示。'
+  }
+  if (error.value) {
+    dataInput.value?.focus()
+    nextTick(() => errorMessage.value?.scrollIntoView({ block: 'nearest' }))
+    return false
+  }
   player.play()
+  return true
 }
 
+defineExpose({
+  replaceValues(source) {
+    text.value = source
+    return apply()
+  },
+})
+
 function randomize() {
-  const n = 6 + Math.floor(Math.random() * 3)
-  const nums = Array.from({ length: n }, () => Math.floor(Math.random() * 90) + 10)
-  text.value = nums.join(',')
-  player.load(player.algoKey, nums)
-  player.play()
+  // Use the course's known valid sample length. Draw without replacement for tree keys.
+  const pool = Array.from({ length: 90 }, (_, index) => index + 10)
+  const values = Array.from(
+    { length: meta.value.def.length },
+    () => pool.splice(Math.floor(Math.random() * pool.length), 1)[0],
+  )
+  const source = values.join(',')
+  if (apply(source)) text.value = source
 }
 
 function clear() {
+  error.value = ''
   text.value = ''
-  player.load(player.algoKey, [])
+  dataInput.value?.focus()
 }
 
 function onKey(e) {
-  if (e.key === 'Enter') apply()
+  if (e.key === 'Enter' && !e.isComposing) apply()
 }
 </script>
 
 <template>
-  <div v-if="!hidden" class="di">
+  <div v-if="editable" class="di" :class="{ 'di--invalid': error }">
     <input
+      ref="dataInput"
       v-model="text"
       class="di__input"
       type="text"
       placeholder="请输入数据，以逗号隔开"
       aria-label="输入演示数据"
+      :aria-invalid="Boolean(error)"
+      :aria-describedby="error ? 'demo-data-error' : undefined"
+      @input="error = ''"
       @keyup="onKey"
     />
-    <button class="di__btn di__btn--main" title="用这组数据重新生成演示" @click="apply">
+    <button class="di__btn di__btn--main" title="用这组数据重新生成演示" @click="apply()">
       <Play :size="13" />
       创建
     </button>
@@ -71,6 +99,9 @@ function onKey(e) {
       <Trash2 :size="13" />
       清空
     </button>
+    <p v-if="error" ref="errorMessage" id="demo-data-error" class="di__error" role="alert">
+      {{ error }}
+    </p>
   </div>
 </template>
 
@@ -96,7 +127,22 @@ function onKey(e) {
   font-family: var(--font-mono);
   font-size: 13px;
   outline: none;
-  transition: border-color 0.2s ease, background-color 0.2s ease;
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.di--invalid {
+  flex-wrap: wrap;
+}
+.di__input[aria-invalid='true'] {
+  border-color: var(--error);
+}
+.di__error {
+  flex: 1 0 100%;
+  margin: 0;
+  color: var(--error);
+  font-size: 13px;
 }
 
 .di__input:focus {

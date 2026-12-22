@@ -10,9 +10,12 @@
  *   note        : 顶部提示
  *   linear      : 底部一维压缩展示 [{ i, v, on }]
  */
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
+import { useTeachingMotion } from '@/composables/useTeachingMotion'
 
 const props = defineProps({
+  motion: Object,
+  change: Object,
   state: { type: Object, default: null },
   empty: { type: Boolean, default: false },
 })
@@ -61,6 +64,20 @@ const cells = computed(() => {
 })
 
 const linear = computed(() => props.state?.linear || [])
+const flightLayer = ref(null)
+const slotX = (k) => 112 + k * 50
+const linearY = VB_H - 76
+useTeachingMotion(props, ({ transfers }, animate) => {
+  const { x, y, cw, ch } = layout.value
+  transfers.forEach(({ r, c, slot, reverse }, i) => {
+    const cell = 'translate(' + (x + (c + 0.5) * cw) + 'px,' + (y + (r + 0.5) * ch) + 'px)'
+    const target = 'translate(' + (60 + slotX(slot)) + 'px,' + (linearY + 15) + 'px)'
+    animate(flightLayer.value?.children[i], {
+      transform: reverse ? [target, cell] : [cell, target],
+      opacity: [0, 1, 1, 1, 1, 0],
+    })
+  })
+})
 </script>
 
 <template>
@@ -99,18 +116,59 @@ const linear = computed(() => props.state?.linear || [])
         class="cv__cell"
         :class="`is-${c.st || 'plain'}`"
       />
-      <text :x="c.x + layout.cw / 2" :y="c.y + layout.ch / 2 + 5" class="cv__val" :class="`is-${c.st || 'plain'}`">
+      <text
+        :x="c.x + layout.cw / 2"
+        :y="c.y + layout.ch / 2 + 5"
+        :class="[
+          'cv__val',
+          { 'short-number': String(c.v).length <= 2 && layout.cw >= 48 && layout.ch >= 32 },
+          `is-${c.st || 'plain'}`,
+        ]"
+      >
         {{ c.v }}
       </text>
     </g>
 
     <!-- 一维压缩展示 -->
-    <g v-if="linear.length" :transform="`translate(60, ${VB_H - 76})`">
-      <text x="0" y="14" class="cv__linearTitle">压缩到一维：</text>
+    <g
+      v-if="linear.length"
+      :class="{ compressed: linear.every((item) => String(item.v).length <= 2) }"
+      :transform="`translate(60, ${linearY})`"
+    >
+      <text x="0" y="14" class="cv__linearTitle">{{ state.linearTitle || '压缩到一维' }}：</text>
       <g v-for="(it, k) in linear" :key="'ln' + k">
-        <rect :x="90 + k * 50" y="0" width="44" height="30" rx="3" class="cv__cell" :class="{ 'is-on': it.on }" />
-        <text :x="112 + k * 50" y="20" class="cv__val" :class="{ 'is-on': it.on }">{{ it.v }}</text>
-        <text :x="112 + k * 50" y="46" class="cv__axisLabel">{{ it.i }}</text>
+        <rect
+          :x="slotX(k) - 22"
+          y="0"
+          width="44"
+          height="30"
+          rx="3"
+          class="cv__cell"
+          :class="{ 'is-on': it.on }"
+        />
+        <text :x="slotX(k)" y="20" class="cv__val" :class="{ 'is-on': it.on }">{{ it.v }}</text>
+        <text :x="slotX(k)" y="46" class="cv__axisLabel">{{ it.i }}</text>
+      </g>
+    </g>
+    <g ref="flightLayer" pointer-events="none" aria-hidden="true">
+      <g
+        v-for="t in change?.transfers"
+        :key="t.r + '-' + t.c"
+        class="matrix-flight"
+        opacity="0"
+        :data-index="t.index"
+        :data-source="[t.r + 1, t.c + 1].join(',')"
+      >
+        <rect x="-23" y="-16" width="46" height="32" rx="5" fill="var(--cv-amber)" />
+        <text
+          y="7"
+          text-anchor="middle"
+          font-size="21"
+          font-weight="700"
+          fill="var(--cv-amber-ink)"
+        >
+          {{ t.value }}
+        </text>
       </g>
     </g>
   </svg>
@@ -195,5 +253,22 @@ const linear = computed(() => props.state?.linear || [])
   height: 100%;
   font-size: 14px;
   color: var(--cv-ink-60);
+}
+@media (max-width: 900px) {
+  .compressed .cv__val {
+    font-size: 24px;
+    transform: translateY(3px);
+  }
+  .compressed .cv__axisLabel {
+    font-size: 21px;
+    transform: translateY(4px);
+  }
+  .cv__val.short-number {
+    font-size: 29px;
+    transform: translateY(5px);
+  }
+  .cv__axisLabel {
+    font-size: 17px;
+  }
 }
 </style>

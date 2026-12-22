@@ -3,16 +3,36 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "数据结构与算法可视化学习平台 · C 部分（页面与组件）工作台骨架",
+  "description": "图栈 · 数据结构与算法可视化学习平台",
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview --port 4173",
-    "verify": "npm run verify:bfs && npm run verify:playback && npm run verify:practice && npm run verify:quicksort",
+    "verify": "npm run verify:bfs && npm run verify:playback && npm run verify:practice && npm run verify:quicksort && npm run verify:editor && npm run verify:linked-list && npm run verify:workbench-track && npm run verify:doubly-list && npm run verify:round3-list && npm run verify:round3-stack && npm run verify:round3-sort && npm run verify:matrix && npm run verify:graph-teaching && npm run verify:kmp-avl && npm run verify:search-stack",
+    "verify:round3-list": "node --experimental-strip-types scripts/verify-round3-list.mjs",
+    "verify:round3-stack": "node --experimental-strip-types scripts/verify-round3-stack.mjs",
+    "verify:round3-sort": "node --experimental-strip-types scripts/verify-round3-sort.mjs",
+    "verify:editor": "node --experimental-strip-types scripts/verify-editor.mjs",
     "verify:bfs": "node --experimental-strip-types scripts/verify-bfs.mjs",
     "verify:practice": "node --experimental-strip-types scripts/verify-practice.mjs",
     "verify:playback": "node --experimental-strip-types scripts/verify-playback.mjs",
-    "verify:quicksort": "node --experimental-strip-types scripts/verify-quicksort.mjs"
+    "verify:search-stack": "node --experimental-strip-types scripts/verify-search-stack.mjs",
+    "verify:quicksort": "node --experimental-strip-types scripts/verify-quicksort.mjs",
+    "verify:linked-list": "node --experimental-strip-types scripts/verify-linked-list.mjs",
+    "verify:workbench-track": "node --experimental-strip-types scripts/verify-workbench-track.mjs",
+    "verify:kmp-avl": "node --experimental-strip-types scripts/verify-kmp-avl.mjs",
+    "measure:performance": "node scripts/measure-performance.mjs",
+    "verify:docs": "node scripts/verify-docs.mjs",
+    "verify:bundle": "node scripts/verify-bundle.mjs",
+    "verify:teaching": "playwright test course-audit playback-visibility player-preview player-p5 teaching-motion teaching-frames student-learning guided-p1 graph-teaching",
+    "verify:browser": "playwright test",
+    "verify:doubly-list": "node --experimental-strip-types scripts/verify-doubly-list.mjs",
+    "lint": "eslint . --max-warnings=0",
+    "lint:fix": "eslint . --fix --max-warnings=0",
+    "format": "prettier --write \"**/*.{vue,js,mjs,ts,css,json,html,yml,yaml}\"",
+    "format:check": "prettier --check \"**/*.{vue,js,mjs,ts,css,json,html,yml,yaml}\"",
+    "verify:matrix": "node --experimental-strip-types scripts/verify-matrix.mjs",
+    "verify:graph-teaching": "node --experimental-strip-types scripts/verify-graph-teaching.mjs"
   },
   "dependencies": {
     "@phosphor-icons/vue": "^2.2.1",
@@ -24,9 +44,18 @@
     "vue-router": "^4.4.5"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "1.57.0",
     "@vitejs/plugin-vue": "^5.2.1",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "eslint-plugin-vue": "^10.13.0",
+    "globals": "^16.5.0",
+    "prettier": "^3.10.3",
     "typescript": "5.9.3",
+    "typescript-eslint": "^8.76.0",
     "vite": "^5.4.11",
+    "vue-eslint-parser": "^10.5.1",
     "vue-tsc": "3.1.8"
   }
 }

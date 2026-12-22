@@ -15,11 +15,12 @@
 import { computed } from 'vue'
 
 const props = defineProps({
+  mobile: Boolean,
   state: { type: Object, default: null },
   empty: { type: Boolean, default: false },
 })
 
-const VB_W = 1000
+const VB_W = computed(() => (props.mobile ? (mode.value === 'chain' ? 580 : 620) : 1000))
 const VB_H = 540
 
 const mode = computed(() => props.state?.mode || 'chain')
@@ -40,24 +41,64 @@ const rows = computed(() =>
     ...b,
     y: startY.value + k * ROW_H.value,
     on: b.idx === hi.value,
-  }))
+  })),
 )
 </script>
 
 <template>
-  <svg v-if="buckets.length || slots.length" class="cv" :viewBox="`0 0 ${VB_W} ${VB_H}`" preserveAspectRatio="xMidYMid meet">
-    <text v-if="state?.note" :x="VB_W / 2" y="44" class="cv__note">{{ state.note }}</text>
+  <svg
+    v-if="buckets.length || slots.length"
+    class="cv"
+    :class="{ small: mobile, chain: mode === 'chain' }"
+    :viewBox="`${mobile ? 40 : 0} 0 ${VB_W} ${mobile ? (mode === 'chain' ? 450 : 322) : VB_H}`"
+    preserveAspectRatio="xMidYMid meet"
+  >
+    <text v-if="state?.note" :x="VB_W / 2 + (mobile ? 40 : 0)" y="44" class="cv__note">
+      {{ state.note }}
+    </text>
 
     <!-- 拉链法 -->
     <template v-if="mode === 'chain'">
       <g v-for="b in rows" :key="'b' + b.idx">
-        <rect x="60" :y="b.y + 3" width="58" :height="ROW_H - 6" rx="3" class="cv__bucket" :class="{ 'is-on': b.on }" />
-        <text x="89" :y="b.y + ROW_H / 2 + 5" class="cv__bucketVal" :class="{ 'is-on': b.on }">{{ b.idx }}</text>
+        <rect
+          x="60"
+          :y="b.y + 3"
+          width="58"
+          :height="ROW_H - 6"
+          rx="3"
+          class="cv__bucket"
+          :class="{ 'is-on': b.on }"
+        />
+        <text x="89" :y="b.y + ROW_H / 2 + 5" class="cv__bucketVal" :class="{ 'is-on': b.on }">
+          {{ b.idx }}
+        </text>
         <text x="132" :y="b.y + ROW_H / 2 + 5" class="cv__arrow">→</text>
         <g v-for="(v, k) in b.chain" :key="k">
-          <rect :x="160 + k * 74" :y="b.y + 4" width="58" :height="ROW_H - 8" rx="3" class="cv__node" :class="{ 'is-on': b.on }" />
-          <text :x="189 + k * 74" :y="b.y + ROW_H / 2 + 5" class="cv__nodeVal" :class="{ 'is-on': b.on }">{{ v }}</text>
-          <text v-if="k < b.chain.length - 1" :x="222 + k * 74" :y="b.y + ROW_H / 2 + 5" class="cv__arrow">→</text>
+          <rect
+            :x="160 + k * 74"
+            :y="b.y + 4"
+            width="58"
+            :height="ROW_H - 8"
+            rx="3"
+            class="cv__node"
+            :class="{ 'is-on': b.on }"
+          />
+          <text
+            :x="189 + k * 74"
+            :y="b.y + ROW_H / 2 + 5"
+            class="cv__nodeVal"
+            :class="{ 'is-on': b.on }"
+          >
+            {{ v }}
+          </text>
+          <text
+            v-if="k < b.chain.length - 1"
+            :x="222 + k * 74"
+            :y="b.y + ROW_H / 2 + 5"
+            class="cv__arrow"
+          >
+            →
+          </text>
         </g>
         <text v-if="!b.chain.length" x="166" :y="b.y + ROW_H / 2 + 5" class="cv__nil">NULL</text>
       </g>
@@ -66,11 +107,21 @@ const rows = computed(() =>
     <!-- 开放定址法 -->
     <template v-else>
       <g v-for="(s, k) in slots" :key="'s' + k">
-        <rect :x="60 + k * 74" y="160" width="64" height="64" rx="4" class="cv__slot" :class="`is-${probe.get(k) || s.st || 'plain'}`" />
+        <rect
+          :x="60 + k * 74"
+          y="160"
+          width="64"
+          height="64"
+          rx="4"
+          class="cv__slot"
+          :class="`is-${probe.get(k) || s.st || 'plain'}`"
+        />
         <text :x="92 + k * 74" y="200" class="cv__slotVal">{{ s.v === '' ? '—' : s.v }}</text>
         <text :x="92 + k * 74" y="246" class="cv__idx">{{ k }}</text>
       </g>
-      <text :x="VB_W / 2" y="300" class="cv__hint">线性探测：(H(key) + i) % m</text>
+      <text :x="VB_W / 2 + (mobile ? 40 : 0)" y="300" class="cv__hint">
+        线性探测：(H(key) + i) % m
+      </text>
     </template>
   </svg>
 
@@ -197,5 +248,29 @@ const rows = computed(() =>
   height: 100%;
   font-size: 14px;
   color: var(--cv-ink-60);
+}
+.cv.small {
+  flex-shrink: 0;
+  min-width: 264px;
+  min-height: 139px;
+}
+.cv.small.chain {
+  min-height: 205px;
+}
+.cv.small text {
+  font-size: 24px;
+}
+.cv.small :is(.cv__slotVal, .cv__nodeVal, .cv__bucketVal) {
+  font-size: 28px;
+  transform: translateY(3px);
+}
+.cv.small .cv__arrow {
+  font-size: 23px;
+}
+.small :is(.cv__idx, .cv__nil) {
+  fill: var(--cv-ink-75);
+}
+.small .cv__hint {
+  fill: var(--cv-ink-82);
 }
 </style>

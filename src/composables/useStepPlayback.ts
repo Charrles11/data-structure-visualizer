@@ -19,7 +19,8 @@ export interface StepMotion<Step> {
  * - restore：restore() 恢复到指定步
  * - reset：步骤重新生成后回到第 0 步（换输入）
  */
-export type StepCommitReason = 'step' | 'jump' | 'pause' | 'finish' | 'checkpoint' | 'restore' | 'reset'
+export type StepCommitReason =
+  'step' | 'jump' | 'pause' | 'finish' | 'checkpoint' | 'restore' | 'reset'
 
 export interface StepCommit {
   readonly index: number
@@ -59,6 +60,8 @@ export function useStepPlayback<Step>(
   let run = 0
   const runId = ref(0)
   let timer: number | undefined
+  let motionEndsAt = 0
+  let lastMoveAt = -Infinity
   let pendingRestore: number | null = null
   const listeners = new Set<(commit: StepCommit) => void>()
 
@@ -87,6 +90,7 @@ export function useStepPlayback<Step>(
     playing.value = false
     replaying.value = false
     motion.value = null
+    motionEndsAt = 0
     return wasPlaying
   }
 
@@ -98,6 +102,7 @@ export function useStepPlayback<Step>(
     if (cursor.value === 0) return
     const duration = reducedMotion.value ? 0 : pacing(step.value).motion / speed.value
     motion.value = duration > 0 ? { from: previous.value, to: step.value, duration, run } : null
+    motionEndsAt = performance.now() + duration
   }
 
   function jump(index: number, animate = false) {
@@ -116,10 +121,13 @@ export function useStepPlayback<Step>(
 
   function move(direction: -1 | 1) {
     const before = cursor.value
+    const now = performance.now()
+    const skipMotion = now < motionEndsAt || now - lastMoveAt < 180
+    lastMoveAt = now
     halt()
     cursor.value = clamp(before + direction)
     if (cursor.value === before) return
-    if (direction === 1) showMotion()
+    if (direction === 1 && !skipMotion) showMotion()
     commit('step')
   }
 
@@ -143,7 +151,8 @@ export function useStepPlayback<Step>(
       return
     }
     const { motion: duration, reading } = pacing(step.value)
-    const delay = (reducedMotion.value ? 0 : duration / speed.value) + Math.max(180, reading / speed.value)
+    const delay =
+      (reducedMotion.value ? 0 : duration / speed.value) + Math.max(180, reading / speed.value)
     timer = window.setTimeout(() => advance(id), delay)
   }
 
@@ -196,23 +205,31 @@ export function useStepPlayback<Step>(
     }
   }
 
-  watch(steps, () => {
-    if (pendingRestore !== null) {
-      applyRestore(pendingRestore)
-      return
-    }
-    halt()
-    cursor.value = 0
-    commit('reset')
-  }, { flush: 'sync' })
+  watch(
+    steps,
+    () => {
+      if (pendingRestore !== null) {
+        applyRestore(pendingRestore)
+        return
+      }
+      halt()
+      cursor.value = 0
+      commit('reset')
+    },
+    { flush: 'sync' },
+  )
 
   // 只处理上限下调；步骤重新生成由上面的 watch 负责。
-  watch(reach, (value) => {
-    if (options.limit?.value == null || cursor.value <= value) return
-    halt()
-    cursor.value = Math.max(value, 0)
-    commit('checkpoint')
-  }, { flush: 'sync' })
+  watch(
+    reach,
+    (value) => {
+      if (options.limit?.value == null || cursor.value <= value) return
+      halt()
+      cursor.value = Math.max(value, 0)
+      commit('checkpoint')
+    },
+    { flush: 'sync' },
+  )
 
   if (options.pauseWhenHidden !== false && typeof document !== 'undefined') {
     const pauseWhenHidden = () => {

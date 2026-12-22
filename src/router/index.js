@@ -1,6 +1,13 @@
 import { shallowRef } from 'vue'
-import { createRouter, createWebHistory, isNavigationFailure, NavigationFailureType } from 'vue-router'
+import {
+  createMemoryHistory,
+  createRouter,
+  createWebHistory,
+  isNavigationFailure,
+  NavigationFailureType,
+} from 'vue-router'
 import { findAlgorithm } from '@/data/algorithms'
+import { useUiStore } from '@/stores/ui'
 
 import { bfsWorkbench } from './locations'
 import NotFoundView from '@/views/NotFoundView.vue'
@@ -42,13 +49,15 @@ const routes = [
     path: '/:pathMatch(.*)*',
     name: 'not-found',
     component: NotFoundView,
-    props: (to) => ({ reason: to.path.startsWith('/algorithms/') ? 'missing-course' : 'missing-page' }),
+    props: (to) => ({
+      reason: to.path.startsWith('/algorithms/') ? 'missing-course' : 'missing-page',
+    }),
     meta: { title: '页面未找到' },
   },
 ]
 
 const router = createRouter({
-  history: createWebHistory(),
+  history: typeof window === 'undefined' ? createMemoryHistory() : createWebHistory(),
   routes,
   scrollBehavior: (to, from, saved) => saved ?? (to.path === from.path ? false : { top: 0 }),
 })
@@ -86,17 +95,36 @@ function pageTitle(route) {
 
 export function clearNavigationFailure(route) {
   failedNavigation.value = null
+  if (typeof document === 'undefined') return
   const title = pageTitle(route)
   document.title = title ? `${title} · 图栈` : '图栈'
 }
 
 router.onError((error, to) => {
   failedNavigation.value = to.fullPath
-  document.title = '页面加载失败 · 图栈'
+  if (typeof document !== 'undefined') document.title = '页面加载失败 · 图栈'
   console.error('Route navigation failed', error)
 })
 
-router.afterEach((to, _from, failure) => {
+router.afterEach((to, from, failure) => {
+  if (!failure && to.name === 'workbench' && to.query.practice) {
+    const saved = router.options.history.state?.catalogRetry
+    if (saved && !useUiStore().catalogReturn) {
+      const slug = to.params.slug
+      useUiStore().catalogReturn = {
+        location: { name: 'home', query: saved.query },
+        lesson: 'retry-' + slug,
+        retry: true,
+        slug,
+        index: saved.index,
+      }
+    }
+  }
+  if (!failure && from.name === 'workbench' && to.name !== 'workbench') {
+    useUiStore().closeSidebar()
+    if (to.name !== 'home') useUiStore().catalogReturn = null
+    if (to.name !== 'practice') useUiStore().returnToRetries = false
+  }
   if (!failure || isNavigationFailure(failure, NavigationFailureType.duplicated)) {
     clearNavigationFailure(to)
   }
