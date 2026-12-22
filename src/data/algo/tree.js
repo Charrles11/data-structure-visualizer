@@ -1,7 +1,7 @@
 /**
  * 树结构 · 5 个：二叉树链式存储 / 二叉排序树 / 哈夫曼树 / 线索二叉树 / AVL
  */
-import { withIntegerInput, recorder, arrState } from './_util'
+import { withIntegerInput, recorder, statementIndex } from './_util'
 
 const mkTree = (nodes, root, extra = {}) => ({
   kind: 'tree',
@@ -276,84 +276,111 @@ function buildBst(seq) {
 
 /* ==================== 哈夫曼树 ==================== */
 const huffCode = [
-  '// 哈夫曼树：每次取两个最小权值合并',
-  'void CreateHuffman(HuffmanTree &HT, int w[], int n) {',
-  '    for (int i = 1; i <= 2 * n - 1; i++) {   // 初始化',
-  '        HT[i].parent = HT[i].lchild = HT[i].rchild = 0;',
-  '        if (i <= n) HT[i].weight = w[i];',
+  'struct Node { int w, parent, left, right; };',
+  '// w 从 0 开始，节点编号从 1 开始，0 表示空',
+  'long long Huffman(const vector<int>& w, vector<Node>& t, vector<string>& code) {',
+  '  int n = w.size();',
+  '  t.assign(2*n, Node{});',
+  '  code.assign(n+1, "");',
+  '  for (int i=1; i<=n; ++i) t[i].w = w[i-1];',
+  '  long long wpl = 0;',
+  '  for (int k=n+1; k<2*n; ++k) {',
+  '    vector<int> roots;',
+  '    for (int i=1; i<k; ++i) if (!t[i].parent) roots.push_back(i);',
+  '    // 编号升序入列，稳定排序保留等权顺序',
+  '    stable_sort(roots.begin(), roots.end(), [&](int i,int j){return t[i].w<t[j].w;});',
+  '    int l=roots[0], r=roots[1];',
+  '    t[k] = {t[l].w+t[r].w, 0, l, r};',
+  '    t[l].parent = t[r].parent = k;',
+  '    wpl += t[k].w;',
+  '  }',
+  '  for (int i=1; i<=n; ++i) {',
+  '    for (int j=i; t[j].parent; j=t[j].parent) {',
+  '      int p=t[j].parent;',
+  '      code[i] = (t[p].left==j ? "0" : "1") + code[i];',
   '    }',
-  '    for (int i = n + 1; i <= 2 * n - 1; i++) {',
-  '        Select(HT, i - 1, s1, s2);           // 选两个双亲为 0 且权最小的',
-  '        HT[s1].parent = i; HT[s2].parent = i;',
-  '        HT[i].lchild = s1; HT[i].rchild = s2;',
-  '        HT[i].weight = HT[s1].weight + HT[s2].weight;',
-  '    }',
+  '  }',
+  '  return wpl; // 最后一次合并得到哈夫曼树的根',
   '}',
-  '// 最后一次合并得到哈夫曼树的根。',
 ]
-
 const MAX_HUFFMAN_WEIGHTS = 8
 
 function buildHuffman(weights) {
   const r = recorder()
-  let pool = weights.map((w, index) => ({ id: String.fromCharCode(97 + index), w }))
-  let nodeId = 1
-
-  const st = (note, hi = []) =>
-    arrState(
-      pool.map((p) => p.w),
-      {
-        note,
-        bars: true,
-        highlight: hi,
-        markers: pool.map((p, k) => ({ i: k, label: p.id, tone: 'gold' })),
-      },
-    )
-
-  r.add(
-    1,
-    `${weights.length} 个字符的权值是 ${weights.join(', ')}。哈夫曼树的目标：让权值大的离根近，权值小的离根远，这样加权路径长度最短。`,
-    st(`初始：${weights.length} 棵只有一个节点的树`),
-    [
-      { k: '节点数', v: String(weights.length) },
-      { k: 'WPL', v: '待计算' },
-    ],
-  )
-
-  while (pool.length > 1) {
-    const sorted = pool.map((p, k) => ({ ...p, k })).sort((a, b) => a.w - b.w)
-    const a = sorted[0]
-    const b = sorted[1]
-
+  const nodes = weights.map((w, i) => ({
+    id: i + 1,
+    label: String.fromCharCode(97 + i),
+    w,
+    parent: 0,
+    left: 0,
+    right: 0,
+    code: '',
+  }))
+  let wpl = 0
+  const roots = () => nodes.filter((x) => !x.parent)
+  function emit(anchor, desc, focus = [], extra = {}) {
+    const vars = { ...extra, WPL: wpl }
     r.add(
-      7,
-      `挑出最小的两个：${a.id}(${a.w}) 和 ${b.id}(${b.w})，合并成新节点，权值 ${a.w + b.w}。`,
-      st(`合并 ${a.w} + ${b.w} = ${a.w + b.w}`, [a.k, b.k]),
-      [
-        { k: '合并', v: `${a.w}+${b.w}` },
-        { k: '新权值', v: String(a.w + b.w) },
-      ],
+      statementIndex(huffCode, anchor),
+      desc,
+      { kind: 'huffman', nodes, focus, wpl, arr: roots().map((x) => x.w) },
+      Object.entries(vars).map(([k, v]) => ({ k, v: String(v) })),
     )
-
-    const newId = `n${nodeId++}`
-    pool = pool.filter((p) => p.id !== a.id && p.id !== b.id)
-    pool.push({ id: newId, w: a.w + b.w })
   }
-
-  r.add(
-    13,
-    `只剩一个节点，权值 ${pool[0].w}，哈夫曼树建成。每个字符的编码就是根到它的路径：左边记 0，右边记 1。`,
-    arrState([pool[0].w], {
-      note: `根权值 = ${pool[0].w}（所有叶子权值之和）`,
-      bars: true,
-      sorted: [0],
-    }),
-    [
-      { k: '根权值', v: String(pool[0].w) },
-      { k: '编码方式', v: '左 0 右 1' },
-    ],
+  emit(
+    'long long wpl',
+    '每个字符先独立成树。节点从 1 编号，0 表示空指针。每轮合并两个最轻的根，等权时编号小的优先。',
   )
-
+  while (roots().length > 1) {
+    const [l, r] = roots().sort((a, b) => a.w - b.w || a.id - b.id)
+    const k = nodes.length + 1
+    const ids = { l: l.id, r: r.id, k }
+    emit(
+      'int l=',
+      `选 #${l.id}（${l.w}）和 #${r.id}（${r.w}）作为左右孩子。只比较尚无父节点的根。`,
+      [l.id, r.id],
+      ids,
+    )
+    const w = l.w + r.w
+    nodes.push({ id: k, w, parent: 0, left: l.id, right: r.id, code: '' })
+    l.parent = r.parent = k
+    emit(
+      't[l].parent',
+      `新建 #${k}，权值 ${l.w} + ${r.w} = ${w}。左右孩子的 parent 均指向 #${k}。`,
+      [k, l.id, r.id],
+      ids,
+    )
+    wpl += w
+    emit(
+      'wpl +=',
+      `两棵子树的每片叶子都加深一层，WPL 增加它们的总权值：${wpl - w} + ${w} = ${wpl}。`,
+      [k],
+      { k },
+    )
+  }
+  for (const leaf of nodes.slice(0, weights.length)) {
+    let child = leaf
+    const path = [child.id]
+    while (child.parent) {
+      const p = nodes[child.parent - 1]
+      leaf.code = (p.left === child.id ? '0' : '1') + leaf.code
+      path.push(p.id)
+      child = p
+    }
+    emit(
+      'code[i] =',
+      `从 ${leaf.label} 逐层向上，左 0 右 1，每一位放到最前。根到叶编码 ${leaf.code}，贡献 ${leaf.w} × ${leaf.code.length} = ${leaf.w * leaf.code.length}。`,
+      path,
+      { i: leaf.id, 'code[i]': leaf.code },
+    )
+  }
+  const root = nodes.at(-1)
+  emit(
+    'return wpl',
+    `哈夫曼树建成。根权 ${root.w} 是权值之和，WPL ${wpl} 是每片叶子的权值乘码长再求和。点叶子追踪路径，打开编码表核算。`,
+    [],
+    { 根权: root.w },
+  )
   return r.frames
 }
 

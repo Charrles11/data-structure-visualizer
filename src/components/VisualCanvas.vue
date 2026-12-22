@@ -7,6 +7,7 @@ import ActionButton from '@/components/ActionButton.vue'
  */
 import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { ZoomIn, ZoomOut } from 'lucide-vue-next'
+import CvHuffman from './renderers/CvHuffman.vue'
 import CvExpression from './renderers/CvExpression.vue'
 import CvArray from './renderers/CvArray.vue'
 import CvLinked from './renderers/CvLinked.vue'
@@ -34,6 +35,7 @@ const props = defineProps({
 defineEmits(['inspect', 'select'])
 
 const MAP = {
+  huffman: CvHuffman,
   array: CvArray,
   linked: CvLinked,
   tree: CvTree,
@@ -63,7 +65,10 @@ const effects = computed(() =>
 )
 const media = globalThis.matchMedia?.('(max-width: 900px)')
 const mobile = ref(media?.matches ?? false)
-const canZoom = computed(() => !props.empty && (mobile.value ? props.zoomable : props.desktopZoom))
+const canZoom = computed(
+  () =>
+    comp.value !== CvHuffman && !props.empty && (mobile.value ? props.zoomable : props.desktopZoom),
+)
 const magnified = ref(false)
 const zoomStyle = ref(null)
 function toggleMagnification() {

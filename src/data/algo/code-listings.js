@@ -26,7 +26,9 @@ const cppOnly = new Set([
 ])
 
 const cppHeaders = [
-  ['algorithm', /\b(?:min|max|sort|swap)\s*\(/u],
+  ['vector', /\bvector</u],
+  ['string', /\bstring>/u],
+  ['algorithm', /\b(?:min|max|stable_sort|sort|swap)\s*\(/u],
   ['cstdio', /\b(?:printf|scanf|getchar|putchar|puts)\s*\(/u],
   ['cstdlib', /\b(?:malloc|calloc|realloc|free|exit|abs)\s*\(/u],
   ['cstring', /\b(?:memcpy|memset|strcmp|strcpy|strlen)\s*\(/u],

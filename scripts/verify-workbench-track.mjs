@@ -725,6 +725,55 @@ try {
         const { nodes } = buildSteps(slug, [91]).frames.at(-1).state
         assert.deepEqual(nodes.flatMap(({ val, keys }) => keys ?? [val]).map(String), ['91'], slug)
       }
+      for (const weights of [
+        [5, 29, 7, 8, 14, 23, 3, 11],
+        [2, 2],
+        [0, 0],
+        [0, 0, 1, 1],
+        [0, 2147483647],
+        Array(8).fill(268435455),
+      ]) {
+        const frames = buildSteps('tree-huffman', weights).frames
+        const n = weights.length
+        const pool = weights.map((w, i) => ({ w, id: i + 1 }))
+        let sum = 0
+        for (let i = 0; i < n - 1; i++) {
+          const [select, join, add] = frames.slice(1 + 3 * i, 4 + 3 * i)
+          pool.sort((a, b) => a.w - b.w || a.id - b.id)
+          const [l, r] = pool.splice(0, 2)
+          assert.deepEqual(select.state.focus, [l.id, r.id])
+          const parent = join.state.nodes.at(-1)
+          assert.equal(parent.w, l.w + r.w)
+          assert.equal(parent.left, l.id)
+          assert.equal(parent.right, r.id)
+          for (const { id } of [l, r]) assert.equal(join.state.nodes[id - 1].parent, parent.id)
+          assert.equal(join.state.wpl, sum)
+          sum += parent.w
+          assert.equal(add.state.wpl, sum)
+          pool.push(parent)
+        }
+        const { nodes, wpl } = frames.at(-1).state
+        assert.equal(nodes.length, 2 * n - 1)
+        assert.equal(
+          nodes.at(-1).w,
+          weights.reduce((a, b) => a + b),
+        )
+        assert.equal(nodes.at(-1).parent, 0)
+        const leaves = nodes.slice(0, n)
+        assert.equal(
+          wpl,
+          leaves.reduce((s, l) => s + l.w * l.code.length, 0),
+        )
+        assert.equal(wpl, sum)
+        if (weights[0] === 5) assert.equal(wpl, 271)
+        for (const leaf of leaves) {
+          let p = nodes.at(-1)
+          for (const bit of leaf.code) p = nodes[(bit === '0' ? p.left : p.right) - 1]
+          assert.equal(p.id, leaf.id)
+          assert.ok(!leaves.some((x) => x !== leaf && x.code.startsWith(leaf.code)))
+          assert.equal(frames[3 * (n - 1) + leaf.id].state.nodes[leaf.id - 1].code, leaf.code)
+        }
+      }
       const huffman = buildSteps('tree-huffman', [1, 2, 3, 4]).frames
       assert.deepEqual(huffman[0].state.arr, [1, 2, 3, 4])
       assert.deepEqual(huffman.at(-1).state.arr, [10])
