@@ -8,7 +8,45 @@ const props = defineProps({
   reduced: Boolean,
 })
 const player = usePlayerStore()
-const list = computed(() => variableChanges(player.frames, props.cursor))
+const direction = ref('forward')
+const revertedFrom = ref(null)
+const animateDelta = ref(false)
+const deltaDuration = computed(() => `${Math.min(480, Math.round(480 / (player.speed || 1)))}ms`)
+
+const list = computed(() => {
+  if (direction.value === 'backward' && revertedFrom.value) {
+    const left = new Map(revertedFrom.value.map((v) => [v.k, v.v]))
+    return (player.frames[props.cursor]?.vars ?? []).map(({ k, v }) => ({
+      k,
+      v,
+      before: left.get(k),
+      changed: left.has(k) && !Object.is(v, left.get(k)),
+    }))
+  }
+  return variableChanges(player.frames, props.cursor)
+})
+
+watch(
+  () => props.cursor,
+  (next, prev) => {
+    if (next === prev || prev == null) return
+    if (next < prev && prev - next === 1) {
+      direction.value = 'backward'
+      revertedFrom.value = player.frames[prev]?.vars ?? null
+    } else {
+      direction.value = 'forward'
+      revertedFrom.value = null
+    }
+    animateDelta.value = !props.reduced
+  },
+)
+
+watch(
+  () => props.reduced,
+  (reduced) => {
+    if (reduced) animateDelta.value = false
+  },
+)
 const key = ref('')
 const expanded = ref(false)
 // 归约与返回值只出现一帧，优先于常驻栈内容。
@@ -32,6 +70,9 @@ watch(
     expanded.value = false
     hasMore.value = false
     atBottom.value = false
+    direction.value = 'forward'
+    revertedFrom.value = null
+    animateDelta.value = false
   },
 )
 function inspect(name) {
@@ -88,7 +129,8 @@ watch(
     v-if="list.length"
     ref="root"
     class="values"
-    :class="{ still: props.reduced, 'values--roomy': expanded }"
+    :class="{ still: props.reduced || !animateDelta, 'values--roomy': expanded }"
+    :style="{ '--delta-duration': deltaDuration }"
     aria-label="变量变化"
     @scroll.passive="onScroll"
   >
@@ -122,8 +164,14 @@ watch(
         @click="inspect(v.k)"
       >
         {{ v.k }}
-        <span :key="props.cursor" :class="{ delta: v.changed }"
-          ><template v-if="v.changed">{{ v.before }} → </template>{{ v.v }}</span
+        <span
+          :key="v.changed ? `${props.cursor}:${direction}` : 'steady'"
+          :class="{ delta: v.changed, 'delta--reverse': v.changed && direction === 'backward' }"
+          :data-direction="v.changed ? direction : undefined"
+          ><template v-if="v.changed && direction === 'forward'"
+            >{{ v.before }} → {{ v.v }}</template
+          ><template v-else-if="v.changed">{{ v.v }} ← {{ v.before }}</template
+          ><template v-else>{{ v.v }}</template></span
         >
       </button>
       <div v-if="key" class="history">
@@ -179,12 +227,23 @@ watch(
 .delta {
   font-weight: bold;
 }
+.delta--reverse {
+  color: var(--cv-amber, var(--primary-deep));
+}
 .values:not(.still) .delta {
-  animation: accent 0.48s ease-out;
+  animation: accent var(--delta-duration, 480ms) ease-out;
+}
+.values:not(.still) .delta.delta--reverse {
+  animation: accent-reverse var(--delta-duration, 480ms) ease-out;
 }
 @keyframes accent {
   from {
     background: var(--primary-line);
+  }
+}
+@keyframes accent-reverse {
+  from {
+    background: color-mix(in srgb, var(--cv-amber, #f59e0b) 35%, transparent);
   }
 }
 .history {
