@@ -116,7 +116,15 @@ function scrollPaneDown() {
   const el = canvasPane.value
   if (!el) return
   const stepDistance = Math.max(120, Math.round(el.clientHeight * 0.75))
-  const nextTop = Math.min(el.scrollHeight - el.clientHeight, el.scrollTop + stepDistance)
+  // 横屏时堆图比可视区高，一次翻到本步变化，保留数组与说明的上下文。
+  const diff = player.algoKey === 'heap-sort' && el.querySelector('.wb__diff')
+  const reveal = diff
+    ? diff.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom + 7
+    : 0
+  const nextTop = Math.min(
+    el.scrollHeight - el.clientHeight,
+    el.scrollTop + Math.max(stepDistance, reveal),
+  )
   el.scrollTo({ top: nextTop, behavior: reducedMotion.value ? 'auto' : 'smooth' })
   schedulePaneScroll()
 }
@@ -1085,6 +1093,12 @@ onBeforeUnmount(() => {
               ]"
             >
               <div ref="canvasSurface" class="wb__canvas-inner">
+                <div
+                  v-if="player.algoKey === 'binary-search' && canvasState?.note"
+                  class="wb__search-note"
+                >
+                  {{ canvasState.note }}
+                </div>
                 <VisualCanvas
                   :previewing="previewing"
                   zoomable
@@ -2001,12 +2015,34 @@ onBeforeUnmount(() => {
     padding-block: 2px;
   }
 }
+.wb__search-note {
+  display: none;
+}
+@media (max-width: 900px) {
+  /* 提示留在可视区，不跟随长数组横向滚动或缩放。 */
+  .wb__canvas-inner:has(.wb__search-note) {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wb__search-note {
+    display: block;
+    padding: 6px 40px 0;
+    color: var(--cv-ink);
+    text-align: center;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .wb__search-note + :deep(.cvw .cv__note) {
+    display: none;
+  }
+}
 .wb__canvas.wb__canvas--heap {
   min-height: 312px;
 }
 @media (max-width: 900px) {
   .wb__canvas.wb__canvas--heap {
-    height: clamp(232px, 39dvh, 365px);
+    height: clamp(232px, 37dvh, 365px);
     min-height: 232px;
   }
 }
