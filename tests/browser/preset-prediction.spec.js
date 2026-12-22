@@ -85,6 +85,25 @@ for (const question of presetQuizzes) {
   })
 }
 
+for (const question of presetQuizzes) {
+  test(question.title + ' · 检查点前逐帧回看时画布不消失', async ({ page }) => {
+    const errors = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text())
+    })
+    await page.goto('/practice')
+    await page.locator('.pv__exercise').filter({ hasText: question.title }).click()
+    const frame = page.locator('.frame-jump input')
+    const previous = page.getByRole('button', { name: '上一步', exact: true })
+    for (let index = question.reach; index >= 0; index--) {
+      await expect(frame).toHaveValue(String(index + 1))
+      await expect(page.locator('svg.cv')).toBeVisible()
+      if (index) await previous.click()
+    }
+    expect(errors).toEqual([])
+  })
+}
 for (const slug of new Set(presetQuizzes.map((q) => q.slug))) {
   test(slug + ' · 从课程换题并退出后恢复演示', async ({ page }) => {
     const [first, second] = presetQuizzes.filter((q) => q.slug === slug)

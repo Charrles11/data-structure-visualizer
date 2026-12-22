@@ -300,7 +300,7 @@ const frame = computed(() => {
         style="transform-box: fill-box; transform-origin: left center"
       />
       <text
-        v-if="state.mid >= state.low && state.mid <= state.high"
+        v-if="Number.isInteger(state.mid) && state.mid >= state.low && state.mid <= state.high"
         :x="cells[state.mid].cx"
         :y="layout.baseY - layout.boxH / 2 - 32"
         text-anchor="middle"
