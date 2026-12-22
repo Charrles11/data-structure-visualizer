@@ -824,6 +824,8 @@ const showReplay = computed(
 // Only a deliberate step back retraces a move. Seeking and previews stay static.
 const reverseRequest = shallowRef(null)
 player.$onAction(({ name }) => {
+  // 系统偏好已切换时，下一次点击可能早于媒体查询的 change 通知。
+  syncMotionPreference()
   if (name === 'setSpeed' || name === 'tick') return
   reverseRequest.value = null
   if (name !== 'stepBack' || !player.canvasState?.elementIds || player.atStart) return
@@ -874,8 +876,8 @@ watch(
   },
 )
 
-function syncMotionPreference(event) {
-  systemReducedMotion.value = event.matches
+function syncMotionPreference() {
+  systemReducedMotion.value = motionPreference.matches
 }
 
 watch(

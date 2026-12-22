@@ -57,7 +57,9 @@ for (const [name, slug, frame, selector, axis] of [
     await seek(page, frame + 1)
     await button(page, '上一步').click()
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    await button(page, '下一步').click()
+    // 不等下一帧派发媒体查询事件，直接触发本步，检查是否误启动动画。
+    await button(page, '下一步').evaluate((el) => el.click())
+    await expect(page.locator('.wb__canvas')).toHaveClass(/is-reduced/)
     expect(await count()).toBe(0)
     expect(Math.abs((await page.locator(selector).boundingBox())[axis] - end)).toBeLessThan(2)
     await shot(page, info, name + '-reduced')
