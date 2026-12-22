@@ -61,6 +61,8 @@ export function binaryTraversal(mode = 'in') {
   const visited = [],
     path = [],
     queue = []
+  const calls = []
+  let serial = 0
   const r = recorder()
   function add(line, desc, id, extra = {}) {
     const seq = visited.join(' → ') || '尚未访问'
@@ -73,6 +75,7 @@ export function binaryTraversal(mode = 'in') {
         visited: [...visited],
         path: [...path],
         traversal: mode,
+        calls: ops.length ? calls : undefined,
         queue: [...queue],
         level: mode === 'level' && id != null ? Math.floor(Math.log2(id)) + 1 : null,
         note: name + ' · ' + seq,
@@ -97,7 +100,9 @@ export function binaryTraversal(mode = 'in') {
       visitId: id,
     })
   }
-  function walk(id) {
+  function walk(id, callerLine) {
+    const call = { id: ++serial, node: id, callerLine }
+    calls.push(call)
     path.push(id)
     const n = nodes[id - 1]
     ops.forEach((op, i) => {
@@ -111,16 +116,21 @@ export function binaryTraversal(mode = 'in') {
           labels[op] +
           (child ? '，递归进入 ' + child + '。' : '，孩子为空，立即返回。'),
         id,
+        child ? {} : { callEvent: { id: ++serial, label: '#' + serial + ' 空 · 立即返回' } },
       )
-      if (child) walk(child)
+      if (child) walk(child, 8 + i)
     })
+    calls.pop()
     path.pop()
     if (path.length)
       add(
         code.length - 2,
         '节点 ' + id + ' 的子树已处理，返回 ' + path.at(-1) + '。',
         path.at(-1),
-        { returned: id },
+        {
+          returned: id,
+          callEvent: { id: call.id, callerLine },
+        },
       )
   }
   if (ops.length) walk(1)

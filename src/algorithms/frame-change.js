@@ -72,6 +72,38 @@ function sortedArrayChange(before, after) {
   return { moves, text }
 }
 
+function indexMarkers(markers) {
+  const map = new Map()
+  const stacks = new Map()
+  const seenLabels = new Map()
+  for (const marker of markers ?? []) {
+    if (!marker || !Number.isInteger(marker.i)) continue
+    const base = String(marker.label ?? '')
+    const count = (seenLabels.get(base) ?? 0) + 1
+    seenLabels.set(base, count)
+    const id = count === 1 ? base : `${base}#${count}`
+    const rank = stacks.get(marker.i) ?? 0
+    stacks.set(marker.i, rank + 1)
+    map.set(id, { id, i: marker.i, rank })
+  }
+  return map
+}
+
+export function pointerChanges(before, after) {
+  if (!before || !after) return null
+  const prev = indexMarkers(before.markers)
+  const next = indexMarkers(after.markers)
+  const moves = []
+  for (const [id, item] of next) {
+    const old = prev.get(id)
+    if (!old) continue
+    if (old.i !== item.i || old.rank !== item.rank) {
+      moves.push({ id, from: old.i, to: item.i, fromRank: old.rank, toRank: item.rank })
+    }
+  }
+  return moves.length ? moves : null
+}
+
 export function describeFrameChange(before, after) {
   if (!before || !after || before.kind !== after.kind) return null
   if (after.kind === 'tree' && after.rotation) {
@@ -93,6 +125,11 @@ export function describeFrameChange(before, after) {
     }
   }
   if (after.kind === 'linked') return linkedChange(before, after)
-  if (after.kind === 'array') return sortedArrayChange(before, after)
+  if (after.kind === 'array') {
+    const arrayChange = sortedArrayChange(before, after)
+    if (!arrayChange) return null
+    const pointers = pointerChanges(before, after)
+    return pointers ? { ...arrayChange, pointers } : arrayChange
+  }
   return null
 }

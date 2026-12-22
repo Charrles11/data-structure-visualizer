@@ -1,4 +1,5 @@
 <script setup>
+import { useStepTransition } from '@/composables/useStepTransition'
 /**
  * 代码面板 —— 对齐图码：顶部语言 tab + 行号 + hljs 风格高亮
  * 实测样式：atom-one-light 配色（浅色）/ atom-one-dark（深色）
@@ -100,6 +101,7 @@ function visit(row) {
   if (row.runnable) emit('visit', row.source)
 }
 defineExpose({
+  lineOffset: computed(() => listing.value?.lineOffset ?? 0),
   focusLine() {
     revealCurrentLine()
     body.value?.querySelector('.cp__line.is-on')?.focus({ preventScroll: true })
@@ -145,6 +147,17 @@ watch(
   },
   { flush: 'post' },
 )
+useStepTransition(
+  () => [props.currentLine, props.visible, listing.value],
+  ([line, visible, list], [from, shown, oldList], move) => {
+    if (!visible || !shown || oldList !== list || from < 0 || from === line) return
+    const indicator = body.value?.querySelector('.cp__indicator')
+    if (!indicator) return
+    const rowHeight = parseFloat(getComputedStyle(indicator.parentElement).lineHeight)
+    const distance = (from - line) * rowHeight
+    if (Math.abs(distance) <= body.value.clientHeight) move(indicator, 0, distance)
+  },
+)
 </script>
 
 <template>
@@ -187,7 +200,7 @@ watch(
         @click="visit(r)" @keydown.enter.prevent="visit(r)" @keydown.space.stop.prevent="visit(r)"
         class="cp__line" :aria-current="r.on ? 'step' : undefined"
         :class="{ 'is-on': r.on }"
-      ><span v-for="(tk, j) in r.tokens" :key="j" :class="tk.c ? `tk-${tk.c}` : ''">{{ tk.t }}</span>{{ k < rows.length - 1 ? '\n' : '' }}</span></code></pre>
+      ><span v-if="r.on" aria-hidden="true" class="cp__indicator"></span><span v-for="(tk, j) in r.tokens" :key="j" :class="tk.c ? `tk-${tk.c}` : ''">{{ tk.t }}</span>{{ k < rows.length - 1 ? '\n' : '' }}</span></code></pre>
     </div>
   </div>
 </template>
@@ -314,7 +327,15 @@ watch(
   text-decoration: underline;
 }
 .cp__line.is-on {
+  isolation: isolate;
   background: var(--code-selected-bg);
+}
+.cp__indicator {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  border-radius: inherit;
   box-shadow: -3px 0 0 var(--code-selected-border);
 }
 

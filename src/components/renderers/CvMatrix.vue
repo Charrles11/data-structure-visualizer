@@ -14,6 +14,7 @@ import { computed, ref } from 'vue'
 import { useTeachingMotion } from '@/composables/useTeachingMotion'
 
 const props = defineProps({
+  mobile: Boolean,
   motion: Object,
   change: Object,
   state: { type: Object, default: null },
@@ -64,6 +65,7 @@ const cells = computed(() => {
 })
 
 const linear = computed(() => props.state?.linear || [])
+const compact = computed(() => props.mobile && rows.value === cols.value && linear.value.length > 0)
 const flightLayer = ref(null)
 const slotX = (k) => 112 + k * 50
 const linearY = VB_H - 76
@@ -81,7 +83,13 @@ useTeachingMotion(props, ({ transfers }, animate) => {
 </script>
 
 <template>
-  <svg v-if="rows" class="cv" :viewBox="`0 0 ${VB_W} ${VB_H}`" preserveAspectRatio="xMidYMid meet">
+  <svg
+    v-if="rows"
+    class="cv"
+    :class="{ compact }"
+    :viewBox="compact ? '120 0 760 540' : `0 0 ${VB_W} ${VB_H}`"
+    preserveAspectRatio="xMidYMid meet"
+  >
     <text v-if="state?.note" :x="VB_W / 2" y="42" class="cv__note">{{ state.note }}</text>
 
     <!-- 列标 -->
@@ -135,7 +143,9 @@ useTeachingMotion(props, ({ transfers }, animate) => {
       :class="{ compressed: linear.every((item) => String(item.v).length <= 2) }"
       :transform="`translate(60, ${linearY})`"
     >
-      <text x="0" y="14" class="cv__linearTitle">{{ state.linearTitle || '压缩到一维' }}：</text>
+      <text :x="compact ? 440 : 0" :y="compact ? -30 : 14" class="cv__linearTitle">
+        {{ state.linearTitle || '压缩到一维' }}：
+      </text>
       <g v-for="(it, k) in linear" :key="'ln' + k">
         <rect
           :x="slotX(k) - 22"
@@ -270,5 +280,18 @@ useTeachingMotion(props, ({ transfers }, animate) => {
   .cv__axisLabel {
     font-size: 17px;
   }
+}
+.cv.compact {
+  min-width: 280px;
+  min-height: 200px;
+}
+.cv.compact text {
+  font-size: 28px;
+}
+.cv.compact .cv__linearTitle {
+  text-anchor: middle;
+}
+.cv.compact .compressed .cv__axisLabel {
+  transform: translateY(12px);
 }
 </style>

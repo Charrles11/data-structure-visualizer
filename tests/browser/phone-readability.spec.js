@@ -46,6 +46,66 @@ test.describe('手机端链表、栈和排序', () => {
       await readable(page, 'text')
     })
   }
+
+  const screens = [
+    [360, 640],
+    [320, 568],
+    [568, 320],
+    [640, 360],
+  ]
+  test('折半查找练习退回首帧，缩放和横向滚动不遮挡区间提示', async ({ page }) => {
+    await page.goto('/practice')
+    await page.locator('.pv__exercise').filter({ hasText: '缩减查找区间' }).click()
+    const back = page.getByRole('button', { name: '上一步', exact: true })
+    await back.click()
+    await back.click()
+    const note = page.locator('.wb__search-note')
+    await expect(note).toHaveText('查找 41 区间 [0, 9]')
+    for (const [width, height] of screens) {
+      await page.setViewportSize({ width, height })
+      await page.locator('.wb__canvas .cvw').evaluate((el) => {
+        el.scrollLeft = el.scrollWidth
+      })
+      await expect(note).toBeInViewport({ ratio: 0.99 })
+      expect(
+        await note.evaluate((el) => parseFloat(globalThis.getComputedStyle(el).fontSize)),
+      ).toBeGreaterThanOrEqual(12)
+      await expect(page.locator('svg.cv .cv__note')).toBeHidden()
+    }
+    await page.getByRole('button', { name: '下一步', exact: true }).click()
+    await expect(note).toContainText('mid')
+  })
+
+  for (const [width, height] of screens) {
+    test('堆排序第 12 帧至多一次下滑可见完整变化 ' + width, async ({ page }) => {
+      await page.setViewportSize({ width, height })
+      await page.goto('/algorithms/sort/heap-sort')
+      await expect(page.locator('.heap-size')).toHaveText('有效堆 8 / 8')
+      await page.getByRole('slider').evaluate((el) => {
+        el.value = '11'
+        el.dispatchEvent(new globalThis.Event('change', { bubbles: true }))
+      })
+      const diff = page.locator('.wb__diff')
+      await expect(diff).toContainText('76：A[1] → A[0]')
+      const cue = page.getByRole('button', { name: '还有内容，向下滑' })
+      if (width !== 360 && (await cue.isVisible())) await cue.tap()
+      await expect(diff).toBeInViewport({ ratio: 0.99 })
+    })
+  }
+  for (const matrix of ['symmetric', 'triangle', 'tridiagonal']) {
+    test(matrix + ' 压缩矩阵的行列、标题及线性槽可读', async ({ page }) => {
+      await page.goto('/algorithms/array/matrix-' + matrix)
+      for (const [width, height] of [
+        [320, 568],
+        [360, 640],
+        [640, 360],
+      ]) {
+        await page.setViewportSize({ width, height })
+        await readable(page, 'text:not(.matrix-flight text)')
+      }
+    })
+  }
+
   test('括号匹配末帧不再高亮最后一项，回退恢复', async ({ page }) => {
     await page.goto('/algorithms/stack/stack-bracket')
     const svg = page.locator('svg.cv')

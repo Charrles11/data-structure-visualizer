@@ -297,6 +297,17 @@ function switchPracticeGraph() {
   openQuestion()
 }
 
+async function continueFromAnswer() {
+  if (fromPractice.value || !question.value || answer.value === null) return
+  const step = question.value.revealAt
+  resetPrediction()
+  pane.value = 'graph'
+  jump(step)
+  await nextTick()
+  practiceButton.value?.focus({ preventScroll: true })
+  labGrid.value?.scrollIntoView({ block: 'nearest' })
+}
+
 async function closePrediction() {
   if (fromPractice.value) {
     await router.push(backLocation.value)
@@ -910,7 +921,11 @@ onUnmounted(() => {
           @checkpoint="returnToCheckpoint"
           @replay="replayAnswer"
           @close="closePrediction"
-        />
+        >
+          <template #result-actions>
+            <button v-if="!fromPractice" type="button" @click="continueFromAnswer">继续演示</button>
+          </template>
+        </PracticeQuiz>
       </div>
 
       <div class="lab-details">

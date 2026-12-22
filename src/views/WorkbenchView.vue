@@ -10,7 +10,17 @@ import LessonSummary from '@/components/LessonSummary.vue'
  * 左：算法目录 250px｜中：画布 + 播放条 + 数据输入｜右：代码面板 430px
  */
 import { appStorage } from '../lib/appStorage.js'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { stepTransition } from '@/composables/useStepTransition'
+import {
+  provide,
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  shallowRef,
+  watch,
+} from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { Maximize2, Minimize2, ChevronDown } from 'lucide-vue-next'
 import AlgoSidebar from '@/components/AlgoSidebar.vue'
@@ -106,7 +116,15 @@ function scrollPaneDown() {
   const el = canvasPane.value
   if (!el) return
   const stepDistance = Math.max(120, Math.round(el.clientHeight * 0.75))
-  const nextTop = Math.min(el.scrollHeight - el.clientHeight, el.scrollTop + stepDistance)
+  // 横屏时堆图比可视区高，一次翻到本步变化，保留数组与说明的上下文。
+  const diff = player.algoKey === 'heap-sort' && el.querySelector('.wb__diff')
+  const reveal = diff
+    ? diff.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom + 7
+    : 0
+  const nextTop = Math.min(
+    el.scrollHeight - el.clientHeight,
+    el.scrollTop + Math.max(stepDistance, reveal),
+  )
   el.scrollTo({ top: nextTop, behavior: reducedMotion.value ? 'auto' : 'smooth' })
   schedulePaneScroll()
 }
@@ -401,6 +419,13 @@ const fixedExample = computed(() => {
 })
 const dataBar = ref(null)
 const listing = ref(null)
+const canvasState = computed(() => {
+  const state = displayState.value
+  const event = state?.callEvent
+  if (!event?.callerLine) return state
+  const line = event.callerLine + (listing.value?.lineOffset ?? 0)
+  return { ...state, callEvent: { ...event, label: '#' + event.id + ' 返回第 ' + line + ' 行' } }
+})
 watch(
   () => player.frames,
   () => {
@@ -764,6 +789,22 @@ watch(
 const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)')
 const systemReducedMotion = ref(motionPreference.matches)
 const reducedMotion = computed(() => systemReducedMotion.value || ui.reduceMotion)
+// Small step cues also apply on frames with no element swap or graph change.
+const stepCue = shallowRef(null)
+provide(stepTransition, stepCue)
+let lastStep = -Infinity
+watch(
+  [() => player.motionRequest, reducedMotion, previewing, () => player.cursor],
+  ([request, reduced, preview, cursor], [old, , , previousCursor]) => {
+    stepCue.value = null
+    if (cursor !== previousCursor + 1) return
+    if (!request || request === old || reduced || preview || request.replay) return
+    const now = performance.now()
+    const duration = 220 / player.speed
+    if (now - lastStep >= duration) stepCue.value = { duration }
+    lastStep = now
+  },
+)
 const visibleCanvas = computed(() => !isBfs.value && (!narrow.value || pane.value === 'canvas'))
 const visibleCode = computed(() => !zoomed.value && (!narrow.value || pane.value === 'code'))
 const change = computed(() => {
@@ -783,6 +824,8 @@ const showReplay = computed(
 // Only a deliberate step back retraces a move. Seeking and previews stay static.
 const reverseRequest = shallowRef(null)
 player.$onAction(({ name }) => {
+  // 系统偏好已切换时，下一次点击可能早于媒体查询的 change 通知。
+  syncMotionPreference()
   if (name === 'setSpeed' || name === 'tick') return
   reverseRequest.value = null
   if (name !== 'stepBack' || !player.canvasState?.elementIds || player.atStart) return
@@ -794,13 +837,21 @@ let lastRequestAt = -Infinity
 let motionEndsAt = 0
 
 watch(
-  [() => reverseRequest.value ?? player.motionRequest, visibleCanvas, reducedMotion, previewing],
-  ([request, visible, reduced], [previous]) => {
+  [
+    () => reverseRequest.value ?? player.motionRequest,
+    visibleCanvas,
+    reducedMotion,
+    previewing,
+    () => player.cursor,
+  ],
+  ([request, visible, reduced, , cursor], [previous, , , , previousCursor]) => {
     const now = performance.now()
     const skipMotion = now < motionEndsAt || now - lastRequestAt < 180
     motion.value = null
     motionEndsAt = 0
     if (previewing.value || !request || request === previous) return
+    // 同一轮渲染可能合并多次点击，跨帧时直接呈现最终快照。
+    if (!request.replay && Math.abs(cursor - previousCursor) !== 1) return
     lastRequestAt = now
     const transition = request.reverse ?? change.value
     if (!visible || reduced || !transition || (skipMotion && !request.replay)) return
@@ -825,8 +876,8 @@ watch(
   },
 )
 
-function syncMotionPreference(event) {
-  systemReducedMotion.value = event.matches
+function syncMotionPreference() {
+  systemReducedMotion.value = motionPreference.matches
 }
 
 watch(
@@ -1044,6 +1095,12 @@ onBeforeUnmount(() => {
               ]"
             >
               <div ref="canvasSurface" class="wb__canvas-inner">
+                <div
+                  v-if="player.algoKey === 'binary-search' && canvasState?.note"
+                  class="wb__search-note"
+                >
+                  {{ canvasState.note }}
+                </div>
                 <VisualCanvas
                   :previewing="previewing"
                   zoomable
@@ -1059,7 +1116,7 @@ onBeforeUnmount(() => {
                   "
                   @inspect="player.pause()"
                   :kind="kind"
-                  :state="displayState"
+                  :state="canvasState"
                   :empty="!supported"
                   :change="change"
                   :motion="motion"
@@ -1960,12 +2017,34 @@ onBeforeUnmount(() => {
     padding-block: 2px;
   }
 }
+.wb__search-note {
+  display: none;
+}
+@media (max-width: 900px) {
+  /* 提示留在可视区，不跟随长数组横向滚动或缩放。 */
+  .wb__canvas-inner:has(.wb__search-note) {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wb__search-note {
+    display: block;
+    padding: 6px 40px 0;
+    color: var(--cv-ink);
+    text-align: center;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .wb__search-note + :deep(.cvw .cv__note) {
+    display: none;
+  }
+}
 .wb__canvas.wb__canvas--heap {
   min-height: 312px;
 }
 @media (max-width: 900px) {
   .wb__canvas.wb__canvas--heap {
-    height: clamp(232px, 39dvh, 365px);
+    height: clamp(232px, 37dvh, 365px);
     min-height: 232px;
   }
 }
