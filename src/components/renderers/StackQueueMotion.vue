@@ -283,6 +283,12 @@ watch(
 .sq-wrap-label.tone-gold {
   fill: var(--cv-amber);
 }
+@media (max-width: 900px) {
+  .sq-wrap-label {
+    font-size: 28px;
+    transform: translateY(10px);
+  }
+}
 .sq-ghost-cell {
   fill: var(--cv-amber);
   stroke: var(--cv-amber);

@@ -1,4 +1,7 @@
 import { expect, test } from '@playwright/test'
+import { readMotion, recordMotions, step } from './motion-log.js'
+
+test.beforeEach(({ page }) => recordMotions(page))
 
 const button = (page, name) => page.getByRole('button', { name, exact: true })
 const slider = (page) => page.getByRole('group', { name: '播放控制' }).getByRole('slider')
@@ -35,22 +38,15 @@ test('折半查找指针按名称身份平移，起点终点准确，回退/连�
   await expect(high).toHaveAttribute('data-pointer-index', '9')
 
   // 前进到第 2 帧：low 从 0 移到 5，high 不动
-  await button(page, '下一步').click()
+  await step(page)
   await expect(low).toHaveAttribute('data-pointer-index', '5')
   await expect(high).toHaveAttribute('data-pointer-index', '9')
 
-  const lowMotion = await low.evaluate((el) => {
-    const [anim] = el.getAnimations()
-    if (!anim) return null
-    const frames = anim.effect.getKeyframes().filter((f) => f.transform)
-    const startDx = new globalThis.DOMMatrix(frames[0].transform).m41
-    const endDx = new globalThis.DOMMatrix(frames.at(-1).transform).m41
-    return { startDx, endDx, duration: anim.effect.getTiming().duration }
-  })
+  const lowMotion = await readMotion(low)
   expect(lowMotion).not.toBeNull()
   // 从 0 移到 5，起点偏移必须为负（从左向右滑入目标槽 5），终点归零
-  expect(lowMotion.startDx).toBeLessThan(-100)
-  expect(lowMotion.endDx).toBeCloseTo(0, 1)
+  expect(lowMotion.start.x).toBeLessThan(-100)
+  expect(lowMotion.end.x).toBeCloseTo(0, 1)
   expect(lowMotion.duration).toBeLessThanOrEqual(550)
 
   // 未移动的 high 不应启动位移动画
@@ -63,11 +59,8 @@ test('折半查找指针按名称身份平移，起点终点准确，回退/连�
 
   // 倍速 2x 下动画时长不超过一步间隔（550ms）
   await setSpeed(page, 2)
-  await button(page, '下一步').click()
-  const fastDuration = await low.evaluate((el) => {
-    const [anim] = el.getAnimations()
-    return anim ? anim.effect.getTiming().duration : 0
-  })
+  await step(page)
+  const fastDuration = (await readMotion(low))?.duration ?? 0
   expect(fastDuration).toBeGreaterThan(0)
   expect(fastDuration).toBeLessThanOrEqual(550)
 
@@ -87,7 +80,7 @@ test('折半查找指针按名称身份平移，起点终点准确，回退/连�
   // 减少动画生效：不播位移但指针信息完整
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await seek(page, 1)
-  await button(page, '下一步').click()
+  await step(page)
   await expect(low).toHaveAttribute('data-pointer-index', '5')
   expect(await low.evaluate((el) => el.getAnimations().length)).toBe(0)
 })
@@ -102,7 +95,7 @@ test('Lomuto 指针新出现不从他处飞来，同槽错开且在 320×568 窄
   // 帧 2 -> 3：j 首次出现于下标 0（绝不能从 pivot 飞来）
   await seek(page, 2)
   await expect(page.locator('[data-pointer="j"]')).toHaveCount(0)
-  await button(page, '下一步').click()
+  await step(page)
   const ptrJ = page.locator('[data-pointer="j"]')
   await expect(ptrJ).toHaveAttribute('data-pointer-index', '0')
   expect(await ptrJ.evaluate((el) => el.getAnimations().length)).toBe(0)
@@ -110,23 +103,15 @@ test('Lomuto 指针新出现不从他处飞来，同槽错开且在 320×568 窄
   // 帧 4 -> 5：等过连点防抖窗口后再单步前进，j 从 0 平滑移到 1
   await seek(page, 4)
   await page.waitForTimeout(220)
-  await button(page, '下一步').click()
+  await step(page)
   await expect(ptrJ).toHaveAttribute('data-pointer-index', '1')
-  const jSlide = await ptrJ.evaluate((el) => {
-    const [anim] = el.getAnimations()
-    if (!anim) return null
-    const frames = anim.effect.getKeyframes().filter((f) => f.transform)
-    return {
-      startDx: new globalThis.DOMMatrix(frames[0].transform).m41,
-      endDx: new globalThis.DOMMatrix(frames.at(-1).transform).m41,
-    }
-  })
+  const jSlide = await readMotion(ptrJ)
   expect(jSlide).not.toBeNull()
-  expect(jSlide.startDx).toBeLessThan(-20)
-  expect(jSlide.endDx).toBe(0)
+  expect(jSlide.start.x).toBeLessThan(-20)
+  expect(jSlide.end.x).toBe(0)
 
   // 帧 5 -> 6：i 首次出现于下标 0（绝不能从 j 或 pivot 飞来）
-  await button(page, '下一步').click()
+  await step(page)
   const ptrI = page.locator('[data-pointer="i"]')
   await expect(ptrI).toHaveAttribute('data-pointer-index', '0')
   expect(await ptrI.evaluate((el) => el.getAnimations().length)).toBe(0)
@@ -182,7 +167,7 @@ test('变量变化只标真变化项，回退显示反向变化，拖动预览�
   if (isMobile) await values.getByRole('button', { name: /查看变量/ }).click()
 
   // 前进到第 5 帧（0-based index 5，展示 dist[F] ∞ → 5）
-  await button(page, '下一步').click()
+  await step(page)
   const distF = values.locator('button[aria-pressed]').filter({ hasText: 'dist[F]' })
   const forwardDelta = distF.locator('.delta')
   await expect(forwardDelta).toContainText('∞ → 5')
@@ -196,22 +181,20 @@ test('变量变化只标真变化项，回退显示反向变化，拖动预览�
   )
 
   // 正向动画确实在变化项上播放
-  const forwardAnimName = await forwardDelta.evaluate((el) => {
-    const [anim] = el.getAnimations()
-    return anim?.animationName ?? ''
-  })
-  expect(forwardAnimName).toBeTruthy()
+  const forwardAnimName = await forwardDelta.evaluate(
+    (el) => globalThis.getComputedStyle(el).animationName,
+  )
+  expect(forwardAnimName).not.toBe('none')
 
   // 回退一步：dist[F] 应显示反向恢复（∞ ← 5），且带有反向标记与不同动画
   await button(page, '上一步').click()
   const reverseDelta = distF.locator('.delta.delta--reverse')
   await expect(reverseDelta).toContainText('∞ ← 5')
   await expect(reverseDelta).toHaveAttribute('data-direction', 'backward')
-  const reverseAnimName = await reverseDelta.evaluate((el) => {
-    const [anim] = el.getAnimations()
-    return anim?.animationName ?? ''
-  })
-  expect(reverseAnimName).toBeTruthy()
+  const reverseAnimName = await reverseDelta.evaluate(
+    (el) => globalThis.getComputedStyle(el).animationName,
+  )
+  expect(reverseAnimName).not.toBe('none')
   expect(reverseAnimName).not.toBe(forwardAnimName)
 
   // 拖动预览时不播动画，松手落定也不闪

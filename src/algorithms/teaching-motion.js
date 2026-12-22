@@ -14,11 +14,10 @@ export const motionLessons = new Set([
   'queue-array',
   'queue-circular',
   'queue-deque',
-  'stack-bracket',
 ])
 
 function stackQueueChange(slug, before, after) {
-  if (slug === 'stack-array' || slug === 'stack-bracket') {
+  if (slug === 'stack-array') {
     const prevTop = Number.isInteger(before.stackTop) ? before.stackTop : -1
     const nextTop = Number.isInteger(after.stackTop) ? after.stackTop : -1
     if (nextTop === prevTop + 1 && after.arr?.[nextTop] != null) {
