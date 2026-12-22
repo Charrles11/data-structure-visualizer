@@ -249,6 +249,7 @@ export function createQuickSortSteps(values: readonly number[]): QuickSortStep[]
             { kind: 'swap', i: boundary, j: scan, ids, inPlace: false },
             ['quick.swap'],
             `${leftReason}，左区扩大到 i = ${boundary}。交换 A[${boundary}] 与 A[${scan}]，把 ${target.value} 移到右区。`,
+            { label: `交换 A[${boundary}] 与 A[${scan}]` },
           )
         }
       } else {

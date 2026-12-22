@@ -47,6 +47,9 @@ const readable = computed(
     props.state?.elementIds &&
     !props.prediction,
 )
+const phoneBars = computed(
+  () => props.mobile && props.state?.bars && !readable.value && !heap.value && !props.prediction,
+)
 const bounds = computed(() => {
   if (heap.value) return `0 -460 ${VB_W.value} 930`
   if (!readable.value) return '0 0 ' + VB_W.value + ' ' + VB_H
@@ -153,12 +156,15 @@ const cells = computed(() =>
 
 const maxVal = computed(() => props.state?.barMax ?? arrayMagnitude(arr.value))
 
+// 堆排序有重复值时，为原下标和数组标题留出间距，整组柱子共用同一比例。
+const barLimit = computed(() => {
+  if (heap.value) return props.mobile && repeated.value.size ? 140 : 165
+  if (readable.value) return repeated.value.size ? 110 : 146
+  return phoneBars.value ? 190 : 260
+})
+
 function barHeight(cell) {
-  return Math.max(
-    2,
-    (Math.abs(Number(cell.v) || 0) / maxVal.value) *
-      (heap.value ? 165 : readable.value ? (repeated.value.size ? 110 : 146) : 260),
-  )
+  return Math.max(2, (Math.abs(Number(cell.v) || 0) / maxVal.value) * barLimit.value)
 }
 
 // 先分开再横移。回退时按同一身份走原路，两个柱子采用相同比例，避免大小关系颠倒。
@@ -254,7 +260,14 @@ const frame = computed(() => {
   <svg
     v-if="arr.length"
     class="cv"
-    :class="{ readable, search, 'cv--heap': heap, 'cv--wide': wide, 'cv--long-value': digits > 3 }"
+    :class="{
+      phoneBars,
+      readable,
+      search,
+      'cv--heap': heap,
+      'cv--wide': wide,
+      'cv--long-value': digits > 3,
+    }"
     :style="
       heap
         ? { minWidth: VB_W * (mobile ? 0.25 : 0.34) + 'px', minHeight: mobile ? '226px' : '304px' }
@@ -442,7 +455,10 @@ const frame = computed(() => {
     />
 
     <!-- 幽灵值（枢轴暂存等） -->
-    <g v-if="state?.ghostText && !heap">
+    <g
+      v-if="state?.ghostText && !heap"
+      :transform="phoneBars ? 'translate(-50 -95) scale(2)' : undefined"
+    >
       <rect x="60" y="80" width="150" height="34" rx="4" class="cv__ghostBox" />
       <text v-if="state.held && repeated.has(state.held.value)" x="251" y="103" class="cv__origin">
         原{{ state.held.id }}
@@ -791,10 +807,21 @@ g:has(> [data-travelling]) > [data-sort-item]:not([data-travelling]) {
     transform: translateY(25px);
   }
   .cv.cv--heap .cv__origin {
-    font-size: 34px;
+    font-size: 44px;
   }
   .cv.cv--heap:not(.cv--long-value) .cv__barnum {
     font-size: 42px;
   }
+}
+.cv.phoneBars .cv__ghostText {
+  font-size: 17px;
+}
+.cv.phoneBars .cv__note {
+  font-size: 34px;
+  font-weight: 600;
+}
+.cv.phoneBars {
+  min-height: 184px;
+  min-width: 320px;
 }
 </style>

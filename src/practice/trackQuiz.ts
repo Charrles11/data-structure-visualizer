@@ -6,6 +6,17 @@ import type { LinkedInsertInput } from '../algorithms/linked-list-insert.ts'
 import { buildLinkedInsertTrack } from '../algorithms/linked-list-workbench.ts'
 import { lomutoWorkbenchDemo } from '../algorithms/quicksort-lomuto-workbench.ts'
 import { workbenchLocation } from '../router/locations.js'
+import { kmpQuizzes, restoreKmpQuiz } from './kmpQuiz.ts'
+import { avlQuizzes, restoreAvlQuiz } from './avlQuiz.ts'
+import { binarySearchQuizzes, restoreBinarySearchQuiz } from './binarySearchQuiz.ts'
+import { seqStackQuizzes, restoreSeqStackQuiz } from './seqStackQuiz.ts'
+
+export const presetQuizzes = [
+  ...kmpQuizzes,
+  ...binarySearchQuizzes,
+  ...seqStackQuizzes,
+  ...avlQuizzes,
+]
 
 const linked = buildLinkedInsertTrack('wrong-order')
 const linkedReach = linked.frames.findIndex(
@@ -184,11 +195,17 @@ function makeLomutoCourseQuiz(
 export { makeLinkedCourseQuiz, makeLomutoCourseQuiz }
 export type TrackQuiz =
   | FixedTrackQuiz
+  | (typeof presetQuizzes)[number]
   | NonNullable<ReturnType<typeof makeLinkedCourseQuiz>>
   | NonNullable<ReturnType<typeof makeLomutoCourseQuiz>>
 
 function restoreCourseQuiz(id: unknown, raw: unknown): TrackQuiz | null {
   if (typeof raw !== 'string' || raw.length > 240) return null
+  if (typeof id !== 'string') return null
+  if (id.startsWith('kmp-')) return restoreKmpQuiz(id, raw)
+  if (id.startsWith('avl-')) return restoreAvlQuiz(id, raw)
+  if (id.startsWith('binary-')) return restoreBinarySearchQuiz(raw, id)
+  if (id.startsWith('stack-')) return restoreSeqStackQuiz(raw, id)
   try {
     const recipe: unknown = JSON.parse(raw)
     if (

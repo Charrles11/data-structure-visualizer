@@ -16,12 +16,14 @@ import { computed, ref } from 'vue'
 import { useTeachingMotion } from '@/composables/useTeachingMotion'
 
 const props = defineProps({
+  mobile: Boolean,
   motion: Object,
   change: Object,
   state: { type: Object, default: null },
   empty: { type: Boolean, default: false },
 })
 
+const naive = computed(() => props.mobile && !nextArr.value.length)
 const VB_W = 1000
 const VB_H = 540
 const CW = 46
@@ -76,14 +78,14 @@ useTeachingMotion(props, ({ shift }, animate) => {
   <svg
     v-if="text.length"
     class="cv"
-    :class="{ kmp: nextArr.length }"
-    :viewBox="`0 0 ${VB_W} ${VB_H}`"
+    :class="{ kmp: nextArr.length, naive }"
+    :viewBox="naive ? '166 132 610 296' : `0 0 ${VB_W} ${VB_H}`"
     preserveAspectRatio="xMidYMid meet"
   >
     <text v-if="state?.note" :x="VB_W / 2" y="60" class="cv__note">{{ state.note }}</text>
 
     <!-- 主串 -->
-    <text x="24" y="196" class="cv__side">主串</text>
+    <text :x="naive ? 181 : 24" y="196" class="cv__side">主串</text>
     <g v-for="c in textCells" :key="'t' + c.i">
       <rect
         :x="c.x + 1.5"
@@ -95,11 +97,11 @@ useTeachingMotion(props, ({ shift }, animate) => {
         :class="{ 'is-on': c.on, 'is-range': c.inRange }"
       />
       <text :x="c.x + CW / 2" :y="199" class="cv__val" :class="{ 'is-on': c.on }">{{ c.ch }}</text>
-      <text :x="c.x + CW / 2" :y="232" class="cv__idx">{{ c.i }}</text>
+      <text :x="c.x + CW / 2" :y="naive ? 240 : 232" class="cv__idx">{{ c.i }}</text>
     </g>
 
     <!-- 模式串 -->
-    <text x="24" y="306" class="cv__side">模式</text>
+    <text :x="naive ? 181 : 24" y="306" class="cv__side">模式</text>
     <g ref="patternLayer" class="pattern-window">
       <g v-for="c in patCells" :key="'p' + c.i">
         <rect
@@ -158,7 +160,7 @@ useTeachingMotion(props, ({ shift }, animate) => {
 
     <!-- 失配说明 -->
     <g v-if="fail">
-      <text :x="VB_W / 2" y="472" class="cv__fail">
+      <text :x="VB_W / 2" :y="naive ? 398 : 472" class="cv__fail">
         失配：S[{{ fail.ti }}] = '{{ text[fail.ti] }}' ≠ T[{{ fail.pi }}] = '{{ pattern[fail.pi] }}'
       </text>
     </g>
@@ -269,5 +271,17 @@ useTeachingMotion(props, ({ shift }, animate) => {
   .kmp :is(.cv__side, .cv__fail, .cv__note) {
     font-size: 23px;
   }
+}
+.naive {
+  min-width: 260px;
+  min-height: 127px;
+  flex-shrink: 0;
+}
+.naive .cv__val {
+  font-size: 30px;
+  transform: translateY(3px);
+}
+.naive :is(.cv__idx, .cv__side, .cv__fail) {
+  font-size: 24px;
 }
 </style>

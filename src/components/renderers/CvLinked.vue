@@ -50,22 +50,28 @@ const editor = computed(() => props.state?.editor)
 const svg = ref(null)
 const arrowId = useId()
 
+const compact = computed(() => props.mobile && !editor.value && !teaching.value)
 const BOX_H = 44
+const denseDouble = computed(() => compact.value && doubly.value && !circular.value)
 const dataWidth = computed(() =>
   Math.max(
-    46,
+    denseDouble.value ? 40 : 46,
     ...nodes.value.map(
-      (n) => String(n.val).length * (props.mobile && teaching.value ? 17 : 13) + 10,
+      (n) =>
+        String(n.val).length * (props.mobile && !editor.value ? 17 : 13) +
+        (denseDouble.value ? 6 : 10),
     ),
   ),
 )
-const PTR_W = 22
+const pointerWidth = computed(() => (denseDouble.value ? 16 : 22))
 
-const boxW = computed(() => (doubly.value ? dataWidth.value + PTR_W * 2 : dataWidth.value + PTR_W))
+const boxW = computed(() =>
+  doubly.value ? dataWidth.value + pointerWidth.value * 2 : dataWidth.value + pointerWidth.value,
+)
 
 const layout = computed(() => {
   const n = props.state?.slotCount ?? (nodes.value.length || 1)
-  const gap = 38
+  const gap = compact.value && !props.state.tailInsert ? (denseDouble.value ? 16 : 28) : 38
   const w = boxW.value
   const total = n * w + (n - 1) * gap
   const scale = 1
@@ -77,8 +83,21 @@ const layout = computed(() => {
 // 密集链表保留节点宽度。尾部为 NULL 的完整标签预留位置。
 const wide = computed(() => layout.value.n > 5 || dataWidth.value > 50)
 const span = computed(() => Math.max(450, layout.value.total + 128))
+const compactWidth = computed(() =>
+  Math.max(390, layout.value.total + (circular.value ? 44 : props.state.tailInsert ? 164 : 92)),
+)
 const readable = computed(() => props.mobile && teaching.value)
 const viewBox = computed(() => {
+  if (compact.value)
+    return [
+      layout.value.startX +
+        layout.value.total / 2 -
+        compactWidth.value / 2 +
+        (circular.value || props.state.tailInsert ? 0 : 32),
+      60,
+      compactWidth.value,
+      circular.value ? 296 : 252,
+    ].join(' ')
   if (editor.value) {
     const width = Math.max(320, layout.value.total + 56)
     return [layout.value.startX + layout.value.total / 2 - width / 2, 112, width, 182].join(' ')
@@ -190,7 +209,7 @@ function priorPath(from, to) {
 function nextPath(from, to) {
   if (((circular.value || editor.value) && to.i <= from.i) || (teaching.value && from.id === to.id))
     return loop(from, to)
-  if ((teaching.value || circular.value) && Math.abs(from.i - to.i) > 1) {
+  if ((teaching.value || circular.value || compact.value) && Math.abs(from.i - to.i) > 1) {
     const startX = from.x + from.w
     const endX = to.x
     const y = from.y + BOX_H / 2
@@ -281,19 +300,21 @@ watch(
 
 <template>
   <svg
-    v-if="items.length || teaching"
+    v-if="items.length || teaching || compact"
     ref="svg"
     class="cv"
     :viewBox="viewBox"
-    :class="{ readable, 'cv--wide': wide, 'cv--editor': editor }"
+    :class="{ compact, readable, 'cv--wide': wide, 'cv--editor': editor }"
     :style="
-      editor
-        ? { minWidth: (layout.total + 56) * 0.74 + 'px' }
-        : readable
-          ? { minWidth: (layout.total + 52) * 0.4 + 'px' }
-          : wide
-            ? { minWidth: span * 0.65 + 'px', minHeight: '188px' }
-            : null
+      compact
+        ? { minWidth: compactWidth * 0.51 + 'px', minHeight: circular ? '163px' : '139px' }
+        : editor
+          ? { minWidth: (layout.total + 56) * 0.74 + 'px' }
+          : readable
+            ? { minWidth: (layout.total + 52) * 0.4 + 'px' }
+            : wide
+              ? { minWidth: span * 0.65 + 'px', minHeight: '188px' }
+              : null
     "
     preserveAspectRatio="xMidYMid meet"
   >
@@ -313,12 +334,15 @@ watch(
     <text
       v-if="state?.note"
       :x="wide ? layout.startX + layout.total / 2 : VB_W / 2"
-      :y="readable ? 94 : wide ? 94 : 52"
+      :y="compact || readable ? 94 : wide ? 94 : 52"
       class="cv__note"
     >
       {{ state.note }}
     </text>
 
+    <text v-if="compact && !items.length" x="500" y="220" class="cv__note">
+      {{ state.tailInsert ? 'L = NULL' : 'NULL' }}
+    </text>
     <!-- 连线 -->
     <g>
       <path
@@ -393,34 +417,38 @@ watch(
       <!-- 双链表：prior 区 -->
       <template v-if="doubly">
         <line
-          :x1="n.x + PTR_W * layout.scale"
+          :x1="n.x + pointerWidth * layout.scale"
           :y1="n.y"
-          :x2="n.x + PTR_W * layout.scale"
+          :x2="n.x + pointerWidth * layout.scale"
           :y2="n.y + 44"
           class="cv__div"
         />
         <line
-          :x1="n.x + (PTR_W + dataWidth) * layout.scale"
+          :x1="n.x + (pointerWidth + dataWidth) * layout.scale"
           :y1="n.y"
-          :x2="n.x + (PTR_W + dataWidth) * layout.scale"
+          :x2="n.x + (pointerWidth + dataWidth) * layout.scale"
           :y2="n.y + 44"
           class="cv__div"
         />
         <circle
-          :cx="n.x + PTR_W * layout.scale * 0.5"
+          :cx="n.x + pointerWidth * layout.scale * 0.5"
           :cy="n.y + 22"
           r="3"
           class="cv__dot"
           :class="{ 'is-changed': changed(n.id, 'prior') }"
         />
         <circle
-          :cx="n.x + (PTR_W + dataWidth + PTR_W * 0.5) * layout.scale"
+          :cx="n.x + (pointerWidth + dataWidth + pointerWidth * 0.5) * layout.scale"
           :cy="n.y + 22"
           r="3"
           class="cv__dot"
           :class="{ 'is-changed': changed(n.id, 'next') }"
         />
-        <text :x="n.x + (PTR_W + dataWidth / 2) * layout.scale" :y="n.y + 28" class="cv__val">
+        <text
+          :x="n.x + (pointerWidth + dataWidth / 2) * layout.scale"
+          :y="n.y + 28"
+          class="cv__val"
+        >
           {{ n.val }}
         </text>
       </template>
@@ -436,7 +464,7 @@ watch(
         />
         <text
           v-if="teaching && n.next === null"
-          :x="n.x + (dataWidth + PTR_W * 0.5) * layout.scale"
+          :x="n.x + (dataWidth + pointerWidth * 0.5) * layout.scale"
           :y="n.y + 26"
           class="cv__nil"
           :class="{ 'is-changed': changed(n.id, 'next') }"
@@ -445,7 +473,7 @@ watch(
         </text>
         <circle
           v-else
-          :cx="n.x + (dataWidth + PTR_W * 0.5) * layout.scale"
+          :cx="n.x + (dataWidth + pointerWidth * 0.5) * layout.scale"
           :cy="n.y + 22"
           r="3"
           class="cv__dot"
@@ -468,7 +496,7 @@ watch(
     <!-- 末尾 NULL -->
     <text
       v-if="!teaching && !circular && items.length"
-      :x="items[items.length - 1].x + items[items.length - 1].w + 34"
+      :x="items[items.length - 1].x + items[items.length - 1].w + (compact ? 42 : 34)"
       :y="layout.y + 28"
       text-anchor="middle"
       class="cv__null"
@@ -705,5 +733,17 @@ watch(
 .cv.readable .cv__nil,
 .cv.readable .cv__detached {
   font-size: 19px;
+}
+.cv.compact .cv__ptr {
+  paint-order: stroke;
+  stroke: var(--am-bg);
+  stroke-width: 5px;
+  stroke-linejoin: round;
+}
+.cv.compact .cv__val {
+  font-size: 24px !important;
+}
+.cv.compact :is(.cv__note, .cv__ptr, .cv__null) {
+  font-size: 20px !important;
 }
 </style>

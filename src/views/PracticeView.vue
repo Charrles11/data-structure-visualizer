@@ -30,7 +30,7 @@ import { useUiStore } from '@/stores/ui'
 import { isLessonStorageKey, useRecordsStore } from '@/stores/records'
 
 import { isAnswerStorageKey, isPracticeAnswer, useAnswerStore } from '@/practice/answerRecords'
-import { trackQuizLocation, trackQuizzes } from '@/practice/trackQuiz'
+import { presetQuizzes, trackQuizLocation, trackQuizzes } from '@/practice/trackQuiz'
 import { bfsExerciseLocation } from '@/practice/bfsQuiz'
 
 import { answerLocation, isDemo, summarizeAnswers } from '@/practice/quizSummary'
@@ -70,7 +70,7 @@ const exercises = [
     description,
     to: bfsExerciseLocation(preset, true),
   })),
-  ...trackQuizzes.map((question) => ({
+  ...[...trackQuizzes, ...presetQuizzes].map((question) => ({
     id: question.id,
     title: question.title,
     description: question.description,
@@ -216,6 +216,14 @@ function resetPage() {
   page.value = 1
 }
 
+function showWrongRecords() {
+  catFilter.value = 'all'
+  statusFilter.value = 'wrong'
+  sortBy.value = 'recent'
+  resetPage()
+  nextTick(() => recordsHeading.value?.focus())
+}
+
 async function changePage(offset) {
   page.value = Math.max(1, Math.min(totalPages.value, page.value + offset))
   await nextTick()
@@ -305,6 +313,14 @@ function recordLocation(record) {
         <h2 id="practice-retry" tabindex="-1" ref="retryHeading" aria-describedby="retry-status">
           错题回练<span v-if="pendingRetries.length"> · {{ pendingRetries.length }} 题</span>
         </h2>
+        <button
+          v-if="pendingRetries.length"
+          type="button"
+          class="pv__retry-filter"
+          @click="showWrongRecords"
+        >
+          在记录中查看错题
+        </button>
         <p id="retry-status" role="status" :class="{ pv__sr: pendingRetries.length }">
           {{
             pendingRetries.length
