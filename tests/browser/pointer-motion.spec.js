@@ -66,10 +66,14 @@ test('折半查找指针按名称身份平移，起点终点准确，回退/连�
 
   // 连续快速点击下一步：取消旧动画且落点正确
   await button(page, '下一步').evaluate((el) => {
+    globalThis.__motions.length = 0
     el.click()
     el.click()
   })
   await expect(high).toHaveAttribute('data-pointer-index', '6')
+  expect(await high.evaluate((el) => globalThis.__motions.some((entry) => entry.el === el))).toBe(
+    false,
+  )
   expect(await high.evaluate((el) => el.getAnimations().length)).toBe(0)
 
   // 拖动后松手：无动画且落点准确

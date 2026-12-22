@@ -10,7 +10,17 @@ import LessonSummary from '@/components/LessonSummary.vue'
  * 左：算法目录 250px｜中：画布 + 播放条 + 数据输入｜右：代码面板 430px
  */
 import { appStorage } from '../lib/appStorage.js'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { stepTransition } from '@/composables/useStepTransition'
+import {
+  provide,
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  shallowRef,
+  watch,
+} from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { Maximize2, Minimize2, ChevronDown } from 'lucide-vue-next'
 import AlgoSidebar from '@/components/AlgoSidebar.vue'
@@ -401,6 +411,13 @@ const fixedExample = computed(() => {
 })
 const dataBar = ref(null)
 const listing = ref(null)
+const canvasState = computed(() => {
+  const state = displayState.value
+  const event = state?.callEvent
+  if (!event?.callerLine) return state
+  const line = event.callerLine + (listing.value?.lineOffset ?? 0)
+  return { ...state, callEvent: { ...event, label: '#' + event.id + ' 返回第 ' + line + ' 行' } }
+})
 watch(
   () => player.frames,
   () => {
@@ -764,6 +781,22 @@ watch(
 const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)')
 const systemReducedMotion = ref(motionPreference.matches)
 const reducedMotion = computed(() => systemReducedMotion.value || ui.reduceMotion)
+// Small step cues also apply on frames with no element swap or graph change.
+const stepCue = shallowRef(null)
+provide(stepTransition, stepCue)
+let lastStep = -Infinity
+watch(
+  [() => player.motionRequest, reducedMotion, previewing, () => player.cursor],
+  ([request, reduced, preview, cursor], [old, , , previousCursor]) => {
+    stepCue.value = null
+    if (cursor !== previousCursor + 1) return
+    if (!request || request === old || reduced || preview || request.replay) return
+    const now = performance.now()
+    const duration = 220 / player.speed
+    if (now - lastStep >= duration) stepCue.value = { duration }
+    lastStep = now
+  },
+)
 const visibleCanvas = computed(() => !isBfs.value && (!narrow.value || pane.value === 'canvas'))
 const visibleCode = computed(() => !zoomed.value && (!narrow.value || pane.value === 'code'))
 const change = computed(() => {
@@ -794,13 +827,21 @@ let lastRequestAt = -Infinity
 let motionEndsAt = 0
 
 watch(
-  [() => reverseRequest.value ?? player.motionRequest, visibleCanvas, reducedMotion, previewing],
-  ([request, visible, reduced], [previous]) => {
+  [
+    () => reverseRequest.value ?? player.motionRequest,
+    visibleCanvas,
+    reducedMotion,
+    previewing,
+    () => player.cursor,
+  ],
+  ([request, visible, reduced, , cursor], [previous, , , , previousCursor]) => {
     const now = performance.now()
     const skipMotion = now < motionEndsAt || now - lastRequestAt < 180
     motion.value = null
     motionEndsAt = 0
     if (previewing.value || !request || request === previous) return
+    // 同一轮渲染可能合并多次点击，跨帧时直接呈现最终快照。
+    if (!request.replay && Math.abs(cursor - previousCursor) !== 1) return
     lastRequestAt = now
     const transition = request.reverse ?? change.value
     if (!visible || reduced || !transition || (skipMotion && !request.replay)) return
@@ -1059,7 +1100,7 @@ onBeforeUnmount(() => {
                   "
                   @inspect="player.pause()"
                   :kind="kind"
-                  :state="displayState"
+                  :state="canvasState"
                   :empty="!supported"
                   :change="change"
                   :motion="motion"

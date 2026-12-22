@@ -1,4 +1,5 @@
 <script setup>
+import { useStepTransition } from '@/composables/useStepTransition'
 /**
  * 树渲染器：二叉树 / BST / AVL / 红黑树 / B 树 / 哈夫曼 / 线索 / 堆
  *
@@ -341,15 +342,36 @@ const hints = computed(() => {
     })
     .filter(Boolean)
 })
+const callLayer = ref(null)
+useStepTransition(
+  () => props.state?.calls,
+  (calls, before, move) => {
+    if (!calls || !before || !callLayer.value) return
+    if (calls.length > before.length)
+      move(callLayer.value.querySelector('.call-frame:last-child'), 0, -32)
+    if (calls.length < before.length) move(callLayer.value.querySelector('.call-event'), 0, 28)
+  },
+)
 </script>
 
 <template>
   <svg
     v-if="items.length || state?.note"
     class="cv"
-    :class="{ 'cv--focus': focusTree, 'cv--avl': state?.avl, 'small-tree': smallTree }"
+    :class="{
+      'cv--focus': focusTree,
+      'cv--calls': state?.calls,
+      'cv--avl': state?.avl,
+      'small-tree': smallTree,
+    }"
     :style="smallTree ? { minWidth: 264 * stretch + 'px' } : null"
-    :viewBox="smallTree ? `0 -46 ${VB_W * stretch} 586` : `0 0 ${VB_W} ${VB_H}`"
+    :viewBox="
+      state?.calls
+        ? '0 -6 1000 624'
+        : smallTree
+          ? `0 -46 ${VB_W * stretch} 586`
+          : `0 0 ${VB_W} ${VB_H}`
+    "
     preserveAspectRatio="xMidYMid meet"
   >
     <defs>
@@ -530,9 +552,35 @@ const hints = computed(() => {
         {{ state.level ? '第 ' + state.level + ' 层 · ' : '' }}队首
         {{ state.queue.join(' → ') || '空' }}
       </text>
-      <text v-else x="956" y="521" text-anchor="end" fill="var(--cv-ink-82)">
-        路径 {{ state.path.join(' → ') || '空' }}
-      </text>
+      <g v-else-if="state.calls" ref="callLayer">
+        <text
+          v-if="state.callEvent"
+          class="call-event"
+          :data-call="state.callEvent.id"
+          x="956"
+          y="521"
+          text-anchor="end"
+          fill="var(--cv-ink-82)"
+        >
+          {{ state.callEvent.label }}
+        </text>
+        <text x="44" y="599" fill="var(--cv-ink-82)">调用栈</text>
+        <text v-if="!state.calls.length" x="220" y="599" fill="var(--cv-ink-82)">空</text>
+        <g v-for="(call, i) in state.calls" :key="call.id" class="call-frame" :data-call="call.id">
+          <rect
+            :x="200 + i * 254"
+            y="552"
+            width="240"
+            height="60"
+            rx="14"
+            fill="var(--primary-soft)"
+            :stroke="i === state.calls.length - 1 ? 'var(--primary)' : 'var(--border)'"
+          />
+          <text :x="320 + i * 254" y="595" text-anchor="middle" fill="var(--cv-ink-82)">
+            #{{ call.id }} · T={{ call.node }}
+          </text>
+        </g>
+      </g>
     </g>
     <g v-for="(h, k) in hints" :key="'h' + k">
       <text
@@ -760,6 +808,12 @@ const hints = computed(() => {
   }
 }
 @media (max-width: 900px) {
+  /* 递归栈使 viewBox 高度增至 624，横屏画布最低 150px，42 × 150 / 624 ≈ 10.1px。 */
+  .cv--calls .cv__node + .cv__val,
+  .cv--calls .cv__note,
+  .cv--calls .traversal-info {
+    font-size: 42px;
+  }
   .cv--avl .cv__hint,
   .cv--avl .cv__hint.is-unbalanced {
     font-size: 38px;

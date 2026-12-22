@@ -30,6 +30,7 @@ for (const mode of ['pre', 'in', 'post', 'level', 'heap', 'heap-duplicates', 'av
       [360, 640],
       [320, 568],
       [640, 360],
+      ...(mode === 'pre' || mode === 'in' || mode === 'post' ? [[568, 320]] : []),
     ]) {
       await page.setViewportSize({ width, height })
       const result = await slider.evaluate(async (el) => {
