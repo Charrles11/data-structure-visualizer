@@ -1,4 +1,5 @@
 <script setup>
+import { useStepTransition } from '@/composables/useStepTransition'
 /**
  * 数组类渲染器：顺序表 / 栈 / 队列 / 循环队列 / 排序柱状图
  *
@@ -152,6 +153,7 @@ const cells = computed(() =>
   }),
 )
 
+const markerLayer = ref(null)
 const markers = computed(() => {
   const list = props.state?.markers || []
   const { baseY, boxH } = layout.value
@@ -276,6 +278,14 @@ const frame = computed(() => {
   const rear = Number.isInteger(s.queueRear) ? s.queueRear : null
   if (stackTop === null && front === null && rear === null) return null
   return { stackTop, front, rear }
+})
+useStepTransition(markers, (current, before, move) => {
+  const origins = new Map(before.map((m) => [m.label, m]))
+  for (const el of markerLayer.value?.children ?? []) {
+    const old = origins.get(el.dataset.label)
+    const next = current.find((m) => m.label === el.dataset.label)
+    if (old && next) move(el, old.x - next.x, old.y - next.y)
+  }
 })
 </script>
 
@@ -451,17 +461,18 @@ const frame = computed(() => {
     </g>
 
     <!-- 指针标记 -->
-    <g v-for="(m, k) in markers" :key="'m' + k">
-      <path
-        :d="`M${m.x - 5},${m.y - 7} L${m.x + 5},${m.y - 7} L${m.x},${m.y} Z`"
-        class="cv__ptrArrow"
-        :class="`tone-${m.tone || 'pri'}`"
-      />
-      <text :x="m.x" :y="m.y + 14" class="cv__ptr" :class="`tone-${m.tone || 'pri'}`">
-        {{ m.label }}
-      </text>
+    <g ref="markerLayer">
+      <g v-for="m in markers" :key="m.label" class="cv__marker" :data-label="m.label">
+        <path
+          :d="`M${m.x - 5},${m.y - 7} L${m.x + 5},${m.y - 7} L${m.x},${m.y} Z`"
+          class="cv__ptrArrow"
+          :class="`tone-${m.tone || 'pri'}`"
+        />
+        <text :x="m.x" :y="m.y + 14" class="cv__ptr" :class="`tone-${m.tone || 'pri'}`">
+          {{ m.label }}
+        </text>
+      </g>
     </g>
-
     <!-- 栈 / 队列外壳 -->
     <g v-if="frame">
       <text
