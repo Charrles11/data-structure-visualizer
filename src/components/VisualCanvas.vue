@@ -7,6 +7,7 @@ import ActionButton from '@/components/ActionButton.vue'
  */
 import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { ZoomIn, ZoomOut } from 'lucide-vue-next'
+import CvExpression from './renderers/CvExpression.vue'
 import CvArray from './renderers/CvArray.vue'
 import CvLinked from './renderers/CvLinked.vue'
 import CvTree from './renderers/CvTree.vue'
@@ -43,7 +44,9 @@ const MAP = {
   hash: CvHash,
 }
 
-const comp = computed(() => MAP[props.state?.kind || props.kind] || CvArray)
+const comp = computed(() =>
+  props.state?.expression ? CvExpression : MAP[props.state?.kind || props.kind] || CvArray,
+)
 const effects = computed(() =>
   comp.value === CvTree
     ? { motion: props.motion, change: props.change, visiting: props.visiting }
@@ -178,7 +181,9 @@ watch(
   >
     <component
       :is="comp"
-      :mobile="[CvArray, CvLinked, CvGraph, CvTree].includes(comp) ? mobile : undefined"
+      :mobile="
+        [CvArray, CvLinked, CvGraph, CvTree, CvHash, CvString].includes(comp) ? mobile : undefined
+      "
       :style="magnified ? { ...zoomStyle, flex: 'none' } : null"
       :state="state"
       :empty="empty"

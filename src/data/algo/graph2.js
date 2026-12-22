@@ -278,6 +278,7 @@ export function buildDijkstra(choices = []) {
         kind: 'graph',
         directed: false,
         nodes: NODES,
+        layout: 'distance',
         current,
         ...(tied?.length > 1 ? { tied } : {}),
         visited: [...done],

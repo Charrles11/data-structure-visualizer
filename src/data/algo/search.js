@@ -197,6 +197,14 @@ const rbCode = [
   '}',
 ]
 
+// 完整输入仍在步骤和变量中展示，首帧标题给长整数留出空间。
+function insertionNote(values, action) {
+  const sequence = values.join('、')
+  return (
+    '空树开始，' + action + (sequence.length > 17 ? ` ${values.length} 个关键字` : ' ' + sequence)
+  )
+}
+
 function buildRb(vals) {
   const r = recorder()
   const seqVals = vals
@@ -290,7 +298,7 @@ function buildRb(vals) {
     '红黑树要求根为黑色，红节点没有红孩子，各条根到空叶的路径上黑节点数相同。依次插入 ' +
       seqVals.join('、') +
       '。',
-    snap('空树开始，依次插入 ' + seqVals.join('、')),
+    snap(insertionNote(seqVals, '依次插入')),
     v([{ k: '待插入', v: seqVals.join(',') }]),
   )
 
@@ -540,7 +548,7 @@ function buildBTree(vals) {
   r.add(
     0,
     `${M} 阶 B 树：每个节点最多 ${M - 1} 个关键字、${M} 棵子树，除根以外至少 ⌈m/2⌉-1 = 1 个关键字。节点里存多个关键字，一个节点 = 一次磁盘读，这是它压树高的手段。依次插入 ${seqVals.join('、')}。`,
-    snap(`空树开始，插入 ${seqVals.join('、')}`),
+    snap(insertionNote(seqVals, '插入')),
     vv([{ k: '待插入', v: seqVals.join(',') }]),
   )
 

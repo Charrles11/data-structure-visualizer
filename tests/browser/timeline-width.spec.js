@@ -6,7 +6,7 @@ test('编辑器分段拖动跨过两位数再拖回，轨道不移位，预览�
 }) => {
   await page.goto('/editor')
   await page.getByRole('button', { name: '运行代码', exact: true }).click()
-  const slider = page.locator('.pl__timeline input')
+  const slider = page.locator('.pl__timeline input[type=range]')
   const count = page.locator('.pl__timeline output')
   await expect(count).toHaveText('1 / 81')
   await slider.scrollIntoViewIfNeeded()

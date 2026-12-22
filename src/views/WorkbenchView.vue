@@ -32,6 +32,7 @@ import {
   buildTrackAnswerRecord,
   makeLinkedCourseQuiz,
   makeLomutoCourseQuiz,
+  presetQuizzes,
   readTrackQuiz,
   trackQuizLocation,
   trackQuizPlayback,
@@ -59,6 +60,17 @@ const isBfs = computed(() => route.params.category === 'graph' && route.params.s
 
 const algo = computed(() => findAlgorithm(route.params.category, route.params.slug))
 const supported = computed(() => hasDemo(route.params.slug))
+const milestones = computed(() =>
+  player.frames
+    .map((frame, index) => ({ index, label: frame.milestone?.label }))
+    .filter((item) => item.label),
+)
+function jumpMilestone(event) {
+  const field = event.target
+  if (field.value !== '') player.seek(Number(field.value))
+  field.value = ''
+}
+
 const courseSession = shallowRef(null)
 const linkedSetup = shallowRef({ mode: 'correct', input: linkedInsertSample })
 const canvasPane = ref(null)
@@ -113,6 +125,15 @@ const routeTrack = computed(() =>
     route.query.input,
   ),
 )
+// Vue Router 将没有值的查询参数解析为 null，不能当作普通课程入口。
+const invalidQuizLink = computed(() => {
+  if (isBfs.value) return false
+  const { query } = route
+  const practice = Object.hasOwn(query, 'practice')
+  const review = Object.hasOwn(query, 'review')
+  if (!practice && !review) return false
+  return (practice && review) || !routeTrack.value || query.input === null
+})
 const trackPractice = computed(() =>
   courseSession.value
     ? { question: courseSession.value.question, mode: 'practice' }
@@ -131,6 +152,8 @@ function openExample() {
 }
 
 const practicing = computed(() => trackPractice.value?.mode === 'practice')
+const coursePresets = computed(() => presetQuizzes.filter((q) => q.slug === route.params.slug))
+const presetPractice = computed(() => !!trackPractice.value && coursePresets.value.length > 0)
 const catalogRetry = computed(() => Boolean(ui.catalogReturn?.retry))
 const returnTo = computed(() =>
   routeTrack.value && !catalogRetry.value ? { name: 'practice' } : ui.catalogLocation,
@@ -149,7 +172,7 @@ const lessonPrediction = computed(() => {
     return mode === 'wrong-order' ? trackQuizzes[0] : makeLinkedCourseQuiz(input, track)
   }
   if (player.algoKey === 'quick-sort-lomuto') return makeLomutoCourseQuiz(player.values, track)
-  return null
+  return coursePresets.value[0]
 })
 const answerStore = useAnswerStore()
 const answer = ref(null)
@@ -165,13 +188,13 @@ const linkedSource = computed(
 )
 const linkChoices = computed(() => trackPractice.value?.question.linkOptions ?? [])
 const picked = computed(() => {
-  if (!choosing.value || !choice.value) return null
+  if (!choosing.value || !choice.value || presetPractice.value) return null
   return kind.value === 'array'
     ? Number(choice.value)
     : linkChoices.value.find((x) => x.option === choice.value)?.id
 })
 const outcome = computed(() => {
-  if (answer.value === null || !trackPractice.value) return null
+  if (answer.value === null || !trackPractice.value || presetPractice.value) return null
   const q = trackPractice.value.question
   const before = q.frames[q.reach].state
   if (before.kind === 'array')
@@ -289,9 +312,13 @@ const quizPanel = ref(null)
 const stepDetail = ref(null)
 const attemptId = ref('')
 const attemptSeconds = useStudyTime(() => attemptId.value)
-const nextQuiz = computed(() =>
-  trackQuizzes.find(({ slug }) => slug !== trackPractice.value?.question.slug),
-)
+const nextQuiz = computed(() => {
+  const current = trackPractice.value?.question
+  return (
+    coursePresets.value.find((q) => q.id !== current?.id) ??
+    trackQuizzes.find(({ slug }) => slug !== current?.slug)
+  )
+})
 
 const displayState = computed(() => displayFrame.value?.state)
 const kind = computed(() => displayState.value?.kind || 'array')
@@ -524,6 +551,15 @@ function openCoursePrediction() {
   loadPracticeTrack(question, false)
 }
 
+function nextPrediction() {
+  if (!presetPractice.value) return leaveCoursePrediction(true)
+  const question = nextQuiz.value
+  courseSession.value = { ...courseSession.value, question }
+  beginAttempt()
+  pane.value = 'canvas'
+  loadPracticeTrack(question, false)
+}
+
 async function leaveCoursePrediction(continueFromAnswer = false) {
   const origin = courseSession.value
   if (!origin) return
@@ -592,7 +628,7 @@ function initializeLesson() {
   zoomed.value = false
   choice.value = ''
   answer.value = null
-  if (isBfs.value) {
+  if (isBfs.value || invalidQuizLink.value) {
     player.release()
     return
   }
@@ -660,6 +696,7 @@ function closePrediction() {
 function onKey(e) {
   if (
     isBfs.value ||
+    invalidQuizLink.value ||
     !supported.value ||
     document.querySelector('dialog[open]') ||
     e.altKey ||
@@ -844,7 +881,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="wb" :class="{ 'wb--bfs': isBfs, 'wb--practice': practicing }">
+  <div
+    class="wb"
+    :class="{ 'wb--bfs': isBfs, 'wb--practice': practicing, 'wb--preset': presetPractice }"
+  >
     <AlgoSidebar />
 
     <BfsLab
@@ -855,6 +895,16 @@ onBeforeUnmount(() => {
       :system-reduced-motion="systemReducedMotion"
       @reduce="ui.setReducedMotion"
     />
+    <section
+      v-else-if="invalidQuizLink"
+      class="wb__stage wb__invalid"
+      aria-labelledby="quiz-link-title"
+    >
+      <h1 id="quiz-link-title">无法恢复这道练习</h1>
+      <p>链接缺少题目信息或已失效。你可以重新选题，或打开本课演示。</p>
+      <RouterLink class="btn btn--primary" :to="{ name: 'practice' }">返回练习</RouterLink>
+      <RouterLink class="btn btn--ghost" :to="route.path" replace>打开本课演示</RouterLink>
+    </section>
     <section v-else class="wb__stage">
       <header class="wb__bar">
         <div class="wb__title-wrap">
@@ -862,7 +912,7 @@ onBeforeUnmount(() => {
             <RouterLink class="wb__back" :to="returnTo">{{
               routeTrack && !catalogRetry ? '返回练习' : '返回目录'
             }}</RouterLink>
-            <span v-if="fixedExample && !routeTrack">固定示例</span>
+            <span v-if="presetPractice || (fixedExample && !routeTrack)">固定示例</span>
           </div>
           <div class="wb__title-line">
             <h1 class="wb__title">{{ algo?.name || '未找到该算法' }}</h1>
@@ -877,7 +927,13 @@ onBeforeUnmount(() => {
               "
               @click="openCoursePrediction"
             >
-              {{ lessonPrediction.slug === 'linked-list-insert' ? '预测链表改线' : '首轮归位预测' }}
+              {{
+                coursePresets.length
+                  ? '预测练习'
+                  : lessonPrediction.slug === 'linked-list-insert'
+                    ? '预测链表改线'
+                    : '首轮归位预测'
+              }}
             </button>
           </div>
         </div>
@@ -982,7 +1038,8 @@ onBeforeUnmount(() => {
                   'is-reduced': reducedMotion,
                   'wb__canvas--sort': kind === 'array',
                   'wb__canvas--heap': player.algoKey === 'heap-sort',
-                  'wb__canvas--detail': displayState?.layout === 'mst' || displayState?.avl,
+                  'wb__canvas--detail':
+                    displayState?.layout === 'mst' || displayState?.avl || displayState?.traversal,
                 },
               ]"
             >
@@ -991,12 +1048,12 @@ onBeforeUnmount(() => {
                   :previewing="previewing"
                   zoomable
                   :key="player.algoKey"
-                  :interactive="choosing || !practicing"
+                  :interactive="(choosing && !presetPractice) || !practicing"
                   :visiting="walkCursor !== null"
                   @select="pickCanvas"
                   :selection="selection"
                   :prediction="
-                    choosing
+                    choosing && !presetPractice
                       ? { source: linkedSource, target: picked, choice, options: linkChoices }
                       : null
                   "
@@ -1033,7 +1090,7 @@ onBeforeUnmount(() => {
               :narrow="narrow"
               :reduced="reducedMotion || previewing"
             />
-            <div v-if="choosing" class="wb__prompt" role="status">
+            <div v-if="choosing && !presetPractice" class="wb__prompt" role="status">
               <template v-if="kind === 'linked'">
                 选择 next 指向的节点，虚线显示你的预测。
                 <button type="button" :aria-pressed="choice === 'NULL'" @click="choice = 'NULL'">
@@ -1050,7 +1107,21 @@ onBeforeUnmount(() => {
               :aria-live="player.playing || previewing ? 'off' : 'polite'"
             >
               <p class="wb__desc">
-                <span class="wb__desc-idx">{{ displayCursor + 1 }}</span>
+                <label
+                  v-if="!practicing && milestones.length"
+                  class="wb__jump"
+                  title="跳到关键步骤"
+                >
+                  <span class="wb__desc-idx">{{ displayCursor + 1 }}</span>
+                  <ChevronDown :size="13" aria-hidden="true" />
+                  <select aria-label="跳到关键步骤" @change="jumpMilestone">
+                    <option value="">关键步骤</option>
+                    <option v-for="mark in milestones" :key="mark.index" :value="mark.index">
+                      第 {{ mark.index + 1 }} 帧 · {{ mark.label }}
+                    </option>
+                  </select>
+                </label>
+                <span v-else class="wb__desc-idx">{{ displayCursor + 1 }}</span>
                 <StepReason
                   v-if="
                     algo?.learningMode === 'guided' &&
@@ -1139,15 +1210,23 @@ onBeforeUnmount(() => {
           class="wb__quiz"
           :title="trackPractice.question.title"
           :question="trackPractice.question"
+          :incorrect-feedback="
+            trackPractice.question.optionFeedback?.[answer]
+              ? '正确答案是 ' +
+                trackPractice.question.answer +
+                '。' +
+                trackPractice.question.optionFeedback[answer]
+              : undefined
+          "
           :answer="answer"
           :at-checkpoint="player.cursor === trackPractice.question.reach"
           :next-to="!courseSession && nextQuiz ? trackQuizLocation(nextQuiz) : undefined"
-          :next-label="courseSession ? '继续演示' : '换一题'"
+          :next-label="courseSession && !presetPractice ? '继续演示' : '换一题'"
           @submit="submitPrediction"
           @checkpoint="player.seek(trackPractice.question.reach)"
           @replay="replayAnswer"
           @close="closePrediction"
-          @next="leaveCoursePrediction(true)"
+          @next="nextPrediction"
         />
       </div>
       <PlayerControls
@@ -1207,6 +1286,13 @@ onBeforeUnmount(() => {
   scroll-padding-block: 8px;
 }
 
+.wb__invalid {
+  align-items: center;
+  text-align: center;
+  padding: 32px 16px;
+  gap: 16px;
+  overflow: auto;
+}
 .wb__stage {
   flex: 1;
   min-width: 0;
@@ -1451,6 +1537,33 @@ onBeforeUnmount(() => {
   text-align: center;
 }
 
+.wb__jump {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  background: var(--primary-soft);
+  color: var(--primary-deep);
+  border-radius: 4px;
+  margin-right: 4px;
+  padding-right: 3px;
+}
+.wb__jump .wb__desc-idx {
+  margin-right: 0;
+  background: transparent;
+}
+.wb__jump:focus-within {
+  outline: 2px solid var(--primary);
+}
+.wb__jump select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  opacity: 0;
+}
+
 .wb__diff {
   margin: 4px 0 0;
   padding: 5px 7px;
@@ -1627,26 +1740,26 @@ onBeforeUnmount(() => {
   .wb--practice .wb__canvas--sort {
     min-height: 176px;
   }
-  .wb--practice .wb__canvas :deep(.cv__barnum) {
+  .wb--practice:not(.wb--preset) .wb__canvas :deep(.cv__barnum) {
     font-size: 42px;
     font-weight: 700;
   }
-  .wb--practice .wb__canvas :deep(.cv__idx) {
+  .wb--practice:not(.wb--preset) .wb__canvas :deep(.cv__idx) {
     font-size: 36px;
     fill: var(--cv-ink-90);
     transform: translateY(21px);
   }
-  .wb--practice .wb__canvas :deep(.cv__ptr) {
+  .wb--practice:not(.wb--preset) .wb__canvas :deep(.cv__ptr) {
     font-size: 20px;
   }
-  .wb--practice .wb__canvas--sort :deep(.cv__ptr) {
+  .wb--practice:not(.wb--preset) .wb__canvas--sort :deep(.cv__ptr) {
     font-size: 34px;
     transform: translateY(70px);
   }
-  .wb--practice .wb__canvas--sort :deep(.cv__ptrArrow) {
+  .wb--practice:not(.wb--preset) .wb__canvas--sort :deep(.cv__ptrArrow) {
     transform: translateY(53px);
   }
-  .wb--practice .wb__canvas :deep(.cv__val) {
+  .wb--practice:not(.wb--preset) .wb__canvas :deep(.cv__val) {
     font-size: 25px !important;
     transform: translateY(3px);
   }
@@ -1854,6 +1967,18 @@ onBeforeUnmount(() => {
   .wb__canvas.wb__canvas--heap {
     height: clamp(232px, 39dvh, 365px);
     min-height: 232px;
+  }
+}
+@media (max-width: 900px) {
+  /* 给图例与最后一排节点留出空间，避免在画布内部再纵向滚动。 */
+  .wb__canvas:has(.phone, .small-tree, .compact, .naive, .expression) {
+    min-height: 184px;
+  }
+  .wb__canvas:has(.cv.small) {
+    min-height: 142px;
+  }
+  .wb__canvas:has(.small.chain) {
+    min-height: 208px;
   }
 }
 </style>

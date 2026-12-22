@@ -3,7 +3,6 @@ import CourseThumbnail from '@/components/CourseThumbnail.vue'
 import { SlidersHorizontal } from 'lucide-vue-next'
 import { useRecordsStore, isLessonStorageKey } from '@/stores/records'
 import { useAnswerStore, isAnswerStorageKey } from '@/practice/answerRecords'
-import { summarizeAnswers, answerLocation } from '@/practice/quizSummary'
 import { appStorage } from '../lib/appStorage.js'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { RouterLink, onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
@@ -68,7 +67,40 @@ const readStatus = () =>
     ? route.query.status
     : 'all'
 const status = ref(readStatus())
-const stats = computed(() => summarizeAnswers(answers.records))
+// 首次访问只读课程元数据。有作答（包括其他标签页新提交）时才加载原题校验和回练路由。
+const summary = shallowRef(null)
+const summaryFailed = ref(false)
+const needsSummary = computed(() => answers.records.length > 0 && !summary.value)
+let loadingSummary
+function reloadSummary() {
+  // 浏览器可能缓存失败的模块请求，重新加载当前地址并保留目录筛选。
+  window.location.reload()
+}
+function loadSummary() {
+  if (!needsSummary.value) return
+  summaryFailed.value = false
+  loadingSummary ??= import('@/practice/quizSummary')
+    .then((module) => {
+      summary.value = module
+    })
+    .catch(() => {
+      summaryFailed.value = true
+    })
+    .finally(() => {
+      loadingSummary = undefined
+    })
+  return loadingSummary
+}
+watch(
+  needsSummary,
+  (needed) => {
+    if (needed) loadSummary()
+  },
+  { immediate: true },
+)
+const stats = computed(
+  () => summary.value?.summarizeAnswers(answers.records) ?? { practiced: new Set(), pending: [] },
+)
 // 末帧只是续学位置，只有正常播放或单步结束才有完成记录。
 const completed = computed(() => finishedSlugs(lessons.actual))
 const finishedCount = computed(() => catalog.filter((c) => completed.value.has(c.slug)).length)
@@ -203,7 +235,7 @@ function toggleAllRetries() {
 // 返回目录的信息只跟随当前历史条目，刷新回练页后仍可恢复筛选。
 function retryLocation(item, index) {
   return {
-    ...answerLocation(item.pending[0], true),
+    ...summary.value.answerLocation(item.pending[0], true),
     state: { catalogRetry: { query: homeLocation.value.query, index } },
   }
 }
@@ -231,7 +263,7 @@ onBeforeRouteLeave((to) => {
       : null
 })
 
-onMounted(() => {
+onMounted(async () => {
   window.addEventListener('storage', syncRecords)
   const position = ui.catalogReturn
   if (!position) return
@@ -240,6 +272,7 @@ onMounted(() => {
     ui.catalogReturn = null
     return
   }
+  if (loadingSummary) await loadingSummary
   // Wait for the previous route's out-in transition before restoring the directory.
   restoreFrame = requestAnimationFrame(() => {
     if (route.name !== 'home' || ui.catalogReturn !== position) return
@@ -400,6 +433,14 @@ onBeforeUnmount(() => {
         </select>
       </div>
     </div>
+    <p v-if="needsSummary" role="status">
+      <template v-if="summaryFailed"
+        >作答记录暂时无法显示。<button class="btn btn--ghost" @click="reloadSummary">
+          重试
+        </button></template
+      >
+      <template v-else>正在读取作答记录…</template>
+    </p>
     <ul v-if="matches.length" class="catalog__results" aria-label="算法列表">
       <li v-for="(item, index) in matches" :key="item.slug">
         <RouterLink
@@ -419,7 +460,7 @@ onBeforeUnmount(() => {
                 class="catalog__mode"
                 :class="{ catalog__guided: item.learningMode === 'guided' }"
               >
-                {{ algorithmModeLabel(item) }}
+                {{ item.hasPrediction ? '含预测练习' : algorithmModeLabel(item) }}
               </span>
               <span class="catalog__state" :data-state="item.state">{{ filters[item.state] }}</span>
             </p>
@@ -457,7 +498,7 @@ onBeforeUnmount(() => {
         </RouterLink>
       </li>
     </ul>
-    <section v-else class="catalog__empty" aria-label="无搜索结果">
+    <section v-else-if="!needsSummary" class="catalog__empty" aria-label="无搜索结果">
       <template v-if="status === 'retry' && !stats.pending.length">
         <h2>暂无待复习的错题</h2>
         <p>可以清空筛选，继续学习其他课程。</p>

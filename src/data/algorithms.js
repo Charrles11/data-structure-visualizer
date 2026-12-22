@@ -71,6 +71,7 @@ export const categories = [
     items: [
       {
         slug: 'stack-array',
+        hasPrediction: true,
         name: '栈-顺序表',
         ready: true,
         desc: 'top 指针跟着压栈出栈移动，溢出与空栈判断是考点。',
@@ -185,6 +186,7 @@ export const categories = [
       },
       {
         slug: 'string-kmp',
+        hasPrediction: true,
         name: 'KMP 算法',
         ready: true,
         desc: 'next 数组让主串指针不回溯，把匹配复杂度压到 O(n+m)。',
@@ -222,6 +224,7 @@ export const categories = [
       },
       {
         slug: 'tree-avl',
+        hasPrediction: true,
         name: 'AVL 平衡二叉树',
         ready: true,
         desc: '失衡就旋转，LL、RR、LR、RL 四种情形对应四种改指针方式。',
@@ -324,6 +327,7 @@ export const categories = [
       },
       {
         slug: 'binary-search',
+        hasPrediction: true,
         name: '折半查找',
         keywords: ['二分查找', 'binary search'],
         ready: true,
