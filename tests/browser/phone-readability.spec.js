@@ -46,6 +46,20 @@ test.describe('手机端链表、栈和排序', () => {
       await readable(page, 'text')
     })
   }
+  for (const matrix of ['symmetric', 'triangle', 'tridiagonal']) {
+    test(matrix + ' 压缩矩阵的行列、标题及线性槽可读', async ({ page }) => {
+      await page.goto('/algorithms/array/matrix-' + matrix)
+      for (const [width, height] of [
+        [320, 568],
+        [360, 640],
+        [640, 360],
+      ]) {
+        await page.setViewportSize({ width, height })
+        await readable(page, 'text:not(.matrix-flight text)')
+      }
+    })
+  }
+
   test('括号匹配末帧不再高亮最后一项，回退恢复', async ({ page }) => {
     await page.goto('/algorithms/stack/stack-bracket')
     const svg = page.locator('svg.cv')

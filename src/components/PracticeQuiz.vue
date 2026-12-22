@@ -71,6 +71,7 @@ defineExpose({ focusFeedback, focusAnswer })
       </div>
       <p>{{ question.explanation }}</p>
       <div class="guided-quiz__links">
+        <slot name="result-actions" />
         <button type="button" @click="emit('replay')">重看答案动画</button>
         <RouterLink v-if="nextTo" :to="nextTo">{{ nextLabel }}</RouterLink>
         <button v-else-if="nextLabel" type="button" @click="emit('next')">{{ nextLabel }}</button>

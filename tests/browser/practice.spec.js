@@ -18,6 +18,18 @@ async function predict(page, choice) {
   await expect(quiz(page).getByRole('heading', { level: 3 })).toBeFocused()
 }
 
+test('BFS 课内继续演示保存答案帧，刷新后仍停在该帧', async ({ page }) => {
+  await page.goto(bfs)
+  await page.getByRole('button', { name: '出队预测' }).click()
+  await predict(page, 'B')
+  const position = await bfsStep(page).innerText()
+  await quiz(page).getByRole('button', { name: '继续演示' }).click()
+  await expect(quiz(page)).toHaveCount(0)
+  await expect(bfsStep(page)).toHaveText(position)
+  await page.reload()
+  await expect(bfsStep(page)).toHaveText(position)
+})
+
 for (const exit of ['退出练习', '关闭结果']) {
   test(`课内换图后通过「${exit}」恢复原图、步号和续学`, async ({ page }) => {
     await page.goto('/')

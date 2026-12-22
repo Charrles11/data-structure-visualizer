@@ -182,7 +182,9 @@ watch(
     <component
       :is="comp"
       :mobile="
-        [CvArray, CvLinked, CvGraph, CvTree, CvHash, CvString].includes(comp) ? mobile : undefined
+        [CvArray, CvLinked, CvGraph, CvTree, CvHash, CvString, CvMatrix].includes(comp)
+          ? mobile
+          : undefined
       "
       :style="magnified ? { ...zoomStyle, flex: 'none' } : null"
       :state="state"
