@@ -36,7 +36,11 @@ const router = useRouter()
 const source = window.history.state?.lessonSource
 const lesson =
   typeof source === 'string' && source.startsWith('/algorithms/') ? router.resolve(source) : null
-const position = lesson && ui.lessonPositions[lesson.params.slug]
+// 带定位参数的来源按链接进入，不能展示该课程上次普通学习的帧号。
+const position =
+  lesson &&
+  !['step', 'input', 'review', 'practice'].some((key) => Object.hasOwn(lesson.query, key)) &&
+  ui.lessonPositions[lesson.params.slug]
 const loadedDraft = loadEditorSource(DRAFT_KEY, appStorage)
 const loadedSuccess = loadEditorSource(LAST_SUCCESS_KEY, appStorage)
 const code = ref(loadedDraft.record?.code ?? defaultSample.code)
@@ -543,8 +547,12 @@ function showEditor() {
 
 <template>
   <div class="ed">
-    <div v-if="position" class="ed__origin">
-      <RouterLink :to="lesson.fullPath">← 返回课程 · 第 {{ position.cursor + 1 }} 帧</RouterLink>
+    <div v-if="lesson" class="ed__origin">
+      <RouterLink :to="lesson.fullPath"
+        >← 返回课程<template v-if="position">
+          · 第 {{ position.cursor + 1 }} 帧</template
+        ></RouterLink
+      >
       <span>JS 从头运行</span>
     </div>
     <!-- 顶部工具条 -->

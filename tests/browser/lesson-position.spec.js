@@ -39,6 +39,14 @@ test('冒泡自定义数据第14帧通过编辑器入口和浏览器后退均可
     await expect(button(page, '播放')).toBeVisible()
   }
 })
+test('显式定位链接从 JS 返回时按链接恢复，不显示普通课程的帧号', async ({ page, isMobile }) => {
+  await page.goto(bubble + '?step=4')
+  await expect(frame(page)).toHaveValue('5')
+  if (isMobile) await button(page, '代码').click()
+  await button(page, '用当前数据试 JS').click()
+  await page.getByRole('link', { name: '← 返回课程', exact: true }).click()
+  await expect(frame(page)).toHaveValue('5')
+})
 test('BST 第7帧回目录再进，保留本次位置', async ({ page }) => {
   await page.goto('/algorithms/tree/tree-bst')
   await seek(page, 7)

@@ -8,7 +8,11 @@ const props = defineProps({
   reduced: Boolean,
 })
 const player = usePlayerStore()
-const direction = ref('forward')
+// 临时预览只改变展示帧，回到原位时保留上一次正式操作的方向。
+const committedDirection = ref('forward')
+const direction = computed(() =>
+  props.cursor === player.cursor ? committedDirection.value : 'forward',
+)
 const revertedFrom = ref(null)
 const animateDelta = ref(false)
 const deltaDuration = computed(() => `${Math.min(480, Math.round(480 / (player.speed || 1)))}ms`)
@@ -27,16 +31,23 @@ const list = computed(() => {
 })
 
 watch(
-  () => props.cursor,
+  () => player.cursor,
   (next, prev) => {
     if (next === prev || prev == null) return
     if (next < prev && prev - next === 1) {
-      direction.value = 'backward'
+      committedDirection.value = 'backward'
       revertedFrom.value = player.frames[prev]?.vars ?? null
     } else {
-      direction.value = 'forward'
+      committedDirection.value = 'forward'
       revertedFrom.value = null
     }
+  },
+)
+
+// 拖动时已展示目标值，松手提交同一帧无需再次播放动画。
+watch(
+  () => props.cursor,
+  () => {
     animateDelta.value = !props.reduced
   },
 )
@@ -70,7 +81,7 @@ watch(
     expanded.value = false
     hasMore.value = false
     atBottom.value = false
-    direction.value = 'forward'
+    committedDirection.value = 'forward'
     revertedFrom.value = null
     animateDelta.value = false
   },

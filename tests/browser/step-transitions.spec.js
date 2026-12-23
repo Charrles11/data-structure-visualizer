@@ -90,7 +90,7 @@ test('递归栈区分同参空调用，返回调用行，回退重建，层序�
   expect(right).toBeTruthy()
   expect(right).not.toBe(left)
   await expect(event).toContainText('空')
-  await page.waitForTimeout(220)
+  // 跳帧后立即单步也要有返回动画，不靠等待旧动画结束。
   expect(await sample(page, '.call-event')).not.toBeNull()
   await expect(stack).toHaveCount(2)
   await expect(event).toContainText('返回')

@@ -965,8 +965,12 @@ watch(
   [() => player.motionRequest, reducedMotion, previewing, () => player.cursor],
   ([request, reduced, preview, cursor], [old, , , previousCursor]) => {
     stepCue.value = null
-    if (cursor !== previousCursor + 1) return
-    if (!request || request === old || reduced || preview || request.replay) return
+    // 跳帧会取消旧动画，之后的第一次单步不受上一次连点节流影响。
+    if (!request || cursor !== previousCursor + 1) {
+      lastStep = -Infinity
+      return
+    }
+    if (request === old || reduced || preview || request.replay) return
     const now = performance.now()
     const duration = 220 / player.speed
     if (now - lastStep >= duration) stepCue.value = { duration }
@@ -1159,7 +1163,11 @@ onBeforeUnmount(() => {
               >{{ algo?.categoryName }} <ChevronRight :size="14" aria-hidden="true"
             /></span>
             <h1 class="wb__title">{{ algo?.name || '未找到该算法' }}</h1>
-            <LessonIntro v-if="algo && !trackPractice" :lesson="algo" />
+            <LessonIntro
+              v-if="algo && !trackPractice"
+              :lesson="algo"
+              :fixed="!!fixedExample && !routeTrack"
+            />
             <span v-if="!supported" class="wb__todo">待接入</span>
             <button
               v-if="lessonPrediction"
@@ -1370,6 +1378,7 @@ onBeforeUnmount(() => {
                 v-if="supported && displayFrame?.desc"
                 ref="stepDetail"
                 class="wb__step"
+                :class="{ 'wb__step--expression': player.algoKey === 'stack-expression' }"
                 tabindex="-1"
                 :aria-live="player.playing || previewing ? 'off' : 'polite'"
               >
@@ -2097,6 +2106,11 @@ onBeforeUnmount(() => {
 
   .wb__step {
     padding: 5px 12px 7px;
+  }
+
+  /* 三行归约变量与两行步骤说明同时显示，给播放器上沿留出空间。 */
+  .wb__step--expression {
+    padding-block: 3px;
   }
 
   .wb__desc {

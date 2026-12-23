@@ -1,10 +1,12 @@
 <script setup>
-import { ref, defineAsyncComponent, watch, onBeforeUnmount } from 'vue'
+import { ref, shallowRef, watch, onBeforeUnmount } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { CircleHelp, ArrowRight } from 'lucide-vue-next'
 import { appStorage } from '@/lib/appStorage'
 const props = defineProps({ home: Boolean })
-const Tour = defineAsyncComponent(() => import('./BubbleTour.vue'))
+const Tour = shallowRef()
+const loading = ref(false)
+const failure = ref()
 const router = useRouter(),
   route = useRoute()
 const active = ref(false),
@@ -29,9 +31,20 @@ watch(
   { immediate: true },
 )
 async function start() {
-  if (active.value || document.querySelector('dialog[open]')) return
+  if (loading.value || active.value || document.querySelector('dialog[open]')) return
   dismiss()
   window.dispatchEvent(new Event('tuzhan:inspect'))
+  const source = route.fullPath
+  loading.value = true
+  try {
+    Tour.value = (await import('./BubbleTour.vue')).default
+  } catch {
+    if (source === route.fullPath) failure.value?.showModal()
+    return
+  } finally {
+    loading.value = false
+  }
+  if (!trigger.value || source !== route.fullPath) return
   const hash = route.hash === '#try-bubble' ? '#try-again' : '#try-bubble'
   if (await router.push({ path: route.path, query: route.query, hash })) return
   active.value = true
@@ -50,6 +63,7 @@ onBeforeUnmount(() => clearTimeout(timer))
 <template>
   <button
     ref="trigger"
+    :aria-busy="loading"
     type="button"
     :class="home ? 'try' : 'help'"
     :aria-label="home ? '第一次用？跟我操作' : '新手操作引导'"
@@ -58,9 +72,27 @@ onBeforeUnmount(() => clearTimeout(timer))
     <template v-if="home">第一次用？跟我操作 <ArrowRight :size="15" /></template>
     <template v-else><CircleHelp :size="19" /><span v-if="hint">用 1 分钟试试操作</span></template>
   </button>
-  <Teleport to="body"><Tour v-if="active" :home="home" @close="router.back()" /></Teleport>
+  <Teleport to="body">
+    <dialog ref="failure" aria-label="引导加载失败" @keydown.stop>
+      <p>引导未能加载。请检查网络，刷新页面后重试。</p>
+      <form method="dialog"><button class="btn btn--primary">返回</button></form>
+    </dialog>
+    <component :is="Tour" v-if="active" :home="home" @close="router.back()"
+  /></Teleport>
 </template>
 <style scoped>
+dialog {
+  margin: auto;
+  padding: 20px;
+  color: var(--text1);
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  max-width: 90vw;
+}
+dialog form {
+  margin-top: 12px;
+}
 button {
   display: inline-flex;
   align-items: center;

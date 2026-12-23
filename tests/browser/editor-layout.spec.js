@@ -47,7 +47,11 @@ test('保持当前执行行、帧、倍速和缩放后的画布中心', async ({
   await page.goto('/editor')
   await button(page, '运行代码').click()
   await page.getByRole('slider').press('ArrowRight')
-  await page.locator('.timeline-action.rate').click()
+  const rate = page.locator('.timeline-action.rate')
+  await expect(rate).toHaveText('0.5×')
+  await rate.click()
+  await expect(rate).toHaveText('1×')
+  await rate.click()
   await button(page, '放大图形').click()
   const view = page.locator('.cvw')
   await view.evaluate((el) => {

@@ -520,6 +520,25 @@ try {
     },
   )
 
+  await check(
+    '60 门课程摘要和完整简介齐全，31 门通用输入、3 门专用交互与 26 门固定示例',
+    async () => {
+      const { demoMeta } = await vite.ssrLoadModule('/src/data/algo/index.js')
+      const { allAlgorithms } = await vite.ssrLoadModule('/src/data/algorithms.js')
+      const counts = { custom: 0, special: 0, fixed: 0 }
+      for (const { slug, shortDesc, desc } of allAlgorithms) {
+        const summary = (shortDesc || desc)?.trim()
+        assert(summary && desc?.trim(), slug)
+        assert(!/(…|\.\.\.)$/.test(summary), slug)
+        const meta = demoMeta(slug)
+        if (['linked-list-insert', 'tree-binary-link', 'bfs'].includes(slug)) counts.special++
+        else if (!meta.noInput && meta.parseInput) counts.custom++
+        else counts.fixed++
+      }
+      assert.deepEqual(counts, { custom: 31, special: 3, fixed: 26 })
+    },
+  )
+
   await check('目录课程与演示一致，通用工作台每种可选语言均有可定位的教学片段', async () => {
     const { demos } = await vite.ssrLoadModule('/src/data/algo/index.js')
     const { allAlgorithms } = await vite.ssrLoadModule('/src/data/algorithms.js')
