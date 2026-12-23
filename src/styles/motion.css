@@ -31,3 +31,42 @@
     transition: none !important;
   }
 }
+
+/* 面板使用独立的界面节奏，不跟随算法倍速。 */
+.wb-drawer-enter-active,
+.wb-drawer-leave-active {
+  transition:
+    opacity 180ms ease,
+    transform 180ms ease,
+    clip-path 180ms ease;
+}
+.wb-drawer-enter-from,
+.wb-drawer-leave-to {
+  opacity: 0;
+  transform: translateY(-10px);
+  clip-path: inset(0 0 100% 0);
+  pointer-events: none;
+}
+.wb :is(.player-settings, .pl__settings)::details-content {
+  transition:
+    opacity 160ms,
+    transform 160ms,
+    content-visibility 160ms allow-discrete;
+}
+.wb :is(.player-settings, .pl__settings):not([open])::details-content {
+  opacity: 0;
+  transform: translateY(8px);
+  pointer-events: none;
+}
+.wb .values {
+  transition: max-height 180ms ease;
+}
+.wb--still :is(.side, .wb__workspace, .wb__listing, .wb-split, .values),
+.wb--still :is(.player-settings, .pl__settings)::details-content {
+  transition: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wb :is(.player-settings, .pl__settings)::details-content {
+    transition: none;
+  }
+}

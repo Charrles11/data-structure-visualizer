@@ -43,7 +43,7 @@ export function useStepPlayback<Step>(
 ) {
   const cursor = ref(0)
   const playing = ref(false)
-  const speed = ref(1)
+  const speed = ref(0.5)
   const motion = shallowRef<StepMotion<Step> | null>(null)
   const replaying = ref(false)
   const last = computed(() => steps.value.length - 1)
@@ -100,7 +100,7 @@ export function useStepPlayback<Step>(
 
   function showMotion() {
     if (cursor.value === 0) return
-    const duration = reducedMotion.value ? 0 : pacing(step.value).motion / speed.value
+    const duration = reducedMotion.value ? 0 : pacing(step.value).motion / Math.max(1, speed.value)
     motion.value = duration > 0 ? { from: previous.value, to: step.value, duration, run } : null
     motionEndsAt = performance.now() + duration
   }
@@ -150,11 +150,23 @@ export function useStepPlayback<Step>(
       settle()
       return
     }
+    scheduleNext(id)
+  }
+  function scheduleNext(id: number) {
     const { motion: duration, reading } = pacing(step.value)
     const delay =
       (reducedMotion.value ? 0 : duration / speed.value) + Math.max(180, reading / speed.value)
     timer = window.setTimeout(() => advance(id), delay)
   }
+  watch(
+    speed,
+    () => {
+      if (!playing.value) return
+      renew()
+      scheduleNext(run)
+    },
+    { flush: 'sync' },
+  )
 
   function toggle() {
     if (playing.value) {

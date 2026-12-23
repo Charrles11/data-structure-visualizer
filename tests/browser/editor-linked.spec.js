@@ -77,7 +77,7 @@ test('清空头指针后输出与末帧保持空链状态，回退可见原链',
 
 test('精简动效后保留主题开关的样式、加载与切换', async ({ page }) => {
   await page.goto('/')
-  const toggle = page.locator('.hd__switch button.squish-switch:visible').first()
+  const toggle = page.locator('.hd__theme')
   await expect(toggle).toBeVisible()
   const root = page.locator('html')
   const initial = await root.getAttribute('data-theme')

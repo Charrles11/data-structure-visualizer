@@ -1850,7 +1850,8 @@ try {
       globalThis.window = { localStorage: storage }
       try {
         const home = await render(RouterView)
-        assert.match(home, /开始 BFS 引导课/)
+        assert.match(home, /第一次用？跟我操作/)
+        assert(!home.includes('data-lesson="continue-guided"'))
         const sidebar = await render(Sidebar)
         for (const markup of [home, sidebar]) {
           const links = markup.match(/<a\b[^>]*>[\s\S]*?<\/a>/g)
@@ -1862,7 +1863,13 @@ try {
           ]) {
             assert(
               links.some(
-                (link) => link.includes(`href="/algorithms/${slug}"`) && link.includes(mode),
+                (link) =>
+                  link.includes(`href="/algorithms/${slug}"`) &&
+                  (markup === sidebar
+                    ? link.includes(mode)
+                    : mode === '引导学习'
+                      ? link.includes('逐步讲解 · 可预测')
+                      : !link.includes('基础演示')),
               ),
               slug,
             )

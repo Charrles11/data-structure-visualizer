@@ -426,7 +426,7 @@ const bubbleCode = [
   '}',
 ]
 
-function buildBubbleSort(vals) {
+function buildBubbleSort(vals, detailed = false) {
   const arr = vals.slice()
   const elementIds = arr.map((_, index) => index)
   const barMax = arrayMagnitude(arr)
@@ -451,6 +451,32 @@ function buildBubbleSort(vals) {
     let flag = false
     for (let j = 0; j < n - 1 - i; j += 1) {
       cmp += 1
+      const left = arr[j],
+        right = arr[j + 1]
+      const markers = [
+        { i: j, label: 'j' },
+        { i: j + 1, label: 'j+1' },
+      ]
+      const vars = () => [
+        { k: 'j', v: String(j) },
+        { k: 'flag', v: String(flag) },
+        { k: '比较', v: String(cmp) },
+        { k: '交换', v: String(swp) },
+      ]
+      if (detailed) {
+        const result = left > right
+        r.add(
+          statementIndex(bubbleCode, 'if (A[j]'),
+          `j=${j}，${left} > ${right} 为 ${result}。${result ? '左大右小，下一步交换。' : left === right ? '相等时不交换，保持原有顺序。' : '已按升序排列，不交换。'}`,
+          snapshot(`比较 ${left} 与 ${right}`, {
+            compare: [j, j + 1],
+            markers,
+            sorted: Array.from({ length: i }, (_, k) => n - 1 - k),
+          }),
+          vars(),
+        )
+        r.frames.at(-1).milestone = { kind: '比较', label: `比较 · 第 ${i + 1} 趟 j=${j}` }
+      }
       if (arr[j] > arr[j + 1]) {
         swapArrayEntries(arr, elementIds, j, j + 1)
         swp += 1
@@ -461,12 +487,16 @@ function buildBubbleSort(vals) {
           snapshot(`交换 ${arr[j + 1]} ↔ ${arr[j]}`, {
             sorted: Array.from({ length: i }, (_, k) => n - 1 - k),
             highlight: [j, j + 1],
+            ...(detailed ? { markers } : {}),
           }),
-          [
-            { k: '比较', v: String(cmp) },
-            { k: '交换', v: String(swp) },
-          ],
+          detailed
+            ? vars()
+            : [
+                { k: '比较', v: String(cmp) },
+                { k: '交换', v: String(swp) },
+              ],
         )
+        r.frames.at(-1).milestone = { kind: '交换', label: `交换 · 第 ${i + 1} 趟 j=${j}` }
       }
     }
 
@@ -483,6 +513,8 @@ function buildBubbleSort(vals) {
       ],
     )
 
+    r.frames.at(-1).milestone = { kind: '归位', label: `归位 · 第 ${i + 1} 趟` }
+    if (detailed) r.frames.at(-1).vars.push({ k: 'flag', v: String(flag) })
     if (!flag) {
       early = true
       r.add(
@@ -636,6 +668,7 @@ export const sortDemos = {
     def: [49, 38, 65, 97, 76, 13, 27, 49],
     input: '49,38,65,97,76,13,27,49',
     ...withIntegerInput(buildBubbleSort, 10),
+    buildDetailed: withIntegerInput((values) => buildBubbleSort(values, true), 10).build,
   },
   'select-sort': {
     code: selectCode,

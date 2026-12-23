@@ -7,7 +7,9 @@ import { appStorage } from '../lib/appStorage.js'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { RouterLink, onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { ArrowRight, ChevronRight, Search, X } from 'lucide-vue-next'
-import { algorithmModeLabel, allAlgorithms, categories, matchesAlgorithm } from '@/data/algorithms'
+import TourEntry from '@/components/TourEntry.vue'
+import StatusPicker from '@/components/StatusPicker.vue'
+import { allAlgorithms, categories, matchesAlgorithm } from '@/data/algorithms'
 import { catIcon } from '@/lib/catIcons'
 import { workbenchLocation } from '@/router/locations'
 import {
@@ -263,7 +265,15 @@ onBeforeRouteLeave((to) => {
       : null
 })
 
+let searchObserver
 onMounted(async () => {
+  searchObserver = new IntersectionObserver(
+    ([entry]) => {
+      ui.searchOffscreen = !entry.isIntersecting
+    },
+    { rootMargin: '-58px 0px 0px' },
+  )
+  searchObserver.observe(searchField.value)
   window.addEventListener('storage', syncRecords)
   const position = ui.catalogReturn
   if (!position) return
@@ -301,6 +311,8 @@ onMounted(async () => {
   })
 })
 onBeforeUnmount(() => {
+  searchObserver?.disconnect()
+  ui.searchOffscreen = false
   window.removeEventListener('storage', syncRecords)
   cancelAnimationFrame(restoreFrame)
 })
@@ -311,27 +323,29 @@ onBeforeUnmount(() => {
     <header class="catalog__intro">
       <div>
         <h1>算法目录</h1>
+        <TourEntry home />
       </div>
       <RouterLink
+        v-if="lastLearning"
         class="catalog__continue"
         data-lesson="continue-guided"
         :to="learningTarget"
         @click="rememberLesson($event, 'continue-guided')"
       >
         <span>
-          <strong v-if="!lastLearning">开始 BFS 引导课</strong>
-          <strong v-else-if="lastLearning.finished && completed.has(lastLearning.slug)"
+          <strong v-if="lastLearning.finished && completed.has(lastLearning.slug)"
             >回看 {{ lastLearning.title }} 演示</strong
           >
           <strong v-else>继续学习 {{ lastLearning.title }}</strong>
-          <small v-if="lastLearning">
-            {{ lastLearning.inputLabel }} ·
-            <template v-if="lastLearning.order"
-              >{{ lastLearning.order === 'desc' ? '邻居降序' : '邻居升序' }} ·
-            </template>
-            <span>{{ lastLearning.stepLabel }}</span>
-          </small>
-          <small v-else>观察节点如何逐层入队、出队</small>
+          <small :title="lastLearning.inputLabel"
+            >{{
+              lastLearning.order
+                ? lastLearning.order === 'desc'
+                  ? '邻居降序 · '
+                  : '邻居升序 · '
+                : ''
+            }}{{ lastLearning.stepLabel }}</small
+          >
         </span>
         <ArrowRight :size="19" aria-hidden="true" />
       </RouterLink>
@@ -370,6 +384,7 @@ onBeforeUnmount(() => {
       <Search :size="21" aria-hidden="true" />
       <input
         ref="searchField"
+        id="catalog-search"
         v-model="keyword"
         type="search"
         aria-label="搜索算法"
@@ -411,7 +426,10 @@ onBeforeUnmount(() => {
         >
           <SlidersHorizontal :size="16" aria-hidden="true" /> {{ categoryLabel }}
         </button>
-        <span role="status">共 {{ matches.length }} 项</span>
+        <span v-if="matches.length" role="status"
+          >{{ keyword.trim() || category || status !== 'all' ? '找到' : '共' }}
+          {{ matches.length }} 门</span
+        >
         <button
           v-if="matches.length && (keyword || category || status !== 'all')"
           type="button"
@@ -428,9 +446,7 @@ onBeforeUnmount(() => {
         >
           待复习 {{ stats.pending.length }} 题
         </button>
-        <select ref="statusFilter" v-model="status" aria-label="学习状态">
-          <option v-for="(label, key) in filters" :key="key" :value="key">{{ label }}</option>
-        </select>
+        <StatusPicker ref="statusFilter" v-model="status" :options="filters" />
       </div>
     </div>
     <p v-if="needsSummary" role="status">
@@ -455,13 +471,11 @@ onBeforeUnmount(() => {
           /></span>
           <div class="catalog__course-info">
             <p class="catalog__meta">
-              {{ item.categoryName }}
-              <span
-                class="catalog__mode"
-                :class="{ catalog__guided: item.learningMode === 'guided' }"
+              <span v-if="keyword.trim() && !category">{{ item.categoryName }}</span>
+              <span v-if="item.learningMode === 'guided'" class="catalog__guided"
+                >逐步讲解 · 可预测</span
               >
-                {{ item.hasPrediction ? '含预测练习' : algorithmModeLabel(item) }}
-              </span>
+              <span v-else-if="item.hasPrediction" class="catalog__mode">含预测练习</span>
               <span class="catalog__state" :data-state="item.state">{{ filters[item.state] }}</span>
             </p>
             <h2>{{ item.name }}</h2>
@@ -476,12 +490,8 @@ onBeforeUnmount(() => {
               <span v-if="item.practiced">已练习</span>
             </p>
 
-            <p
-              class="catalog__description"
-              :class="{ compact: item.learningMode !== 'guided' }"
-              :title="item.desc"
-            >
-              {{ item.desc }}
+            <p class="catalog__description" :title="item.desc">
+              {{ item.shortDesc || item.desc }}
             </p>
           </div>
           <ChevronRight class="catalog__arrow" :size="16" aria-hidden="true" />
@@ -635,37 +645,30 @@ onBeforeUnmount(() => {
   font-size: 0.94rem;
 }
 
-.catalog__continue {
+.catalog__intro > div,
+.catalog__continue,
+.catalog__continue > span {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-  min-height: 64px;
-  padding: 8px 14px;
-  border: 1px solid var(--primary-line);
-  border-radius: var(--radius-sm);
-  background: var(--primary-soft);
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+.catalog__continue {
   color: var(--primary-deep);
+  min-height: 36px;
+  gap: 5px;
+  font-size: 14px;
 }
-
-.catalog__continue:hover {
-  border-color: var(--primary);
-}
-
-.catalog__continue strong,
 .catalog__continue small {
-  display: block;
-}
-
-.catalog__continue small {
-  margin-top: 2px;
   color: var(--text2);
+  font-size: 13px;
 }
-
-.catalog__continue small span {
-  white-space: nowrap;
+.catalog__continue:hover strong {
+  text-decoration: underline;
 }
-
+.catalog__search input {
+  scroll-margin-top: 72px;
+}
 .catalog__search {
   display: flex;
   gap: 10px;
@@ -941,7 +944,7 @@ onBeforeUnmount(() => {
     margin-bottom: 12px;
   }
   .catalog__continue {
-    min-height: 54px;
+    min-height: 36px;
   }
   .catalog__filters button {
     min-height: 36px;
@@ -954,10 +957,34 @@ onBeforeUnmount(() => {
 .catalog__course-info {
   min-width: 0;
 }
-.catalog__description.compact {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.catalog__description {
+  overflow-wrap: anywhere;
+}
+.catalog__meta {
+  gap: 6px;
+}
+.catalog__course {
+  border: 0;
+  border-bottom: 1px solid var(--border-soft);
+  border-radius: 0;
+  background: transparent;
+  padding: 16px 8px;
+}
+.catalog__course:hover {
+  background: var(--primary-soft);
+  border-color: var(--primary-line);
+}
+.catalog__course-info {
+  display: flex;
+  flex-direction: column;
+}
+.catalog__course h2 {
+  order: -1;
+  margin: 0 0 4px;
+}
+.catalog__mode {
+  margin: 0;
+  color: var(--primary-deep);
 }
 .catalog__state[data-state='new'] {
   position: absolute;

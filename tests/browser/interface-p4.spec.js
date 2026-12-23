@@ -12,14 +12,26 @@ test('目录缩略图、分类与学习状态组合筛选，返回后可清空',
   const cards = page.locator('.catalog__course')
   await expect(cards).toHaveCount(60)
   await expect(page.locator('.course-art[aria-hidden=true]')).toHaveCount(3)
-  await expect(page.locator('.catalog__description.compact')).toHaveCount(57)
+  const descriptions = page.locator('.catalog__description')
+  await expect(descriptions).toHaveCount(60)
+  expect(
+    await descriptions.evaluateAll((nodes) =>
+      nodes.every(
+        (el) =>
+          el.textContent.trim() &&
+          el.scrollWidth <= el.clientWidth + 1 &&
+          el.scrollHeight <= el.clientHeight + 1,
+      ),
+    ),
+  ).toBe(true)
   await capture(page, info, 'home')
   if (isMobile) {
     await expect(page.locator('#category-options')).toBeHidden()
     await button(page, '展开分类，当前全部').tap()
   }
   await button(page, '线性表').click()
-  await page.getByLabel('学习状态').selectOption('new')
+  await page.getByLabel('学习状态').click()
+  await page.getByRole('option', { name: '未开始' }).click()
   await page.getByLabel('搜索算法', { exact: true }).fill('单链表')
   await expect(page).toHaveURL(/cat=list.*status=new/)
   await expect(cards.first()).toContainText('无头单链表')

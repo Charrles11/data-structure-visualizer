@@ -22,7 +22,10 @@ watch(
   () => {
     error.value = ''
     text.value =
-      player.algoKey === 'quick-sort-lomuto'
+      player.algoKey === 'quick-sort-lomuto' ||
+      (editable.value &&
+        player.values.length &&
+        JSON.stringify(player.values) !== JSON.stringify(meta.value.def))
         ? player.values.join(',')
         : meta.value?.input || (meta.value?.def || []).join(',')
   },

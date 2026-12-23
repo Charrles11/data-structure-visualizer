@@ -682,6 +682,9 @@
     width: 100%;
     grid-template-columns: repeat(3, minmax(44px, 1fr)) auto auto;
   }
+  :where(.bfs-lab) .player-controls:has(.context-replay) {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
   :where(.bfs-lab) .player-controls button,
   :where(.bfs-lab) .player-settings summary {
     min-height: 44px;

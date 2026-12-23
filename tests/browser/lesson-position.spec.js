@@ -1,0 +1,106 @@
+import { test, expect } from '@playwright/test'
+import { openData } from './open-data.js'
+const button = (page, name) => page.getByRole('button', { name, exact: true })
+const frame = (page) => page.locator('.frame-jump input')
+async function seek(page, n) {
+  await page.locator('.pl .slider input').evaluate((el, index) => {
+    el.value = String(index - 1)
+    el.dispatchEvent(new Event('change', { bubbles: true }))
+  }, n)
+}
+async function create(page, input) {
+  await openData(page)
+  await page.getByLabel('输入演示数据').fill(input)
+  await button(page, '创建').click()
+  await seek(page, 1)
+  await button(page, '自定义数据').click()
+}
+const bubble = '/algorithms/sort/bubble-sort'
+test('冒泡自定义数据第14帧通过编辑器入口和浏览器后退均可原位返回', async ({ page, isMobile }) => {
+  await page.goto(bubble)
+  const input = '9,8,7,6,5,4,3,2,1'
+  await create(page, input)
+  await seek(page, 14)
+  const original = await page.locator('.wb__desc').textContent()
+  for (const back of [false, true]) {
+    if (isMobile) await button(page, '代码').click()
+    await button(page, '用当前数据试 JS').click()
+    const link = page.getByRole('link', { name: /返回课程.*14/ })
+    await expect(link).toBeVisible()
+    await expect(page.getByText('JS 从头运行')).toBeVisible()
+    if (back) await page.goBack()
+    else await link.click()
+    await expect(frame(page)).toHaveValue('14')
+    if (isMobile) await button(page, '画布').click()
+    await expect(page.locator('.wb__desc')).toHaveText(original)
+    await openData(page)
+    await expect(page.getByLabel('输入演示数据')).toHaveValue(input)
+    await button(page, '自定义数据').click()
+    await expect(button(page, '播放')).toBeVisible()
+  }
+})
+test('BST 第7帧回目录再进，保留本次位置', async ({ page }) => {
+  await page.goto('/algorithms/tree/tree-bst')
+  await seek(page, 7)
+  await page.locator('.wb__back').click()
+  await page.locator('.catalog__course[data-lesson="tree-bst"]').click()
+  await expect(frame(page)).toHaveValue('7')
+})
+test('KMP 退出预测恢复语言和原步骤', async ({ page, isMobile }) => {
+  await page.goto('/algorithms/string/string-kmp')
+  await seek(page, 6)
+  if (isMobile) await button(page, '代码').click()
+  await page.locator('.cp__lang').selectOption('cpp')
+  await button(page, '预测练习').click()
+  await page.locator('.guided-quiz').getByText('退出练习').click()
+  await expect(frame(page)).toHaveValue('6')
+  await expect(page.locator('.cp__lang')).toHaveValue('cpp')
+})
+test('精讲逐次比较，筛选与模式切换按事件往返', async ({ page, isMobile }) => {
+  await page.goto(bubble)
+  await create(page, '49,38,65,13,27')
+  const mode = page.getByLabel('演示模式')
+  await mode.selectOption('detail')
+  await seek(page, 5)
+  const desc = page.locator('.wb__desc')
+  await expect(desc).toContainText('65 > 13 为 true')
+  await expect(desc).toContainText('j=2')
+  if (!isMobile) await expect(page.locator('.cp__line.is-on')).toContainText('if (A[j]')
+  await mode.selectOption('fast')
+  await expect(frame(page)).toHaveValue('2')
+  await mode.selectOption('detail')
+  await expect(frame(page)).toHaveValue('5')
+  await button(page, '下一步').click()
+  await expect(desc).toContainText('A[2] = 65 > A[3] = 13')
+  const vars = await page.locator('.values').textContent()
+  await button(page, '重看本步').click()
+  await expect(page.locator('.values')).toHaveText(vars)
+  await mode.selectOption('fast')
+  await expect(frame(page)).toHaveValue('3')
+  await mode.selectOption('detail')
+  await expect(frame(page)).toHaveValue('6')
+  if (!isMobile) {
+    await button(page, '归位').click()
+    const select = page.getByLabel('跳到关键步骤')
+    await expect(select.locator('option').filter({ hasText: '交换' })).toHaveCount(0)
+    await select.selectOption({ index: 1 })
+    await expect(desc).toContainText('归位')
+  }
+})
+test('保持精讲模式重新创建有序输入，7次比较、无交换、提前结束', async ({ page }) => {
+  await page.goto(bubble)
+  await page.getByLabel('演示模式').selectOption('detail')
+  await create(page, '1,2,3,4,5,6,7,8')
+  const desc = page.locator('.wb__desc')
+  for (let i = 1; i <= 7; i++) {
+    await seek(page, i + 1)
+    await expect(desc).toContainText(i + ' > ' + (i + 1) + ' 为 false')
+  }
+  await seek(page, 10)
+  await expect(desc).toContainText('提前结束')
+  await seek(page, 11)
+  await expect(desc).toContainText('共比较 7 次、交换 0 次')
+  await create(page, '1,1,2')
+  await seek(page, 2)
+  await expect(desc).toContainText('相等时不交换')
+})

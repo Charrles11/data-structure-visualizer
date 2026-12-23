@@ -1,4 +1,5 @@
 <script setup>
+import ContextReplay from './ContextReplay.vue'
 /**
  * 画布内嵌播放条 —— 对齐图码 .player
  * 图码实测：绝对定位 bottom 5 / left 5 / right 73 / height 50
@@ -26,6 +27,7 @@ import { useDismissableDetails } from '@/composables/useDismissableDetails'
 
 const props = defineProps({
   docked: Boolean,
+  contextEnabled: Boolean,
   limited: Boolean,
   answerReady: Boolean,
   showReplay: Boolean,
@@ -33,7 +35,7 @@ const props = defineProps({
   reducedMotion: Boolean,
   systemReducedMotion: Boolean,
 })
-const emit = defineEmits(['reduce', 'answer', 'preview', 'commit', 'cancel'])
+const emit = defineEmits(['reduce', 'answer', 'preview', 'commit', 'cancel', 'context'])
 const player = usePlayerStore()
 // 工作台和编辑器共用。BFS 由 useStepPlayback 自行处理。
 function pauseWhenHidden() {
@@ -148,7 +150,7 @@ function onSeek(e) {
         @pause="player.pause()"
         @jump="player.seek"
       />
-      <TimelineAction :speed="player.speed" @speed="player.setSpeed" />
+      <TimelineAction :speed="player.speed" @speed="player.chooseSpeed" />
     </div>
     <div v-else class="pl__bar" @click="onSeek">
       <div class="pl__fill" :style="{ width: `${player.progress * 100}%` }" />
@@ -204,9 +206,20 @@ function onSeek(e) {
         class="pl__btn replay-step"
         :icon="Repeat1"
         label="重看本步"
-        caption="always"
+        :caption="contextEnabled ? 'wide' : 'always'"
         :disabled="!canReplay"
         @click="player.replayFrame()"
+      />
+      <ContextReplay
+        v-if="contextEnabled"
+        :track="player.frames"
+        :cursor="player.cursor"
+        :last="player.total - 1"
+        :offset="1"
+        :speed="player.speed"
+        :reduced="reducedMotion"
+        @pause="player.pause()"
+        @context="emit('context', $event)"
       />
       <details ref="settings" v-if="docked" class="pl__settings">
         <summary aria-label="设置" title="设置">
@@ -218,7 +231,7 @@ function onSeek(e) {
             <select
               :value="player.speed"
               aria-label="播放速度"
-              @change="player.setSpeed(Number($event.target.value))"
+              @change="player.chooseSpeed(Number($event.target.value))"
             >
               <option :value="0.5">0.5×</option>
               <option :value="1">1×</option>
@@ -246,7 +259,7 @@ function onSeek(e) {
         type="button"
         class="pl__btn pl__speed"
         title="切换速度"
-        @click="player.setSpeed(player.speed >= 2 ? 0.5 : player.speed * 2)"
+        @click="player.chooseSpeed(player.speed >= 2 ? 0.5 : player.speed * 2)"
       >
         {{ speedLabel }}
       </button>

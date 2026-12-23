@@ -18,6 +18,7 @@ import { runCode, MAX_STEPS } from '@/lib/jstrace/adapt'
 import { samples, defaultSample } from '@/data/editorSamples'
 import { useFramePreview } from '@/composables/useFramePreview'
 import { usePlayerStore } from '@/stores/player'
+import { useRouter } from 'vue-router'
 import { useUiStore } from '@/stores/ui'
 import {
   DRAFT_KEY,
@@ -31,6 +32,11 @@ import {
 const player = usePlayerStore()
 const { previewIndex, displayCursor, displayFrame, previewing } = useFramePreview(player)
 const ui = useUiStore()
+const router = useRouter()
+const source = window.history.state?.lessonSource
+const lesson =
+  typeof source === 'string' && source.startsWith('/algorithms/') ? router.resolve(source) : null
+const position = lesson && ui.lessonPositions[lesson.params.slug]
 const loadedDraft = loadEditorSource(DRAFT_KEY, appStorage)
 const loadedSuccess = loadEditorSource(LAST_SUCCESS_KEY, appStorage)
 const code = ref(loadedDraft.record?.code ?? defaultSample.code)
@@ -537,6 +543,10 @@ function showEditor() {
 
 <template>
   <div class="ed">
+    <div v-if="position" class="ed__origin">
+      <RouterLink :to="lesson.fullPath">← 返回课程 · 第 {{ position.cursor + 1 }} 帧</RouterLink>
+      <span>JS 从头运行</span>
+    </div>
     <!-- 顶部工具条 -->
     <div class="ed__tools">
       <header class="ed__bar">
@@ -971,6 +981,23 @@ function showEditor() {
 /* ---------------- 顶部工具条 ---------------- */
 /* 页头是一条独立分带：顶栏 / 页头 / 主体，三段各有边界，
  * 不再让页面标题裸贴在品牌行下面（两层大标题垂直叠，压扁内容区） */
+.ed__origin {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+  padding: 6px 14px;
+  font-size: 13px;
+  color: var(--text2);
+  background: var(--primary-soft);
+}
+.ed__origin a {
+  color: var(--primary-deep);
+  font-weight: 600;
+}
+.ed__origin a:hover {
+  text-decoration: underline;
+}
 .ed__bar {
   flex: none;
   display: flex;

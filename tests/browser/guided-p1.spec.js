@@ -52,7 +52,7 @@ test('首次学习折叠零值统计，完成后保留续学与下一课', async
   await expect(stats).toBeVisible()
   await expect(stats).toContainText('已看完 0 / 60 门')
   await button(page, '学习进度').click()
-  await page.locator('.catalog__continue').click()
+  await page.locator('.catalog__course[data-lesson=bfs]').click()
   await expect(page).toHaveURL(/graph\/bfs/)
   await page.getByRole('slider').first().press('End')
   await expect(page.locator('.lesson-summary')).toHaveCount(0)

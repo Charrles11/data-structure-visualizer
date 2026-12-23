@@ -5,13 +5,12 @@ import ActionButton from '@/components/ActionButton.vue'
  * 白底半透明 + 极淡下边线；中间白色胶囊 tab，选中项紫底白字。
  * 左侧 logo 块 + 品牌；右侧只留主题开关（删掉登录、翻译等与学习无关的入口）。
  */
-import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { Moon, Sun, PanelLeft, LayoutGrid, NotebookPen, Info, Code2 } from 'lucide-vue-next'
 import { useUiStore } from '@/stores/ui'
 import CommandMenu from './CommandMenu.vue'
-import { mountBit } from '@/composables/useBits'
-import { bit } from '@/lib/bits'
+import TourEntry from './TourEntry.vue'
 
 const route = useRoute()
 const ui = useUiStore()
@@ -40,88 +39,6 @@ const navs = [
 
 const isOn = ({ routeName }) =>
   route.name === routeName || (routeName === 'home' && isWorkbench.value)
-
-/* 主题开关：squish-switch。
- * 轨道色必须跟着主题换——深色下喂浅色值，会在深顶栏里摊出一块亮白，
- * 是整个头部最刺眼的一处（2026-12-04 修）。 */
-const SWITCH_INK = {
-  light: {
-    trackColor: '#e8e8f5',
-    trackOnColor: '#5b4df0',
-    thumbColor: '#ffffff',
-    thumbOnColor: '#ffffff',
-  },
-  dark: {
-    trackColor: '#2a2b3d',
-    trackOnColor: '#4b3fc4',
-    thumbColor: '#ded9f5',
-    thumbOnColor: '#ffffff',
-  },
-}
-
-let switchInst = null
-let switchEl = null
-
-const isDarkNow = () => document.documentElement.dataset.theme === 'dark'
-
-async function mountSwitch() {
-  if (!switchEl) return
-  try {
-    switchInst?.destroy?.()
-  } catch {
-    /* 已卸载 */
-  }
-  switchInst = null
-  switchEl.innerHTML = ''
-  mountedTheme = isDarkNow()
-  switchInst = await mountBit(switchEl, bit('squish-switch'), {
-    defaultChecked: isDarkNow(),
-    width: 42,
-    height: 24,
-    radius: 12,
-    ...SWITCH_INK[isDarkNow() ? 'dark' : 'light'],
-    speed: 46,
-    stretch: 24,
-    onChange: (v) => {
-      if ((v && ui.theme !== 'dark') || (!v && ui.theme === 'dark')) ui.toggleTheme()
-    },
-  })
-}
-
-onMounted(async () => {
-  await nextTick()
-  switchEl = document.querySelector('[data-switch]')
-  themeObserver.observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ['data-theme'],
-  })
-  await mountSwitch()
-})
-
-/* dataset 不是响应式的，watch 抓不到；用 MutationObserver 盯 data-theme。
- * mountedTheme 做去重——store 变更和 dataset 变更会各触发一次，不拦会连挂两遍 */
-let mountedTheme = null
-const themeObserver = new MutationObserver(() => {
-  if (isDarkNow() === mountedTheme) return
-  mountSwitch()
-})
-
-// 主题变了要换轨道色，否则深色下白块会一直挂着
-watch(
-  () => ui.theme,
-  () => mountSwitch(),
-)
-
-onBeforeUnmount(() => {
-  themeObserver.disconnect()
-  try {
-    switchInst?.destroy?.()
-  } catch {
-    /* 已卸载 */
-  }
-  switchInst = null
-  switchEl = null
-})
 </script>
 
 <template>
@@ -170,15 +87,17 @@ onBeforeUnmount(() => {
       </nav>
 
       <div class="hd__right">
+        <TourEntry v-if="isWorkbench && !('practice' in route.query || 'review' in route.query)" />
         <CommandMenu />
         <button
           class="hd__theme"
+          type="button"
+          @click="ui.toggleTheme()"
           :title="ui.theme === 'dark' ? '切换浅色' : '切换深色'"
           :aria-label="ui.theme === 'dark' ? '切换到浅色主题' : '切换到深色主题'"
         >
-          <span data-switch class="hd__switch" />
-          <Sun v-if="ui.theme === 'dark'" :size="15" :stroke-width="1.9" />
-          <Moon v-else :size="15" :stroke-width="1.9" />
+          <Sun v-if="ui.theme === 'dark'" :size="19" :stroke-width="1.9" />
+          <Moon v-else :size="19" :stroke-width="1.9" />
         </button>
       </div>
     </div>
@@ -358,32 +277,24 @@ onBeforeUnmount(() => {
 }
 
 .hd__theme {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  height: 34px;
-  padding: 0 9px;
-  border-radius: var(--radius-pill);
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: transparent;
   color: var(--text2);
-  background: var(--nav-bg);
-  border: 1px solid var(--nav-line);
+  border-radius: 50%;
+  cursor: pointer;
   transition:
-    color 0.2s ease,
-    border-color 0.2s ease;
+    background 0.16s,
+    color 0.16s;
 }
-
-.hd__theme:hover {
-  border-color: var(--primary-line);
-  color: var(--primary);
+.hd__theme:hover,
+.hd__theme:active {
+  color: var(--primary-deep);
+  background: var(--primary-soft);
 }
-
-.hd__switch {
-  display: block;
-  width: 42px;
-  height: 24px;
-  flex: none;
-}
-
 @media (max-width: 860px) {
   .logo__text em {
     display: none;

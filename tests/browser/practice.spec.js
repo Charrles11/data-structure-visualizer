@@ -33,7 +33,7 @@ test('BFS 课内继续演示保存答案帧，刷新后仍停在该帧', async (
 for (const exit of ['退出练习', '关闭结果']) {
   test(`课内换图后通过「${exit}」恢复原图、步号和续学`, async ({ page }) => {
     await page.goto('/')
-    await page.getByRole('link', { name: /开始 BFS 引导课/ }).click()
+    await page.locator('.catalog__course[data-lesson=bfs]').click()
     await page.getByLabel('邻居顺序').selectOption('desc')
     await page.getByRole('button', { name: '自定义输入' }).click()
     await page.locator('#bfs-input').getByLabel('节点', { exact: true }).fill('S L R T')

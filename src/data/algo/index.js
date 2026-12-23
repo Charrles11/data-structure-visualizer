@@ -55,13 +55,13 @@ export function demoMeta(key) {
  * @param {string} key   算法 slug
  * @param {number[]} values 用户输入的数据（空则用默认）
  */
-export function buildSteps(key, values) {
+export function buildSteps(key, values, detailed = false) {
   const d = demos[key]
   if (!d) return { frames: [], code: [] }
   const vals = Array.isArray(values) && values.length ? values : d.def || []
   let frames
   try {
-    frames = d.build(vals) || []
+    frames = (detailed && d.buildDetailed ? d.buildDetailed(vals) : d.build(vals)) || []
   } catch (err) {
     console.warn(`[algo] ${key} 生成演示失败`, err)
     frames = []

@@ -1,3 +1,4 @@
+import { appStorage } from '../lib/appStorage.js'
 import { markRaw } from 'vue'
 import { defineStore } from 'pinia'
 import { buildSteps, hasDemo, demoMeta } from '@/data/algo'
@@ -6,15 +7,22 @@ import { buildSteps, hasDemo, demoMeta } from '@/data/algo'
  * 播放器 store：共享状态的第一处（课程要求：至少一次共享状态管理）
  * 图形、代码高亮、步骤说明三处都从这里读同一份 frame，保证三者严格同步。
  */
+const rateKey = 'tuzhan.playbackSpeed'
+const rates = [0.5, 1, 1.5, 2]
+function initialSpeed() {
+  const rate = Number(appStorage.getItem(rateKey))
+  return rates.includes(rate) ? rate : 0.5
+}
 export const usePlayerStore = defineStore('player', {
   state: () => ({
     algoKey: '',
     values: [10, 20, 30],
+    detailed: false,
     frames: [],
     code: [],
     cursor: 0,
     playing: false,
-    speed: 1,
+    speed: initialSpeed(),
     timer: null,
     motionRequest: null,
   }),
@@ -42,17 +50,19 @@ export const usePlayerStore = defineStore('player', {
       this.values = []
       this.cursor = 0
       this.algoKey = ''
+      this.detailed = false
     },
 
-    load(algoKey, values) {
+    load(algoKey, values, detailed = algoKey === this.algoKey && this.detailed) {
       const meta = demoMeta(algoKey)
       const hasInput = Boolean(values?.length)
       const vals = hasInput ? values : meta?.def || []
-      const { frames, code } = buildSteps(algoKey, vals)
+      const { frames, code } = buildSteps(algoKey, vals, detailed)
       if (hasInput && !frames.length) return false
 
       this.pause()
       this.algoKey = algoKey
+      this.detailed = detailed
       this.values = vals
       this.frames = markRaw(frames)
       this.code = code
@@ -64,6 +74,7 @@ export const usePlayerStore = defineStore('player', {
     loadFrames(frames, codeLines, key = '@custom', values = []) {
       this.pause()
       this.algoKey = key
+      this.detailed = false
       this.values = values
       this.frames = Array.isArray(frames) ? markRaw(frames) : []
       this.code = Array.isArray(codeLines) ? codeLines : []
@@ -129,6 +140,12 @@ export const usePlayerStore = defineStore('player', {
       this.timer = null
     },
 
+    // 仅用户主动选档时写偏好，临时教学示例仍可独立设速。
+    chooseSpeed(v) {
+      if (!rates.includes(v)) return
+      appStorage.setItem(rateKey, String(v))
+      this.setSpeed(v)
+    },
     setSpeed(v) {
       this.speed = v
       if (this.playing) this.tick()

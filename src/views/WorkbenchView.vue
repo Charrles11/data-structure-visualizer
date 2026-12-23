@@ -1,4 +1,5 @@
 <script setup>
+import LessonIntro from '@/components/LessonIntro.vue'
 import ActionButton from '@/components/ActionButton.vue'
 import { demoMeta } from '@/data/algo'
 import { buildDijkstra } from '@/data/algo/graph2'
@@ -21,7 +22,13 @@ import {
   shallowRef,
   watch,
 } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import {
+  RouterLink,
+  useRoute,
+  useRouter,
+  onBeforeRouteLeave,
+  onBeforeRouteUpdate,
+} from 'vue-router'
 import {
   Maximize2,
   Minimize2,
@@ -74,7 +81,11 @@ import { useUiStore } from '@/stores/ui'
 const route = useRoute()
 const router = useRouter()
 const player = usePlayerStore()
-const { previewIndex, displayCursor, displayFrame, previewing } = useFramePreview(player)
+const contextIndex = ref(null)
+const { previewIndex, displayCursor, displayFrame, previewing } = useFramePreview(
+  player,
+  contextIndex,
+)
 const ui = useUiStore()
 
 const canvasShare = ref(55)
@@ -82,11 +93,50 @@ const isBfs = computed(() => route.params.category === 'graph' && route.params.s
 
 const algo = computed(() => findAlgorithm(route.params.category, route.params.slug))
 const supported = computed(() => hasDemo(route.params.slug))
+const language = ref('c')
+const bubble = computed(() => player.algoKey === 'bubble-sort' && !trackPractice.value)
+const eventFilter = ref('')
+const eventKinds = ['比较', '交换', '归位']
 const milestones = computed(() =>
   player.frames
-    .map((frame, index) => ({ index, label: frame.milestone?.label }))
+    .map((frame, index) => ({ index, label: frame.milestone?.label, kind: frame.milestone?.kind }))
     .filter((item) => item.label),
 )
+const filteredMarks = computed(() =>
+  milestones.value.filter((m) => !eventFilter.value || m.kind === eventFilter.value),
+)
+watch(
+  () => player.frames,
+  () => {
+    eventFilter.value = ''
+  },
+)
+
+// 快速轨迹是精讲轨迹去掉比较帧后的子序列。比较前尚未交换，定位到上一共同状态。
+let comparisonOrigin
+function switchMode(event) {
+  const detailed = event.target.value === 'detail'
+  const comparing = (f) => f.milestone?.kind === '比较'
+  const oldFrames = player.frames
+  const cursor = player.cursor
+  const commonIndex = oldFrames.slice(0, cursor + 1).filter((f) => !comparing(f)).length - 1
+  const resumeComparison =
+    comparisonOrigin?.frames === oldFrames && comparisonOrigin.cursor === cursor
+  if (!player.load('bubble-sort', player.values, detailed)) return
+  let common = -1
+  const index = player.frames.findIndex((frame) => !comparing(frame) && ++common === commonIndex)
+  player.seek(resumeComparison ? comparisonOrigin.index : index)
+  comparisonOrigin = comparing(oldFrames[cursor])
+    ? { frames: player.frames, cursor: index, index: cursor }
+    : null
+}
+watch(
+  () => player.cursor,
+  () => {
+    if (comparisonOrigin?.cursor !== player.cursor) comparisonOrigin = null
+  },
+)
+
 function jumpMilestone(event) {
   const field = event.target
   if (field.value !== '') player.seek(Number(field.value))
@@ -178,7 +228,7 @@ const editorExample = computed(() => {
 function openExample() {
   player.pause()
   ui.editorExample = { id: editorExample.value, values: [...player.values] }
-  router.push({ name: 'editor' })
+  router.push({ name: 'editor', state: { lessonSource: route.fullPath } })
 }
 
 const practicing = computed(() => trackPractice.value?.mode === 'practice')
@@ -628,6 +678,7 @@ function openCoursePrediction() {
     pane: pane.value,
     zoomed: zoomed.value,
     target: target.value,
+    language: language.value,
     scrollTop: canvasPane.value?.scrollTop ?? 0,
   }
   beginAttempt()
@@ -648,6 +699,7 @@ function nextPrediction() {
 async function leaveCoursePrediction(continueFromAnswer = false) {
   const origin = courseSession.value
   if (!origin) return
+  language.value = origin.language
   const cursor = continueFromAnswer ? origin.question.revealAt : origin.cursor
   player.loadFrames(origin.frames, origin.code, origin.question.slug, origin.values)
   player.seek(cursor)
@@ -705,7 +757,49 @@ watch(
   { flush: 'post' },
 )
 
+// 只保留本次站内学习需要的数据，不缓存整套帧，也不把回看、练习和拖动预览当成进度。
+function ordinaryEntry() {
+  return (
+    !isBfs.value &&
+    !['step', 'practice', 'review', 'input'].some((k) => Object.hasOwn(route.query, k))
+  )
+}
+function rememberLesson() {
+  if (!ordinaryEntry() || !algo.value || !player.total || player.algoKey !== route.params.slug)
+    return
+  const origin = courseSession.value
+  const frames = origin?.frames ?? player.frames
+  const choices = []
+  if (player.algoKey === 'dijkstra')
+    for (const { state } of frames) {
+      if (state.tied) choices[state.visited.length - 1] = state.current
+    }
+  ui.lessonPositions[player.algoKey] = {
+    cursor: origin?.target?.origin ?? origin?.cursor ?? target.value?.origin ?? player.cursor,
+    values: [...(origin?.values ?? player.values)],
+    language: origin?.language ?? language.value,
+    pane: origin?.pane ?? pane.value,
+    detailed: player.detailed,
+    traversal: traversal.value,
+    choices,
+    share: canvasShare.value,
+  }
+}
+onBeforeRouteLeave(rememberLesson)
+onBeforeRouteUpdate((to, from) => {
+  if (to.path !== from.path || JSON.stringify(to.query) !== JSON.stringify(from.query))
+    rememberLesson()
+})
+
 function initializeLesson() {
+  comparisonOrigin = null
+  const position =
+    ordinaryEntry() && Object.hasOwn(ui.lessonPositions, route.params.slug)
+      ? ui.lessonPositions[route.params.slug]
+      : null
+  language.value = position?.language ?? 'c'
+  pane.value = narrow.value && position?.pane === 'code' ? 'code' : 'canvas'
+  canvasShare.value = position?.share ?? 55
   traversal.value = 'in'
   walkCursor.value = null
   courseSession.value = null
@@ -736,7 +830,15 @@ function initializeLesson() {
     player.seek(saved.cursor)
     return
   }
-  player.load(slug, [])
+  if (position && algo.value?.learningMode !== 'guided') {
+    if (slug === 'tree-binary-link') changeTraversal(position.traversal)
+    else if (slug === 'dijkstra')
+      player.loadFrames(buildDijkstra(position.choices), demoMeta(slug).code, slug)
+    else if (!player.load(slug, position.values, position.detailed)) player.load(slug, [], false)
+    player.seek(position.cursor)
+    return
+  }
+  player.load(slug, [], false)
   const step = Number(route.query.step)
   if (Number.isInteger(step) && step > 0) player.seek(step)
 }
@@ -880,6 +982,20 @@ const change = computed(() => {
     describeFrameChange(before, displayState.value)
   )
 })
+const contextMotion = computed(() => {
+  if (
+    reducedMotion.value ||
+    contextIndex.value === null ||
+    contextIndex.value < player.cursor ||
+    !change.value
+  )
+    return null
+  return {
+    duration: 520,
+    moves: change.value.moves,
+    stagedId: player.frames[contextIndex.value - 1]?.state.newId,
+  }
+})
 const showReplay = computed(
   () =>
     motionLessons.has(player.algoKey) ||
@@ -928,7 +1044,7 @@ watch(
           ? 560
           : motionLessons.has(player.algoKey)
             ? 480
-            : 340) / player.speed
+            : 340) / Math.max(1, player.speed)
     motionEndsAt = now + duration
     motion.value = {
       duration,
@@ -1000,7 +1116,12 @@ onBeforeUnmount(() => {
 <template>
   <div
     class="wb"
-    :class="{ 'wb--bfs': isBfs, 'wb--practice': practicing, 'wb--preset': presetPractice }"
+    :class="{
+      'wb--still': reducedMotion,
+      'wb--bfs': isBfs,
+      'wb--practice': practicing,
+      'wb--preset': presetPractice,
+    }"
   >
     <AlgoSidebar />
 
@@ -1038,6 +1159,7 @@ onBeforeUnmount(() => {
               >{{ algo?.categoryName }} <ChevronRight :size="14" aria-hidden="true"
             /></span>
             <h1 class="wb__title">{{ algo?.name || '未找到该算法' }}</h1>
+            <LessonIntro v-if="algo && !trackPractice" :lesson="algo" />
             <span v-if="!supported" class="wb__todo">待接入</span>
             <button
               v-if="lessonPrediction"
@@ -1080,6 +1202,16 @@ onBeforeUnmount(() => {
             </button>
           </div>
 
+          <select
+            v-if="bubble"
+            class="wb__mode"
+            aria-label="演示模式"
+            :value="player.detailed ? 'detail' : 'fast'"
+            @change="switchMode"
+          >
+            <option value="fast">{{ narrow ? '快速' : '快速模式' }}</option>
+            <option value="detail">{{ narrow ? '精讲' : '精讲模式' }}</option>
+          </select>
           <SortComparison
             v-if="!trackPractice && ['bubble-sort', 'quick-sort-lomuto'].includes(player.algoKey)"
             :values="player.values"
@@ -1205,7 +1337,7 @@ onBeforeUnmount(() => {
                   :state="canvasState"
                   :empty="!supported"
                   :change="change"
-                  :motion="motion"
+                  :motion="contextIndex === null ? motion : contextMotion"
                 />
               </div>
             </div>
@@ -1243,6 +1375,16 @@ onBeforeUnmount(() => {
               >
                 <span v-if="!narrow" class="wb__action-label">当前操作</span>
                 <p class="wb__desc">
+                  <strong v-if="contextIndex !== null" class="wb__event"
+                    >{{
+                      contextIndex < player.cursor
+                        ? '上一步'
+                        : contextIndex === player.cursor
+                          ? '当前步'
+                          : '下一步'
+                    }}
+                    ·
+                  </strong>
                   <label
                     v-if="narrow && !practicing && milestones.length"
                     class="wb__jump"
@@ -1298,7 +1440,7 @@ onBeforeUnmount(() => {
               </div>
             </Teleport>
             <LessonSummary
-              v-if="summary && !previewing"
+              v-if="summary && !previewing && contextIndex === null"
               :slug="player.algoKey"
               :result="summary"
               :can-predict="!!lessonPrediction"
@@ -1308,33 +1450,41 @@ onBeforeUnmount(() => {
             />
             <p v-if="!supported" class="wb__hint">该算法还没有接入演示数据</p>
             <template v-if="!routeTrack">
-              <LinkedInsertInputBar
-                :key="sessionKey"
-                :initial="linkedSetup"
-                v-if="route.params.slug === 'linked-list-insert'"
-                id="demo-inputs"
-                v-show="dataOpen && !courseSession"
-                @applied="applyLinkedSetup"
-              />
-              <DataInputBar
-                :key="sessionKey"
-                ref="dataBar"
-                v-else-if="supported && player.algoKey !== 'tree-binary-link'"
-                id="demo-inputs"
-                v-show="dataOpen && !courseSession"
-              />
+              <Transition name="wb-drawer" :css="!reducedMotion">
+                <LinkedInsertInputBar
+                  :key="sessionKey"
+                  :initial="linkedSetup"
+                  v-if="route.params.slug === 'linked-list-insert'"
+                  id="demo-inputs"
+                  v-show="dataOpen && !courseSession"
+                  @applied="applyLinkedSetup"
+                />
+                <DataInputBar
+                  :key="sessionKey"
+                  ref="dataBar"
+                  v-else-if="supported && player.algoKey !== 'tree-binary-link'"
+                  id="demo-inputs"
+                  v-show="dataOpen && !courseSession"
+                />
+              </Transition>
             </template>
           </div>
 
-          <WorkbenchSplit v-if="!narrow && !zoomed" v-model="canvasShare" />
-          <div v-show="visibleCode" class="wb__listing" data-workbench-region="code">
+          <WorkbenchSplit v-if="!narrow" :inert="zoomed" v-model="canvasShare" />
+          <div
+            v-show="!narrow || visibleCode"
+            :inert="zoomed"
+            class="wb__listing"
+            data-workbench-region="code"
+          >
             <CodePanel
+              v-model:language="language"
               ref="listing"
               :cursor="displayCursor"
               :frames="player.frames"
               @visit="visitLine"
               @inspect="player.pause()"
-              v-show="visibleCode"
+              v-show="!narrow || visibleCode"
               class="wb__code"
               :visible="visibleCode"
               :lesson="String(route.params.slug)"
@@ -1408,6 +1558,8 @@ onBeforeUnmount(() => {
         />
       </div>
       <PlayerControls
+        :context-enabled="!trackPractice && !target && walkCursor === null"
+        @context="contextIndex = $event"
         @preview="previewIndex = $event"
         @commit="previewIndex = null"
         @cancel="previewIndex = null"
@@ -1425,7 +1577,7 @@ onBeforeUnmount(() => {
         <template #marks v-if="!narrow && !practicing && milestones.length">
           <span class="wb__marks" aria-hidden="true">
             <i
-              v-for="m in milestones"
+              v-for="m in filteredMarks"
               :key="m.index"
               :class="{ past: m.index <= displayCursor }"
               :style="{ left: (100 * m.index) / Math.max(1, player.total - 1) + '%' }"
@@ -1442,11 +1594,33 @@ onBeforeUnmount(() => {
             <Undo2 :size="15" />返回第 {{ lineOrigin + 1 }} 帧
           </button>
           <span v-if="lineEnd && !target" role="status" class="wb__end">已到本行最后一次执行</span>
+          <div
+            v-if="bubble && milestones.length"
+            class="wb__filters"
+            role="group"
+            aria-label="筛选关键步骤"
+          >
+            <button
+              v-for="kind in eventKinds"
+              :key="kind"
+              type="button"
+              :aria-pressed="eventFilter === kind"
+              :disabled="!milestones.some((m) => m.kind === kind)"
+              :title="
+                kind === '比较' && !player.detailed
+                  ? '切换精讲模式查看逐次比较'
+                  : '再次点击取消筛选'
+              "
+              @click="eventFilter = eventFilter === kind ? '' : kind"
+            >
+              {{ kind }}
+            </button>
+          </div>
           <label v-if="milestones.length" class="wb__jump"
             ><ListTree :size="15" />关键步骤<ChevronDown :size="14" />
             <select aria-label="跳到关键步骤" @change="jumpMilestone">
               <option value="">关键步骤</option>
-              <option v-for="mark in milestones" :key="mark.index" :value="mark.index">
+              <option v-for="mark in filteredMarks" :key="mark.index" :value="mark.index">
                 第 {{ mark.index + 1 }} 帧 · {{ mark.label }}
               </option>
             </select>
@@ -1644,6 +1818,44 @@ onBeforeUnmount(() => {
   flex: none;
 }
 
+.wb__mode,
+.wb__filters button {
+  color: var(--text2);
+  background: var(--bg1);
+  border: 1px solid var(--border-soft);
+  border-radius: 7px;
+  min-height: 30px;
+  padding: 3px 6px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.wb__mode {
+  color: var(--primary-deep);
+  background: var(--primary-soft);
+}
+.wb__mode option {
+  background: var(--bg1);
+}
+.wb__filters {
+  display: flex;
+  gap: 3px;
+  flex: none;
+}
+.wb__filters button[aria-pressed='true'] {
+  background: var(--primary-soft);
+  color: var(--primary-deep);
+  border-color: var(--primary);
+}
+.wb__filters button:disabled {
+  opacity: 0.52;
+  cursor: default;
+}
+@media (max-width: 900px) {
+  .wb__mode {
+    font-size: 12px;
+    padding: 0 2px;
+  }
+}
 .wb__color {
   display: flex;
   align-items: center;
@@ -2249,6 +2461,26 @@ onBeforeUnmount(() => {
   .wb__workspace {
     margin-inline: var(--rail);
     grid-template-rows: minmax(0, 1fr);
+  }
+  .wb__workspace.wb__workspace--expanded {
+    grid-template-columns: 100% 0px minmax(0, 1fr);
+  }
+  .wb__workspace:not(:has(.dragging)) {
+    transition: grid-template-columns 0.24s ease;
+  }
+  .wb__workspace:has(.dragging) {
+    transition: none;
+  }
+  .wb__workspace :is(.wb__listing, .wb-split) {
+    transition:
+      opacity 0.17s ease,
+      visibility 0s;
+  }
+  .wb__workspace--expanded :is(.wb__listing, .wb-split) {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition-delay: 0s, 0.21s;
   }
   .wb__workspace:not(.wb__workspace--expanded) {
     grid-template-columns: clamp(285px, var(--canvas-share), 100% - 315px) 12px minmax(0, 1fr);

@@ -19,7 +19,7 @@ const props = defineProps({
 
 const emit = defineEmits(['inspect', 'visit'])
 const languageLabels = { c: 'C', cpp: 'C++' }
-const selected = ref('c')
+const selected = defineModel('language', { type: String, default: 'c' })
 const body = ref(null)
 const listings = computed(() => makeCodeListings(props.lesson, props.lines))
 const languages = computed(() => Object.keys(listings.value))

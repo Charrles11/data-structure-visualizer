@@ -15,6 +15,8 @@ export const useUiStore = defineStore('ui', {
     desktopSidebarOpen: true,
     catalogReturn: null,
     editorExample: null,
+    lessonPositions: {},
+    searchOffscreen: false,
     returnToRetries: false,
     detailedSteps: false,
     reduceMotion: false,

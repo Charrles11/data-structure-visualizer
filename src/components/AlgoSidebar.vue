@@ -387,8 +387,16 @@ function closeOnMobile(event) {
 }
 
 @media not all and (max-width: 900px) {
+  .side {
+    transition:
+      margin-left 220ms ease,
+      visibility 0s;
+  }
   .side.side--collapsed {
-    display: none;
+    margin-left: calc(-1 * var(--aside-w));
+    visibility: hidden;
+    pointer-events: none;
+    transition-delay: 0s, 220ms;
   }
 }
 @media (max-width: 900px) {
