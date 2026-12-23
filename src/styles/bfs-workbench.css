@@ -858,3 +858,99 @@
     grid-row: 7;
   }
 }
+
+#bfs-detail:empty {
+  display: none;
+}
+@media (min-width: 901px) {
+  .bfs-lab {
+    grid-template-rows: minmax(0, 1fr) auto auto;
+  }
+  .bfs-lab > .lab-scroll {
+    padding: 10px 14px;
+  }
+  .bfs-lab .lab-heading {
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin: 0 0 5px;
+  }
+  .bfs-lab .lab-heading > div:first-child {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .bfs-lab .lab-heading h1 {
+    font-size: 18px;
+    margin: 0;
+  }
+  .bfs-lab .lab-heading p {
+    display: none;
+  }
+  .bfs-lab .explanation .eyebrow {
+    display: none;
+  }
+  .bfs-lab .explanation .node-state {
+    margin-block: 3px;
+  }
+  .bfs-lab .explanation .node-state :is(td, th) {
+    padding-block: 2px;
+  }
+  .bfs-lab .explanation .code-list {
+    max-height: clamp(130px, calc(100dvh - 620px), 280px);
+  }
+  .bfs-lab .explanation .code-detail {
+    margin-bottom: 10px;
+  }
+  .bfs-lab .lab-grid .explanation {
+    padding: 10px 12px;
+  }
+  .bfs-lab .code-detail > summary {
+    min-height: 28px;
+    padding-block: 3px;
+  }
+  .bfs-lab .lab-inputs {
+    align-items: center;
+  }
+  .bfs-lab .lab-inputs label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .bfs-lab .lab-inputs .lab-input-label {
+    white-space: nowrap;
+    margin: 0;
+  }
+  .bfs-lab .lab-actions {
+    margin-bottom: 7px;
+  }
+  .bfs-lab .lab-inputs button,
+  .bfs-lab .lab-inputs select,
+  .bfs-lab .lab-actions button {
+    min-height: 34px;
+  }
+
+  .bfs-lab .lab-grid {
+    grid-template-columns: minmax(0, 55fr) minmax(0, 45fr);
+  }
+  #bfs-detail {
+    max-height: 15dvh;
+    overflow: auto;
+  }
+  #bfs-detail .step-explanation {
+    color: var(--text1);
+    margin: 10px 14px;
+    font-size: 14px;
+    border-left: 3px solid var(--primary);
+    padding-left: 10px;
+  }
+  .bfs-lab .player {
+    padding: 2px 16px 7px;
+  }
+  .bfs-lab .timeline {
+    flex-basis: 100%;
+  }
+  .bfs-lab .player-controls {
+    margin: auto;
+  }
+}

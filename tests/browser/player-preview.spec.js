@@ -107,7 +107,9 @@ test('课程 18 第 7、8、10、14 帧展开变量可读，空间不足时显�
     )
 
     const metrics = await page.evaluate(() => {
-      const pane = globalThis.document.querySelector('.wb__pane')
+      const pane = globalThis.document
+        .querySelector('.wb__step')
+        ?.closest('.wb__pane, #workbench-detail')
       const paneR = pane?.getBoundingClientRect()
       const values = globalThis.document.querySelector('.values')
       const valR = values?.getBoundingClientRect()

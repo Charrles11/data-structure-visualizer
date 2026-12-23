@@ -125,18 +125,22 @@ function onSeek(e) {
     @keydown="adjust"
   >
     <div v-if="docked" class="pl__timeline">
+      <slot name="navigation" />
       <TimelineAction :disabled="player.atStart && !player.playing" @reset="resetPosition" />
-      <StepSlider
-        label="播放进度"
-        :cursor="player.cursor"
-        :max="Math.max(0, player.total - 1)"
-        :offset="1"
-        :format="(i) => framePreview(player.frames, i)"
-        @pause="player.pause()"
-        @preview="onPreview"
-        @cancel="onCancel"
-        @commit="onCommit"
-      />
+      <div class="pl__track">
+        <StepSlider
+          label="播放进度"
+          :cursor="player.cursor"
+          :max="Math.max(0, player.total - 1)"
+          :offset="1"
+          :format="(i) => framePreview(player.frames, i)"
+          @pause="player.pause()"
+          @preview="onPreview"
+          @cancel="onCancel"
+          @commit="onCommit"
+        />
+        <slot name="marks" />
+      </div>
       <FrameJumpInput
         :cursor="displayCursor"
         :max="Math.max(0, player.total - 1)"
@@ -552,6 +556,38 @@ function onSeek(e) {
   }
   .pl__settings summary span {
     display: none;
+  }
+}
+
+.pl__track {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  display: flex;
+}
+@media (min-width: 901px) {
+  .pl--docked {
+    padding: 4px 16px 9px;
+    gap: 2px 12px;
+  }
+  .pl--docked .pl__timeline {
+    flex-basis: 100%;
+  }
+  .pl--docked .pl__btns {
+    width: 100%;
+    justify-content: center;
+    gap: 10px;
+    position: relative;
+  }
+  .pl--docked .pl__settings {
+    position: absolute;
+    right: 0;
+  }
+  .pl--docked .pl__btn {
+    padding-inline: 14px;
+  }
+  .pl--docked .pl__btn--play {
+    min-width: 98px;
   }
 }
 </style>

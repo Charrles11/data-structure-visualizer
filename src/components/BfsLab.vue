@@ -3,6 +3,7 @@ import { appStorage } from '../lib/appStorage.js'
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import type { RouteLocationRaw } from 'vue-router'
+import WorkbenchFullscreen from './WorkbenchFullscreen.vue'
 import ActionButton from './ActionButton.vue'
 import { Link2 } from 'lucide-vue-next'
 import { nextMatch } from '../workbench/inspection'
@@ -621,7 +622,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="bfs-lab" @keydown.esc="endTrail">
+  <div class="bfs-lab" data-workbench-stage @keydown.esc="endTrail">
     <div ref="labScroll" class="lab-scroll">
       <div class="lab-heading">
         <div>
@@ -666,6 +667,7 @@ onUnmounted(() => {
           >
             自定义输入
           </button>
+          <WorkbenchFullscreen v-if="!isNarrow" />
         </div>
       </div>
 
@@ -880,15 +882,17 @@ onUnmounted(() => {
             :force-open="isNarrow && pane === 'code'"
             @inspect="stop"
           >
-            <p id="step-explanation" class="step-explanation">
-              <StepReason
-                v-if="!practicing"
-                :frame="step"
-                :committed-frame="committedStep"
-                :text="step.explanation"
-                :action="step.action.kind"
-              /><template v-else>{{ step.explanation }}</template>
-            </p>
+            <Teleport defer to="#bfs-detail" :disabled="isNarrow"
+              ><p id="step-explanation" class="step-explanation">
+                <StepReason
+                  v-if="!practicing"
+                  :frame="step"
+                  :committed-frame="committedStep"
+                  :text="step.explanation"
+                  :action="step.action.kind"
+                /><template v-else>{{ step.explanation }}</template>
+              </p>
+            </Teleport>
             <BfsNodeState v-if="!isNarrow" :step="step" :nodes="input.nodes" />
             <p v-if="!showQueue && (queueDiff || replaying)" class="queue-diff">
               <span v-if="replaying">重看本步 · </span
@@ -969,6 +973,7 @@ onUnmounted(() => {
       </div>
     </div>
 
+    <div id="bfs-detail"></div>
     <BfsPlayer
       :cursor="cursor"
       :last="last"

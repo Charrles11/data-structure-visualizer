@@ -11,6 +11,8 @@ async function getPaneMetrics(page) {
     const paneRect = pane?.getBoundingClientRect()
     const step = globalThis.document.querySelector('.wb__step')
     const stepRect = step?.getBoundingClientRect()
+    // 桌面说明横跨两栏，窄屏仍随画布滚动。按实际裁剪区核验。
+    const detailRect = step?.closest('.wb__pane, #workbench-detail')?.getBoundingClientRect()
     const note = globalThis.document.querySelector('.cv__note')
     const noteRect = note?.getBoundingClientRect()
     const selfLoop = globalThis.document.querySelector('.cv__link.is-changed, .cv__link.is-hot')
@@ -41,9 +43,14 @@ async function getPaneMetrics(page) {
               bottom: paneRect.bottom,
             }
           : null,
-      stepInPane: inPane(stepRect),
+      stepInPane: Boolean(
+        stepRect &&
+        detailRect &&
+        stepRect.top >= detailRect.top - 1 &&
+        stepRect.bottom <= Math.min(detailRect.bottom, globalThis.innerHeight, dockedRect.top) + 1,
+      ),
       stepClippedBottom:
-        stepRect && paneRect ? Math.max(0, Math.round(stepRect.bottom - paneRect.bottom)) : 0,
+        stepRect && detailRect ? Math.max(0, Math.round(stepRect.bottom - detailRect.bottom)) : 0,
       noteInPane: inPane(noteRect),
       selfLoopInPane: inPane(selfLoopRect),
       node30InPane: inPane(node30Rect),
@@ -222,7 +229,7 @@ test('复查 #17：手机工作台侧栏跨页自动关闭，不遮挡练习播�
 
 async function obscuredCharacters(change) {
   return change.evaluate((element) => {
-    const pane = element.closest('.wb__pane').getBoundingClientRect()
+    const pane = element.closest('.wb__pane, #workbench-detail').getBoundingClientRect()
     const textNodes = globalThis.document.createTreeWalker(element, globalThis.NodeFilter.SHOW_TEXT)
     const obscured = []
     for (let node = textNodes.nextNode(); node; node = textNodes.nextNode()) {
