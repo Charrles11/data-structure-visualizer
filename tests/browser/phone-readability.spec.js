@@ -90,6 +90,13 @@ test.describe('手机端链表、栈和排序', () => {
       const cue = page.getByRole('button', { name: '还有内容，向下滑' })
       if (width !== 360 && (await cue.isVisible())) await cue.tap()
       await expect(diff).toBeInViewport({ ratio: 0.99 })
+      if (width === 360) {
+        const gap = await diff.evaluate((el) => {
+          const pane = el.closest('.wb__pane')
+          return pane.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom
+        })
+        expect(gap, '变化行与播放器之间需保留跨平台字体余量').toBeGreaterThanOrEqual(4)
+      }
     })
   }
   for (const matrix of ['symmetric', 'triangle', 'tridiagonal']) {

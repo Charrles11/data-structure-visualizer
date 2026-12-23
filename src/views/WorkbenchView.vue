@@ -2395,6 +2395,14 @@ onBeforeUnmount(() => {
   .wb__canvas.wb__canvas--heap {
     height: clamp(232px, 37dvh, 365px);
     min-height: 232px;
+    margin-bottom: 2px;
+  }
+  /* 堆图下保留两行说明和一行变化，避免字体度量差异让变化行贴到播放栏。 */
+  .wb__pane:has(.wb__canvas--heap) .wb__step {
+    padding-block: 3px;
+  }
+  .wb__pane:has(.wb__canvas--heap) .wb__diff {
+    margin-top: 2px;
   }
 }
 @media (max-width: 900px) {
