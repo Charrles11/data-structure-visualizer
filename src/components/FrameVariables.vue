@@ -44,10 +44,15 @@ watch(
   },
 )
 
-// 拖动时已展示目标值，松手提交同一帧无需再次播放动画。
+// 拖动时已展示目标值，松手提交同一帧无需再次播放动画；
+// 临时回放或拖动预览离开正式帧后，清除反向回退标记，避免被误认作正式回退。
 watch(
   () => props.cursor,
-  () => {
+  (cursor) => {
+    if (cursor !== player.cursor) {
+      committedDirection.value = 'forward'
+      revertedFrom.value = null
+    }
     animateDelta.value = !props.reduced
   },
 )
@@ -140,7 +145,11 @@ watch(
     v-if="list.length"
     ref="root"
     class="values"
-    :class="{ still: props.reduced || !animateDelta, 'values--roomy': expanded }"
+    :class="{
+      still: props.reduced || !animateDelta,
+      'is-reduced': props.reduced,
+      'values--roomy': expanded,
+    }"
     :style="{ '--delta-duration': deltaDuration }"
     aria-label="变量变化"
     @scroll.passive="onScroll"
@@ -185,12 +194,14 @@ watch(
           ><template v-else>{{ v.v }}</template></span
         >
       </button>
-      <div v-if="key" class="history">
-        <button v-if="change > 0" type="button" @click="player.seek(change - 1)">
-          {{ key }} 在第 {{ change + 1 }} 帧变化 · 看变化前
-        </button>
-        <span v-else>{{ key }} 暂无连续的值变化记录</span>
-      </div>
+      <Transition name="var-detail" :css="!props.reduced">
+        <div v-if="key" class="history">
+          <button v-if="change > 0" type="button" @click="player.seek(change - 1)">
+            {{ key }} 在第 {{ change + 1 }} 帧变化 · 看变化前
+          </button>
+          <span v-else>{{ key }} 暂无连续的值变化记录</span>
+        </div>
+      </Transition>
     </template>
     <span v-else class="caption preview" :title="preview">{{ preview }}</span>
   </section>
@@ -209,6 +220,12 @@ watch(
   overflow: auto;
   border-bottom: 1px solid var(--border);
   font-size: 13px;
+  transition:
+    max-height 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    padding 140ms ease;
+}
+.values.is-reduced {
+  transition: none;
 }
 .preview {
   flex: 1;
@@ -259,6 +276,24 @@ watch(
 }
 .history {
   flex-basis: 100%;
+  transform-origin: top left;
+  transition:
+    opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.values.is-reduced .history {
+  transition: none;
+}
+.var-detail-enter-active,
+.var-detail-leave-active {
+  transition:
+    opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.var-detail-enter-from,
+.var-detail-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
 }
 @media (max-width: 900px) {
   .values {
