@@ -42,3 +42,111 @@ test('54 比较柱、下标和交换前后值同步，改数后不交换', async
   await capture(page, info, '54-no-swap')
   await button(d, '返回目录').click()
 })
+
+const slider = (page) => page.getByRole('slider').first()
+const replay = (page) => page.locator('button.context-replay')
+async function seek(page, index) {
+  await slider(page).evaluate((el, i) => {
+    el.value = String(i)
+    el.dispatchEvent(new Event('change', { bubbles: true }))
+  }, index)
+}
+test('03 前后快照的实际连线、节点身份及写入次数一致', async ({ page, isMobile }, info) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/algorithms/list/linked-list-insert')
+  await seek(page, 4)
+  const expand = page.locator('.values button[aria-expanded=false]')
+  if (await expand.count()) await expand.click()
+  const links = page.locator('.cv__link[data-source]')
+  const check = async (edges, writes) => {
+    expect(
+      await links.evaluateAll((nodes) =>
+        nodes.map((n) => n.dataset.source + '>' + n.dataset.target).sort(),
+      ),
+    ).toEqual(edges)
+    for (const [id, v] of Object.entries({ n0: 10, n1: 20, n2: 40, n3: 30 })) {
+      await expect(page.locator('[data-node-id="' + id + '"] .cv__val')).toHaveText(String(v))
+    }
+    await expect(page.locator('.values button').filter({ hasText: '引用写入次数' })).toHaveText(
+      new RegExp(writes + '\\s*$'),
+      { timeout: 1200 },
+    )
+    await expect(slider(page)).toHaveValue('4')
+  }
+  const original = ['n0>n1', 'n1>n2']
+  const retained = [...original, 'n3>n2']
+  await replay(page).click()
+  await check(original, 0)
+  await capture(page, info, '03-before')
+  await replay(page).click()
+  await check(retained, 1)
+  if (!isMobile)
+    await expect(page.locator('.cp__line.is-on')).toContainText('node->next = prev->next')
+  await capture(page, info, '03-retain')
+  await replay(page).click()
+  await check(['n0>n1', 'n1>n3', 'n3>n2'], 2)
+  await expect(page.locator('.cv__old-link')).toHaveCount(1)
+  await capture(page, info, '03-insert')
+  await replay(page).click()
+  await check(retained, 1)
+  await expect(page.locator('.cv__old-link')).toHaveCount(0)
+})
+
+test('35 回看入队、出队和跳过时，图、队列、代码和节点快照一致', async ({
+  page,
+  isMobile,
+}, info) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/algorithms/graph/bfs')
+  const phases = [
+    [4, 'B', 'A', 'B', ['已入队', '1', 'A'], 'queue.push(v)'],
+    [8, 'C', 'B', 'B', ['处理中', '1', 'A'], 'queue.pop_front()'],
+    [18, 'D', 'C', 'D', ['已入队', '2', 'B'], '跳过'],
+  ]
+  for (const [index, queue, active, node, cells, code] of phases) {
+    await seek(page, index)
+    const panel = async (name) => {
+      if (isMobile) await button(page, name).click()
+    }
+    const snapshot = () =>
+      page
+        .locator('[data-queue-node]')
+        .evaluateAll((nodes) => nodes.map((n) => n.dataset.queueNode).join(''))
+    const check = async () => {
+      await replay(page).click()
+      const prior = await snapshot()
+      if (index === 4) expect(prior).toBe('')
+      if (index === 8) expect(prior).toBe('BC')
+      if (index === 18) expect(prior).toBe('D')
+      await replay(page).click()
+      expect(await snapshot()).toBe(queue)
+      await expect(slider(page)).toHaveValue(String(index))
+    }
+    await check()
+    await expect(page.locator('[data-graph-node="' + active + '"] .node-body')).toHaveClass(/is-on/)
+    await expect(page.locator('[data-graph-node="' + queue + '"] .node-body')).toHaveClass(
+      /is-queued/,
+    )
+    await capture(page, info, '35-' + index)
+    await replay(page).click()
+    await replay(page).click()
+    expect(await snapshot()).toBe(queue)
+    await panel('状态')
+    await check()
+    await expect(
+      page
+        .locator('.node-state tbody tr')
+        .filter({ has: page.locator('th', { hasText: node }) })
+        .locator('td'),
+    ).toHaveText(cells)
+    if (isMobile) await capture(page, info, '35-state-' + index)
+    await replay(page).click()
+    await replay(page).click()
+    await panel('代码')
+    await check()
+    await expect(page.locator('.current-code')).toContainText(code)
+    await replay(page).click()
+    await replay(page).click()
+    await panel('图与队列')
+  }
+})
