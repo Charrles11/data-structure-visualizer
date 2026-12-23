@@ -12,6 +12,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Play, ChevronDown, Terminal, CircleAlert, Eraser } from 'lucide-vue-next'
 import VisualCanvas from '@/components/VisualCanvas.vue'
 import FrameVariables from '@/components/FrameVariables.vue'
+import WorkbenchSplit from '@/components/WorkbenchSplit.vue'
 import { nextMatch } from '@/workbench/inspection'
 import PlayerControls from '@/components/PlayerControls.vue'
 import { runCode, MAX_STEPS } from '@/lib/jstrace/adapt'
@@ -94,15 +95,121 @@ const layouts = [
 ]
 const codeShare = ref(layouts[0].code)
 const canvas = ref(null)
+const mainEl = ref(null)
+const animatingLayout = ref(false)
+const draggingSplit = ref(false)
+let layoutTimer = null
+let layoutRaf = 0
+let pendingRestore = null
+
+function clearLayoutSync() {
+  if (layoutTimer !== null) {
+    clearTimeout(layoutTimer)
+    layoutTimer = null
+  }
+  if (layoutRaf) {
+    cancelAnimationFrame(layoutRaf)
+    layoutRaf = 0
+  }
+}
+
+function finishLayoutSync() {
+  clearLayoutSync()
+  animatingLayout.value = false
+  const restore = pendingRestore
+  pendingRestore = null
+  restore?.()
+  syncScroll()
+}
+
+function cancelLayoutTransition() {
+  clearLayoutSync()
+  animatingLayout.value = false
+  draggingSplit.value = false
+  pendingRestore = null
+}
+
+function pumpLayoutRestore() {
+  if (!animatingLayout.value) {
+    layoutRaf = 0
+    return
+  }
+  pendingRestore?.()
+  syncScroll()
+  layoutRaf = requestAnimationFrame(pumpLayoutRestore)
+}
+
+function onMainTransitionEnd(event) {
+  if (
+    event.target === mainEl.value &&
+    event.propertyName === 'grid-template-columns' &&
+    animatingLayout.value
+  ) {
+    finishLayoutSync()
+  }
+}
 
 async function setLayout(share) {
   if (codeShare.value === share) return
-  const restoreView = canvas.value?.captureView()
+  pendingRestore ??= canvas.value?.captureView()
+  clearLayoutSync()
+  if (reducedMotion.value || narrow.value || draggingSplit.value) {
+    animatingLayout.value = false
+    codeShare.value = share
+    await nextTick()
+    finishLayoutSync()
+    return
+  }
+  animatingLayout.value = true
   codeShare.value = share
   await nextTick()
-  restoreView?.()
+  if (!animatingLayout.value) return
+  layoutRaf = requestAnimationFrame(pumpLayoutRestore)
+  layoutTimer = setTimeout(finishLayoutSync, 260)
+}
+
+function onSplitDragStart() {
+  const wasAnimating = animatingLayout.value
+  clearLayoutSync()
+  if (wasAnimating && mainEl.value) {
+    const panes = mainEl.value.querySelectorAll(':scope > .ed__pane')
+    if (panes.length === 2) {
+      const left = panes[0].getBoundingClientRect().width
+      const right = panes[1].getBoundingClientRect().width
+      if (left + right > 0) {
+        codeShare.value = Math.round(Math.max(28, Math.min(72, (100 * left) / (left + right))))
+      }
+    }
+  }
+  animatingLayout.value = false
+  draggingSplit.value = true
+  pendingRestore ??= canvas.value?.captureView()
+}
+
+async function onSplitChange() {
+  if (animatingLayout.value) {
+    clearLayoutSync()
+    animatingLayout.value = false
+  }
+  const restore = pendingRestore ?? canvas.value?.captureView()
+  await nextTick()
+  restore?.()
   syncScroll()
 }
+
+async function onSplitDragEnd() {
+  draggingSplit.value = false
+  await nextTick()
+  finishLayoutSync()
+}
+
+watch(narrow, (isNarrow) => {
+  if (isNarrow) cancelLayoutTransition()
+})
+
+watch(reducedMotion, (reduced) => {
+  if (reduced && animatingLayout.value) finishLayoutSync()
+})
 
 let mq = null
 const onMq = () => {
@@ -447,7 +554,9 @@ function onGlobalKey(e) {
     e.altKey ||
     e.ctrlKey ||
     e.metaKey ||
-    e.target?.closest?.('input, textarea, select, button, a, summary, [contenteditable]')
+    e.target?.closest?.(
+      'input, textarea, select, button, a, summary, [contenteditable], [role="separator"]',
+    )
   )
     return
   if (e.key === 'ArrowRight') {
@@ -531,6 +640,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  cancelLayoutTransition()
   window.removeEventListener('keydown', onGlobalKey)
   window.removeEventListener('pagehide', flushDraft)
   flushDraft()
@@ -656,9 +766,14 @@ function showEditor() {
       </div>
     </div>
     <div
+      ref="mainEl"
       class="ed__main"
       :style="{ '--code-share': codeShare + 'fr', '--view-share': 100 - codeShare + 'fr' }"
-      :class="{ 'ed__main--diagnostic': diagnostic }"
+      :class="{
+        'ed__main--diagnostic': diagnostic,
+        'ed__main--animating': animatingLayout && !reducedMotion && !draggingSplit,
+      }"
+      @transitionend="onMainTransitionEnd"
     >
       <section
         v-if="diagnostic"
@@ -767,6 +882,20 @@ function showEditor() {
           <span>Ctrl / ⌘ + Enter 运行 · Esc 后按 Tab 离开编辑器</span>
         </div>
       </section>
+
+      <WorkbenchSplit
+        v-if="!narrow"
+        v-model="codeShare"
+        :min="28"
+        :max="72"
+        :reset-value="42"
+        label="调整代码和画布宽度"
+        value-label="代码"
+        preserve-focus
+        @drag-start="onSplitDragStart"
+        @drag-end="onSplitDragEnd"
+        @change="onSplitChange"
+      />
 
       <!-- 右：动画（视图卡 + 信息卡，两块，不是四个薄片） -->
       <section
@@ -1143,13 +1272,23 @@ function showEditor() {
   min-height: 0;
   display: grid;
   grid-template-rows: minmax(0, 1fr);
-  grid-template-columns: minmax(0, var(--code-share)) minmax(0, var(--view-share));
-  gap: 14px;
+  grid-template-columns: minmax(0, var(--code-share)) 12px minmax(0, var(--view-share));
+  column-gap: 0;
+  row-gap: 14px;
   padding: 14px 26px 16px;
+}
+
+.ed__main--animating {
+  transition: grid-template-columns 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .ed__main--diagnostic {
   grid-template-rows: auto minmax(0, 1fr);
+}
+
+.ed__main--diagnostic > .ed__pane,
+.ed__main--diagnostic > .wb-split {
+  grid-row: 2;
 }
 .ed__pane--viz.is-reduced :deep(*) {
   transition: none !important;
@@ -1894,6 +2033,7 @@ function showEditor() {
   .ed__main {
     grid-template-columns: 1fr;
     grid-template-rows: none;
+    transition: none;
     align-content: start;
     overflow: auto;
     gap: 10px;

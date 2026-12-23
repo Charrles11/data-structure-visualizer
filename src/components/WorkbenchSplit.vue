@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue'
+import { onBeforeUnmount, ref } from 'vue'
 
 const props = defineProps({
   min: { type: Number, default: 35 },
@@ -15,6 +15,13 @@ const props = defineProps({
 const emit = defineEmits(['drag-start', 'drag-end', 'change'])
 const share = defineModel({ type: Number, required: true })
 const dragging = ref(false)
+const splitEl = ref(null)
+
+onBeforeUnmount(() => {
+  window.removeEventListener('pointermove', resize)
+  window.removeEventListener('pointerup', stop)
+  window.removeEventListener('pointercancel', stop)
+})
 
 function clamp(value) {
   return Math.round(Math.max(props.min, Math.min(props.max, value)))
@@ -30,8 +37,8 @@ function update(value) {
 
 function resize(event) {
   if (!dragging.value) return
-  const handle = event.currentTarget
-  const parent = handle.parentElement
+  const handle = splitEl.value
+  const parent = handle?.parentElement
   if (!parent) return
   const box = parent.getBoundingClientRect()
   const style = getComputedStyle(parent)
@@ -48,14 +55,24 @@ function resize(event) {
 function start(event) {
   if (event.button !== 0 || !event.isPrimary) return
   if (props.preserveFocus) event.preventDefault()
-  event.currentTarget.setPointerCapture(event.pointerId)
+  try {
+    event.currentTarget.setPointerCapture?.(event.pointerId)
+  } catch {
+    // 合成事件或无活动指针时退回全局监听
+  }
   dragging.value = true
+  window.addEventListener('pointermove', resize)
+  window.addEventListener('pointerup', stop)
+  window.addEventListener('pointercancel', stop)
   emit('drag-start')
 }
 
 function stop() {
   if (!dragging.value) return
   dragging.value = false
+  window.removeEventListener('pointermove', resize)
+  window.removeEventListener('pointerup', stop)
+  window.removeEventListener('pointercancel', stop)
   emit('drag-end')
 }
 
@@ -84,6 +101,7 @@ function key(event) {
 </script>
 <template>
   <div
+    ref="splitEl"
     class="wb-split"
     role="separator"
     tabindex="0"
