@@ -637,6 +637,9 @@ const palettes = [
  * 老的 v2 里存着 'light'（那个配色本身是坏的），直接换 key 不继承。 */
 const palette = ref(appStorage.getItem('wb-palette-v3') || 'auto')
 const dataOpen = ref(false)
+function revealData() {
+  if (dataOpen.value) document.getElementById('demo-inputs')?.scrollIntoView({ block: 'nearest' })
+}
 async function toggleData() {
   dataOpen.value = !dataOpen.value
   if (!dataOpen.value) return
@@ -644,7 +647,7 @@ async function toggleData() {
   pane.value = 'canvas'
   zoomed.value = false
   await nextTick()
-  document.getElementById('demo-inputs')?.scrollIntoView({ block: 'nearest' })
+  revealData()
 }
 function editValues(values) {
   if (dataBar.value?.replaceValues(values) === false && !dataOpen.value) toggleData()
@@ -1459,7 +1462,7 @@ onBeforeUnmount(() => {
             />
             <p v-if="!supported" class="wb__hint">该算法还没有接入演示数据</p>
             <template v-if="!routeTrack">
-              <Transition name="wb-drawer" :css="!reducedMotion">
+              <Transition name="wb-drawer" :css="!reducedMotion" @after-enter="revealData">
                 <LinkedInsertInputBar
                   :key="sessionKey"
                   :initial="linkedSetup"

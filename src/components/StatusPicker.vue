@@ -14,6 +14,10 @@ defineExpose({
 })
 function position() {
   const box = button.value.getBoundingClientRect()
+  if (box.bottom <= 0 || box.top >= window.innerHeight) {
+    opened.value = false
+    return
+  }
   const below = window.innerHeight - box.bottom - 12
   const above = box.top - 12
   const up = below < 252 && above > below

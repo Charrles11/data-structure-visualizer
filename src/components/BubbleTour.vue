@@ -53,6 +53,7 @@ const reduced = () =>
   ui.reduceMotion || window.matchMedia('(prefers-reduced-motion: reduce)').matches
 const motion = ref(null)
 let timer
+let closing = false
 function load(number) {
   lesson.load('bubble-sort', [49, 38, 65, number, 27], true)
   comparison.value = lesson.frames.findIndex(
@@ -115,6 +116,10 @@ function seek(i) {
   phase.value = i === comparison.value ? 'ready' : 'seek'
   feedback.value = i === comparison.value ? '' : '请回到第 ' + (comparison.value + 1) + ' 帧。'
 }
+function interruptReplay() {
+  if (phase.value === 'replay') seek(comparison.value)
+  else stop()
+}
 function replay() {
   stop()
   phase.value = 'replay'
@@ -146,6 +151,9 @@ function apply() {
   phase.value = 'done'
 }
 function close() {
+  // 浏览器后退异步完成，连续点击只消费引导自己的那一条历史。
+  if (closing) return
+  closing = true
   stop()
   emit('close')
 }
@@ -223,7 +231,7 @@ onBeforeUnmount(() => {
             :format="(i) => '第 ' + (i + 1) + ' 帧'"
             @preview="preview = $event"
             @cancel="preview = null"
-            @pause="stop"
+            @pause="interruptReplay"
             @commit="seek"
           />
           <span>{{ cursor + 1 }} / {{ lesson.total }}</span>
@@ -412,14 +420,18 @@ button.primary {
   background: var(--primary);
   color: white;
 }
+:root[data-theme='dark'] button.primary {
+  background: var(--primary-deep);
+  color: var(--bg1);
+}
 header button,
 footer button {
   background: transparent;
   padding-inline: 3px;
 }
 button:hover:enabled {
-  filter: brightness(1.13);
   text-decoration: underline;
+  text-underline-offset: 3px;
 }
 input {
   width: 58px;
@@ -428,6 +440,19 @@ input {
 }
 footer span {
   color: var(--primary-deep);
+}
+/* 保留浏览器工具栏与原生缩放占用的高度，操作和反馈无需滚动即可看到。 */
+@media (min-width: 761px) and (max-height: 600px) {
+  .tour {
+    padding-block: 8px;
+    gap: 6px;
+  }
+  .demo {
+    height: clamp(160px, calc(96dvh - 262px), 240px);
+  }
+  .actions {
+    padding-block: 4px;
+  }
 }
 @media (max-width: 760px) {
   .tour {
