@@ -262,6 +262,7 @@ const frame = computed(() => {
     class="cv"
     :class="{
       phoneBars,
+      'cv--adjacent': phoneBars && state.markers?.some((m) => m?.label === 'j+1'),
       readable,
       search,
       'cv--heap': heap,
@@ -824,6 +825,18 @@ g:has(> [data-travelling]) > [data-sort-item]:not([data-travelling]) {
   .cv.cv--heap:not(.cv--long-value) .cv__barnum {
     font-size: 42px;
   }
+}
+/* 冒泡精讲的下标与 j、j+1 分行，整组移动保留箭头与文字的相对位置。 */
+.cv.cv--adjacent .cv__idx {
+  font-size: 34px;
+  transform: translateY(12px);
+}
+.cv.cv--adjacent :deep(.array-pointers) {
+  transform: translateY(36px);
+}
+.cv.cv--adjacent :deep(.cv__ptr) {
+  font-size: 34px;
+  transform: translateY(12px);
 }
 .cv.phoneBars .cv__ghostText {
   font-size: 17px;
