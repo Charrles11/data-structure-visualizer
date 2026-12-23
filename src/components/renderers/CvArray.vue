@@ -361,7 +361,14 @@ const frame = computed(() => {
           class="cv__bar-slot"
         />
       </g>
-      <text v-for="c in cells" :key="'bx' + c.i" :x="c.cx" :y="c.baseY + 20" class="cv__idx">
+      <text
+        v-for="c in cells"
+        :key="'bx' + c.i"
+        :x="c.cx"
+        :y="c.baseY + 20"
+        class="cv__idx"
+        :class="{ 'is-hot': c.hot }"
+      >
         {{ c.i }}
       </text>
       <line :x1="60" :x2="VB_W - 60" :y1="layout.baseY" :y2="layout.baseY" class="cv__axis" />
@@ -600,6 +607,11 @@ g:has(> [data-travelling]) > [data-sort-item]:not([data-travelling]) {
 
 .cv__cell.is-hot + .cv__val {
   fill: var(--cv-amber-ink);
+}
+
+.cv__idx.is-hot {
+  fill: var(--cv-amber);
+  font-weight: 700;
 }
 
 .cv__idx {
