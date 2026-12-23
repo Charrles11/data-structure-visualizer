@@ -19,12 +19,27 @@ test('54 比较柱、下标和交换前后值同步，改数后不交换', async
       .locator('.chart .cv__idx')
       .evaluateAll((ns) => ns.map((n) => globalThis.getComputedStyle(n).fill))
     expect(colors[2]).not.toBe(colors[0])
+    const labels = await d.locator('.chart .cv__idx.is-hot, .chart .cv__ptr').evaluateAll((nodes) =>
+      nodes.map((n) => ({
+        size: parseFloat(globalThis.getComputedStyle(n).fontSize) * n.getScreenCTM().a,
+        top: n.getBoundingClientRect().top,
+        bottom: n.getBoundingClientRect().bottom,
+      })),
+    )
+    expect(labels).toHaveLength(4)
+    if (info.project.name === 'mobile')
+      expect(Math.min(...labels.map((l) => l.size))).toBeGreaterThanOrEqual(10)
+    expect(labels[2].top).toBeGreaterThanOrEqual(labels[0].bottom)
   }
   await checkPair('13')
   await capture(page, info, '54-before')
   await button(d, '大，应该交换').click()
   await button(d, '下一步').click()
   await expect(bars).toHaveText(['38', '49', '13', '65', '27'])
+  await expect(d.locator('[data-travelling]')).toHaveCount(0)
+  const positions = await bars.evaluateAll((nodes) => nodes.map((n) => n.getBoundingClientRect().x))
+  expect(positions[2]).toBeLessThan(positions[3])
+  await capture(page, info, '54-swap')
   for (const name of ['播放', '暂停', '返回交换，查看代码']) await button(d, name).click()
   await d.locator('.cp__line.is-on').click()
   await expect(d.locator('.caption')).toContainText('65 → 13')
