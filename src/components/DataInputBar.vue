@@ -4,12 +4,14 @@
  * 部分算法（图、矩阵压缩、串）不接受自定义数据，此时整块隐藏。
  */
 import { computed, nextTick, ref, watch } from 'vue'
+import OperationSequence from './OperationSequence.vue'
 import { Shuffle, Trash2, Play } from 'lucide-vue-next'
 import { usePlayerStore } from '@/stores/player'
 import { demoMeta } from '@/data/algo'
 
 const player = usePlayerStore()
 const text = ref('')
+const sequence = ref(false)
 const error = ref('')
 const dataInput = ref(null)
 const errorMessage = ref(null)
@@ -21,11 +23,13 @@ watch(
   () => player.algoKey,
   () => {
     error.value = ''
-    text.value =
-      player.algoKey === 'quick-sort-lomuto' ||
-      (editable.value &&
-        player.values.length &&
-        JSON.stringify(player.values) !== JSON.stringify(meta.value.def))
+    sequence.value = !!meta.value?.operations && typeof player.values[0] === 'string'
+    text.value = sequence.value
+      ? meta.value.input
+      : player.algoKey === 'quick-sort-lomuto' ||
+          (editable.value &&
+            player.values.length &&
+            JSON.stringify(player.values) !== JSON.stringify(meta.value.def))
         ? player.values.join(',')
         : meta.value?.input || (meta.value?.def || []).join(',')
   },
@@ -65,6 +69,10 @@ function randomize() {
   if (apply(source)) text.value = source
 }
 
+function openSequence() {
+  player.pause()
+  sequence.value = true
+}
 function clear() {
   error.value = ''
   text.value = ''
@@ -78,33 +86,44 @@ function onKey(e) {
 
 <template>
   <div v-if="editable" class="di" :class="{ 'di--invalid': error }">
-    <input
-      ref="dataInput"
-      v-model="text"
-      class="di__input"
-      type="text"
-      placeholder="请输入数据，以逗号隔开"
-      aria-label="输入演示数据"
-      :aria-invalid="Boolean(error)"
-      :aria-describedby="error ? 'demo-data-error' : undefined"
-      @input="error = ''"
-      @keyup="onKey"
+    <OperationSequence
+      v-if="meta.operations"
+      v-show="sequence"
+      :key="player.algoKey"
+      :config="meta.operations"
+      :sample="meta.def"
+      @back="sequence = false"
     />
-    <button class="di__btn di__btn--main" title="用这组数据重新生成演示" @click="apply()">
-      <Play :size="13" />
-      创建
-    </button>
-    <button class="di__btn" title="随机生成一组" @click="randomize">
-      <Shuffle :size="13" />
-      随机
-    </button>
-    <button class="di__btn" title="清空输入" @click="clear">
-      <Trash2 :size="13" />
-      清空
-    </button>
-    <p v-if="error" ref="errorMessage" id="demo-data-error" class="di__error" role="alert">
-      {{ error }}
-    </p>
+    <template v-if="!sequence">
+      <input
+        ref="dataInput"
+        v-model="text"
+        class="di__input"
+        type="text"
+        placeholder="请输入数据，以逗号隔开"
+        aria-label="输入演示数据"
+        :aria-invalid="Boolean(error)"
+        :aria-describedby="error ? 'demo-data-error' : undefined"
+        @input="error = ''"
+        @keyup="onKey"
+      />
+      <button class="di__btn di__btn--main" title="用这组数据重新生成演示" @click="apply()">
+        <Play :size="13" />
+        创建
+      </button>
+      <button class="di__btn" title="随机生成一组" @click="randomize">
+        <Shuffle :size="13" />
+        随机
+      </button>
+      <button class="di__btn" title="清空输入" @click="clear">
+        <Trash2 :size="13" />
+        清空
+      </button>
+      <button v-if="meta.operations" class="di__btn" @click="openSequence">操作序列</button>
+      <p v-if="error" ref="errorMessage" id="demo-data-error" class="di__error" role="alert">
+        {{ error }}
+      </p>
+    </template>
   </div>
 </template>
 
@@ -184,6 +203,13 @@ function onKey(e) {
 }
 
 @media (max-width: 900px) {
+  .di:has(.ops) {
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .di:has(.ops) .di__input {
+    flex-basis: 100%;
+  }
   .di__btn {
     padding: 0 9px;
     font-size: 12px;

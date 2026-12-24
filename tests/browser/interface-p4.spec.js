@@ -98,9 +98,10 @@ for (const [name, path] of [
     expect(await records()).toEqual(old)
   })
 }
-test('固定示例、教学片段、编辑器支持范围及练习提示', async ({ page, isMobile }, info) => {
+test('图数据入口、教学片段、编辑器支持范围及练习提示', async ({ page, isMobile }, info) => {
   await page.goto('/algorithms/graph/prim')
-  await expect(page.locator('.wb__context')).toContainText('固定示例')
+  await expect(page.locator('.wb__context')).not.toContainText('固定示例')
+  await expect(button(page, '自定义数据')).toBeVisible()
   await expect(page.locator('.di__fixed')).toHaveCount(0)
   await capture(page, info, 'fixed')
   if (isMobile) await button(page, '代码').click()

@@ -521,7 +521,7 @@ try {
   )
 
   await check(
-    '60 门课程摘要和完整简介齐全，31 门通用输入、6 门字段输入、3 门专用交互与 20 门固定示例',
+    '60 门课程摘要和完整简介齐全，31 门通用输入、9 门字段输入与 20 门专用交互',
     async () => {
       const { demoMeta } = await vite.ssrLoadModule('/src/data/algo/index.js')
       const { allAlgorithms } = await vite.ssrLoadModule('/src/data/algorithms.js')
@@ -531,12 +531,13 @@ try {
         assert(summary && desc?.trim(), slug)
         assert(!/(…|\.\.\.)$/.test(summary), slug)
         const meta = demoMeta(slug)
-        if (['linked-list-insert', 'tree-binary-link', 'bfs'].includes(slug)) counts.special++
+        if (meta.canvas || ['linked-list-insert', 'tree-binary-link', 'bfs'].includes(slug))
+          counts.special++
         else if (meta.form) counts.fields++
         else if (!meta.noInput && meta.parseInput) counts.custom++
         else counts.fixed++
       }
-      assert.deepEqual(counts, { custom: 31, special: 3, fixed: 20, fields: 6 })
+      assert.deepEqual(counts, { custom: 31, special: 20, fixed: 0, fields: 9 })
     },
   )
 
@@ -660,6 +661,148 @@ try {
           }
         }
     }
+  })
+  await check('八门操作序列复用原输入并按指令更新结构、变量和代码', async () => {
+    const { demos } = await vite.ssrLoadModule('/src/data/algo/index.js')
+    const { teachingChange } = await vite.ssrLoadModule('/src/algorithms/teaching-motion.js')
+    const vars = (f) => Object.fromEntries(f.vars.map((v) => [v.k, v.v]))
+    function run(slug, ...tokens) {
+      const d = demos[slug],
+        frames = d.build(tokens)
+      for (const f of frames) {
+        assert.ok(d.code[f.line]?.trim() && f.desc && f.vars?.length, slug)
+        assert.doesNotMatch(f.desc, /undefined|NaN/)
+        const v = vars(f)
+        for (const [k, field] of [
+          ['rear', 'queueRear'],
+          ['front', 'queueFront'],
+        ])
+          if (k in v && field in f.state) assert.equal(+v[k], f.state[field])
+        if (v.返回值 === 'false') {
+          assert.match(d.code[f.line], /return false/)
+          assert.match(f.desc, /false/)
+        }
+      }
+      return frames
+    }
+    const entries = Object.entries(demos).filter(([, d]) => d.operations)
+    assert.equal(entries.length, 8)
+    for (const [slug, d] of entries) {
+      const { labels, sample } = d.operations
+      const pop = labels.at(-1)
+      for (const bad of [
+        ['错误'],
+        [pop + ' 1'],
+        [labels[0] + ' 1.2'],
+        [labels[0] + ' 2147483648'],
+        Array(33).fill(pop),
+      ])
+        assert.throws(() => d.build(bad), RangeError)
+      assert.equal(run(slug, ...Array(32).fill(pop)).length, 33)
+      assert.deepEqual(
+        run(slug, ...sample(d.def)).map((f) => f.state),
+        d
+          .build(d.def)
+          .slice(
+            0,
+            ['queue-array', 'queue-circular', 'queue-deque'].includes(slug) ? -1 : undefined,
+          )
+          .map((f) => f.state),
+      )
+    }
+    for (const slug of [
+      'stack-link-head',
+      'stack-link-no-head',
+      'queue-link-head',
+      'queue-link-no-head',
+    ]) {
+      const {
+        labels: [put, get],
+        limit,
+      } = demos[slug].operations
+      const head = !slug.includes('no-head')
+      const stack = slug.startsWith('stack')
+      assert.throws(() => demos[slug].build(Array(limit + 1).fill(put + ' 1')), /画布/)
+      const steps = [get, put + ' 9', put + ' 9', get, put + ' -1', get, get, get, put + ' 0']
+      const f = run(slug, ...steps)
+      assert.equal(f.length, steps.length + 1)
+      const model = []
+      let id = 0
+      for (const [i, op] of steps.entries()) {
+        const frame = f[i + 1],
+          { nodes, pointers } = frame.state
+        if (op === get) {
+          const old = model.shift()
+          if (old) assert.equal(vars(frame)[stack ? 'x' : '出队元素'], String(old.val))
+          else assert.equal(vars(frame).返回值, 'false')
+        } else model[stack ? 'unshift' : 'push']({ id: ++id, val: Number(op.split(' ')[1]) })
+        assert.deepEqual(
+          nodes.slice(+head).map(({ id, val }) => ({ id, val })),
+          model,
+        )
+        for (const [k, n] of nodes.entries()) assert.equal(n.next, nodes[k + 1]?.id ?? null)
+        assert.equal(pointers[0]?.id, nodes[0]?.id)
+        if (!stack) assert.equal(pointers.at(-1)?.id, nodes.at(-1)?.id)
+        assert.equal(+vars(frame).元素个数, model.length)
+      }
+    }
+    const stack = run(
+      'stack-array',
+      '出栈',
+      ...Array.from({ length: 9 }, (_, i) => '入栈 ' + i),
+      '出栈',
+      '入栈 -1',
+    )
+    assert.equal(stack[10].line, 7)
+    assert.deepEqual(stack[10].state.arr, [0, 1, 2, 3, 4, 5, 6, 7])
+    assert.equal(vars(stack[12]).x, '7')
+    assert.equal(vars(stack.at(-1)).top, '7')
+    assert.equal(stack.at(-1).state.arr[7], -1)
+    const puts = Array.from({ length: 8 }, (_, i) => '入队 ' + i)
+    const seq = run('queue-array', ...puts, '出队', '入队 99')
+    assert.match(seq.at(-1).desc, /假溢出/)
+    assert.equal(seq.at(-1).state.queueRear, 8)
+    const circ = run('queue-circular', ...puts, '出队', '入队 99', ...Array(7).fill('出队'), '出队')
+    assert.equal(circ[8].line, 4)
+    assert.equal(circ[10].state.queueRear, 0)
+    assert.equal(circ[10].state.arr[7], 99)
+    assert.equal(circ[17].state.queueFront, 0)
+    assert.equal(vars(circ[17]).出队元素, '99')
+    assert.equal(circ[18].line, 9)
+    const ops = [
+      '队尾出队',
+      '队头出队',
+      ...Array(4).fill('队头入队 3'),
+      ...Array(3).fill('队尾入队 -1'),
+      '队头入队 4',
+      '队尾入队 5',
+      '队头出队',
+      ...Array(6).fill('队尾出队'),
+    ]
+    const frames = run('queue-deque', ...ops)
+    const queue = []
+    let idx = 0
+    for (const op of ops) {
+      const left = op.startsWith('队头'),
+        push = op.includes('入队')
+      const fail = push ? queue.length === 7 : queue.length === 0
+      idx += push && !fail ? 2 : 1
+      const frame = frames[idx],
+        s = frame.state
+      if (fail) assert.equal(vars(frame).返回值, 'false')
+      else if (push) queue[left ? 'unshift' : 'push'](Number(op.split(' ')[1]))
+      else {
+        assert.equal(+vars(frame).x, queue[left ? 'shift' : 'pop']())
+        const change = teachingChange('queue-deque', frames[idx - 1].state, s)
+        assert.equal(change.stackQueue.leave.to, left ? 'left' : 'right')
+      }
+      assert.equal((s.queueRear - s.queueFront + 8) % 8, queue.length)
+      assert.deepEqual(
+        queue.map((_, i) => s.arr[(s.queueFront + i) % 8]),
+        queue,
+      )
+    }
+    assert.equal(idx, frames.length - 1)
   })
   await check('目录课程与演示一致，通用工作台每种可选语言均有可定位的教学片段', async () => {
     const { demos } = await vite.ssrLoadModule('/src/data/algo/index.js')
@@ -837,7 +980,7 @@ try {
       const { allAlgorithms } = await vite.ssrLoadModule('/src/data/algorithms.js')
       for (const { slug } of allAlgorithms) {
         const meta = demoMeta(slug)
-        if (meta.noInput || meta.form) continue
+        if (meta.noInput || meta.form || meta.canvas) continue
         assert.equal(typeof meta.parseInput, 'function', slug)
         assert.deepEqual(meta.parseInput(meta.input).values, meta.def, slug)
         for (const invalid of ['', '91,错,92', '91,,92', '91,', ',92', '0x16,92', '1.5,92']) {
@@ -1286,6 +1429,269 @@ try {
     },
   )
 
+  await check('18 · 括号消费、左结合、double、语法与除零', async () => {
+    const { demos } = await vite.ssrLoadModule('/src/data/algo/index.js')
+    const d = demos['stack-expression']
+    for (const text of [
+      '',
+      '10',
+      '(3+4',
+      '3+',
+      '3/(2-2)',
+      '3**2',
+      '-3',
+      '()',
+      '3(2)',
+      '2#',
+      '2+3)',
+      '1+2+3+4+5+6+7',
+      '8/0',
+      '3e2',
+      '(((1+))))',
+    ]) {
+      assert.ok(d.form.parse([text]).error, text)
+      assert.throws(() => d.build([text]), RangeError)
+    }
+    for (const [source, answer] of [
+      ['7', 7],
+      [' 2 * (3 + 4) ', 14],
+      ['8/4/2', 1],
+      ['1/3', 1 / 3],
+      ['9-(8-3)', 4],
+      ['((1+2)*3)/2', 4.5],
+      ['(((2)))', 2],
+      ['1-(2*4)', -7],
+      ['1+2*3-4/5+6', 12.2],
+    ]) {
+      const frames = d.build([source])
+      assert.ok(frames.length <= 36)
+      for (const f of frames) {
+        const s = f.state.expression
+        const vars = Object.fromEntries(f.vars.map((v) => [v.k, v.v]))
+        assert.equal(vars['i（下标）'], String(s.pointer))
+        if ('OPTR' in vars) assert.equal(vars.OPTR, s.operators.join(' '))
+        if ('OPND' in vars) assert.equal(vars.OPND, s.operands.join(' '))
+        if (f.line === 13) {
+          assert.equal(s.input[s.pointer - 1], ')')
+          assert.match(d.code[f.line], /Pop.*i\+\+/)
+        }
+        if (f.line === 12) assert.match(d.code[f.line], /Operate/)
+      }
+      assert.deepEqual(frames.at(-1).state.expression.operands, [answer])
+      assert.deepEqual(frames.at(-1).state.expression.operators, ['#'])
+      assert.equal(frames.at(-1).state.expression.pointer, source.replace(/\s/g, '').length)
+    }
+  })
+  await check('20、28、31 · 同树四种遍历、单侧队列、前驱后继与空位往返', async () => {
+    const { demos } = await vite.ssrLoadModule('/src/data/algo/index.js')
+    const { parseTree, serializeTree } = await vite.ssrLoadModule('/src/data/algo/treeInput.js')
+    const { binaryTraversal } = await vite.ssrLoadModule('/src/data/algo/tree.js')
+    for (const t of [
+      '',
+      '#',
+      '1,,2',
+      '1,1',
+      '1,#,#,2',
+      '1,2,3,4,5,6,7,8',
+      '1,2,#,3,#,4,#,5',
+      '0',
+      '100',
+      '1,-1',
+    ])
+      assert.throws(() => parseTree(t), RangeError)
+    for (const [text, pre, mid, post, level] of [
+      ['9', [9], [9], [9], [9]],
+      ['8,#,4,2,7', [8, 4, 2, 7], [8, 2, 4, 7], [2, 7, 4, 8], [8, 4, 2, 7]],
+      [
+        '91,52,28,#,36,78,#,32,77',
+        [91, 52, 36, 32, 77, 28, 78],
+        [52, 32, 36, 77, 91, 78, 28],
+        [32, 77, 36, 52, 78, 28, 91],
+        [91, 52, 28, 36, 78, 32, 77],
+      ],
+      ['7,#,9,#,8,#,5', [7, 9, 8, 5], [7, 9, 8, 5], [5, 8, 9, 7], [7, 9, 8, 5]],
+    ]) {
+      const tree = parseTree(text)
+      assert.equal(serializeTree(tree), text)
+      for (const [mode, sequence] of Object.entries({ pre, in: mid, post, level })) {
+        const { frames, code } = binaryTraversal(mode, tree)
+        const visits = frames.filter((f) => f.state.visitId != null)
+        assert.deepEqual(
+          visits.map((f) => f.state.visitId),
+          sequence,
+        )
+        for (const f of visits) {
+          assert.match(code[f.line], /visit\(/)
+          if (mode === 'level')
+            assert.equal(f.state.level, tree.nodes.find((n) => n.id === f.state.active).level)
+        }
+      }
+      const q = demos['queue-level-order']
+      const queue = []
+      const visited = []
+      for (const f of q.build([text])) {
+        const s = f.state
+        if ([3, 7, 8].includes(f.line)) queue.push(s.active)
+        if (f.line === 5) assert.equal(queue.shift(), s.active)
+        if (f.line === 6) visited.push(s.visitId)
+        assert.deepEqual(s.queue, queue)
+        assert.deepEqual(s.visited, visited)
+        if (f.line === 8) assert.match(q.code[f.line], /rchild/)
+      }
+      assert.deepEqual(visited, level)
+      const threaded = demos['tree-threaded'].build([text])
+      const last = threaded.at(-1).state
+      assert.deepEqual(last.visited, mid)
+      for (const n of last.nodes) {
+        const i = mid.indexOf(n.id)
+        if (!n.left) {
+          assert.equal(n.ltag, 1)
+          assert.equal(n.leftThread, mid[i - 1] ?? null)
+        } else assert.ok(!('leftThread' in n))
+        if (!n.right) {
+          assert.equal(n.rtag, 1)
+          assert.equal(n.thread, mid[i + 1] ?? null)
+        } else assert.ok(!('thread' in n))
+      }
+      assert.ok(threaded[0].state.nodes.every((n) => !n.ltag && !n.rtag))
+    }
+  })
+  await check('图输入 · 九门课独立约束、反例、远端点与教学语句', async () => {
+    const { demos } = await vite.ssrLoadModule('/src/data/algo/index.js')
+    const { buildDijkstra } = await vite.ssrLoadModule('/src/data/algo/graph2.js')
+    const run = (key, e, ids = 'A,B,C,D', start = 'A') => {
+      const d = demos[key]
+      const frames = d.build([ids, e, start])
+      assert.ok(frames.length && frames.length < 400)
+      for (const f of frames) {
+        assert.ok(d.code[f.line]?.trim(), key)
+        assert.ok(f.desc && f.vars.length)
+      }
+      return frames
+    }
+    const last = (...args) => run(...args).at(-1)
+    const vars = (f) => Object.fromEntries(f.vars.map((v) => [v.k, v.v]))
+    const labels = (f) => f.state.labels.map((l) => l.text)
+    for (const args of [
+      ['graph-matrix', 'A-A'],
+      ['graph-matrix', 'A-B,B-A'],
+      ['prim', 'B-A:1,A-B:2'],
+      ['graph-link', 'A-X:0'],
+      ['dijkstra', 'A-B:-1'],
+      ['dijkstra', '', 'A,B', 'Z'],
+      ['critical-path', 'A-B:1,B-A:1'],
+      ['critical-path', 'A-C:2,B-C:2,C-D:1'],
+      ['critical-path', 'A-B:1,A-C:1,A-D:1'],
+      ['critical-path', 'A-B:0', 'A,B'],
+      ['bellman', 'A-B:-100'],
+      ['topological', 'A-B,A-B'],
+      ['floyd', '', 'A,B,C'],
+      ['graph-link', 'A-B:3', 'A,A'],
+      ['graph-link', 'A-B:', 'A,B'],
+      [
+        'floyd',
+        'A-B:1,A-C:2,A-D:3,A-E:4,A-F:5,B-A:3,B-C:2,B-D:4,B-E:5,B-F:1,C-A:1,C-B:2,C-D:3',
+        'A,B,C,D,E,F',
+      ],
+    ])
+      assert.throws(() => run(...args), RangeError)
+    const m = run('graph-matrix', 'D-A,B-C')
+    assert.equal(m[1].state.cells.flat().filter((c) => c.state === 'on').length, 2)
+    assert.equal(
+      m
+        .at(-1)
+        .state.cells.flat()
+        .filter((c) => c.v).length,
+      4,
+    )
+    const adj = run('graph-link', 'A-B:0,C-A:-1,D-A:3')
+    assert.deepEqual(adj[3].state.adj.A, ['D', 'C', 'B'])
+    assert.equal(Object.values(adj[3].state.adj).flat().length, 6)
+    assert.equal(vars(adj.at(-1)).返回值, 'true')
+    assert.equal(vars(last('graph-link', '', 'Z')).比较次数, '0')
+    const tied = 'B-C:0,A-C:0,A-B:0,D-A:-1'
+    const prim = run('prim', tied, 'A,B,C,D', 'C')
+    assert.deepEqual(prim.at(-1).state.visited, ['C', 'B', 'A', 'D'])
+    assert.equal(vars(prim.at(-1)).总权值, '-1')
+    assert.equal(vars(last('kruskal', tied)).总权值, '-1')
+    assert.match(demos.prim.code[last('prim', 'A-B:1').line], /ReportDisconnected/)
+    const forest = last('kruskal', 'A-B:1,D-C:0')
+    assert.equal(vars(forest).分量, '2')
+    assert.match(demos.kruskal.code[forest.line], /ReportForest/)
+    const data = ['A,B,C,D', 'C-B:0,C-A:0,A-B:2', 'C']
+    const alt = buildDijkstra([null, 'B'], data)
+    assert.deepEqual(alt[1].state.tied, ['A', 'B'])
+    assert.equal(alt[1].state.current, 'B')
+    assert.deepEqual(labels(alt.at(-1)), ['0', '0', '0', '∞'])
+    assert.match(demos.dijkstra.code[alt.at(-2).line], /break/)
+    assert.match(demos.floyd.code[last('floyd', 'B-C:-1,C-B:0').line], /NegativeCycle/)
+    const fw = last('floyd', 'A-B:0,B-C:-1')
+    assert.deepEqual(
+      fw.state.cells[0].map((c) => c.v),
+      [0, 0, -1, '∞'],
+    )
+    assert.equal(vars(last('bellman', 'A-B:0,B-A:-1,D-C:2', 'A,B,C,D', 'D'))['dist[A]'], '∞')
+    assert.match(demos.bellman.code[last('bellman', 'A-B:0,B-A:-1').line], /return false/)
+    assert.equal(vars(last('topological', 'A-B,B-A,C-D')).有环, '是')
+    assert.equal(vars(last('topological', 'A-B,A-C,B-D,C-D')).序列, 'A,C,B,D')
+    const cp = last('critical-path', 'D-A:4,D-C:2,A-B:2,C-B:4')
+    assert.equal(vars(cp).总工期, '6')
+    assert.equal(cp.state.edges.filter((e) => e.state === 'hot').length, 4)
+    assert.deepEqual(labels(cp), ['4/4', '6/6', '2/2', '0/0'])
+  })
+  await check('四点无向图全部 64 种边集 · 枚举简单路径和生成树对照', async () => {
+    const { demos } = await vite.ssrLoadModule('/src/data/algo/index.js')
+    const vertices = ['A', 'B', 'C', 'D']
+    const pool = [
+      ['A', 'B', 0],
+      ['A', 'C', 1],
+      ['A', 'D', 2],
+      ['B', 'C', 1],
+      ['B', 'D', 3],
+      ['C', 'D', 0],
+    ]
+    for (let mask = 0; mask < 64; mask++) {
+      const edges = pool.filter((_, i) => mask & (1 << i))
+      const source = vertices[mask % 4]
+      const input = ['A,B,C,D', edges.map(([a, b, w]) => a + '-' + b + ':' + w).join(','), source]
+      const dist = Object.fromEntries(vertices.map((v) => [v, Infinity]))
+      function walk(v, path, cost) {
+        dist[v] = Math.min(cost, dist[v])
+        for (const [a, b, w] of edges) {
+          const next = a === v ? b : b === v ? a : null
+          if (next && !path.includes(next)) walk(next, [...path, next], cost + w)
+        }
+      }
+      walk(source, [source], 0)
+      const shortest = demos.dijkstra.build(input).at(-1)
+      assert.deepEqual(
+        shortest.state.labels.map((l) => l.text),
+        vertices.map((id) => (dist[id] === Infinity ? '∞' : String(dist[id]))),
+      )
+      let best = Infinity
+      for (let subset = 0; subset < 2 ** edges.length; subset++) {
+        const picks = edges.filter((_, i) => subset & (1 << i))
+        if (picks.length !== 3) continue
+        const seen = new Set([source])
+        for (let j = 0; j < 3; j++)
+          for (const [u, v] of picks)
+            if (seen.has(u) || seen.has(v)) {
+              seen.add(u)
+              seen.add(v)
+            }
+        if (seen.size === 4)
+          best = Math.min(
+            best,
+            picks.reduce((sum, e) => sum + e[2], 0),
+          )
+      }
+      for (const key of ['prim', 'kruskal']) {
+        const end = demos[key].build(input).at(-1)
+        if (best === Infinity) assert.match(end.desc, /不连通/)
+        else assert.equal(end.vars.find((v) => v.k === '总权值').v, String(best))
+      }
+    }
+  })
   await check('threading only consumes missing child links in inorder', async () => {
     const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
     const { frames, code } = buildSteps('tree-threaded', [])
@@ -1511,6 +1917,273 @@ try {
     },
   )
 
+  await check('21–24 · 两种地址次序、压缩下标、镜像、公共常数和带外分支', async () => {
+    const { demos } = await vite.ssrLoadModule('/src/data/algo/index.js')
+    const { teachingChange } = await vite.ssrLoadModule('/src/algorithms/teaching-motion.js')
+    const store = demos['array-store']
+    for (const invalid of [
+      [3, 0, 'row', 0, 4],
+      [0, 4, 'column', 0, 4],
+      [1, 1, 'row', -1, 4],
+      [1, 1, 'row', 1000000, 1],
+      [1, 1, 'row', 1, 3],
+      [0, 0, 'other', 0, 4],
+    ])
+      assert.throws(() => store.build(invalid), RangeError)
+    for (let i = 0; i < 3; i++)
+      for (let j = 0; j < 4; j++)
+        for (const width of [1, 2, 4, 8])
+          for (const mode of ['column', 'row']) {
+            const base = i === 0 ? 0 : 999999
+            const f = store.build([i, j, mode, base, width])
+            for (const step of [1, 2]) {
+              const col = (mode === 'column') === (step === 1),
+                k = col ? j * 3 + i : i * 4 + j
+              const frame = f[step]
+              assert.equal(frame.line, col ? 9 : 5)
+              assert.equal(+frameVars(frame).地址, base + width * k)
+              assert.equal(frame.state.linear[k].v, 4 * i + j)
+              assert.ok(frame.state.linear[k].on)
+              assert.equal(
+                teachingChange('array-store', f[step - 1].state, frame.state).transfers[0].index,
+                k,
+              )
+            }
+          }
+    for (const [slug, type, n] of [
+      ['matrix-symmetric', 'sym', 4],
+      ['matrix-triangle', 'upper', 4],
+      ['matrix-triangle', 'lower', 4],
+      ['matrix-tridiagonal', 'band', 5],
+    ]) {
+      const d = demos[slug],
+        tri = slug === 'matrix-triangle'
+      const positions = []
+      for (let i = 1; i <= n; i++)
+        for (let j = 1; j <= n; j++)
+          if (type === 'upper' ? i <= j : type === 'band' ? Math.abs(i - j) <= 1 : i >= j)
+            positions.push([i, j])
+      const data = positions.map((_, k) => (k % 3 === 0 ? -99 : k))
+      if (tri) data.push(99)
+      for (const bad of [
+        [0, 1, type, ...data],
+        [1, n + 1, type, ...data],
+        [1, 1, type, ...data, 9],
+        [1, 1, type, 100, ...data.slice(1)],
+      ])
+        assert.throws(() => d.build(bad), RangeError)
+      for (let i = 1; i <= n; i++)
+        for (let j = 1; j <= n; j++) {
+          const [a, b] = type === 'sym' && i < j ? [j, i] : [i, j]
+          let slot = positions.findIndex(([u, v]) => u === a && v === b)
+          if (slot === -1 && tri) slot = 10
+          const f = d.build([i, j, type, ...data]),
+            step = f[1],
+            s = step.state
+          assert.equal(s.cells[i - 1][j - 1].state, 'on')
+          assert.equal(s.cells[i - 1][j - 1].v, data[slot] ?? 0)
+          assert.equal(+frameVars(step).返回值, data[slot] ?? 0)
+          assert.deepEqual(
+            s.linear.map((t) => t.v),
+            data,
+          )
+          const move = teachingChange(slug, f[0].state, s)
+          if (slot < 0) {
+            assert.match(d.code[step.line], /return 0/)
+            assert.equal(move, null)
+            assert.ok(!s.linear.some((t) => t.on))
+          } else {
+            const k = slot + Number(!tri)
+            assert.equal(+frameVars(step).k, k)
+            assert.equal(s.linear[slot].on, true)
+            assert.match(d.code[step.line], /return B\[/)
+            assert.ok(step.desc.includes(String(data[slot])))
+            assert.deepEqual(
+              move.transfers.map((t) => t.index),
+              type === 'sym' && i !== j ? [k, k] : [k],
+            )
+            if (type === 'lower') assert.equal(step.line, i >= j ? 9 : 10)
+          }
+        }
+    }
+  })
+  await check('49–50 · 负键、重复、同桶、回绕和满表仅探测一圈', async () => {
+    const { demos } = await vite.ssrLoadModule('/src/data/algo/index.js')
+    for (const slug of ['hash-chain', 'hash-open']) {
+      const d = demos[slug]
+      for (const invalid of ['', '1,,2', '100', '-100', '3.1', '1e2', Array(13).fill(2).join(',')])
+        assert.throws(() => d.build([invalid]), RangeError)
+      for (const values of [
+        [0],
+        [-99, 99, 0, 0],
+        [7, 15, -1, 7],
+        [0, 1, 2, 3, 4, 5, 6, 7, 8, 0, 9, 10],
+        Array.from({ length: 12 }, (_, i) => -99 + i * 7),
+      ]) {
+        const frames = d.build([values.join('，')])
+        const last = frames.at(-1)
+        const unique = [...new Set(values)]
+        const chain = slug === 'hash-chain'
+        const stored = chain ? unique : unique.slice(0, 8)
+        assert.equal(+frameVars(last).已存, stored.length)
+        assert.equal(+frameVars(last).α, Number((stored.length / (chain ? 7 : 8)).toFixed(3)))
+        if (chain) {
+          for (const b of last.state.buckets)
+            assert.deepEqual(b.chain, stored.filter((v) => (v - b.idx) % 7 === 0).reverse())
+        } else {
+          assert.deepEqual(
+            last.state.slots
+              .map((s) => s.v)
+              .filter((v) => v !== '')
+              .sort(),
+            [...stored].sort(),
+          )
+          if (values[0] === 7)
+            assert.deepEqual(
+              [7, 0, 1].map((i) => last.state.slots[i].v),
+              [7, 15, -1],
+            )
+        }
+        for (const [i, f] of frames.entries()) {
+          const v = frameVars(f)
+          if (f.line === 5)
+            assert.equal(
+              f.state.hi,
+              Number(v.key) - Math.floor(Number(v.key) / f.state.m) * f.state.m,
+            )
+          if (chain && f.line === 7)
+            assert.equal(f.state.buckets[f.state.hi].chain[f.state.active], Number(v['p->key']))
+          if (!chain && [12, 14].includes(f.line)) {
+            assert.deepEqual(f.state.slots, frames[i - 1].state.slots)
+            assert.equal(v.返回值, f.line === 12 ? '-1' : '-2')
+            if (f.line === 14) assert.equal(new Set(f.state.probe.map((p) => p.i)).size, 8)
+          }
+          if (!chain && f.line === 8) {
+            assert.equal(f.state.hi, (Number(v.h) + Number(v.i)) % 8)
+            assert.equal(f.state.probe.length + 1, Number(v.探测次数))
+          }
+        }
+      }
+    }
+  })
+  await check('25 · 三元组增量写入、坐标转置与全零及满表边界', async () => {
+    const { demos, demoMeta } = await vite.ssrLoadModule('/src/data/algo/index.js')
+    const { teachingChange } = await vite.ssrLoadModule('/src/algorithms/teaching-motion.js')
+    const d = demos['matrix-sparse']
+    assert.equal(demoMeta('matrix-sparse').canvas, 'sparse')
+    for (const bad of [
+      Array(19).fill(0),
+      Array(21).fill(0),
+      ...[1000, -1000, 1.5, NaN, '1'].map((v) => Array(20).fill(v)),
+    ])
+      assert.throws(() => d.build(bad), RangeError)
+    for (const values of [
+      d.def,
+      Array(20).fill(0),
+      Array(20).fill(-999),
+      Array.from({ length: 20 }, (_, i) => (i === 19 ? 999 : i - 4)),
+    ]) {
+      const f = d.build(values)
+      const a = values.flatMap((x, k) => (x ? [[Math.floor(k / 5) + 1, (k % 5) + 1, x]] : []))
+      const b = a.map(([i, j, v]) => [j, i, v]).sort((x, y) => x[0] - y[0] || x[1] - y[1])
+      assert.equal(f.length, 2 * a.length + 3)
+      for (const [n, frame] of f.entries()) {
+        const s = frame.state,
+          vars = frameVars(frame)
+        const list = s.sparse === 'A' ? a : b
+        const count = Math.min(list.length, s.sparse === 'A' ? n : n - a.length - 1)
+        assert.equal(+vars[s.sparse + '.tu'], count)
+        assert.deepEqual(
+          s.linear.map((t) => t.v),
+          list.slice(0, count).map((t) => t.join(',')),
+        )
+        if (frame.line === 8 || frame.line === 14) {
+          const [i, j, v] = list[count - 1]
+          assert.ok(s.linear[count - 1].on)
+          assert.equal(s.cells[i - 1][j - 1].state, 'on')
+          assert.equal(s.cells[i - 1][j - 1].v, v)
+          assert.equal(+vars.值, v)
+          assert.match(
+            d.code[frame.line],
+            frame.line === 8 ? /A\.data\[A\.tu\+\+\]/ : /t\.j, t\.i, t\.v/,
+          )
+          assert.ok(frame.desc.includes('(' + [i, j, v].join(',') + ')'))
+          const transfer = teachingChange('matrix-sparse', f[n - 1].state, s).transfers[0]
+          assert.deepEqual([transfer.r, transfer.c, transfer.slot], [i - 1, j - 1, count - 1])
+        }
+      }
+      assert.deepEqual(
+        f
+          .at(-1)
+          .state.cells.flat()
+          .map((c) => c.v),
+        Array.from({ length: 20 }, (_, k) => values[(k % 4) * 5 + Math.floor(k / 4)]),
+      )
+    }
+  })
+  await check('35/36 · 共享图校验、邻接顺序、跨分量递归栈与回溯方向', async () => {
+    const { demos, demoMeta } = await vite.ssrLoadModule('/src/data/algo/index.js')
+    const { teachingChange } = await vite.ssrLoadModule('/src/algorithms/teaching-motion.js')
+    const { parseGraphDraft, graphDraft } = await vite.ssrLoadModule(
+      '/src/algorithms/graph-draft.ts',
+    )
+    const d = demos.dfs
+    assert.equal(demoMeta('dfs').canvas, 'dfs')
+    const nodes = 'A B C D E F G H',
+      edges = 'A-B B-C C-D D-E E-F F-G G-H A-C B-D C-E D-F E-G'
+    for (const [list, links, start] of [
+      ['A A', '', 'A'],
+      ['A', 'A-A', 'A'],
+      ['A B', 'A-B B-A', 'A'],
+      ['A', '', 'B'],
+      ['A B', 'A-C', 'A'],
+      [nodes + ' I', '', 'A'],
+      [nodes, edges + ' A-H', 'A'],
+    ]) {
+      assert.ok(parseGraphDraft({ nodes: list, edges: links, start, order: 'asc' }).errors)
+      assert.throws(() => d.build([list, links, start, 'asc', 'all']), RangeError)
+    }
+    for (const [list, links, start, order, scope, expected] of [
+      ['A', '', 'A', 'asc', 'all', 'A'],
+      ['A B C D', 'A-B A-C B-C', 'B', 'asc', 'reachable', 'BAC'],
+      ['A B C D', 'A-B A-C B-C', 'B', 'desc', 'all', 'BCAD'],
+      ['A B C D', 'A-B A-C B-C', 'D', 'desc', 'reachable', 'D'],
+      [nodes, edges, 'A', 'asc', 'all', 'ABCDEFGH'],
+    ]) {
+      const g = parseGraphDraft({ nodes: list, edges: links, start, order }).input
+      assert.deepEqual(parseGraphDraft(graphDraft(g)).input, g)
+      const f = d.build([list, links, start, order, scope])
+      assert.equal(f.at(-1).state.visited.join(''), expected)
+      assert.equal(f.at(-1).state.stack.length, 0)
+      assert.equal(
+        frameVars(f.at(-1)).未访问,
+        list
+          .split(' ')
+          .filter((id) => !expected.includes(id))
+          .join(',') || '无',
+      )
+      for (const [i, step] of f.entries()) {
+        const s = step.state
+        assert.equal(+frameVars(step).深度, s.stack.length)
+        assert.equal(s.stack.at(-1), s.current)
+        assert.equal(new Set(s.visited).size, s.visited.length)
+        if (step.line === 4) {
+          assert.match(d.code[step.line], /!visited/)
+          assert.ok(s.visited.includes(s.scanning[0]))
+          assert.match(step.desc, /跳过/)
+        }
+        if (step.line === 11) {
+          assert.match(d.code[11], /if \(all\)/)
+          assert.equal(s.stack.length, 0)
+        }
+        if (s.back)
+          assert.deepEqual(teachingChange('dfs', f[i - 1].state, s).edge, {
+            from: s.back,
+            to: s.current,
+          })
+      }
+    }
+  })
   await check('DFS call, entry and return always display the actual stack depth', async () => {
     const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
     const { frames, code } = buildSteps('dfs', [])

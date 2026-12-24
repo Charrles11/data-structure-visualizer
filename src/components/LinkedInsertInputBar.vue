@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { Play } from 'lucide-vue-next'
 import { parseLinkedInsertInput } from '@/algorithms/linked-list-insert'
 import { buildLinkedInsertTrack } from '@/algorithms/linked-list-workbench'
@@ -22,6 +22,22 @@ const fields = [
 ]
 const errors = ref({})
 
+const gaps = computed(
+  () => parseLinkedInsertInput({ ...draft.value, index: '0', value: '0' }).input?.values,
+)
+const gapRow = ref(null)
+watch(
+  () => [draft.value.index, gaps.value],
+  () =>
+    gapRow.value
+      ?.querySelector('[aria-pressed=true]')
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' }),
+  { flush: 'post' },
+)
+function choose(i) {
+  draft.value.index = String(i)
+  delete errors.value.index
+}
 function loadTrack(nextMode, input) {
   const { frames, code } = buildLinkedInsertTrack(nextMode, input)
   player.loadFrames(frames, code, player.algoKey)
@@ -83,6 +99,19 @@ function changeMode(event) {
           {{ errors[field.id] }}
         </span>
       </label>
+      <div v-if="gaps" ref="gapRow" class="gaps" role="group" aria-label="点选插入位置">
+        <template v-for="(_, i) in gaps.length + 1" :key="i">
+          <button
+            type="button"
+            :aria-label="'插入下标 ' + i"
+            :aria-pressed="draft.index.trim() !== '' && Number(draft.index) === i"
+            @click="choose(i)"
+          >
+            ＋{{ i }}
+          </button>
+          <span v-if="i < gaps.length">{{ gaps[i] }}</span> </template
+        ><span>NULL</span>
+      </div>
       <button type="submit" class="btn btn--primary">
         <Play :size="13" aria-hidden="true" />
         创建
@@ -93,6 +122,33 @@ function changeMode(event) {
 </template>
 
 <style scoped>
+.gaps {
+  order: 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 100%;
+  min-width: 0;
+  overflow: auto;
+  font: 13px var(--font-mono);
+  color: var(--text1);
+}
+.gaps button {
+  flex: none;
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+  min-width: 36px;
+  height: 34px;
+  color: var(--text2);
+}
+.gaps button[aria-pressed='true'] {
+  background: var(--primary);
+  border-style: solid;
+  color: white;
+}
+.gaps button:hover {
+  border-color: var(--primary);
+}
 .linked-input {
   display: flex;
   align-items: end;

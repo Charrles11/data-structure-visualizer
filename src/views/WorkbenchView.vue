@@ -1,4 +1,9 @@
 <script setup>
+import GraphInput from '@/components/GraphInput.vue'
+import TreeInput from '@/components/TreeInput.vue'
+import { parseTree, fullTree } from '@/data/algo/treeInput'
+import MatrixInput from '@/components/MatrixInput.vue'
+import CanvasDraft from '@/components/CanvasDraft.vue'
 import LessonFields from '@/components/LessonFields.vue'
 import LessonIntro from '@/components/LessonIntro.vue'
 import ActionButton from '@/components/ActionButton.vue'
@@ -300,7 +305,12 @@ function changeTie(next) {
   }
   choices[player.canvasState.visited.length - 1] = next
   target.value = null
-  player.loadFrames(buildDijkstra(choices), player.codeLines, 'dijkstra')
+  player.loadFrames(
+    buildDijkstra(choices, player.values),
+    player.codeLines,
+    'dijkstra',
+    player.values,
+  )
   player.seek(index)
 }
 
@@ -322,7 +332,9 @@ function walkHint(state) {
   const side = state.nodes.find((n) => n.id === parent).left === state.visitId ? '左' : '右'
   const node = state.nodes.find((n) => n.id === state.visitId)
   const tip =
-    node.left == null ? '这是一个叶节点。' : rules[state.traversal] + '，现在轮到子树的根。'
+    node.left == null && node.right == null
+      ? '这是一个叶节点。'
+      : rules[state.traversal] + '，现在轮到子树的根。'
   return '看 ' + parent + ' 的' + side + '子树。' + tip
 }
 function undoVisit() {
@@ -336,12 +348,19 @@ function undoVisit() {
   mistakes = 0
   walkFeedback.value = '重新选择第 ' + count + ' 个节点。'
 }
-function changeTraversal(mode) {
+function applyTree(text) {
+  if (player.algoKey === 'tree-binary-link') changeTraversal(traversal.value, [text])
+  else if (!player.load(player.algoKey, [text])) return
+  target.value = null
+  closeDraft()
+}
+function changeTraversal(mode, values = player.values) {
   walkCursor.value = null
   traversal.value = mode
   target.value = null
-  const { frames, code } = binaryTraversal(mode)
-  player.loadFrames(frames, code, 'tree-binary-link')
+  const text = values[0] || fullTree
+  const { frames, code } = binaryTraversal(mode, parseTree(text))
+  player.loadFrames(frames, code, 'tree-binary-link', [text])
   nextTick(resetPaneScroll)
 }
 function toggleWalk() {
@@ -467,6 +486,50 @@ watch(
       )
     } else {
       const inputs = lessonForm.value?.inputs
+      if (canvasMeta.value?.canvas === 'network') {
+        const [ids, edges, start] = player.values
+        recordLesson(
+          algo.value,
+          ids +
+            ' · ' +
+            (edges || '无边') +
+            (['dijkstra', 'bellman', 'prim'].includes(player.algoKey) ? ' · 起点 ' + start : ''),
+        )
+        return
+      }
+      if (canvasMeta.value?.canvas === 'binary') {
+        recordLesson(
+          algo.value,
+          '层序输入 ' +
+            player.values[0] +
+            (player.algoKey === 'tree-binary-link' ? ' · ' + rules[traversal.value] : ''),
+        )
+        return
+      }
+      if (matrixInput.value && player.values.length) {
+        const [i, j, mode, ...data] = player.values
+        const label = {
+          row: '行优先',
+          column: '列优先',
+          upper: '上三角',
+          lower: '下三角',
+          sym: '对称矩阵',
+          band: '三对角',
+        }
+        recordLesson(
+          algo.value,
+          `a[${i}][${j}] · ${label[mode]} · ${canvasMeta.value.canvas === 'store' ? '基址 ' + data[0] + ' · ' + data[1] + ' 字节' : 'B = [' + data.join(',') + ']'}`,
+        )
+        return
+      }
+      if (canvasMeta.value?.canvas === 'dfs') {
+        const [nodes, edges, start, order, scope] = player.values
+        recordLesson(
+          algo.value,
+          `${nodes} · ${edges || '无边'} · 从 ${start} 出发 · ${order === 'asc' ? '升序' : '降序'} · ${scope === 'all' ? '全图' : '起点可达'}`,
+        )
+        return
+      }
       recordLesson(
         algo.value,
         inputs
@@ -480,12 +543,23 @@ watch(
 )
 
 const canvasSurface = ref(null)
+const dataTrigger = ref(null)
+function closeDraft() {
+  dataOpen.value = false
+  dataTrigger.value?.focus({ preventScroll: true })
+  nextTick(resetPaneScroll)
+}
+const canvasMeta = computed(() => demoMeta(player.algoKey))
+const matrixInput = computed(() =>
+  ['store', 'sym', 'upper', 'band'].includes(canvasMeta.value?.canvas),
+)
 const lessonForm = computed(() => demoMeta(player.algoKey)?.form)
 const fixedExample = computed(() => {
   const meta = demoMeta(player.algoKey)
   return (
     meta &&
     !['linked-list-insert', 'tree-binary-link'].includes(player.algoKey) &&
+    !meta.canvas &&
     !meta.form &&
     (meta.noInput || !meta.parseInput)
   )
@@ -845,9 +919,14 @@ function initializeLesson() {
     return
   }
   if (position && algo.value?.learningMode !== 'guided') {
-    if (slug === 'tree-binary-link') changeTraversal(position.traversal)
+    if (slug === 'tree-binary-link') changeTraversal(position.traversal, position.values)
     else if (slug === 'dijkstra')
-      player.loadFrames(buildDijkstra(position.choices), demoMeta(slug).code, slug)
+      player.loadFrames(
+        buildDijkstra(position.choices, position.values),
+        demoMeta(slug).code,
+        slug,
+        position.values,
+      )
     else if (!player.load(slug, position.values, position.detailed)) player.load(slug, [], false)
     player.seek(position.cursor)
     return
@@ -1240,17 +1319,12 @@ onBeforeUnmount(() => {
             @inspect="player.pause()"
           />
           <button
-            v-if="
-              supported &&
-              !fixedExample &&
-              !routeTrack &&
-              !courseSession &&
-              player.algoKey !== 'tree-binary-link'
-            "
+            v-if="supported && !fixedExample && !routeTrack && !courseSession"
             class="wb__pill"
             type="button"
             aria-label="自定义数据"
             :aria-expanded="dataOpen"
+            ref="dataTrigger"
             aria-controls="demo-inputs"
             @click="toggleData"
           >
@@ -1293,6 +1367,7 @@ onBeforeUnmount(() => {
             ref="canvasPane"
             class="wb__pane"
             :class="{
+              'wb__pane--network': canvasMeta?.canvas === 'network' && dataOpen && !courseSession,
               'wb__pane--guided': algo?.learningMode === 'guided' && !practicing && !target,
             }"
             @scroll.passive="updatePaneScroll"
@@ -1481,6 +1556,42 @@ onBeforeUnmount(() => {
                   id="demo-inputs"
                   v-show="dataOpen && !courseSession"
                   @applied="applyLinkedSetup"
+                />
+                <GraphInput
+                  v-else-if="canvasMeta?.canvas === 'network'"
+                  :key="sessionKey"
+                  id="demo-inputs"
+                  :lesson="player.algoKey"
+                  :initial="canvasMeta.def"
+                  :open="dataOpen"
+                  v-show="dataOpen && !courseSession"
+                  @close="closeDraft"
+                />
+                <TreeInput
+                  v-else-if="canvasMeta?.canvas === 'binary'"
+                  :key="sessionKey"
+                  id="demo-inputs"
+                  :initial="canvasMeta.def[0]"
+                  :open="dataOpen"
+                  v-show="dataOpen && !courseSession"
+                  @apply="applyTree"
+                  @close="closeDraft"
+                />
+                <MatrixInput
+                  v-else-if="matrixInput"
+                  :key="sessionKey"
+                  :kind="canvasMeta.canvas"
+                  id="demo-inputs"
+                  v-show="dataOpen && !courseSession"
+                  @close="closeDraft"
+                />
+                <CanvasDraft
+                  v-else-if="canvasMeta?.canvas"
+                  :key="sessionKey"
+                  :meta="canvasMeta"
+                  id="demo-inputs"
+                  v-show="dataOpen && !courseSession"
+                  @close="closeDraft"
                 />
                 <LessonFields
                   v-else-if="lessonForm"
@@ -1687,7 +1798,15 @@ onBeforeUnmount(() => {
 .wb__pane > .lesson-summary {
   margin: 0 10px 8px;
 }
+.wb__pane.wb__pane--network {
+  overflow: clip;
+}
+.wb__pane--network > :not(#demo-inputs) {
+  visibility: hidden;
+  pointer-events: none;
+}
 .wb__pane {
+  position: relative;
   display: flex;
   flex-direction: column;
   flex: 1;

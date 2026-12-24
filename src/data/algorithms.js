@@ -129,7 +129,7 @@ export const categories = [
         slug: 'stack-expression',
         name: '栈-表达式计算-顺序表',
         ready: true,
-        desc: '中缀转后缀再求值，运算符栈与操作数栈配合使用。',
+        desc: '用运算符栈与操作数栈直接计算中缀表达式，观察括号和优先级。',
       },
       {
         slug: 'queue-deque',
@@ -171,13 +171,13 @@ export const categories = [
         slug: 'matrix-tridiagonal',
         name: '压缩存储-三对角矩阵',
         ready: true,
-        desc: '只有三条对角线非零，按对角线顺序压成一维数组。',
+        desc: '按行存储三条对角带，带外元素恒为零。',
       },
       {
         slug: 'matrix-sparse',
         name: '稀疏矩阵-三元组',
         ready: true,
-        desc: '只存 (行, 列, 值)，转置时按列优先重排效果最好。',
+        desc: '点格改值，按行存三元组，转置时按列扫描并交换行列坐标。',
       },
     ],
   },
@@ -303,7 +303,7 @@ export const categories = [
         keywords: ['最短路径', '最短路'],
         name: 'BellmanFord(贝尔曼福特)',
         ready: true,
-        desc: '对所有边做 n-1 轮松弛，能处理负权并检测负环。',
+        desc: '最多松弛 n−1 轮，可提前收敛，检测起点可达的负环。',
       },
       {
         slug: 'topological',

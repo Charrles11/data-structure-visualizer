@@ -9,7 +9,13 @@ import WorkbenchFullscreen from './WorkbenchFullscreen.vue'
 import ActionButton from './ActionButton.vue'
 import { Link2 } from 'lucide-vue-next'
 import { nextMatch } from '../workbench/inspection'
-import { adjacencyList, createBfsSteps, parseBfsInput } from '../algorithms/bfs'
+import {
+  appliedGraphs,
+  graphDraft,
+  parseGraphDraft,
+  rememberGraph,
+} from '../algorithms/graph-draft'
+import { adjacencyList, createBfsSteps } from '../algorithms/bfs'
 import type { BfsInput, BfsInputErrors, NeighborOrder, BfsStep } from '../algorithms/bfs'
 import { bfsLinkQuery, hasBfsLink, readBfsLink } from '../algorithms/bfs-link'
 import type { BfsPosition } from '../algorithms/bfs-link'
@@ -569,18 +575,25 @@ function updateOrder(event: Event) {
     ...input.value,
     order: (event.target as HTMLSelectElement).value as NeighborOrder,
   }
+  if (!presetId.value) rememberGraph('bfs', input.value)
 }
 
+const draftOrder = ref<NeighborOrder>('asc')
+function fillGraph(g: BfsInput) {
+  const d = graphDraft(g)
+  draftNodes.value = d.nodes
+  draftEdges.value = d.edges
+  draftStart.value = d.start
+  draftOrder.value = d.order
+  errors.value = {}
+}
 async function openEditor() {
   if (editing.value) {
     closeEditor()
     return
   }
   stop()
-  draftNodes.value = input.value.nodes.join(' ')
-  draftEdges.value = input.value.edges.map((edge) => edge.join('-')).join(', ')
-  draftStart.value = input.value.start
-  errors.value = {}
+  fillGraph(input.value)
   editing.value = true
   await nextTick()
   nodesField.value?.focus()
@@ -593,10 +606,12 @@ async function closeEditor() {
 }
 
 async function submitInput() {
-  const result = parseBfsInput(
-    { nodes: draftNodes.value, edges: draftEdges.value, start: draftStart.value },
-    input.value.order,
-  )
+  const result = parseGraphDraft({
+    nodes: draftNodes.value,
+    edges: draftEdges.value,
+    start: draftStart.value,
+    order: draftOrder.value,
+  })
   if ('errors' in result) {
     errors.value = result.errors
     await nextTick()
@@ -607,6 +622,7 @@ async function submitInput() {
   resetPrediction()
   presetId.value = ''
   input.value = result.input
+  rememberGraph('bfs', result.input)
   await closeEditor()
   positionLesson()
 }
@@ -762,6 +778,12 @@ onUnmounted(() => {
           @keydown.esc.prevent="closeEditor"
         >
           <h2>编辑图</h2>
+          <button v-if="appliedGraphs.dfs" type="button" @click="fillGraph(appliedGraphs.dfs)">
+            载入 DFS 图
+          </button>
+          <span v-if="draftOrder !== input.order"
+            >将按{{ draftOrder === 'asc' ? '升序' : '降序' }}访问</span
+          >
           <div class="input-grid">
             <label
               >节点

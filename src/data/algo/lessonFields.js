@@ -1,7 +1,7 @@
 import { splitIntegerInput } from '../../algorithms/integer-input.ts'
 
 // 顺序与表单一致的字符串快照可直接随课程位置恢复。只有校验通过才生成执行帧。
-function fields(inputs, parse, generate) {
+export function fields(inputs, parse, generate) {
   const def = inputs.map((f) => f.initial)
   return {
     def,
@@ -18,6 +18,23 @@ function fields(inputs, parse, generate) {
       return generate(...result.args)
     },
   }
+}
+
+export function hashFields(initial, examples, generate) {
+  const result = fields(
+    [{ label: '键序列', initial, hint: '1–12 个整数，−99 至 99' }],
+    ([source]) => {
+      const tokens = splitIntegerInput(source)
+      if (!tokens?.length || tokens.length > 12)
+        return { index: 0, error: '请输入 1–12 个整数，逗号或空格分隔，不能有空项。' }
+      const bad = tokens.findIndex((s) => !/^[-+]?\d+$/.test(s) || Math.abs(Number(s)) > 99)
+      if (bad >= 0) return { index: 0, error: '第 ' + (bad + 1) + ' 项需要 −99 至 99 的整数。' }
+      return { args: [tokens.map(Number)] }
+    },
+    generate,
+  )
+  result.form.examples = examples
+  return result
 }
 
 export function searchFields(arr, key, ordered, generate) {

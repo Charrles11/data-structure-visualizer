@@ -300,7 +300,7 @@ watch(
 
 <template>
   <svg
-    v-if="items.length || teaching || compact"
+    v-if="items.length || teaching || compact || state?.emptyLabel"
     ref="svg"
     class="cv"
     :viewBox="viewBox"
@@ -340,8 +340,14 @@ watch(
       {{ state.note }}
     </text>
 
-    <text v-if="compact && !items.length" x="500" y="220" class="cv__note">
-      {{ state.tailInsert ? 'L = NULL' : 'NULL' }}
+    <text
+      v-if="(compact || state?.emptyLabel) && !items.length"
+      :class="{ 'is-changed': state.emptyLabel && change?.pointers?.length }"
+      x="500"
+      y="220"
+      class="cv__note"
+    >
+      {{ state.emptyLabel || (state.tailInsert ? 'L = NULL' : 'NULL') }}
     </text>
     <!-- 连线 -->
     <g>
@@ -380,7 +386,8 @@ watch(
       :data-node-id="n.id"
       :class="{
         'is-removed': n.removed,
-        'is-changed': (editor && n.fresh) || (teaching && n.fresh && !motion?.stagedId),
+        'is-changed':
+          ((editor || state.emptyLabel) && n.fresh) || (teaching && n.fresh && !motion?.stagedId),
       }"
       :aria-label="
         editor

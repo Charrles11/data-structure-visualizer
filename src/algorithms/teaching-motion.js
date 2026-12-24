@@ -5,7 +5,16 @@ export const motionLessons = new Set([
   'binary-search',
   'string-kmp',
   'string-naive',
+  'array-store',
+  'hash-chain',
+  'hash-open',
+  'matrix-sparse',
+  'dfs',
   'prim',
+  'kruskal',
+  'graph-link',
+  'topological',
+  'critical-path',
   'dijkstra',
   'bellman',
   'matrix-symmetric',
@@ -129,7 +138,7 @@ function stackQueueChange(slug, before, after) {
       }
       if (oldVal != null && newVal == null) {
         const toLeft = i === prevF
-        leave = { slot: i, to: toLeft ? 'left' : 'right', value: oldVal }
+        leave = { slot: i, to: after.exitSide ?? (toLeft ? 'left' : 'right'), value: oldVal }
         break
       }
     }
@@ -147,6 +156,30 @@ export function teachingChange(slug, before, after) {
     return pointers
       ? { range: { low: before.low, high: before.high }, pointers }
       : { range: { low: before.low, high: before.high } }
+  }
+  if (after.kind === 'hash' && after.hi >= 0) {
+    const h = after.hi
+    const inserted =
+      after.mode === 'chain'
+        ? before.buckets[h].chain.length < after.buckets[h].chain.length
+        : before.slots[h].v === '' && after.slots[h].v !== ''
+    return { hash: { inserted } }
+  }
+  if (slug === 'dfs') {
+    if (after.back) return { edge: { from: after.back, to: after.current } }
+    if (after.current && after.scanning?.length)
+      return { edge: { from: after.current, to: after.scanning[0] } }
+  }
+  if (slug === 'kruskal' && after.hot) return { edge: { from: after.hot[0], to: after.hot[1] } }
+  if (slug === 'graph-link' && after.current && after.scanning?.length)
+    return { edge: { from: after.current, to: after.scanning[0] } }
+  if (slug === 'topological' || slug === 'critical-path') {
+    const e = after.edges.find((e, i) =>
+      slug === 'topological'
+        ? e.state === 'drop' && before.edges[i]?.state !== 'drop'
+        : e.state === 'hot',
+    )
+    if (e) return { edge: { from: e.u, to: e.v } }
   }
   if (slug === 'prim' && after.visited.length === before.visited.length + 1) {
     const to = after.visited.at(-1)

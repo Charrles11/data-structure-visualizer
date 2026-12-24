@@ -1,7 +1,7 @@
 /**
  * 查找 · 7 个：顺序查找（乱序/有序）/ 折半查找 / 红黑树 / B树 / 哈希（拉链、开放定址）
  */
-import { searchFields } from './lessonFields'
+import { hashFields, searchFields } from './lessonFields'
 import { withIntegerInput, recorder, arrState, mk } from './_util'
 
 /* ==================== 顺序查找-乱序表 ==================== */
@@ -703,153 +703,173 @@ function buildBTree(vals) {
 
 /* ==================== 哈希表-拉链法 ==================== */
 const hashChainCode = [
-  '#define m 7                       // 表长取质数，冲突更少',
-  'int H(int key) { return key % m; }',
-  '',
-  'typedef struct HashNode {',
-  '    int key;',
-  '    struct HashNode *next;',
-  '} HashNode, *HashTable[m];',
-  '',
-  'void Insert(HashTable HT, int key) {',
+  'enum { m = 7 };',
+  'int H(int key) { return (key % m + m) % m; }',
+  'typedef struct Node { int key; struct Node *next; } Node;',
+  'Node *HT[m] = {0}; int countKeys = 0;',
+  'int Insert(int key) {',
   '    int h = H(key);',
-  '    HashNode *p = (HashNode *)malloc(sizeof(HashNode));',
-  '    p->key = key;',
-  '    p->next = HT[h];          // 头插进这条链',
-  '    HT[h] = p;',
+  '    for (Node *p = HT[h]; p; p = p->next)',
+  '        if (p->key == key) return 0; // 重复',
+  '    Node *q = (Node *)malloc(sizeof(Node));',
+  '    if (!q) return -1;',
+  '    q->key = key; q->next = HT[h];',
+  '    HT[h] = q; ++countKeys;',
+  '    return 1;',
   '}',
+  'double Load() { return (double)countKeys / m; }',
 ]
-
-function buildHashChain() {
-  const r = recorder()
-  const m = 7
-  const keys = [15, 22, 8, 29, 36, 43, 12]
-  const buckets = Array.from({ length: m }, (_, i) => ({ idx: i, chain: [] }))
-
-  const st = (note, hi = -1) => ({
-    kind: 'hash',
-    mode: 'chain',
-    m,
-    buckets: buckets.map((b) => ({ idx: b.idx, chain: b.chain.slice() })),
-    hi,
-    note,
-  })
-
-  r.add(
-    1,
-    `除留余数法：H(key) = key % ${m}。表长取 ${m}。冲突不可避免（7 个桶装 7 个数，肯定有撞的），拉链法的办法是「同一个桶的元素挂成链表」。`,
-    st('7 个空桶'),
-    [
-      { k: 'm', v: String(m) },
-      { k: '装填因子', v: '0' },
-    ],
-  )
-
-  keys.forEach((k) => {
-    const h = k % m
-    buckets[h].chain.unshift(k)
-    r.add(
-      12,
-      `插入 ${k}：H(${k}) = ${k} % ${m} = ${h}，挂到 ${h} 号桶的链上。头插法，O(1)。`,
-      st(`H(${k}) = ${h}`, h),
-      [
-        { k: 'key', v: String(k) },
-        { k: '桶', v: String(h) },
-      ],
-    )
-  })
-
-  const collisions = buckets.filter((b) => b.chain.length > 1).length
-  r.add(
-    1,
-    `建完。7 个数只用了 ${buckets.filter((b) => b.chain.length).length} 个桶，有 ${collisions} 个桶发生冲突挂了两条以上。查找时先算桶号，再在链上找，平均 O(1 + α)。`,
-    st(`装填因子 α = 7/7 = 1.0`),
-    [
-      { k: '冲突桶', v: String(collisions) },
-      { k: 'α', v: '1.0' },
-    ],
-  )
-
-  return r.frames
-}
-
-/* ==================== 哈希表-开放定址法 ==================== */
 const hashOpenCode = [
-  '// 线性探测：(H(key) + i) % m，撞了就往后挪一格',
-  'int Insert(int H[], int key) {',
-  '    int h = key % m;',
-  '    int i = 0;',
-  '    while (H[(h + i) % m] != EMPTY) {',
-  '        if (H[(h + i) % m] == key) return -1;   // 已存在',
-  '        i++;                                     // 探测下一个',
-  '        if (i == m) return -1;                   // 表满',
+  'enum { m = 8 };',
+  'int H(int key) { return (key % m + m) % m; }',
+  'int table[m], countKeys = 0;',
+  'int used[m] = {0};',
+  'int Insert(int key) {',
+  '    int h = H(key);',
+  '    for (int i = 0; i < m; ++i) {',
+  '        int pos = (h + i) % m;',
+  '        if (!used[pos]) {',
+  '            table[pos] = key; used[pos] = 1; ++countKeys;',
+  '            return pos;',
+  '        }',
+  '        if (table[pos] == key) return -1; // 重复',
   '    }',
-  '    H[(h + i) % m] = key;',
-  '    return (h + i) % m;',
+  '    return -2; // 表满',
   '}',
+  'double Load() { return (double)countKeys / m; }',
 ]
 
-function buildHashOpen() {
-  const r = recorder()
-  const m = 8
-  const keys = [19, 14, 23, 1, 68, 20]
-  const slots = new Array(m).fill('')
-
-  const st = (note, probe = [], hi = -1) => ({
-    kind: 'hash',
-    mode: 'open',
-    m,
-    slots: slots.map((v, i) => ({ i, v, st: '' })),
-    probe: probe.map((i) => ({ i, st: 'probe' })),
-    hi,
-    note,
-  })
-
-  r.add(
-    1,
-    `线性探测：H(key) = key % ${m}。撞了就往下一格挪，一直挪到有空位。代价是产生「堆积」——撞过的位置会越来越容易被撞。`,
-    st('8 个空格子'),
-    [{ k: 'm', v: String(m) }],
-  )
-
-  keys.forEach((k) => {
-    let h = k % m
-    let i = 0
-    const probe = []
-    while (slots[(h + i) % m] !== '') {
-      probe.push((h + i) % m)
-      i += 1
-      if (i >= m) break
-    }
-    const pos = (h + i) % m
-    slots[pos] = k
+function hashFrames(keys, chain) {
+  const r = recorder(),
+    m = chain ? 7 : 8
+  const slots = Array(m).fill(''),
+    buckets = Array.from({ length: m }, (_, idx) => ({ idx, chain: [] }))
+  let count = 0,
+    duplicate = 0,
+    full = 0
+  function frame(line, desc, note, hi = -1, vars = {}, probe = [], active = -1) {
+    const state = chain
+      ? { mode: 'chain', buckets, active }
+      : {
+          mode: 'open',
+          slots: slots.map((v, i) => ({ i, v })),
+          probe: probe.map((i) => ({ i, st: 'probe' })),
+        }
     r.add(
-      10,
-      i === 0
-        ? `插入 ${k}：H(${k}) = ${h}，位置空着，直接放。`
-        : `插入 ${k}：H(${k}) = ${h} 已经有 ${slots[h]} 了，往后探测 ${i} 次，落在 ${pos}。`,
-      st(
-        i === 0 ? `H(${k}) = ${h}，直接放入` : `H(${k}) = ${h} 冲突，探测 ${i} 次 → ${pos}`,
-        probe,
-        pos,
-      ),
-      [
-        { k: 'key', v: String(k) },
-        { k: '探测次数', v: String(i + 1) },
-      ],
+      line,
+      desc,
+      { kind: 'hash', m, hi, note, ...state },
+      Object.entries({ ...vars, 已存: count }).map(([k, v]) => ({ k, v: String(v) })),
     )
-  })
-
-  r.add(
-    1,
-    `6 个数插完。注意堆积：原本该落在这里的元素被挤到后面，导致后面本该直接放的元素也要往后挪。所以开放定址的查找长度比拉链法更难控制。`,
-    st('α = 6/8 = 0.75，已经能看出堆积'),
-    [
-      { k: 'α', v: '0.75' },
-      { k: '堆积', v: '明显' },
-    ],
+  }
+  frame(
+    3,
+    `共 ${keys.length} 个键，表长 ${m}。负余数加表长后再取模，重复键不重复存储。`,
+    chain ? '7 个空桶 · 头插' : '8 个空槽 · 线性探测',
+    -1,
+    { m },
   )
-
+  for (const key of keys) {
+    const h = ((key % m) + m) % m
+    const vars = { key, h }
+    frame(5, `H(${key}) = ((${key} % ${m}) + ${m}) % ${m} = ${h}。`, `H(${key}) = ${h}`, h, vars)
+    if (chain) {
+      const list = buckets[h].chain
+      let exists = false
+      for (const [index, v] of list.entries()) {
+        exists = v === key
+        if (exists) duplicate++
+        frame(
+          7,
+          `桶 ${h} 的第 ${index + 1} 个节点为 ${v}，${exists ? '键重复，返回 0，不插入。' : '与 ' + key + ' 不同，继续查重。'}`,
+          exists ? '重复 · 跳过' : '比较 ' + v + ' 与 ' + key,
+          h,
+          { ...vars, 'p->key': v, 相等: exists },
+          [],
+          index,
+        )
+        if (exists) break
+      }
+      if (exists) continue
+      list.unshift(key)
+      count++
+      frame(
+        11,
+        `插入 ${key}：新节点指向${list.length > 1 ? '原链首 ' + list[1] : '空指针'}，HT[${h}] 指向新链首。`,
+        '头插 ' + key,
+        h,
+        { ...vars, 链长: list.length },
+        [],
+        0,
+      )
+      continue
+    }
+    const probe = []
+    for (let i = 0; i < m; i++) {
+      const pos = (h + i) % m
+      const value = slots[pos]
+      const info = { ...vars, i, pos, 探测次数: i + 1 }
+      frame(
+        8,
+        `第 ${i + 1} 次探测：(${h} + ${i}) % 8 = ${pos}${pos === 0 && i ? '，已回绕' : ''}，${value === '' ? '空槽，可以写入。' : '已存 ' + value + '，检查是否重复。'}`,
+        '探测槽 ' + pos,
+        pos,
+        info,
+        probe,
+      )
+      if (value === '') {
+        slots[pos] = key
+        count++
+        frame(
+          9,
+          `写入 table[${pos}] = ${key}，标记该槽已占用。`,
+          '写入 ' + key + ' → ' + pos,
+          pos,
+          info,
+          probe,
+        )
+        break
+      }
+      if (value === key) {
+        duplicate++
+        frame(
+          12,
+          `槽 ${pos} 已有键 ${key}，重复，返回 -1，不再探测。`,
+          '重复 · 跳过',
+          pos,
+          { ...info, 返回值: -1 },
+          probe,
+        )
+        break
+      }
+      probe.push(pos)
+      if (probe.length === m) {
+        full++
+        frame(
+          14,
+          `键 ${key} 已探测 8 个不同槽，表满，返回 -2，不覆盖已有键。`,
+          '表满 · 未写入',
+          -1,
+          { ...vars, 探测次数: m, 返回值: -2 },
+          probe,
+        )
+      }
+    }
+  }
+  const alpha = Number((count / m).toFixed(3))
+  frame(
+    chain ? 14 : 16,
+    `处理 ${keys.length} 个键，存入 ${count} 个，跳过重复 ${duplicate} 个${chain ? '' : '，表满未插入 ' + full + ' 个'}。装填因子 α = ${count}/${m}${alpha === count / m ? ' = ' : ' ≈ '}${alpha}。`,
+    '装填因子 α = ' + count + '/' + m,
+    -1,
+    {
+      重复: duplicate,
+      ...(chain
+        ? { 冲突桶: buckets.filter((b) => b.chain.length > 1).length }
+        : { 表满拒绝: full }),
+      α: alpha,
+    },
+  )
   return r.frames
 }
 
@@ -880,16 +900,14 @@ export const searchDemos = {
   },
   'hash-chain': {
     code: hashChainCode,
-    def: [],
-    input: '',
-    noInput: true,
-    build: () => buildHashChain(),
+    ...hashFields('15,22,8,29,36,43,12', { 同桶: '-1,6,13,20,27,6' }, (keys) =>
+      hashFrames(keys, true),
+    ),
   },
   'hash-open': {
     code: hashOpenCode,
-    def: [],
-    input: '',
-    noInput: true,
-    build: () => buildHashOpen(),
+    ...hashFields('19,14,23,1,68,20', { 回绕: '7,15,-1,7', 满表: '0,1,2,3,4,5,6,7,8,0' }, (keys) =>
+      hashFrames(keys, false),
+    ),
   },
 }
