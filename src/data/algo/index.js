@@ -48,6 +48,7 @@ export function demoMeta(key) {
     noInput: Boolean(d.noInput),
     parseInput: d.parseInput,
     form: d.form,
+    operations: d.operations,
   }
 }
 

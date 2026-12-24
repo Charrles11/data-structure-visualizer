@@ -661,6 +661,148 @@ try {
         }
     }
   })
+  await check('八门操作序列复用原输入并按指令更新结构、变量和代码', async () => {
+    const { demos } = await vite.ssrLoadModule('/src/data/algo/index.js')
+    const { teachingChange } = await vite.ssrLoadModule('/src/algorithms/teaching-motion.js')
+    const vars = (f) => Object.fromEntries(f.vars.map((v) => [v.k, v.v]))
+    function run(slug, ...tokens) {
+      const d = demos[slug],
+        frames = d.build(tokens)
+      for (const f of frames) {
+        assert.ok(d.code[f.line]?.trim() && f.desc && f.vars?.length, slug)
+        assert.doesNotMatch(f.desc, /undefined|NaN/)
+        const v = vars(f)
+        for (const [k, field] of [
+          ['rear', 'queueRear'],
+          ['front', 'queueFront'],
+        ])
+          if (k in v && field in f.state) assert.equal(+v[k], f.state[field])
+        if (v.返回值 === 'false') {
+          assert.match(d.code[f.line], /return false/)
+          assert.match(f.desc, /false/)
+        }
+      }
+      return frames
+    }
+    const entries = Object.entries(demos).filter(([, d]) => d.operations)
+    assert.equal(entries.length, 8)
+    for (const [slug, d] of entries) {
+      const { labels, sample } = d.operations
+      const pop = labels.at(-1)
+      for (const bad of [
+        ['错误'],
+        [pop + ' 1'],
+        [labels[0] + ' 1.2'],
+        [labels[0] + ' 2147483648'],
+        Array(33).fill(pop),
+      ])
+        assert.throws(() => d.build(bad), RangeError)
+      assert.equal(run(slug, ...Array(32).fill(pop)).length, 33)
+      assert.deepEqual(
+        run(slug, ...sample(d.def)).map((f) => f.state),
+        d
+          .build(d.def)
+          .slice(
+            0,
+            ['queue-array', 'queue-circular', 'queue-deque'].includes(slug) ? -1 : undefined,
+          )
+          .map((f) => f.state),
+      )
+    }
+    for (const slug of [
+      'stack-link-head',
+      'stack-link-no-head',
+      'queue-link-head',
+      'queue-link-no-head',
+    ]) {
+      const {
+        labels: [put, get],
+        limit,
+      } = demos[slug].operations
+      const head = !slug.includes('no-head')
+      const stack = slug.startsWith('stack')
+      assert.throws(() => demos[slug].build(Array(limit + 1).fill(put + ' 1')), /画布/)
+      const steps = [get, put + ' 9', put + ' 9', get, put + ' -1', get, get, get, put + ' 0']
+      const f = run(slug, ...steps)
+      assert.equal(f.length, steps.length + 1)
+      const model = []
+      let id = 0
+      for (const [i, op] of steps.entries()) {
+        const frame = f[i + 1],
+          { nodes, pointers } = frame.state
+        if (op === get) {
+          const old = model.shift()
+          if (old) assert.equal(vars(frame)[stack ? 'x' : '出队元素'], String(old.val))
+          else assert.equal(vars(frame).返回值, 'false')
+        } else model[stack ? 'unshift' : 'push']({ id: ++id, val: Number(op.split(' ')[1]) })
+        assert.deepEqual(
+          nodes.slice(+head).map(({ id, val }) => ({ id, val })),
+          model,
+        )
+        for (const [k, n] of nodes.entries()) assert.equal(n.next, nodes[k + 1]?.id ?? null)
+        assert.equal(pointers[0]?.id, nodes[0]?.id)
+        if (!stack) assert.equal(pointers.at(-1)?.id, nodes.at(-1)?.id)
+        assert.equal(+vars(frame).元素个数, model.length)
+      }
+    }
+    const stack = run(
+      'stack-array',
+      '出栈',
+      ...Array.from({ length: 9 }, (_, i) => '入栈 ' + i),
+      '出栈',
+      '入栈 -1',
+    )
+    assert.equal(stack[10].line, 7)
+    assert.deepEqual(stack[10].state.arr, [0, 1, 2, 3, 4, 5, 6, 7])
+    assert.equal(vars(stack[12]).x, '7')
+    assert.equal(vars(stack.at(-1)).top, '7')
+    assert.equal(stack.at(-1).state.arr[7], -1)
+    const puts = Array.from({ length: 8 }, (_, i) => '入队 ' + i)
+    const seq = run('queue-array', ...puts, '出队', '入队 99')
+    assert.match(seq.at(-1).desc, /假溢出/)
+    assert.equal(seq.at(-1).state.queueRear, 8)
+    const circ = run('queue-circular', ...puts, '出队', '入队 99', ...Array(7).fill('出队'), '出队')
+    assert.equal(circ[8].line, 4)
+    assert.equal(circ[10].state.queueRear, 0)
+    assert.equal(circ[10].state.arr[7], 99)
+    assert.equal(circ[17].state.queueFront, 0)
+    assert.equal(vars(circ[17]).出队元素, '99')
+    assert.equal(circ[18].line, 9)
+    const ops = [
+      '队尾出队',
+      '队头出队',
+      ...Array(4).fill('队头入队 3'),
+      ...Array(3).fill('队尾入队 -1'),
+      '队头入队 4',
+      '队尾入队 5',
+      '队头出队',
+      ...Array(6).fill('队尾出队'),
+    ]
+    const frames = run('queue-deque', ...ops)
+    const queue = []
+    let idx = 0
+    for (const op of ops) {
+      const left = op.startsWith('队头'),
+        push = op.includes('入队')
+      const fail = push ? queue.length === 7 : queue.length === 0
+      idx += push && !fail ? 2 : 1
+      const frame = frames[idx],
+        s = frame.state
+      if (fail) assert.equal(vars(frame).返回值, 'false')
+      else if (push) queue[left ? 'unshift' : 'push'](Number(op.split(' ')[1]))
+      else {
+        assert.equal(+vars(frame).x, queue[left ? 'shift' : 'pop']())
+        const change = teachingChange('queue-deque', frames[idx - 1].state, s)
+        assert.equal(change.stackQueue.leave.to, left ? 'left' : 'right')
+      }
+      assert.equal((s.queueRear - s.queueFront + 8) % 8, queue.length)
+      assert.deepEqual(
+        queue.map((_, i) => s.arr[(s.queueFront + i) % 8]),
+        queue,
+      )
+    }
+    assert.equal(idx, frames.length - 1)
+  })
   await check('目录课程与演示一致，通用工作台每种可选语言均有可定位的教学片段', async () => {
     const { demos } = await vite.ssrLoadModule('/src/data/algo/index.js')
     const { allAlgorithms } = await vite.ssrLoadModule('/src/data/algorithms.js')

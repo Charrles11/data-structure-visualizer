@@ -129,7 +129,7 @@ function stackQueueChange(slug, before, after) {
       }
       if (oldVal != null && newVal == null) {
         const toLeft = i === prevF
-        leave = { slot: i, to: toLeft ? 'left' : 'right', value: oldVal }
+        leave = { slot: i, to: after.exitSide ?? (toLeft ? 'left' : 'right'), value: oldVal }
         break
       }
     }
