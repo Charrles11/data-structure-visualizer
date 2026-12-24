@@ -97,7 +97,8 @@ export function validateProgress(raw: string | null): ProgressLoadResult {
     return { status: 'invalid', reason: 'json' }
   }
   if (!isObject(data)) return { status: 'invalid', reason: 'shape' }
-  if (data.version !== PROGRESS_VERSION) return { status: 'invalid', reason: 'version' }
+  if (data.version !== undefined && data.version !== PROGRESS_VERSION)
+    return { status: 'invalid', reason: 'version' }
   if (typeof data.courseId !== 'string' || !Object.hasOwn(progressCourses, data.courseId)) {
     return { status: 'invalid', reason: 'course' }
   }
@@ -110,7 +111,8 @@ export function validateProgress(raw: string | null): ProgressLoadResult {
     (stored.order !== 'asc' && stored.order !== 'desc') ||
     !(stored.presetId === null || typeof stored.presetId === 'string') ||
     !Number.isSafeInteger(data.step) ||
-    typeof data.updatedAt !== 'string'
+    typeof data.updatedAt !== 'string' ||
+    !Number.isFinite(Date.parse(data.updatedAt))
   ) {
     return { status: 'invalid', reason: 'shape' }
   }

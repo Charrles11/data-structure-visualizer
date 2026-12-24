@@ -464,9 +464,7 @@ const recordLesson = useLessonRecord(
     player.algoKey === route.params.slug &&
     !target.value &&
     !trackPractice.value &&
-    route.query.review == null &&
-    route.query.practice == null &&
-    route.query.step == null
+    ordinaryEntry()
       ? player.frames
       : null,
   (frames) => {
@@ -763,6 +761,7 @@ function openCoursePrediction() {
     code: player.codeLines,
     values: player.values,
     cursor: player.cursor,
+    detailed: player.detailed,
     pane: pane.value,
     zoomed: zoomed.value,
     target: target.value,
@@ -790,6 +789,7 @@ async function leaveCoursePrediction(continueFromAnswer = false) {
   language.value = origin.language
   const cursor = continueFromAnswer ? origin.question.revealAt : origin.cursor
   player.loadFrames(origin.frames, origin.code, origin.question.slug, origin.values)
+  player.detailed = origin.detailed
   player.seek(cursor)
   courseSession.value = null
   answer.value = null
@@ -828,9 +828,7 @@ watch(
       player.algoKey !== route.params.slug ||
       trackPractice.value ||
       target.value ||
-      route.query.step != null ||
-      route.query.review != null ||
-      route.query.practice != null
+      !ordinaryEntry()
     )
       return
     if (frames === lastFrames && cursor === lastCursor) return
@@ -867,7 +865,7 @@ function rememberLesson() {
     values: [...(origin?.values ?? player.values)],
     language: origin?.language ?? language.value,
     pane: origin?.pane ?? pane.value,
-    detailed: player.detailed,
+    detailed: origin?.detailed ?? player.detailed,
     traversal: traversal.value,
     choices,
     share: canvasShare.value,
@@ -907,11 +905,7 @@ function initializeLesson() {
     return
   }
   const slug = route.params.slug
-  const saved =
-    route.query.step == null &&
-    route.query.review == null &&
-    route.query.practice == null &&
-    loadTrackProgress(slug)
+  const saved = ordinaryEntry() && loadTrackProgress(slug)
   if (saved) {
     if (saved.mode) linkedSetup.value = { mode: saved.mode, input: saved.input }
     player.loadFrames(saved.frames, saved.code, slug, saved.input.values)

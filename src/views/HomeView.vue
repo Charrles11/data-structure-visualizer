@@ -388,7 +388,7 @@ onBeforeUnmount(() => {
         v-model="keyword"
         type="search"
         aria-label="搜索算法"
-        placeholder="搜索 BFS、单链表、快排…"
+        placeholder="搜索 BFS、快排、数组编辑…"
         @keydown.esc.prevent="clearSearch()"
       />
       <button v-if="keyword" type="button" aria-label="清空搜索" @click="clearSearch()">
@@ -462,6 +462,7 @@ onBeforeUnmount(() => {
         <RouterLink
           class="catalog__course"
           :data-lesson="item.slug"
+          :title="item.name + ' · ' + item.inputMode"
           :to="workbenchLocation(item.category, item.slug)"
           @click="rememberLesson($event, item.slug)"
         >

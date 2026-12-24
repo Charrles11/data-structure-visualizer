@@ -18,6 +18,7 @@ const popup = ref()
     <strong>{{ lesson.name }}</strong>
     <p>{{ lesson.desc }}</p>
     <p v-if="fixed">本课按预设数据展示操作过程，暂不支持替换输入。</p>
+    <p v-else-if="lesson.inputMode">打开「数据」即可使用{{ lesson.inputMode }}。</p>
     <p v-if="lesson.slug === 'bubble-sort'">
       每一趟结束，未排序区的最大值都在右端。如果整趟没有交换，排序可以提前结束。
     </p>

@@ -443,9 +443,37 @@ export const categories = [
   },
 ]
 
+// 目录保持轻量，不在首页加载算法生成器。验收时逐门对照工作台实际入口。
+const inputGroups = [
+  [
+    '操作序列',
+    'array link-no-head link-head-node link-double-no-head link-double-head link-circular link-circular-double link-static stack-array stack-link-head stack-link-no-head queue-array queue-link-head queue-link-no-head queue-circular queue-deque',
+  ],
+  ['链表间隙', 'linked-list-insert'],
+  [
+    '字段输入',
+    'stack-bracket stack-expression string-naive string-kmp search-unsorted search-sorted binary-search hash-chain hash-open',
+  ],
+  ['矩阵编辑', 'array-store matrix-symmetric matrix-triangle matrix-tridiagonal matrix-sparse'],
+  ['层序建树', 'queue-level-order tree-binary-link tree-threaded'],
+  ['树编辑', 'tree-bst tree-huffman tree-avl red-black-tree b-tree'],
+  [
+    '图编辑',
+    'graph-matrix graph-link bfs dfs prim kruskal dijkstra floyd bellman topological critical-path',
+  ],
+  [
+    '数组编辑',
+    'insert-sort binary-insert-sort shell-sort bubble-sort quick-sort quick-sort-lomuto select-sort heap-sort merge-sort radix-sort',
+  ],
+]
+const inputModes = Object.fromEntries(
+  inputGroups.flatMap(([label, slugs]) => slugs.split(' ').map((slug) => [slug, label])),
+)
+
 export const allAlgorithms = categories.flatMap((c) =>
   c.items.map((it) => ({
     ...it,
+    inputMode: inputModes[it.slug],
     category: c.id,
     categoryName: c.name,
     path: `/${c.id}/${it.slug}`,
@@ -473,6 +501,7 @@ export function matchesAlgorithm(algorithm, keyword, categoryName = algorithm.ca
       algorithm.slug,
       categoryName,
       algorithm.desc,
+      inputModes[algorithm.slug],
       ...(algorithm.keywords ?? []),
     ].join(' '),
   )
@@ -484,5 +513,11 @@ export function findAlgorithm(categoryId, slug) {
   if (!cat) return null
   const item = cat.items.find((i) => i.slug === slug)
   if (!item) return null
-  return { ...item, category: cat.id, categoryName: cat.name, path: `/${cat.id}/${item.slug}` }
+  return {
+    ...item,
+    inputMode: inputModes[item.slug],
+    category: cat.id,
+    categoryName: cat.name,
+    path: `/${cat.id}/${item.slug}`,
+  }
 }

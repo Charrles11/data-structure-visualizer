@@ -89,7 +89,7 @@ const cases = [
   [[3, 1, 3, 2, 1], '重复值'],
 ]
 for (const [vals, label] of cases) {
-  const frames = buildSteps('quick-sort', vals).frames
+  const { frames, code } = buildSteps('quick-sort', vals)
   for (const f of frames) {
     assert(
       f.vars?.some((v) => v.k === 'low'),
@@ -106,7 +106,12 @@ for (const [vals, label] of cases) {
   }
   const end = frames.at(-1)
   assert.notEqual(end.line + 1, 3, `55 ${label} 结束帧不应高亮取枢轴行 L3`)
-  assert.equal(end.line + 1, 11, `55 ${label} 结束帧应高亮 return low 行 L11`)
+  assert.match(
+    code[end.line],
+    /return; .*所有子区间处理完毕/,
+    `55 ${label} 结束帧应高亮整次排序的返回行`,
+  )
+  assert.match(code[10], /return low;/)
   assert.deepEqual(
     end.state.arr,
     [...vals].sort((a, b) => a - b),

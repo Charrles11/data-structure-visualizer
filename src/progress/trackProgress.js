@@ -14,7 +14,8 @@ export function loadTrackProgress(slug) {
   try {
     const raw = appStorage.getItem(key(slug))
     if (!raw || raw.length > 2048) return null
-    const { input, mode, cursor, updatedAt } = JSON.parse(raw)
+    const { version, input, mode, cursor, updatedAt } = JSON.parse(raw)
+    if (version !== undefined && version !== 1) return null
     if (
       !Number.isInteger(cursor) ||
       cursor < 0 ||
@@ -51,7 +52,12 @@ export function saveTrackProgress(player, setup) {
   try {
     appStorage.setItem(
       key(slug),
-      JSON.stringify({ ...data, cursor: player.cursor, updatedAt: new Date().toISOString() }),
+      JSON.stringify({
+        version: 1,
+        ...data,
+        cursor: player.cursor,
+        updatedAt: new Date().toISOString(),
+      }),
     )
   } catch {
     // 存储受限时仍允许单步演示。

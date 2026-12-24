@@ -541,6 +541,67 @@ try {
     },
   )
 
+  await check('60 门输入能力逐项匹配，默认轨迹可重建，双语言高亮落在对应语句', async () => {
+    const { allAlgorithms, matchesAlgorithm } = await vite.ssrLoadModule('/src/data/algorithms.js')
+    const { demoMeta, buildSteps, demos } = await vite.ssrLoadModule('/src/data/algo/index.js')
+    const { sequenceEditors } = await vite.ssrLoadModule('/src/data/algo/sequenceEditor.js')
+    const { bfsCppLines, bfsPseudocode } = await vite.ssrLoadModule('/src/algorithms/bfs-code.ts')
+    assert.equal(allAlgorithms.length, 60)
+    assert.deepEqual(new Set(allAlgorithms.map((x) => x.slug)), new Set(Object.keys(demos)))
+    for (const lesson of allAlgorithms) {
+      const { slug, inputMode } = lesson
+      const m = demoMeta(slug)
+      const mode =
+        slug === 'bfs' || ['dfs', 'network'].includes(m.canvas)
+          ? '图编辑'
+          : slug === 'linked-list-insert'
+            ? '链表间隙'
+            : m.canvas === 'binary'
+              ? '层序建树'
+              : ['store', 'sym', 'upper', 'band', 'sparse'].includes(m.canvas)
+                ? '矩阵编辑'
+                : m.form?.parse
+                  ? '字段输入'
+                  : m.listMode || m.operations
+                    ? '操作序列'
+                    : sequenceEditors[slug]?.tree
+                      ? '树编辑'
+                      : sequenceEditors[slug]
+                        ? '数组编辑'
+                        : null
+      assert.ok(mode, slug)
+      assert.equal(inputMode, mode, slug)
+      assert.ok(matchesAlgorithm(lesson, mode), slug)
+      if (sequenceEditors[slug] || m.operations || m.listMode)
+        assert.deepEqual(m.parseInput(m.input).values, m.def, slug)
+      const { frames, code } = buildSteps(slug, [])
+      assert.ok(frames.length > 1 && frames.length < 400, slug)
+      assert.deepEqual(buildSteps(slug, m.def).frames, frames, slug)
+      const listings = makeCodeListings(slug, code)
+      if (slug !== 'bfs') assert.ok(listings.cpp.lines.includes('using namespace std;'), slug)
+      for (const [i, f] of frames.entries()) {
+        const at = slug + ' #' + (i + 1)
+        assert.ok(f.state?.kind && f.desc?.trim() && f.vars?.length, at)
+        assert.ok(Number.isInteger(f.line) && code[f.line]?.trim(), at)
+        if (slug === 'bfs')
+          assert.ok(
+            bfsCppLines.some((l) => l.anchor === bfsPseudocode[f.line].anchor),
+            at,
+          )
+        for (const [lang, { lines, lineOffset }] of Object.entries(listings)) {
+          assert.equal(
+            lines[f.line + lineOffset],
+            lang === 'cpp' ? code[f.line].replace(/\bNULL\b/g, 'nullptr') : code[f.line],
+            at,
+          )
+        }
+      }
+    }
+    const one = buildSteps('quick-sort', [7])
+    assert.match(one.code[one.frames.at(-1).line], /n < 2/)
+    const lomuto = buildSteps('quick-sort-lomuto', [1, 1])
+    assert.match(lomuto.code[lomuto.frames.at(-1).line], /return;/)
+  })
   await check('17、26–27、44–46 自定义输入：结构、指针、提前结束及代码落点', async () => {
     const { demos, buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
     const vars = (f) => Object.fromEntries(f.vars.map(({ k, v }) => [k, v]))

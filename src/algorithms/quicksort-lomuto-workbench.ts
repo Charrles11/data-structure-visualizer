@@ -35,8 +35,8 @@ const code = [
   '    }',
   '    lomutoQuickSort(arr, low, k - 1);',
   '    lomutoQuickSort(arr, k + 1, high);',
+  '    return; // 当前区间排序完成',
   '}',
-  '// 所有区间处理完毕，数组有序。',
 ]
 
 export const lomutoAnchorLines = {
@@ -47,7 +47,7 @@ export const lomutoAnchorLines = {
   'quick.swap': 8,
   'quick.keepGreater': 14,
   'quick.placePivot': 17,
-  'quick.done': 25,
+  'quick.done': 24,
 } as const satisfies Record<QuickSortAnchor, number>
 
 function nextScanIndex({ action, snapshot: { low, high, j } }: QuickSortStep) {
