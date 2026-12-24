@@ -2,6 +2,7 @@
  * 算法演示数据总索引，数量由 demoCount 根据注册表计算
  * 每项：{ code, def, input, noInput, build(vals) => frames }
  */
+import { listModes, listProgram } from './listActions'
 import { listDemos } from './list'
 import { listDemos2 } from './list2'
 import { stackQueueDemos } from './stackqueue'
@@ -50,6 +51,7 @@ export function demoMeta(key) {
     canvas: d.canvas,
     form: d.form,
     operations: d.operations,
+    listMode: listModes[key],
   }
 }
 
@@ -64,6 +66,11 @@ export function buildSteps(key, values, detailed = false) {
   const vals = Array.isArray(values) && values.length ? values : d.def || []
   let frames
   try {
+    if (listModes[key] && typeof vals[0] === 'string') {
+      if (vals.length < 2) throw new RangeError('请先添加操作。')
+      const { frames, code } = listProgram(key, vals)
+      return { frames, code }
+    }
     frames = (detailed && d.buildDetailed ? d.buildDetailed(vals) : d.build(vals)) || []
   } catch (err) {
     console.warn(`[algo] ${key} 生成演示失败`, err)

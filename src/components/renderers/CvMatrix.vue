@@ -27,7 +27,7 @@ const graphMatrix = computed(() => props.state?.graphMatrix)
 useStepTransition(
   () => props.state,
   (next, prev, move, animate) => {
-    if (!graphMatrix.value || !scene.value) return
+    if ((!graphMatrix.value && !next?.live) || !scene.value) return
     for (const rect of scene.value.querySelectorAll('.cv__cell.is-on'))
       animate(rect, [{ opacity: 0.25 }, { opacity: 1 }])
   },
@@ -41,7 +41,16 @@ const colLabels = computed(() => props.state?.colLabels || [])
 const VB_W = 1000
 const VB_H = 540
 
+// 静态链表按最长整数预留槽宽，沿用工作台横向滚动。
+const slotWidth = computed(() =>
+  props.state?.live
+    ? Math.max(60, ...props.state.cells[0].map((c) => String(c.v).length * 12 + 14))
+    : 0,
+)
+const tableWidth = computed(() => slotWidth.value * cols.value + 108)
 const layout = computed(() => {
+  if (slotWidth.value) return { cw: slotWidth.value, ch: 54, x: 84, y: 108 }
+
   if (props.state?.sparse)
     return {
       cw: 78,
@@ -110,21 +119,26 @@ useTeachingMotion(props, ({ transfers }, animate) => {
     v-if="rows"
     ref="scene"
     class="cv"
-    :class="{ compact, sparse: state.sparse, network: graphMatrix && mobile }"
+    :style="slotWidth ? { minWidth: tableWidth * (mobile ? 0.64 : 0.74) + 'px' } : undefined"
+    :class="{ slots: slotWidth, compact, sparse: state.sparse, network: graphMatrix && mobile }"
     :viewBox="
-      graphMatrix && mobile
-        ? '200 0 600 435'
-        : state.sparse
-          ? mobile
-            ? '160 0 680 402'
-            : '160 0 680 530'
-          : compact
-            ? '120 0 760 478'
-            : `0 0 ${VB_W} ${VB_H}`
+      slotWidth
+        ? '0 0 ' + tableWidth + ' 260'
+        : graphMatrix && mobile
+          ? '200 0 600 435'
+          : state.sparse
+            ? mobile
+              ? '160 0 680 402'
+              : '160 0 680 530'
+            : compact
+              ? '120 0 760 478'
+              : `0 0 ${VB_W} ${VB_H}`
     "
     preserveAspectRatio="xMidYMid meet"
   >
-    <text v-if="state?.note" :x="VB_W / 2" y="42" class="cv__note">{{ state.note }}</text>
+    <text v-if="state?.note" :x="slotWidth ? tableWidth / 2 : VB_W / 2" y="42" class="cv__note">
+      {{ state.note }}
+    </text>
 
     <!-- 列标 -->
     <text
@@ -397,6 +411,13 @@ useTeachingMotion(props, ({ transfers }, animate) => {
   text-anchor: middle;
 }
 .cv.network [text-anchor='end'] {
+  text-anchor: end;
+}
+.cv.slots :is(.cv__axisLabel, .cv__val, .cv__note) {
+  font: 19px var(--font-mono);
+  transform: none;
+}
+.cv.slots [text-anchor='end'] {
   text-anchor: end;
 }
 </style>

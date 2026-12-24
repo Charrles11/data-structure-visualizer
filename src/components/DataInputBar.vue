@@ -4,6 +4,8 @@
  * 部分算法（图、矩阵压缩、串）不接受自定义数据，此时整块隐藏。
  */
 import { computed, nextTick, ref, watch } from 'vue'
+import ListSequence from './ListSequence.vue'
+defineEmits(['close'])
 import OperationSequence from './OperationSequence.vue'
 import { Shuffle, Trash2, Play } from 'lucide-vue-next'
 import { usePlayerStore } from '@/stores/player'
@@ -23,7 +25,8 @@ watch(
   () => player.algoKey,
   () => {
     error.value = ''
-    sequence.value = !!meta.value?.operations && typeof player.values[0] === 'string'
+    sequence.value =
+      !!(meta.value?.operations || meta.value?.listMode) && typeof player.values[0] === 'string'
     text.value = sequence.value
       ? meta.value.input
       : player.algoKey === 'quick-sort-lomuto' ||
@@ -53,6 +56,7 @@ function apply(source = text.value) {
 
 defineExpose({
   replaceValues(source) {
+    sequence.value = false
     text.value = source
     return apply()
   },
@@ -71,6 +75,7 @@ function randomize() {
 
 function openSequence() {
   player.pause()
+  error.value = ''
   sequence.value = true
 }
 function clear() {
@@ -85,8 +90,25 @@ function onKey(e) {
 </script>
 
 <template>
-  <div v-if="editable" class="di" :class="{ 'di--invalid': error }">
+  <div
+    v-if="editable"
+    class="di"
+    :class="{
+      'di--invalid': error,
+      'di--list': sequence && meta.listMode,
+      'di--actions': meta.listMode,
+    }"
+  >
+    <ListSequence
+      v-if="sequence && meta.listMode"
+      :key="player.algoKey"
+      :mode="meta.listMode"
+      :initial="text"
+      @back="sequence = false"
+      @close="$emit('close')"
+    />
     <OperationSequence
+      @close="$emit('close')"
       v-if="meta.operations"
       v-show="sequence"
       :key="player.algoKey"
@@ -119,7 +141,9 @@ function onKey(e) {
         <Trash2 :size="13" />
         清空
       </button>
-      <button v-if="meta.operations" class="di__btn" @click="openSequence">操作序列</button>
+      <button v-if="meta.operations || meta.listMode" class="di__btn" @click="openSequence">
+        操作序列
+      </button>
       <p v-if="error" ref="errorMessage" id="demo-data-error" class="di__error" role="alert">
         {{ error }}
       </p>
@@ -138,6 +162,20 @@ function onKey(e) {
   flex: none;
 }
 
+.di.di--list {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: block;
+  padding: 10px;
+  overflow: hidden;
+}
+.di--actions {
+  flex-wrap: wrap;
+}
+.di--actions .di__input {
+  flex-basis: 115px;
+}
 .di__input {
   flex: 1;
   min-width: 0;
@@ -207,6 +245,7 @@ function onKey(e) {
     flex-wrap: wrap;
     gap: 5px;
   }
+  .di--actions .di__input,
   .di:has(.ops) .di__input {
     flex-basis: 100%;
   }

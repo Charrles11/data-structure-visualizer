@@ -10,6 +10,22 @@ const actions = {
 export const maxOperations = 32
 export const inserts = (label) => label.endsWith('入栈') || label.endsWith('入队')
 
+// 一个操作可能分多帧，回看时定位到这个操作的第一条实际语句。
+export function* markOperations(ops, recorder) {
+  for (const [index, op] of ops.entries()) {
+    const first = recorder.frames.length
+    yield op
+    for (let i = first; i < recorder.frames.length; i++) {
+      recorder.frames[i].operation = {
+        index,
+        label: op.token,
+        first,
+        last: recorder.frames.length - 1,
+      }
+    }
+  }
+}
+
 function example(kind, values) {
   const [push, pop] = actions[kind]
   if (kind === 'deque') return [...values.map((v) => '队尾入队 ' + v), '队头入队 5', '队头入队 1']
@@ -58,7 +74,7 @@ export function sequenceInput(generate, maxItems, kind, linked = false) {
     if (error) throw new RangeError(error)
     const ops = tokens.map((token) => {
       const [name, v] = token.split(' ')
-      return { name, value: v === undefined ? undefined : Number(v) }
+      return { token, name, value: v === undefined ? undefined : Number(v) }
     })
     return generate(ops, custom)
   }

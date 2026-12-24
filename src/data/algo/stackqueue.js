@@ -4,7 +4,7 @@
  *   队列-顺序表 / 队列-链表-带头 / 队列-链表-不带头 /
  *   队列-顺序表-循环队列 / 队列-双端队列
  */
-import { sequenceInput } from './operations'
+import { sequenceInput, markOperations } from './operations'
 import { statementIndex, recorder, arrState } from './_util'
 
 /* ============================ 栈-顺序表 ============================ */
@@ -49,7 +49,7 @@ function buildSeqStack(vals) {
   ]
 
   r.add(3, '空栈的 top 为 -1。非空时 top 指向栈顶元素的下标。', snap('top = -1，容量 8'), vars())
-  for (const { name, value: v } of vals) {
+  for (const { name, value: v } of markOperations(vals, r)) {
     if (name === '入栈') {
       if (top === max - 1) {
         r.add(
@@ -188,7 +188,7 @@ function buildLinkStack(vals, headNode) {
     { k: '元素个数', v: String(nodes.length - start) },
     ...extra,
   ]
-  for (const { name, value: v } of vals) {
+  for (const { name, value: v } of markOperations(vals, r)) {
     if (name === '入栈') {
       const id = nextId++
       const next = nodes[start]?.id ?? null
@@ -327,7 +327,7 @@ function buildArrayQueue(vals, circular, custom) {
     )
   }
 
-  for (const { name, value } of vals) {
+  for (const { name, value } of markOperations(vals, r)) {
     if (name === '出队') {
       dequeue()
       continue
@@ -455,7 +455,7 @@ function buildLinkQueue(vals, headNode) {
   )
 
   let id = 0
-  for (const { name, value: v } of vals) {
+  for (const { name, value: v } of markOperations(vals, r)) {
     if (name === '入队') {
       id++
       const oldRear = rear
@@ -570,7 +570,7 @@ function buildDeque(vals, custom) {
     { k: 'rear', v: String(rear) },
     ...extra,
   ]
-  for (const { name, value: v } of vals) {
+  for (const { name, value: v } of markOperations(vals, r)) {
     const left = name.startsWith('队头')
     if (name.endsWith('出队')) {
       if (front === rear) {

@@ -21,7 +21,7 @@ const seqCode = [
   '}',
 ]
 
-function buildSeqInsert(vals, pos = 3, val = 25) {
+export function buildSeqInsert(vals, pos = 3, val = 25) {
   const arr = vals.slice()
   const n = arr.length
   const idx = Math.min(Math.max(pos, 1), n + 1) - 1
@@ -50,6 +50,13 @@ function buildSeqInsert(vals, pos = 3, val = 25) {
     ],
   )
 
+  if (n >= 12) {
+    r.add(3, '顺序表已满（12 项），返回 false，不移动也不写入。', snap({ length: n }), [
+      { k: 'length', v: String(n) },
+      { k: '返回值', v: 'false' },
+    ])
+    return r.frames
+  }
   // 第 i 位及之后的元素依次后移
   let cur = arr.slice()
   for (let j = n; j > idx; j--) {

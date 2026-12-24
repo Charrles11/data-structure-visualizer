@@ -196,7 +196,7 @@ const oldLinks = computed(() =>
 )
 
 function priorPath(from, to) {
-  if (circular.value && to.i > from.i) {
+  if (circular.value && to.i >= from.i) {
     const start = from.x + from.w * 0.25
     const end = to.x + to.w * 0.75
     const y = from.y + BOX_H
@@ -408,7 +408,9 @@ watch(
       :data-follow="n.on || n.fresh ? '' : null"
       v-bind="nodeInteraction(n)"
     >
-      <text v-if="editor" :x="n.x + n.w / 2" :y="n.y - 10" class="cv__identity">#{{ n.id }}</text>
+      <text v-if="editor || state.showIds" :x="n.x + n.w / 2" :y="n.y - 10" class="cv__identity">
+        #{{ n.id }}
+      </text>
       <text v-if="n.removed" :x="n.x + n.w / 2" :y="n.y + 72" class="cv__identity">已移出</text>
       <rect :x="n.x - 6" :y="n.y - 6" :width="n.w + 12" height="56" rx="7" class="selection-ring" />
       <rect

@@ -64,6 +64,13 @@ for (const [slug, desc, line] of scenarios) {
     }
     await toggle.click()
     await expect(ops.locator('.strip button')).toHaveCount(5)
+    const jump = ops.getByLabel('回看操作')
+    await expect(jump.locator('option')).toHaveCount(6)
+    await jump.selectOption({ index: 1 })
+    await expect(slider).toHaveValue('1')
+    await expect(code).toContainText('return false')
+    await seek('')
+    await toggle.click()
     await btn('清空').click()
     await expect(btn('创建')).toBeDisabled()
     await expect(page.locator('.wb__desc')).toContainText(desc)

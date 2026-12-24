@@ -1692,6 +1692,118 @@ try {
       }
     }
   })
+  await check(
+    'linear programs: stable shifts, sentinel cycles, slot recycling and operation spans',
+    async () => {
+      const { demos, buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
+      const { listProgram } = await vite.ssrLoadModule('/src/data/algo/listActions.js')
+      function verify(key, tokens, labels = tokens.slice(1)) {
+        const { frames, code } = buildSteps(key, tokens)
+        assert.ok(frames.length, key)
+        const starts = frames.filter((f, i) => f.operation?.first === i)
+        assert.deepEqual(
+          starts.map((f) => f.operation.label),
+          labels,
+          key,
+        )
+        for (const [i, f] of frames.entries()) {
+          assert.ok(f.desc && code[f.line]?.trim() && f.vars?.length, key + ' ' + i)
+          if (f.operation) {
+            const { first, last, index } = f.operation
+            assert.ok(first <= i && i <= last)
+            assert.equal(starts[index], frames[first])
+            assert.equal(frames[last].operation.index, index)
+          }
+        }
+        return frames
+      }
+      const arr = verify('array', ['初始 7,7', '插入 1 -2', '插入 4 9'])
+      const moves = arr.filter((f) => f.line === 5)
+      assert.deepEqual(
+        moves.map((f) => f.state.arr),
+        [
+          [7, null, 7],
+          [null, 7, 7],
+        ],
+      )
+      assert.deepEqual(arr.at(-1).state.elementIds, ['e2', 'e0', 'e1', 'e3'])
+      assert.deepEqual(arr.at(-1).state.arr, [-2, 7, 7, 9])
+      const full = verify('array', ['初始 1,2,3,4,5,6,7,8,9,10,11,12', '插入 13 0']).at(-1)
+      assert.equal(full.line, 3)
+      assert.equal(full.state.arr.length, 12)
+      for (const key of [
+        'link-no-head',
+        'link-head-node',
+        'link-double-head',
+        'link-double-no-head',
+        'link-circular',
+        'link-circular-double',
+      ]) {
+        const double = key.includes('double'),
+          ring = key.includes('circular')
+        const head = !key.includes('no-head')
+        const tokens = ring
+          ? ['初始 1', '删除 1', double ? '插入 1 7' : '尾插 1 7']
+          : double
+            ? ['初始 1', '插入 2 7', '插入 ' + (head ? 1 : 2) + ' 9']
+            : ['初始 ', '尾插 1 7', '头插 1 9']
+        const frames = verify(key, tokens)
+        for (const [i, f] of frames.entries()) {
+          const nodes = f.state.nodes
+          for (const n of nodes)
+            for (const id of [n.next, n.prior])
+              if (id != null) assert.ok(nodes.some((x) => x.id === id))
+          if (f.operation?.last !== i) continue
+          assert.equal(nodes[0]?.head === true, head)
+          for (const [j, n] of nodes.entries()) {
+            assert.equal(n.next, nodes[j + 1]?.id ?? (ring ? 0 : null))
+            if (double) assert.equal(n.prior, nodes[j - 1]?.id ?? (ring ? nodes.at(-1).id : null))
+          }
+          assert.deepEqual(
+            nodes.filter((n) => !n.head).map((n) => n.val),
+            listProgram(key, tokens.slice(0, f.operation.index + 2)).items,
+          )
+        }
+        if (ring) assert.equal(frames.find((f) => f.desc.includes('自环')).state.nodes.length, 1)
+      }
+      const stat = verify('link-static', [
+        '初始 1,2,3,4,5,6,7,8,9',
+        '插入 1 6',
+        '删除 2',
+        '插入 1 5',
+      ])
+      assert.match(stat[2].desc, /false/)
+      for (const f of stat) {
+        const { live, free } = f.state
+        const slots = [...live, ...free]
+        assert.equal(new Set(slots).size, slots.length)
+        assert.ok(slots.every((i) => i >= 1 && i <= 9))
+        assert.equal(
+          slots.length +
+            (f.desc.includes('暂时') ||
+            f.desc.includes('指向原备用') ||
+            f.desc.includes('取出槽') ||
+            f.desc.includes('写入槽')
+              ? 1
+              : 0),
+          9,
+        )
+      }
+      assert.deepEqual(stat.at(-1).state.live, [2, 1, 3, 4, 5, 6, 7, 8, 9])
+      assert.throws(() => listProgram('link-double-no-head', ['初始 2', '插入 1 3']))
+      assert.throws(() => listProgram('link-static', ['初始 ', '删除 1']))
+      assert.throws(() => listProgram('array', ['初始 ', '插入 1 2147483648']))
+      const repeated = Array(16).fill(['插入 1 7', '删除 1']).flat()
+      verify('link-circular-double', ['初始 ', ...repeated])
+      assert.throws(() => listProgram('link-static', ['初始 ', ...repeated, '插入 1 7']))
+      for (const [key, d] of Object.entries(demos))
+        if (d.operations) {
+          const [add, take] = d.operations.labels.filter((x) => !x.startsWith('队尾'))
+          const tokens = [take, add + ' 3', take]
+          verify(key, tokens, tokens)
+        }
+    },
+  )
   await check('threading only consumes missing child links in inorder', async () => {
     const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
     const { frames, code } = buildSteps('tree-threaded', [])

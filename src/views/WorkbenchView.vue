@@ -1601,6 +1601,7 @@ onBeforeUnmount(() => {
                   v-show="dataOpen && !courseSession"
                 />
                 <DataInputBar
+                  @close="closeDraft"
                   :key="sessionKey"
                   ref="dataBar"
                   v-else-if="supported && player.algoKey !== 'tree-binary-link'"
@@ -1797,6 +1798,10 @@ onBeforeUnmount(() => {
 /* 画布 + 提示 + 数据条这一层：手机上可以整块收起，标题栏留在外面 */
 .wb__pane > .lesson-summary {
   margin: 0 10px 8px;
+}
+.wb__pane:has(> .di--list:not([style*='display: none'])) > :not(#demo-inputs) {
+  visibility: hidden;
+  pointer-events: none;
 }
 .wb__pane.wb__pane--network {
   overflow: clip;

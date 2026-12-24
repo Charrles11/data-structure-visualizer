@@ -6,7 +6,8 @@ const props = defineProps({
   config: { type: Object, required: true },
   sample: { type: Array, required: true },
 })
-defineEmits(['back'])
+import OperationJump from './OperationJump.vue'
+defineEmits(['back', 'close'])
 const player = usePlayerStore()
 const draft = ref(typeof player.values[0] === 'string' ? [...player.values] : [])
 const value = ref('')
@@ -71,7 +72,9 @@ function run() {
       </button>
     </div>
     <div ref="strip" class="strip" aria-label="待执行操作">
-      <span v-if="!draft.length">按顺序添加操作，再点击创建</span>
+      <OperationJump @close="$emit('close')" /><span v-if="!draft.length"
+        >按顺序添加操作，再点击创建</span
+      >
       <button
         v-for="(step, i) in draft"
         :key="i"
