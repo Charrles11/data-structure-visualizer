@@ -1,4 +1,5 @@
 <script setup>
+import MatrixInput from '@/components/MatrixInput.vue'
 import CanvasDraft from '@/components/CanvasDraft.vue'
 import LessonFields from '@/components/LessonFields.vue'
 import LessonIntro from '@/components/LessonIntro.vue'
@@ -468,6 +469,22 @@ watch(
       )
     } else {
       const inputs = lessonForm.value?.inputs
+      if (matrixInput.value && player.values.length) {
+        const [i, j, mode, ...data] = player.values
+        const label = {
+          row: '行优先',
+          column: '列优先',
+          upper: '上三角',
+          lower: '下三角',
+          sym: '对称矩阵',
+          band: '三对角',
+        }
+        recordLesson(
+          algo.value,
+          `a[${i}][${j}] · ${label[mode]} · ${canvasMeta.value.canvas === 'store' ? '基址 ' + data[0] + ' · ' + data[1] + ' 字节' : 'B = [' + data.join(',') + ']'}`,
+        )
+        return
+      }
       if (canvasMeta.value?.canvas === 'dfs') {
         const [nodes, edges, start, order, scope] = player.values
         recordLesson(
@@ -496,6 +513,9 @@ function closeDraft() {
   nextTick(resetPaneScroll)
 }
 const canvasMeta = computed(() => demoMeta(player.algoKey))
+const matrixInput = computed(() =>
+  ['store', 'sym', 'upper', 'band'].includes(canvasMeta.value?.canvas),
+)
 const lessonForm = computed(() => demoMeta(player.algoKey)?.form)
 const fixedExample = computed(() => {
   const meta = demoMeta(player.algoKey)
@@ -1499,6 +1519,14 @@ onBeforeUnmount(() => {
                   id="demo-inputs"
                   v-show="dataOpen && !courseSession"
                   @applied="applyLinkedSetup"
+                />
+                <MatrixInput
+                  v-else-if="matrixInput"
+                  :key="sessionKey"
+                  :kind="canvasMeta.canvas"
+                  id="demo-inputs"
+                  v-show="dataOpen && !courseSession"
+                  @close="closeDraft"
                 />
                 <CanvasDraft
                   v-else-if="canvasMeta?.canvas"

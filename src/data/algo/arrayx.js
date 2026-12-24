@@ -2,6 +2,7 @@
  * 数组 · 5 个：存储结构 / 对称矩阵 / 三角矩阵 / 三对角矩阵 / 稀疏矩阵
  * 全部用矩阵渲染器 + 底部一维压缩条展示「二维 → 一维」的映射
  */
+import { compressedDemo } from './matrixMapping'
 import { recorder } from './_util'
 
 const mkCells = (rows, cols, fn) =>
@@ -9,7 +10,7 @@ const mkCells = (rows, cols, fn) =>
 
 /* ==================== 数组-存储结构 ==================== */
 const storeCode = [
-  '// 二维数组按行优先映射到一维',
+  '// 二维数组按行或列优先映射到一维，下标从 0 开始',
   '#define n 4        // 列数',
   '#define m 3        // 行数',
   '',
@@ -22,12 +23,27 @@ const storeCode = [
   '}',
 ]
 
-function buildStore() {
+function buildStore(input = []) {
   const r = recorder()
   const rows = 3
   const cols = 4
-  const L = 4
-  const base = 1000
+  const [row, col, order, base = 1000, L = 4] = input
+  if (
+    input.length &&
+    (input.length !== 5 ||
+      !Number.isInteger(row) ||
+      row < 0 ||
+      row >= rows ||
+      !Number.isInteger(col) ||
+      col < 0 ||
+      col >= cols ||
+      !['row', 'column'].includes(order) ||
+      !Number.isInteger(base) ||
+      base < 0 ||
+      base > 999999 ||
+      ![1, 2, 4, 8].includes(L))
+  )
+    throw new RangeError('行列、基址或元素宽度无效')
   const value = (i, j) => i * cols + j
   const labels = (length) => Array.from({ length }, (_, i) => String(i))
 
@@ -54,16 +70,17 @@ function buildStore() {
     }
   }
 
-  r.add(
-    1,
-    `数组有 ${rows} 行 ${cols} 列，每个元素占 ${L} 字节，起始地址为 ${base}。行优先存储时，每行连续存放 n 个元素。`,
-    snapshot('行优先，先排第 0 行，再排第 1 行'),
-    [
-      { k: 'base', v: String(base) },
-      { k: 'L', v: String(L) },
-      { k: 'n', v: String(cols) },
-    ],
-  )
+  if (!input.length)
+    r.add(
+      1,
+      `数组有 ${rows} 行 ${cols} 列，每个元素占 ${L} 字节，起始地址为 ${base}。行优先存储时，每行连续存放 n 个元素。`,
+      snapshot('行优先，先排第 0 行，再排第 1 行'),
+      [
+        { k: 'base', v: String(base) },
+        { k: 'L', v: String(L) },
+        { k: 'n', v: String(cols) },
+      ],
+    )
 
   function locate(i, j, column = false) {
     const k = column ? j * rows + i : i * cols + j
@@ -81,6 +98,21 @@ function buildStore() {
         { k: '地址', v: String(address) },
       ],
     )
+  }
+  if (input.length) {
+    const column = order === 'column'
+    r.add(
+      column ? 2 : 1,
+      `下标从 0 开始，基址 ${base}，每个元素 ${L} 字节。${column ? '列优先，每列 3 项' : '行优先，每行 4 项'}。`,
+      snapshot(column ? '先排第 0 列' : '先排第 0 行', -1, 1, column),
+      [
+        { k: 'base', v: String(base) },
+        { k: 'L', v: String(L) },
+      ],
+    )
+    locate(row, col, column)
+    locate(row, col, !column)
+    return r.frames
   }
   locate(0, 0)
   locate(1, 2)
@@ -128,131 +160,8 @@ const symCode = [
   '// i >= j 时：k = i(i-1)/2 + j',
 ]
 
-function buildSym() {
-  const r = recorder()
-  const n = 4
-
-  const value = (i, j) => Math.max(i, j) * 10 + Math.min(i, j)
-  const cells = (hi, hj) =>
-    mkCells(n, n, (i, j) => ({
-      v: value(i + 1, j + 1),
-      state: hi !== null && i + 1 === hi && j + 1 === hj ? 'on' : i >= j ? 'hi' : 'dim',
-    }))
-
-  // 一维条按「行优先、只取下三角」的真实值铺开：k = i(i-1)/2 + j（i,j 从 1 起）
-  const linear = (k, last = k) => {
-    const out = []
-    for (let i = 1; i <= n; i += 1) {
-      for (let j = 1; j <= i; j += 1) {
-        const pos = (i * (i - 1)) / 2 + j
-        out.push({ i: pos, v: value(i, j), on: pos >= k && pos <= last })
-      }
-    }
-    return out
-  }
-
-  r.add(
-    1,
-    `对称矩阵满足 a[i][j] == a[j][i]，存两遍是浪费。只留下三角（含对角线）就够，需要 ${n}×${n + 1}/2 = ${(n * (n + 1)) / 2} 个单元。`,
-    {
-      kind: 'matrix',
-      rows: n,
-      cols: n,
-      cells: cells(null, null),
-      rowLabels: ['1', '2', '3', '4'],
-      colLabels: ['1', '2', '3', '4'],
-      note: '浅色是下三角（要存的），灰色是上三角（靠对称取）',
-      linear: linear(-1),
-    },
-    [
-      { k: 'n', v: String(n) },
-      { k: '空间', v: `${(n * (n + 1)) / 2}` },
-    ],
-  )
-
-  ;[
-    [2, 1],
-    [3, 3],
-    [4, 2],
-  ].forEach(([i, j]) => {
-    const k = (i * (i - 1)) / 2 + j
-    r.add(
-      5,
-      `取 a[${i}][${j}]：i≥j 在下三角，k = ${i}*${i - 1}/2 + ${j} = ${k}。`,
-      {
-        kind: 'matrix',
-        rows: n,
-        cols: n,
-        cells: cells(i, j),
-        rowLabels: ['1', '2', '3', '4'],
-        colLabels: ['1', '2', '3', '4'],
-        note: `a[${i}][${j}] → B[${k}]`,
-        linear: linear(k),
-      },
-      [
-        { k: 'i,j', v: `${i},${j}` },
-        { k: 'k', v: String(k) },
-      ],
-    )
-  })
-
-  /* ---------- 逐行压入：看清 1、2、3… 这种三角数是怎么来的 ---------- */
-  let acc = 0
-  for (let i = 1; i <= n; i += 1) {
-    const from = acc + 1
-    acc += i
-    r.add(
-      5,
-      `铺第 ${i} 行：这一行有 ${i} 个元素，排进 B[${from} … ${acc}]。前面 ${i - 1} 行一共占了 ${from - 1} 个位置，也就是 1+2+…+${i - 1} = ${from - 1}，这正是公式里 i(i−1)/2 的由来——三角数的累加。`,
-      {
-        kind: 'matrix',
-        rows: n,
-        cols: n,
-        cells: mkCells(n, n, (ri, cj) => ({
-          v: value(ri + 1, cj + 1),
-          state: ri + 1 === i && cj + 1 <= i ? 'on' : ri >= cj ? 'hi' : 'dim',
-        })),
-        rowLabels: ['1', '2', '3', '4'],
-        colLabels: ['1', '2', '3', '4'],
-        note: `第 ${i} 行 → B[${from} … ${acc}]`,
-        linear: linear(from, acc),
-      },
-      [
-        { k: '当前行', v: String(i) },
-        { k: '行起点', v: String(from) },
-        { k: '累计', v: String(acc) },
-      ],
-    )
-  }
-
-  r.add(
-    7,
-    `取 a[1][4]：i<j 在上三角，不能直接算。交换下标用 a[4][1]，k = 4*3/2 + 1 = 7。这就是 else 分支存在的理由。`,
-    {
-      kind: 'matrix',
-      rows: n,
-      cols: n,
-      cells: mkCells(n, n, (i, j) => ({
-        v: value(i + 1, j + 1),
-        state: (i === 0 && j === 3) || (i === 3 && j === 0) ? 'on' : i >= j ? 'hi' : 'dim',
-      })),
-      rowLabels: ['1', '2', '3', '4'],
-      colLabels: ['1', '2', '3', '4'],
-      note: 'a[1][4] 与 a[4][1] 是同一个值',
-      linear: linear(7),
-    },
-    [
-      { k: 'a[1][4]', v: '= a[4][1]' },
-      { k: 'k', v: '7' },
-    ],
-  )
-
-  return r.frames
-}
-
-/* ==================== 压缩存储-三角矩阵 ==================== */
 const triCode = [
-  '// 上三角矩阵：只存上三角，下三角全为常数 c',
+  '// 选择上三角用 GetTri，下三角用 GetLower；另一侧共用常数 c',
   '// i、j 从 1 开始，B 从 0 开始，长度 n(n+1)/2 + 1（多一个放常数）',
   '',
   'int GetTri(int i, int j) {',
@@ -260,146 +169,15 @@ const triCode = [
   '        return B[(i - 1) * n - (i - 1) * i / 2 + j - 1];',
   '    return B[n * (n + 1) / 2];                  // 常数区',
   '}',
+  'int GetLower(int i, int j) {',
+  '    if (i >= j) return B[i * (i - 1) / 2 + j - 1];',
+  '    return B[n * (n + 1) / 2]; // 常数区',
+  '}',
 ]
 
-function buildTri() {
-  const r = recorder()
-  const n = 4
-
-  const rowStart = (i) => ((i - 1) * (2 * n - i + 2)) / 2
-  const index = (i, j) => (i <= j ? rowStart(i) + (j - i) : (n * (n + 1)) / 2)
-  const cells = (hi, hj) =>
-    mkCells(n, n, (i, j) => ({
-      v: i <= j ? (i + 1) * 10 + (j + 1) : 0,
-      state: hi !== null && i + 1 === hi && j + 1 === hj ? 'on' : i <= j ? 'hi' : 'dim',
-    }))
-
-  // 上三角按行铺：k = (i-1)*n - (i-1)*i/2 + j - 1，末尾再补一个常数位
-  const linear = (k, last = k) => {
-    const out = []
-    for (let i = 1; i <= n; i += 1) {
-      for (let j = i; j <= n; j += 1) {
-        const pos = index(i, j)
-        out.push({ i: pos, v: i * 10 + j, on: pos >= k && pos <= last })
-      }
-    }
-    const cPos = (n * (n + 1)) / 2
-    out.push({ i: cPos, v: 0, on: cPos === k })
-    return out
-  }
-
-  r.add(
-    1,
-    `上三角矩阵的上三角部分是有效数据，下三角全是同一个常数。所以只存上三角 ${(n * (n + 1)) / 2} 个加 1 个常数位。`,
-    {
-      kind: 'matrix',
-      rows: n,
-      cols: n,
-      cells: cells(null, null),
-      rowLabels: ['1', '2', '3', '4'],
-      colLabels: ['1', '2', '3', '4'],
-      note: '左下角的 0 全部相同，只留一个常数位',
-      linear: linear(-1),
-    },
-    [
-      { k: 'n', v: String(n) },
-      { k: '空间', v: `${(n * (n + 1)) / 2 + 1}` },
-    ],
-  )
-
-  ;[
-    [1, 3],
-    [2, 4],
-    [4, 1],
-  ].forEach(([i, j]) => {
-    const up = i <= j
-    const k = index(i, j)
-    r.add(
-      up ? 5 : 6,
-      up
-        ? `取 a[${i}][${j}]：在上三角，按行累加 k = ${k}。`
-        : `取 a[${i}][${j}]：在下三角，直接读常数位 B[${k}] = 0。`,
-      {
-        kind: 'matrix',
-        rows: n,
-        cols: n,
-        cells: cells(i, j),
-        rowLabels: ['1', '2', '3', '4'],
-        colLabels: ['1', '2', '3', '4'],
-        note: up ? `a[${i}][${j}] → B[${k}]` : `下三角 → B[${k}] = 0`,
-        linear: linear(k),
-      },
-      [
-        { k: '位置', v: up ? '上三角' : '下三角' },
-        { k: 'k', v: String(k) },
-      ],
-    )
-  })
-
-  /* ---------- 逐行压入：看清 k 是怎么一行一行累加出来的 ---------- */
-  for (let i = 1; i <= n; i += 1) {
-    const from = rowStart(i)
-    const cnt = n - i + 1
-    r.add(
-      5,
-      `铺第 ${i} 行：这一行有 ${cnt} 个元素（第 ${i} 列到第 ${n} 列），它们的下标从 ${from} 连续排到 ${from + cnt - 1}。前面 ${i - 1} 行一共占了 ${from} 个位置，所以这一行的起点就是 ${from}。`,
-      {
-        kind: 'matrix',
-        rows: n,
-        cols: n,
-        cells: mkCells(n, n, (ri, cj) => ({
-          v: ri <= cj ? (ri + 1) * 10 + (cj + 1) : 0,
-          state: ri + 1 === i && cj >= ri ? 'on' : ri <= cj ? 'hi' : 'dim',
-        })),
-        rowLabels: ['1', '2', '3', '4'],
-        colLabels: ['1', '2', '3', '4'],
-        note: `第 ${i} 行压入 B[${from} … ${from + cnt - 1}]`,
-        linear: linear(from, from + cnt - 1),
-      },
-      [
-        { k: '当前行', v: String(i) },
-        { k: '行起点', v: String(from) },
-        { k: '本行元素', v: String(cnt) },
-      ],
-    )
-  }
-
-  /* ---------- 反推：给 k 求 i、j ---------- */
-  const sample = 5
-  let ri = 1
-  let acc = 0
-  while (acc + (n - ri + 1) <= sample) {
-    acc += n - ri + 1
-    ri += 1
-  }
-  const rj = ri + (sample - acc)
-  r.add(
-    5,
-    `考试常考反推：已知存进 B[${sample}]，问对应矩阵的哪一行哪一列？做法是从第 1 行开始减，减掉 ${ri - 1} 行（共 ${acc} 个）还剩 ${sample - acc}，落在第 ${ri} 行，再往后数 ${sample - acc} 个就是第 ${rj} 列。`,
-    {
-      kind: 'matrix',
-      rows: n,
-      cols: n,
-      cells: cells(ri, rj),
-      rowLabels: ['1', '2', '3', '4'],
-      colLabels: ['1', '2', '3', '4'],
-      note: `B[${sample}] 反推 → a[${ri}][${rj}]`,
-      linear: linear(sample),
-      reverseMapping: true,
-    },
-    [
-      { k: 'k', v: String(sample) },
-      { k: '反推', v: `a[${ri}][${rj}]` },
-    ],
-  )
-
-  return r.frames
-}
-
-/* ==================== 压缩存储-三对角矩阵 ==================== */
 const triDiagCode = [
-  '// 三对角矩阵：只有主对角线和上下各一条对角线非零',
-  '// i、j 和 B 均从 1 开始，共 3n - 2 个非零元素',
+  '// 三对角矩阵：只存主对角线和上下各一条对角线',
+  '// i、j 和 B 均从 1 开始，共 3n - 2 个存储位',
   '',
   'int GetTriD(int i, int j) {',
   '    if (abs(i - j) > 1) return 0;          // 三条带之外全是 0',
@@ -407,97 +185,6 @@ const triDiagCode = [
   '}',
 ]
 
-function buildTriDiag() {
-  const r = recorder()
-  const n = 5
-
-  const cells = (hi, hj) =>
-    mkCells(n, n, (i, j) => ({
-      v: Math.abs(i - j) > 1 ? 0 : (i + 1) * 10 + (j + 1),
-      state:
-        hi !== null && i + 1 === hi && j + 1 === hj ? 'on' : Math.abs(i - j) <= 1 ? 'hi' : 'dim',
-    }))
-
-  // k = 2i + j - 2（i、j 从 1 起），共 3n-2 个
-  const linear = (k) => {
-    const out = []
-    for (let i = 1; i <= n; i += 1) {
-      for (let j = Math.max(1, i - 1); j <= Math.min(n, i + 1); j += 1) {
-        const pos = 2 * i + j - 2
-        out.push({ i: pos, v: i * 10 + j, on: pos === k })
-      }
-    }
-    return out
-  }
-
-  r.add(
-    1,
-    `三对角矩阵只有 a[i][i-1]、a[i][i]、a[i][i+1] 三条线非零，共 3×${n} − 2 = ${3 * n - 2} 个。其余全是 0，一个都不用存。`,
-    {
-      kind: 'matrix',
-      rows: n,
-      cols: n,
-      cells: cells(null, null),
-      rowLabels: ['1', '2', '3', '4', '5'],
-      colLabels: ['1', '2', '3', '4', '5'],
-      note: '只有中间三条带是数据',
-      linear: linear(-1),
-    },
-    [
-      { k: 'n', v: String(n) },
-      { k: '非零个数', v: String(3 * n - 2) },
-    ],
-  )
-
-  ;[
-    [2, 2],
-    [3, 4],
-    [4, 3],
-  ].forEach(([i, j]) => {
-    const k = 2 * i + j - 2
-    r.add(
-      5,
-      `取 a[${i}][${j}]：|${i}−${j}| ≤ 1 在带内，k = 2*${i} + ${j} − 2 = ${k}。`,
-      {
-        kind: 'matrix',
-        rows: n,
-        cols: n,
-        cells: cells(i, j),
-        rowLabels: ['1', '2', '3', '4', '5'],
-        colLabels: ['1', '2', '3', '4', '5'],
-        note: `a[${i}][${j}] → B[${k}]`,
-        linear: linear(k),
-      },
-      [
-        { k: 'i,j', v: `${i},${j}` },
-        { k: 'k', v: String(k) },
-      ],
-    )
-  })
-
-  r.add(
-    4,
-    '带外的元素（比如 a[1][4]）连算都不用算，直接返回 0。压缩存储的关键就是：先判在不在存储范围内，再套公式。',
-    {
-      kind: 'matrix',
-      rows: n,
-      cols: n,
-      cells: mkCells(n, n, (i, j) => ({
-        v: Math.abs(i - j) > 1 ? 0 : (i + 1) * 10 + (j + 1),
-        state: i === 0 && j === 3 ? 'on' : Math.abs(i - j) <= 1 ? 'hi' : 'dim',
-      })),
-      rowLabels: ['1', '2', '3', '4', '5'],
-      colLabels: ['1', '2', '3', '4', '5'],
-      note: 'a[1][4]：|1−4| = 3 > 1，直接返回 0',
-      linear: linear(-1),
-    },
-    [{ k: 'a[1][4]', v: '0' }],
-  )
-
-  return r.frames
-}
-
-/* ==================== 稀疏矩阵-三元组 ==================== */
 const sparseCode = [
   'constexpr int MAXSIZE = 20;',
   'struct Triple { int i, j, v; };',
@@ -599,32 +286,13 @@ function buildSparse(values) {
 export const arrayDemos = {
   'array-store': {
     code: storeCode,
+    canvas: 'store',
     def: [],
-    input: '',
-    noInput: true,
-    build: () => buildStore(),
+    build: buildStore,
   },
-  'matrix-symmetric': {
-    code: symCode,
-    def: [],
-    input: '',
-    noInput: true,
-    build: () => buildSym(),
-  },
-  'matrix-triangle': {
-    code: triCode,
-    def: [],
-    input: '',
-    noInput: true,
-    build: () => buildTri(),
-  },
-  'matrix-tridiagonal': {
-    code: triDiagCode,
-    def: [],
-    input: '',
-    noInput: true,
-    build: () => buildTriDiag(),
-  },
+  'matrix-symmetric': compressedDemo('sym', symCode),
+  'matrix-triangle': compressedDemo('upper', triCode),
+  'matrix-tridiagonal': compressedDemo('band', triDiagCode),
   'matrix-sparse': {
     code: sparseCode,
     canvas: 'sparse',

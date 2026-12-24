@@ -5,6 +5,9 @@ export const motionLessons = new Set([
   'binary-search',
   'string-kmp',
   'string-naive',
+  'array-store',
+  'hash-chain',
+  'hash-open',
   'matrix-sparse',
   'dfs',
   'prim',
@@ -149,6 +152,14 @@ export function teachingChange(slug, before, after) {
     return pointers
       ? { range: { low: before.low, high: before.high }, pointers }
       : { range: { low: before.low, high: before.high } }
+  }
+  if (after.kind === 'hash' && after.hi >= 0) {
+    const h = after.hi
+    const inserted =
+      after.mode === 'chain'
+        ? before.buckets[h].chain.length < after.buckets[h].chain.length
+        : before.slots[h].v === '' && after.slots[h].v !== ''
+    return { hash: { inserted } }
   }
   if (slug === 'dfs') {
     if (after.back) return { edge: { from: after.back, to: after.current } }

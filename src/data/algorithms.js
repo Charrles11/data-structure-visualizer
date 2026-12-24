@@ -171,7 +171,7 @@ export const categories = [
         slug: 'matrix-tridiagonal',
         name: '压缩存储-三对角矩阵',
         ready: true,
-        desc: '只有三条对角线非零，按对角线顺序压成一维数组。',
+        desc: '按行存储三条对角带，带外元素恒为零。',
       },
       {
         slug: 'matrix-sparse',

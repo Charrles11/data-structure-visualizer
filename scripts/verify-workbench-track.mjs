@@ -521,7 +521,7 @@ try {
   )
 
   await check(
-    '60 门课程摘要和完整简介齐全，31 门通用输入、6 门字段输入、5 门专用交互与 18 门固定示例',
+    '60 门课程摘要和完整简介齐全，31 门通用输入、8 门字段输入、9 门专用交互与 12 门固定示例',
     async () => {
       const { demoMeta } = await vite.ssrLoadModule('/src/data/algo/index.js')
       const { allAlgorithms } = await vite.ssrLoadModule('/src/data/algorithms.js')
@@ -537,7 +537,7 @@ try {
         else if (!meta.noInput && meta.parseInput) counts.custom++
         else counts.fixed++
       }
-      assert.deepEqual(counts, { custom: 31, special: 5, fixed: 18, fields: 6 })
+      assert.deepEqual(counts, { custom: 31, special: 9, fixed: 12, fields: 8 })
     },
   )
 
@@ -1654,6 +1654,155 @@ try {
     },
   )
 
+  await check('21–24 · 两种地址次序、压缩下标、镜像、公共常数和带外分支', async () => {
+    const { demos } = await vite.ssrLoadModule('/src/data/algo/index.js')
+    const { teachingChange } = await vite.ssrLoadModule('/src/algorithms/teaching-motion.js')
+    const store = demos['array-store']
+    for (const invalid of [
+      [3, 0, 'row', 0, 4],
+      [0, 4, 'column', 0, 4],
+      [1, 1, 'row', -1, 4],
+      [1, 1, 'row', 1000000, 1],
+      [1, 1, 'row', 1, 3],
+      [0, 0, 'other', 0, 4],
+    ])
+      assert.throws(() => store.build(invalid), RangeError)
+    for (let i = 0; i < 3; i++)
+      for (let j = 0; j < 4; j++)
+        for (const width of [1, 2, 4, 8])
+          for (const mode of ['column', 'row']) {
+            const base = i === 0 ? 0 : 999999
+            const f = store.build([i, j, mode, base, width])
+            for (const step of [1, 2]) {
+              const col = (mode === 'column') === (step === 1),
+                k = col ? j * 3 + i : i * 4 + j
+              const frame = f[step]
+              assert.equal(frame.line, col ? 9 : 5)
+              assert.equal(+frameVars(frame).地址, base + width * k)
+              assert.equal(frame.state.linear[k].v, 4 * i + j)
+              assert.ok(frame.state.linear[k].on)
+              assert.equal(
+                teachingChange('array-store', f[step - 1].state, frame.state).transfers[0].index,
+                k,
+              )
+            }
+          }
+    for (const [slug, type, n] of [
+      ['matrix-symmetric', 'sym', 4],
+      ['matrix-triangle', 'upper', 4],
+      ['matrix-triangle', 'lower', 4],
+      ['matrix-tridiagonal', 'band', 5],
+    ]) {
+      const d = demos[slug],
+        tri = slug === 'matrix-triangle'
+      const positions = []
+      for (let i = 1; i <= n; i++)
+        for (let j = 1; j <= n; j++)
+          if (type === 'upper' ? i <= j : type === 'band' ? Math.abs(i - j) <= 1 : i >= j)
+            positions.push([i, j])
+      const data = positions.map((_, k) => (k % 3 === 0 ? -99 : k))
+      if (tri) data.push(99)
+      for (const bad of [
+        [0, 1, type, ...data],
+        [1, n + 1, type, ...data],
+        [1, 1, type, ...data, 9],
+        [1, 1, type, 100, ...data.slice(1)],
+      ])
+        assert.throws(() => d.build(bad), RangeError)
+      for (let i = 1; i <= n; i++)
+        for (let j = 1; j <= n; j++) {
+          const [a, b] = type === 'sym' && i < j ? [j, i] : [i, j]
+          let slot = positions.findIndex(([u, v]) => u === a && v === b)
+          if (slot === -1 && tri) slot = 10
+          const f = d.build([i, j, type, ...data]),
+            step = f[1],
+            s = step.state
+          assert.equal(s.cells[i - 1][j - 1].state, 'on')
+          assert.equal(s.cells[i - 1][j - 1].v, data[slot] ?? 0)
+          assert.equal(+frameVars(step).返回值, data[slot] ?? 0)
+          assert.deepEqual(
+            s.linear.map((t) => t.v),
+            data,
+          )
+          const move = teachingChange(slug, f[0].state, s)
+          if (slot < 0) {
+            assert.match(d.code[step.line], /return 0/)
+            assert.equal(move, null)
+            assert.ok(!s.linear.some((t) => t.on))
+          } else {
+            const k = slot + Number(!tri)
+            assert.equal(+frameVars(step).k, k)
+            assert.equal(s.linear[slot].on, true)
+            assert.match(d.code[step.line], /return B\[/)
+            assert.ok(step.desc.includes(String(data[slot])))
+            assert.deepEqual(
+              move.transfers.map((t) => t.index),
+              type === 'sym' && i !== j ? [k, k] : [k],
+            )
+            if (type === 'lower') assert.equal(step.line, i >= j ? 9 : 10)
+          }
+        }
+    }
+  })
+  await check('49–50 · 负键、重复、同桶、回绕和满表仅探测一圈', async () => {
+    const { demos } = await vite.ssrLoadModule('/src/data/algo/index.js')
+    for (const slug of ['hash-chain', 'hash-open']) {
+      const d = demos[slug]
+      for (const invalid of ['', '1,,2', '100', '-100', '3.1', '1e2', Array(13).fill(2).join(',')])
+        assert.throws(() => d.build([invalid]), RangeError)
+      for (const values of [
+        [0],
+        [-99, 99, 0, 0],
+        [7, 15, -1, 7],
+        [0, 1, 2, 3, 4, 5, 6, 7, 8, 0, 9, 10],
+        Array.from({ length: 12 }, (_, i) => -99 + i * 7),
+      ]) {
+        const frames = d.build([values.join('，')])
+        const last = frames.at(-1)
+        const unique = [...new Set(values)]
+        const chain = slug === 'hash-chain'
+        const stored = chain ? unique : unique.slice(0, 8)
+        assert.equal(+frameVars(last).已存, stored.length)
+        assert.equal(+frameVars(last).α, Number((stored.length / (chain ? 7 : 8)).toFixed(3)))
+        if (chain) {
+          for (const b of last.state.buckets)
+            assert.deepEqual(b.chain, stored.filter((v) => (v - b.idx) % 7 === 0).reverse())
+        } else {
+          assert.deepEqual(
+            last.state.slots
+              .map((s) => s.v)
+              .filter((v) => v !== '')
+              .sort(),
+            [...stored].sort(),
+          )
+          if (values[0] === 7)
+            assert.deepEqual(
+              [7, 0, 1].map((i) => last.state.slots[i].v),
+              [7, 15, -1],
+            )
+        }
+        for (const [i, f] of frames.entries()) {
+          const v = frameVars(f)
+          if (f.line === 5)
+            assert.equal(
+              f.state.hi,
+              Number(v.key) - Math.floor(Number(v.key) / f.state.m) * f.state.m,
+            )
+          if (chain && f.line === 7)
+            assert.equal(f.state.buckets[f.state.hi].chain[f.state.active], Number(v['p->key']))
+          if (!chain && [12, 14].includes(f.line)) {
+            assert.deepEqual(f.state.slots, frames[i - 1].state.slots)
+            assert.equal(v.返回值, f.line === 12 ? '-1' : '-2')
+            if (f.line === 14) assert.equal(new Set(f.state.probe.map((p) => p.i)).size, 8)
+          }
+          if (!chain && f.line === 8) {
+            assert.equal(f.state.hi, (Number(v.h) + Number(v.i)) % 8)
+            assert.equal(f.state.probe.length + 1, Number(v.探测次数))
+          }
+        }
+      }
+    }
+  })
   await check('25 · 三元组增量写入、坐标转置与全零及满表边界', async () => {
     const { demos, demoMeta } = await vite.ssrLoadModule('/src/data/algo/index.js')
     const { teachingChange } = await vite.ssrLoadModule('/src/algorithms/teaching-motion.js')

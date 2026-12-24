@@ -20,8 +20,8 @@ async function apply() {
   root.value?.querySelector('[aria-invalid=true]')?.focus()
   root.value?.querySelector('[role=alert]')?.scrollIntoView({ block: 'nearest' })
 }
-function reset() {
-  draft.value = defaults()
+function reset(example) {
+  draft.value = example ? [example] : defaults()
   issue.value = null
   root.value?.querySelector('input')?.focus()
 }
@@ -35,7 +35,7 @@ function reset() {
     @focusin="player.pause()"
   >
     <label v-for="(field, i) in form.inputs" :key="field.label" :class="{ short: field.short }">
-      {{ field.label }}
+      {{ field.label }} {{ form.examples ? '（1–12 项，−99 至 99，重复跳过）' : '' }}
       <input
         v-model="draft[i]"
         :aria-label="field.label"
@@ -50,12 +50,27 @@ function reset() {
     </label>
     <div class="buttons">
       <button class="btn btn--primary" type="submit">创建</button>
-      <button class="btn" type="button" @click="reset">填入示例</button>
+      <button class="btn" type="button" @click="reset()">填入示例</button>
+      <button
+        class="btn"
+        type="button"
+        v-for="(example, label) in form.examples"
+        :key="label"
+        @click="reset(example)"
+      >
+        {{ label }}
+      </button>
     </div>
     <p v-if="issue" role="alert" id="lesson-field-error">{{ issue.error }}</p>
   </form>
 </template>
 <style scoped>
+.lesson-fields:has(.buttons button:nth-child(3)) label {
+  flex-basis: 100%;
+}
+.lesson-fields .buttons {
+  flex-wrap: wrap;
+}
 .lesson-fields {
   display: flex;
   flex: none;

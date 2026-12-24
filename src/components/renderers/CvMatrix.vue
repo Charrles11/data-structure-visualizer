@@ -46,7 +46,7 @@ const layout = computed(() => {
     cw,
     ch,
     x: Math.max(150, (VB_W - w) / 2),
-    y: Math.max(90, (VB_H - h) / 2 - 20),
+    y: compact.value ? Math.max(82, (430 - h) / 2) : Math.max(90, (VB_H - h) / 2 - 20),
   }
 })
 
@@ -72,19 +72,19 @@ const cells = computed(() => {
 })
 
 const linear = computed(() => props.state?.linear || [])
-const compact = computed(() => props.mobile && rows.value === cols.value && linear.value.length > 0)
+const compact = computed(() => props.mobile && !props.state.sparse && linear.value.length > 0)
 const flightLayer = ref(null)
 const tripleX = (k) => 236 + (k % 5) * 132
 const tripleY = (k) => (props.mobile ? 255 + Math.floor(k / 5) * 40 : 350 + Math.floor(k / 5) * 48)
 const slotX = (k) => 112 + k * 50
-const linearY = VB_H - 76
+const linearY = computed(() => (compact.value ? 401 : VB_H - 76))
 useTeachingMotion(props, ({ transfers }, animate) => {
   const { x, y, cw, ch } = layout.value
   transfers.forEach(({ r, c, slot, reverse }, i) => {
     const cell = 'translate(' + (x + (c + 0.5) * cw) + 'px,' + (y + (r + 0.5) * ch) + 'px)'
     const target = props.state.sparse
       ? 'translate(' + tripleX(slot) + 'px,' + tripleY(slot) + 'px)'
-      : 'translate(' + (60 + slotX(slot)) + 'px,' + (linearY + 15) + 'px)'
+      : 'translate(' + (60 + slotX(slot)) + 'px,' + (linearY.value + 15) + 'px)'
     animate(flightLayer.value?.children[i], {
       transform: reverse ? [target, cell] : [cell, target],
       opacity: [0, 1, 1, 1, 1, 0],
@@ -104,7 +104,7 @@ useTeachingMotion(props, ({ transfers }, animate) => {
           ? '160 0 680 402'
           : '160 0 680 530'
         : compact
-          ? '120 0 760 540'
+          ? '120 0 760 478'
           : `0 0 ${VB_W} ${VB_H}`
     "
     preserveAspectRatio="xMidYMid meet"
@@ -196,18 +196,27 @@ useTeachingMotion(props, ({ transfers }, animate) => {
           class="cv__cell"
           :class="{ 'is-on': it.on }"
         />
-        <text :x="slotX(k)" y="20" class="cv__val" :class="{ 'is-on': it.on }">{{ it.v }}</text>
+        <text
+          :x="slotX(k)"
+          y="20"
+          :textLength="compact && String(it.v).length > 2 ? 41 : undefined"
+          lengthAdjust="spacingAndGlyphs"
+          class="cv__val"
+          :class="{ 'is-on': it.on }"
+        >
+          {{ it.v }}
+        </text>
         <text :x="slotX(k)" y="46" class="cv__axisLabel">{{ it.i }}</text>
       </g>
     </g>
     <g ref="flightLayer" pointer-events="none" aria-hidden="true">
       <g
-        v-for="t in state.sparse && !motion ? [] : change?.transfers"
+        v-for="t in motion ? change?.transfers : []"
         :key="t.r + '-' + t.c"
         class="matrix-flight"
         opacity="0"
         :data-index="t.index"
-        :data-source="[t.r + 1, t.c + 1].join(',')"
+        :data-source="state.linearTitle ? [t.r, t.c].join(',') : [t.r + 1, t.c + 1].join(',')"
       >
         <rect
           :x="state.sparse ? -37 : -23"
@@ -330,7 +339,10 @@ useTeachingMotion(props, ({ transfers }, animate) => {
 }
 .cv.compact {
   min-width: 280px;
-  min-height: 200px;
+  min-height: 177px;
+}
+.cv.compact .cv__val {
+  transform: translateY(3px);
 }
 .cv.compact text {
   font-size: 28px;
@@ -338,7 +350,7 @@ useTeachingMotion(props, ({ transfers }, animate) => {
 .cv.compact .cv__linearTitle {
   text-anchor: middle;
 }
-.cv.compact .compressed .cv__axisLabel {
+.cv.compact g[transform] .cv__axisLabel {
   transform: translateY(12px);
 }
 .cv.sparse :is(.cv__axisLabel, .cv__note, .cv__val) {

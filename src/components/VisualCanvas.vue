@@ -59,7 +59,7 @@ const effects = computed(() =>
           interactive: props.interactive,
           prediction: props.prediction,
         }
-      : [CvGraph, CvMatrix, CvString].includes(comp.value)
+      : [CvGraph, CvMatrix, CvString, CvHash].includes(comp.value)
         ? { motion: props.motion, change: props.change }
         : {},
 )

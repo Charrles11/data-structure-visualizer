@@ -54,7 +54,14 @@ export function makeCodeListings(lesson, lines) {
   )
 
   return {
-    ...(cppOnly.has(lesson) ? {} : { c: { lines, lineOffset: 0 } }),
+    ...(cppOnly.has(lesson)
+      ? {}
+      : {
+          c:
+            lesson === 'hash-chain'
+              ? { lines: ['#include <stdlib.h>', ...lines], lineOffset: 1 }
+              : { lines, lineOffset: 0 },
+        }),
     cpp: { lines: [...preamble, ...cppLines], lineOffset: preamble.length },
   }
 }
