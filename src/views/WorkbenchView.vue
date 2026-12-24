@@ -1,4 +1,5 @@
 <script setup>
+import CanvasDraft from '@/components/CanvasDraft.vue'
 import LessonFields from '@/components/LessonFields.vue'
 import LessonIntro from '@/components/LessonIntro.vue'
 import ActionButton from '@/components/ActionButton.vue'
@@ -467,6 +468,14 @@ watch(
       )
     } else {
       const inputs = lessonForm.value?.inputs
+      if (canvasMeta.value?.canvas === 'dfs') {
+        const [nodes, edges, start, order, scope] = player.values
+        recordLesson(
+          algo.value,
+          `${nodes} · ${edges || '无边'} · 从 ${start} 出发 · ${order === 'asc' ? '升序' : '降序'} · ${scope === 'all' ? '全图' : '起点可达'}`,
+        )
+        return
+      }
       recordLesson(
         algo.value,
         inputs
@@ -480,12 +489,20 @@ watch(
 )
 
 const canvasSurface = ref(null)
+const dataTrigger = ref(null)
+function closeDraft() {
+  dataOpen.value = false
+  dataTrigger.value?.focus({ preventScroll: true })
+  nextTick(resetPaneScroll)
+}
+const canvasMeta = computed(() => demoMeta(player.algoKey))
 const lessonForm = computed(() => demoMeta(player.algoKey)?.form)
 const fixedExample = computed(() => {
   const meta = demoMeta(player.algoKey)
   return (
     meta &&
     !['linked-list-insert', 'tree-binary-link'].includes(player.algoKey) &&
+    !meta.canvas &&
     !meta.form &&
     (meta.noInput || !meta.parseInput)
   )
@@ -1251,6 +1268,7 @@ onBeforeUnmount(() => {
             type="button"
             aria-label="自定义数据"
             :aria-expanded="dataOpen"
+            ref="dataTrigger"
             aria-controls="demo-inputs"
             @click="toggleData"
           >
@@ -1481,6 +1499,14 @@ onBeforeUnmount(() => {
                   id="demo-inputs"
                   v-show="dataOpen && !courseSession"
                   @applied="applyLinkedSetup"
+                />
+                <CanvasDraft
+                  v-else-if="canvasMeta?.canvas"
+                  :key="sessionKey"
+                  :meta="canvasMeta"
+                  id="demo-inputs"
+                  v-show="dataOpen && !courseSession"
+                  @close="closeDraft"
                 />
                 <LessonFields
                   v-else-if="lessonForm"

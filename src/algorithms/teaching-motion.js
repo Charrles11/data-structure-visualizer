@@ -5,6 +5,8 @@ export const motionLessons = new Set([
   'binary-search',
   'string-kmp',
   'string-naive',
+  'matrix-sparse',
+  'dfs',
   'prim',
   'dijkstra',
   'bellman',
@@ -147,6 +149,11 @@ export function teachingChange(slug, before, after) {
     return pointers
       ? { range: { low: before.low, high: before.high }, pointers }
       : { range: { low: before.low, high: before.high } }
+  }
+  if (slug === 'dfs') {
+    if (after.back) return { edge: { from: after.back, to: after.current } }
+    if (after.current && after.scanning?.length)
+      return { edge: { from: after.current, to: after.scanning[0] } }
   }
   if (slug === 'prim' && after.visited.length === before.visited.length + 1) {
     const to = after.visited.at(-1)

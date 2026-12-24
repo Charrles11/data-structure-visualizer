@@ -177,7 +177,7 @@ export const categories = [
         slug: 'matrix-sparse',
         name: '稀疏矩阵-三元组',
         ready: true,
-        desc: '只存 (行, 列, 值)，转置时按列优先重排效果最好。',
+        desc: '点格改值，按行存三元组，转置时按列扫描并交换行列坐标。',
       },
     ],
   },

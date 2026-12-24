@@ -1,4 +1,6 @@
-import { bfsCatalogueDemo } from '@/algorithms/bfs-graph-frame'
+import { adjacencyList } from '@/algorithms/bfs'
+import { parseGraphDraft } from '@/algorithms/graph-draft'
+import { graphNodes, bfsCatalogueDemo } from '@/algorithms/bfs-graph-frame'
 /**
  * 图结构 · 前 5 个：邻接矩阵 / 邻接链表 / BFS / DFS / 拓扑排序
  */
@@ -231,7 +233,7 @@ function buildAdjLink() {
 
 /* ==================== DFS ==================== */
 const dfsCode = [
-  'void DFS(Graph G, int v) {  // 邻居按字母升序枚举',
+  'void DFS(Graph G, int v) {  // 邻居按所选顺序枚举',
   '    // 进入调用后，访问并标记当前顶点',
   '    visit(v); visited[v] = 1;',
   '    for (int w = FirstNeighbor(G, v); w >= 0; w = NextNeighbor(G, v, w)) {',
@@ -240,18 +242,39 @@ const dfsCode = [
   '    }',
   '    return; // 当前调用结束，弹栈',
   '}',
+  'void Traverse(Graph G, int start, bool all) {',
+  '    DFS(G, start); // visited 初始全为 0',
+  '    if (all) for (int u = 0; u < G.vexnum; ++u) if (!visited[u]) DFS(G, u);',
+  '}',
 ]
 
-function buildDfs() {
+const dfsDefaults = [
+  G6.nodes.map((n) => n.id).join(' '),
+  G6.edges.map(([a, b]) => a + '-' + b).join(', '),
+  'A',
+  'asc',
+  'reachable',
+]
+function buildDfs(values = dfsDefaults) {
+  const [nodes, edges, start, orderMode, scope] = values
+  if (
+    values.length !== 5 ||
+    !values.every((v) => typeof v === 'string') ||
+    !['asc', 'desc'].includes(orderMode) ||
+    !['reachable', 'all'].includes(scope)
+  )
+    throw new RangeError('图参数无效')
+  const parsed = parseGraphDraft({ nodes, edges, start, order: orderMode })
+  if (parsed.errors) throw new RangeError(Object.values(parsed.errors)[0])
+  const input = parsed.input
+  const adj = adjacencyList(input)
+  // 同一示例换起点或顺序时保留节点位置，分隔符不同也不改变教学帧。
+  const sample =
+    input.nodes.join(' ') === dfsDefaults[0] &&
+    input.edges.map((pair) => pair.join('-')).join(', ') === dfsDefaults[1]
+  const original = sample && input.start === 'A' && orderMode === 'asc' && scope === 'reachable'
+  const positions = sample ? G6.nodes : graphNodes(input)
   const r = recorder()
-  const adj = {}
-  G6.nodes.forEach((n) => (adj[n.id] = []))
-  G6.edges.forEach(([a, b]) => {
-    adj[a].push(b)
-    adj[b].push(a)
-  })
-  Object.keys(adj).forEach((k) => adj[k].sort())
-
   const visited = new Set()
   const stack = []
   const treeEdges = []
@@ -259,11 +282,10 @@ function buildDfs() {
 
   const st = (note, extra = {}) => ({
     kind: 'graph',
-    nodes: G6.nodes.map((n) => ({ ...n })),
-    edges: G6.edges.map(([u, v, w]) => ({
+    nodes: positions,
+    edges: input.edges.map(([u, v]) => ({
       u,
       v,
-      w,
       state: treeEdges.some(([a, b]) => (a === u && b === v) || (a === v && b === u)) ? 'tree' : '',
     })),
     directed: false,
@@ -275,9 +297,9 @@ function buildDfs() {
 
   const depth = () => ({ k: '深度', v: String(stack.length) })
   r.add(
-    0,
-    '从 A 出发。DFS 一条路走到黑：能深入就深入，走不动了才回溯。递归栈里存的就是「还没走完的岔路口」。',
-    st('准备从 A 出发'),
+    10,
+    `从 ${input.start} 出发，邻居按标签${orderMode === 'asc' ? '升序' : '降序'}访问。${scope === 'all' ? '回溯后按节点输入顺序补访其他分量。' : '只访问起点可达的节点。'}`,
+    st('准备从 ' + start + ' 出发'),
     [depth()],
   )
 
@@ -292,7 +314,7 @@ function buildDfs() {
       [{ k: '当前', v }, depth()],
     )
 
-    for (const w of adj[v]) {
+    for (const w of adj.get(v)) {
       if (!visited.has(w)) {
         treeEdges.push([v, w])
         r.add(
@@ -305,23 +327,43 @@ function buildDfs() {
         r.add(
           7,
           `${w} 那棵子树处理完了，回溯到 ${v}，继续试 ${v} 的下一个邻居。`,
-          st(`回溯到 ${v}`, { current: v }),
+          st(`回溯到 ${v}`, { current: v, back: w }),
           [depth(), { k: '回溯到', v }],
+        )
+      } else if (!original) {
+        r.add(
+          4,
+          `${v} 的邻居 ${w} 已访问，跳过，不重复入栈。`,
+          st('跳过 ' + w, { current: v, scanning: [w] }),
+          [depth(), { k: 'w', v: w }, { k: 'visited[w]', v: '1' }],
         )
       }
     }
     stack.pop()
   }
-  dfs('A')
+  dfs(input.start)
+  if (scope === 'all')
+    for (const root of input.nodes)
+      if (!visited.has(root)) {
+        r.add(
+          11,
+          `上一分量已经回溯完毕，栈已空。按输入顺序从未访问的 ${root} 开始新分量。`,
+          st('新分量 ' + root, { scanning: [root] }),
+          [depth(), { k: '新起点', v: root }],
+        )
+        dfs(root)
+      }
+  const missing = input.nodes.filter((id) => !visited.has(id))
 
   r.add(
     7,
-    `DFS 完成，访问顺序 ${order.join(' → ')}。递归栈已清空。BFS 按距离分层，DFS 按分支深入。`,
+    `DFS 完成，访问顺序 ${order.join(' → ')}。递归栈已清空。${missing.length ? '起点不可达：' + missing.join('、') + '。' : '已访问全部节点。'}`,
     st('DFS 完成'),
     [
       depth(),
       { k: '访问顺序', v: order.join(',') },
-      { k: '生成树边数', v: String(treeEdges.length) },
+      { k: scope === 'all' ? '森林边数' : '生成树边数', v: String(treeEdges.length) },
+      { k: '未访问', v: missing.join(',') || '无' },
     ],
   )
 
@@ -482,6 +524,6 @@ export const graphDemos = {
     build: () => buildAdjLink(),
   },
   bfs: bfsCatalogueDemo,
-  dfs: { code: dfsCode, def: [], input: '', noInput: true, build: () => buildDfs() },
+  dfs: { code: dfsCode, def: dfsDefaults, canvas: 'dfs', build: buildDfs },
   topological: { code: topoCode, def: [], input: '', noInput: true, build: () => buildTopo() },
 }

@@ -65,7 +65,10 @@ const pos = computed(() => {
         const pos = mstPositions[n.id]
         return m.set(n.id, { x: pos.x, y: pos.y * 0.91 })
       }
-      return m.set(n.id, { x: 12 + n.x * 535, y: 53 + n.y * 228 })
+      return m.set(n.id, {
+        x: props.state.stack ? 12 + n.x * 495 : 12 + n.x * 535,
+        y: 53 + n.y * 228,
+      })
     }
     m.set(n.id, {
       x: padX.value + (n.x ?? 0.5) * (VB_W.value - 2 * padX.value),
@@ -287,6 +290,8 @@ const bar = computed(() => {
         :x="n.cx"
         :y="n.cy + (phone || mst ? 9 : 6)"
         class="cv__val"
+        :textLength="n.id.length > 2 ? R * 1.8 : undefined"
+        lengthAdjust="spacingAndGlyphs"
         :class="{ 'is-long': compact && n.id.length > 4 }"
       >
         {{ n.id }}
@@ -337,7 +342,7 @@ const bar = computed(() => {
       <text x="10" y="22" class="cv__barTitle">{{ bar.title }}</text>
       <g v-for="(v, k) in bar.list" :key="k">
         <rect
-          :x="66 + k * 34"
+          :x="62 + k * 32"
           y="5"
           width="28"
           height="24"
@@ -345,7 +350,15 @@ const bar = computed(() => {
           class="cv__barItem"
           :class="[`tone-${bar.tone}`, { 'is-related': selected === v }]"
         />
-        <text :x="80 + k * 34" y="22" class="cv__barVal">{{ v }}</text>
+        <text
+          :x="76 + k * 32"
+          :textLength="String(v).length > 2 ? 26 : undefined"
+          lengthAdjust="spacingAndGlyphs"
+          y="22"
+          class="cv__barVal"
+        >
+          {{ v }}
+        </text>
       </g>
       <text v-if="!bar.list.length" x="72" y="22" class="cv__barEmpty">空</text>
     </g>

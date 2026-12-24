@@ -499,101 +499,100 @@ function buildTriDiag() {
 
 /* ==================== 稀疏矩阵-三元组 ==================== */
 const sparseCode = [
-  '// 稀疏矩阵：只存非零元素的 (行, 列, 值)',
-  'typedef struct {',
-  '    int i, j;',
-  '    ElemType v;',
-  '} Triple;',
-  '',
-  'typedef struct {',
-  '    Triple data[MAXSIZE];',
-  '    int mu, nu, tu;      // 行数、列数、非零个数',
-  '} TSMatrix;',
-  '',
-  '// 转置：按列优先扫描原三元组，放进新表',
-  'void Transpose(TSMatrix A, TSMatrix &B) {',
-  '    B.mu = A.nu; B.nu = A.mu; B.tu = A.tu;',
-  '    int q = 0;',
-  '    for (int col = 1; col <= A.nu; col++)',
-  '        for (int p = 0; p < A.tu; p++)',
-  '            if (A.data[p].j == col) B.data[q++] = A.data[p];',
+  'constexpr int MAXSIZE = 20;',
+  'struct Triple { int i, j, v; };',
+  'struct TSMatrix { Triple data[MAXSIZE]; int mu, nu, tu; };',
+  'void Demo(const int M[4][5], TSMatrix &A, TSMatrix &B) {',
+  '    A.mu = 4; A.nu = 5; A.tu = 0;',
+  '    for (int i = 1; i <= A.mu; ++i)',
+  '        for (int j = 1; j <= A.nu; ++j)',
+  '            if (M[i-1][j-1] != 0)',
+  '                A.data[A.tu++] = {i, j, M[i-1][j-1]};',
+  '    B.mu = A.nu; B.nu = A.mu; B.tu = 0;',
+  '    for (int col = 1; col <= A.nu; ++col)',
+  '        for (int p = 0; p < A.tu; ++p) {',
+  '            Triple t = A.data[p];',
+  '            if (t.j == col)',
+  '                B.data[B.tu++] = {t.j, t.i, t.v};',
+  '        }',
+  '    return;',
   '}',
 ]
-
-function buildSparse() {
-  const r = recorder()
-  const rows = 4
-  const cols = 5
-  const nz = [
-    [1, 2, 12],
-    [2, 4, 7],
-    [3, 1, -3],
-    [4, 5, 9],
-  ]
-
-  const cells = (hi) =>
-    mkCells(rows, cols, (i, j) => {
-      const hit = nz.find((t) => t[0] === i + 1 && t[1] === j + 1)
+function buildSparse(values) {
+  if (values.length !== 20 || !values.every((x) => Number.isInteger(x) && Math.abs(x) <= 999))
+    throw new RangeError('需要 4×5 个 −999 至 999 的整数。')
+  const r = recorder(),
+    a = [],
+    b = []
+  function record(line, desc, output, active, extra = []) {
+    const rows = output ? 5 : 4,
+      cols = output ? 4 : 5,
+      table = output ? b : a,
+      name = output ? 'B' : 'A'
+    const cells = mkCells(rows, cols, (i, j) => {
+      const v = output
+        ? (b.find((t) => t[0] === i + 1 && t[1] === j + 1)?.[2] ?? 0)
+        : values[i * 5 + j]
       return {
-        v: hit ? hit[2] : 0,
-        state: hi === nz.indexOf(hit) ? 'on' : hit ? 'hi' : 'dim',
+        v,
+        state: active && active[0] === i + 1 && active[1] === j + 1 ? 'on' : v ? 'hi' : 'dim',
       }
     })
-
-  r.add(
-    1,
-    `${rows}×${cols} 的矩阵一共 ${rows * cols} 个格子，非零的只有 ${nz.length} 个。存全表浪费 ${rows * cols - nz.length} 个 0。`,
-    {
-      kind: 'matrix',
-      rows,
-      cols,
-      cells: cells(-1),
-      rowLabels: ['1', '2', '3', '4'],
-      colLabels: ['1', '2', '3', '4', '5'],
-      note: '只有 4 个非零元素',
-    },
-    [
-      { k: 'mu × nu', v: `${rows} × ${cols}` },
-      { k: 'tu', v: String(nz.length) },
-    ],
-  )
-
-  nz.forEach(([i, j, v], k) => {
     r.add(
-      2,
-      `第 ${k + 1} 个非零元素是 (${i}, ${j}, ${v})，记成一条三元组。`,
+      line,
+      desc,
       {
         kind: 'matrix',
         rows,
         cols,
-        cells: cells(k),
-        rowLabels: ['1', '2', '3', '4'],
-        colLabels: ['1', '2', '3', '4', '5'],
-        note: `三元组：(${i}, ${j}, ${v})`,
-        linear: nz.map((t, t2) => ({ i: t2, v: `${t[0]},${t[1]},${t[2]}`, on: t2 === k })),
+        cells,
+        sparse: name,
+        linear: table.map((t, i) => ({ i, v: t.join(','), on: t === active })),
+        note: name + ' · ' + rows + '×' + cols,
       },
-      [{ k: '当前', v: `(${i}, ${j}, ${v})` }],
+      [
+        { k: name + '.tu', v: String(table.length) },
+        { k: '行×列', v: rows + '×' + cols },
+        ...extra,
+      ],
     )
+  }
+  record(4, '按行扫描原矩阵，坐标从 1 开始。只把非零值写入 A，表下标从 0 开始。', false)
+  values.forEach((v, k) => {
+    if (!v) return
+    const i = Math.floor(k / 5) + 1,
+      j = (k % 5) + 1,
+      t = [i, j, v]
+    a.push(t)
+    record(8, `第 ${i} 行第 ${j} 列非零，写入 A.data[${a.length - 1}] = (${t})。`, false, t, [
+      { k: 'i', v: String(i) },
+      { k: 'j', v: String(j) },
+      { k: '值', v: String(v) },
+    ])
   })
-
-  r.add(
-    12,
-    '转置时按列扫描原三元组：先挑出所有第 1 列的非零元，再第 2 列……这样放进新表天然就是按行有序的。',
-    {
-      kind: 'matrix',
-      rows: cols,
-      cols: rows,
-      cells: mkCells(cols, rows, (i, j) => {
-        const hit = nz.find((t) => t[0] === j + 1 && t[1] === i + 1)
-        return { v: hit ? hit[2] : 0, state: hit ? 'hi' : 'dim' }
-      }),
-      rowLabels: ['1', '2', '3', '4', '5'],
-      colLabels: ['1', '2', '3', '4'],
-      note: '转置后：行列互换，非零元跟着搬',
-    },
-    [{ k: '转置后', v: `${cols} × ${rows}` }],
+  record(9, `A 共 ${a.length} 个非零元。交换行列数，初始化 5×4 的 B，按 A 的列序扫描。`, true)
+  for (let col = 1; col <= 5; col++)
+    a.forEach(([i, j, v], p) => {
+      if (j !== col) return
+      const t = [j, i, v]
+      b.push(t)
+      record(
+        14,
+        `原第 ${col} 列：A.data[${p}] = (${i},${j},${v})，交换行列写入 B.data[${b.length - 1}] = (${t})。`,
+        true,
+        t,
+        [
+          { k: 'col', v: String(col) },
+          { k: 'p', v: String(p) },
+          { k: '值', v: String(v) },
+        ],
+      )
+    })
+  record(
+    16,
+    `转置完成，B 为 5×4，${b.length ? '按行、列递增存放 ' + b.length + ' 个三元组' : '全零矩阵的三元组表为空'}。`,
+    true,
   )
-
   return r.frames
 }
 
@@ -628,9 +627,8 @@ export const arrayDemos = {
   },
   'matrix-sparse': {
     code: sparseCode,
-    def: [],
-    input: '',
-    noInput: true,
-    build: () => buildSparse(),
+    canvas: 'sparse',
+    def: [0, 12, 0, 0, 0, 0, 0, 0, 7, 0, -3, 0, 0, 0, 0, 0, 0, 0, 0, 9],
+    build: buildSparse,
   },
 }

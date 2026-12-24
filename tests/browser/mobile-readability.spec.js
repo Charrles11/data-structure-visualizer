@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test'
 import { openData } from './open-data.js'
 
 const groups = {
+  array: 'matrix-sparse',
   list: 'link-no-head link-head-node link-double-no-head link-double-head link-circular link-circular-double',
   stack:
     'stack-link-head stack-link-no-head queue-link-head queue-link-no-head stack-bracket stack-expression queue-level-order',
