@@ -1,6 +1,7 @@
 /**
  * 查找 · 7 个：顺序查找（乱序/有序）/ 折半查找 / 红黑树 / B树 / 哈希（拉链、开放定址）
  */
+import { searchFields } from './lessonFields'
 import { withIntegerInput, recorder, arrState, mk } from './_util'
 
 /* ==================== 顺序查找-乱序表 ==================== */
@@ -28,19 +29,20 @@ const sortedCode = [
 function buildSequential(arr, key, ordered) {
   const r = recorder()
   const record = (line, desc, i, result) => {
-    const count = i + 1
+    const exhausted = i === arr.length
+    const count = exhausted ? arr.length : i + 1
     r.add(
       line,
       desc,
       arrState(arr, {
         note: `查找 ${key}，已比较 ${count} 次${result === undefined ? '' : '，返回 ' + result}`,
-        highlight: i < 0 ? [] : [i],
-        markers: i < 0 ? [] : [mk(i, 'i', 'gold')],
+        highlight: i < 0 || exhausted ? [] : [i],
+        markers: i < 0 || exhausted ? [] : [mk(i, 'i', 'gold')],
         excluded: Array.from({ length: Math.max(0, i) }, (_, k) => k),
       }),
       [
         { k: 'key', v: String(key) },
-        ...(i < 0
+        ...(i < 0 || exhausted
           ? []
           : [
               { k: 'i', v: String(i) },
@@ -69,7 +71,7 @@ function buildSequential(arr, key, ordered) {
     }
     record(ordered ? 4 : 3, `a[${i}] = ${value} ${ordered ? '<' : '≠'} ${key}，继续向右扫描。`, i)
   }
-  record(ordered ? 6 : 5, '扫描结束，未命中，返回 -1。', arr.length - 1, -1)
+  record(ordered ? 6 : 5, '扫描结束，未命中，返回 -1。', arr.length, -1)
   return r.frames
 }
 
@@ -90,9 +92,9 @@ const binCode = [
   '}',
 ]
 
-export function buildBinarySearch(key = 41) {
+const binaryDefault = [7, 11, 18, 25, 33, 41, 52, 66, 79, 88]
+export function buildBinarySearch(key = 41, arr = binaryDefault) {
   const r = recorder()
-  const arr = [7, 11, 18, 25, 33, 41, 52, 66, 79, 88]
   let low = 0
   let high = arr.length - 1
   let count = 0
@@ -113,6 +115,7 @@ export function buildBinarySearch(key = 41) {
       }),
       [
         { k: 'low', v: String(low) },
+        { k: 'key', v: String(key) },
         { k: 'high', v: String(high) },
         ...(mid === undefined ? [] : [{ k: 'mid', v: String(mid) }]),
         { k: '比较次数', v: String(count) },
@@ -853,24 +856,15 @@ function buildHashOpen() {
 export const searchDemos = {
   'search-unsorted': {
     code: unsortedCode,
-    def: [],
-    input: '',
-    noInput: true,
-    build: () => buildSequential([38, 12, 65, 27, 90, 5, 43], 27, false),
+    ...searchFields([38, 12, 65, 27, 90, 5, 43], 27, false, (a, k) => buildSequential(a, k, false)),
   },
   'search-sorted': {
     code: sortedCode,
-    def: [],
-    input: '',
-    noInput: true,
-    build: () => buildSequential([5, 12, 27, 38, 43, 65, 90], 30, true),
+    ...searchFields([5, 12, 27, 38, 43, 65, 90], 30, true, (a, k) => buildSequential(a, k, true)),
   },
   'binary-search': {
     code: binCode,
-    def: [],
-    input: '',
-    noInput: true,
-    build: () => buildBinarySearch(),
+    ...searchFields(binaryDefault, 41, true, (a, k) => buildBinarySearch(k, a)),
   },
   'red-black-tree': {
     code: rbCode,

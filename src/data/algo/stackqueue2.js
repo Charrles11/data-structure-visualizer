@@ -2,6 +2,7 @@
  * 栈和队列 · 后 3 个应用
  *   栈-括号匹配 / 栈-表达式计算 / 队列-层次遍历
  */
+import { bracketFields } from './lessonFields'
 import { recorder, arrState, mk, buildLevelOrder as makeTree } from './_util'
 
 /* ======================== 栈-括号匹配 ======================== */
@@ -22,11 +23,11 @@ const bracketCode = [
   '}',
 ]
 
-function buildBracket() {
+function buildBracket(text) {
   const r = recorder()
-  const text = '{[()]}()'
   const stack = []
   const push = (v) => stack.push(v)
+  const contents = () => ({ k: '栈', v: stack.join('') || '空' })
   const pop = () => stack.pop()
 
   const snap = (i, action) =>
@@ -38,7 +39,7 @@ function buildBracket() {
     })
 
   r.add(
-    1,
+    2,
     '要检查的串是 ' + text + '。规则只有一条：左括号压栈，右括号必须和栈顶配对。',
     snap(0, '初始化 · 空栈'),
     [
@@ -56,12 +57,27 @@ function buildBracket() {
         `代码下标 i = ${i}（第 ${i + 1} 个）是左括号 '${ch}'，压栈。`,
         snap(i, `压栈 · ${ch}`),
         [
+          contents(),
           { k: 'i（下标）', v: String(i) },
           { k: '字符序号', v: String(i + 1) },
           { k: '栈深', v: String(stack.length) },
         ],
       )
     } else {
+      if (!stack.length) {
+        r.add(
+          7,
+          `下标 i = ${i} 遇到右括号 '${ch}'，栈为空，无法配对，立即返回 false。`,
+          snap(i, '右括号多余 · 不匹配'),
+          [
+            { k: 'i（下标）', v: String(i) },
+            { k: '当前字符', v: ch },
+            { k: '栈', v: '空' },
+            { k: '结论', v: '不匹配' },
+          ],
+        )
+        return r.frames
+      }
       const top = pop()
       const ok =
         (top === '(' && ch === ')') || (top === '[' && ch === ']') || (top === '{' && ch === '}')
@@ -76,8 +92,12 @@ function buildBracket() {
           { k: '字符序号', v: String(i + 1) },
           { k: '弹出', v: top || '—' },
           { k: '配对', v: ok ? '成功' : '失败' },
+          contents(),
+          { k: '栈深', v: String(stack.length) },
+          ...(!ok ? [{ k: '结论', v: '不匹配' }] : []),
         ],
       )
+      if (!ok) return r.frames
     }
   }
 
@@ -338,10 +358,7 @@ function buildLevelOrder() {
 export const stackQueueDemos2 = {
   'stack-bracket': {
     code: bracketCode,
-    def: [],
-    input: '',
-    noInput: true,
-    build: () => buildBracket(),
+    ...bracketFields(buildBracket),
   },
   'stack-expression': {
     code: exprCode,

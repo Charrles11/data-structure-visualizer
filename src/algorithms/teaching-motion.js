@@ -4,6 +4,7 @@ import { describeFrameChange, pointerChanges } from './frame-change.js'
 export const motionLessons = new Set([
   'binary-search',
   'string-kmp',
+  'string-naive',
   'prim',
   'dijkstra',
   'bellman',
@@ -175,6 +176,8 @@ export function teachingChange(slug, before, after) {
       })),
     }
   }
+  if (slug === 'string-naive' && after.fail)
+    return { shift: after.ti - after.pi - (before.ti - before.pi) }
   if (slug === 'string-kmp' && after.fail && before.ti === after.ti && before.pi > after.pi) {
     return { shift: before.pi - after.pi }
   }
