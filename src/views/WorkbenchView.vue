@@ -584,7 +584,10 @@ const selection = computed(() => {
   const item = target.value
   if (!item) return null
   if (!item.array) return item.id
-  return displayState.value?.elementIds?.indexOf(item.id) ?? item.index
+  const state = displayState.value
+  const index = state?.elementIds?.indexOf(item.id) ?? item.index
+  // -1 只代表被选中的元素正在暂存，尚未插入的元素不选中任何位置。
+  return index < 0 && state?.held?.id !== item.id ? null : index
 })
 function inspectObject(id, trigger) {
   const s = player.canvasState
@@ -602,13 +605,7 @@ function inspectObject(id, trigger) {
       id: identity,
       origin,
       trigger,
-      name:
-        identity == null
-          ? '下标 ' + id
-          : '元素 ' +
-            s.arr[id] +
-            ' · 原下标 ' +
-            player.frames[0].state.elementIds.indexOf(identity),
+      name: identity == null ? '下标 ' + id : '元素 ' + s.arr[id],
     }
   } else {
     const n = s.nodes?.find((n) => n.id === id)

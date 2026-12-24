@@ -97,7 +97,7 @@ function buildQuickSort(vals) {
     currentPivot = p
     const pivotId = elementIds[low]
     elementIds[low] = null
-    const pivot = { ghostText: `枢轴 p = ${p}` }
+    const pivot = { ghostText: `枢轴 p = ${p}`, held: { id: pivotId, value: p } }
     push(
       2,
       `取 A[${low}] = ${p} 作枢轴暂存到 p。此时 ${low} 这个位置是空的，等着被填。`,
@@ -577,7 +577,7 @@ function buildRadixSort(vals) {
       r.add(
         statementIndex(radixCode, 'bucket[k]'),
         `${arr[i]} 的${digitName}是 ${digit}，放进 ${digit} 号桶。`,
-        st(`${arr[i]} → ${digit} 号桶`, { highlight: [i] }),
+        st(`${arr[i]} → ${digit} 号桶`, { highlight: [i], bucketWrite: { id: ids[i], digit } }),
         [
           { k: '数字', v: String(arr[i]) },
           { k: '位值', v: String(digit) },

@@ -21,7 +21,9 @@ const seqCode = [
   '}',
 ]
 
-export function buildSeqInsert(vals, pos = 3, val = 25) {
+export function buildSeqInsert(vals, pos = 3, val = 25, previousIds, order = 1) {
+  // 每次插入沿用旧身份；新元素用插入次序标识，不能借用初始数组的下标。
+  const elementIds = previousIds ? previousIds.slice() : vals.map((_, i) => 'e' + i)
   const arr = vals.slice()
   const n = arr.length
   const idx = Math.min(Math.max(pos, 1), n + 1) - 1
@@ -29,6 +31,7 @@ export function buildSeqInsert(vals, pos = 3, val = 25) {
 
   const snap = (extra) =>
     arrState(arr, {
+      elementIds,
       note: `length = ${extra.length ?? n}　　MAXSIZE = 12`,
       markers: [],
       ...extra,
@@ -63,10 +66,14 @@ export function buildSeqInsert(vals, pos = 3, val = 25) {
     cur = cur.slice()
     cur[j] = cur[j - 1]
     cur[j - 1] = null
+    elementIds[j] = elementIds[j - 1]
+    elementIds[j - 1] = null
     r.add(
       5,
       `j = ${j}：把 data[${j - 1}] = ${arr[j - 1]} 后移到 data[${j}]。`,
       arrState(cur, {
+        elementIds,
+        length: n,
         note: `length = ${n}，正从后往前腾位置`,
         highlight: [j],
         empty: [j - 1],
@@ -81,10 +88,13 @@ export function buildSeqInsert(vals, pos = 3, val = 25) {
 
   cur = cur.slice()
   cur[idx] = val
+  elementIds[idx] = 'new' + order
   r.add(
     6,
     `位置空出来了，把 ${val} 放进 data[${idx}]。`,
     arrState(cur, {
+      elementIds,
+      length: n,
       note: `data[${idx}] = ${val}`,
       highlight: [idx],
     }),
@@ -99,6 +109,8 @@ export function buildSeqInsert(vals, pos = 3, val = 25) {
     7,
     `length 加一变成 ${arr.length}。插入完成——注意移动是从后往前做的，反过来会覆盖还没搬的数据。`,
     arrState(arr, {
+      elementIds,
+      length: arr.length,
       note: `length = ${arr.length}`,
       sorted: arr.map((_, k) => k),
     }),

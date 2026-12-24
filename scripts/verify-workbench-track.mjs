@@ -1787,11 +1787,20 @@ try {
           [null, 7, 7],
         ],
       )
-      assert.deepEqual(arr.at(-1).state.elementIds, ['e2', 'e0', 'e1', 'e3'])
+      assert.deepEqual(arr[0].state.elementIds, ['e0', 'e1'])
+      assert.deepEqual(arr.at(-1).state.elementIds, ['new1', 'e0', 'e1', 'new2'])
+      for (const [order, id] of ['new1', 'new2'].entries()) {
+        const first = objectEvents(arr, { array: true, id })[0]
+        assert.equal(arr[first].line, 6)
+        assert.equal(arr[first].operation.index, order)
+        assert.ok(arr.slice(0, first).every((f) => !f.state.elementIds.includes(id)))
+      }
       assert.deepEqual(arr.at(-1).state.arr, [-2, 7, 7, 9])
       const full = verify('array', ['初始 1,2,3,4,5,6,7,8,9,10,11,12', '插入 13 0']).at(-1)
       assert.equal(full.line, 3)
       assert.equal(full.state.arr.length, 12)
+      assert.equal(full.state.elementIds.length, 12)
+      assert.ok(full.state.elementIds.every((id) => id.startsWith('e')))
       for (const key of [
         'link-no-head',
         'link-head-node',

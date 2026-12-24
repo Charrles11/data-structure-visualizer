@@ -87,7 +87,15 @@ const repeated = computed(() => {
 })
 function origin(c) {
   if (!repeated.value.has(c.v) || c.id == null) return ''
+  if (String(c.id).startsWith('new')) return '新' + c.id.slice(3)
   return '原' + String(c.id).replace(/^e/, '')
+}
+function originLabel(c) {
+  const label = origin(c)
+  if (!label) return ''
+  return label.startsWith('新')
+    ? '，第 ' + label.slice(1) + ' 次插入'
+    : '，原下标 ' + label.slice(1)
 }
 const bars = computed(() => Boolean(props.state?.bars))
 
@@ -459,7 +467,15 @@ const frame = computed(() => {
       v-if="state?.ghostText && !heap"
       :transform="phoneBars ? 'translate(-50 -95) scale(2)' : undefined"
     >
-      <rect x="60" y="80" width="150" height="34" rx="4" class="cv__ghostBox" />
+      <rect
+        x="60"
+        y="80"
+        width="150"
+        height="34"
+        rx="4"
+        class="cv__ghostBox"
+        :class="{ 'held-selected': state.held && selection === -1 }"
+      />
       <text v-if="state.held && repeated.has(state.held.value)" x="251" y="103" class="cv__origin">
         原{{ state.held.id }}
       </text>
@@ -489,7 +505,7 @@ const frame = computed(() => {
               c.i +
               '，值 ' +
               c.v +
-              (origin(c) ? '，原下标 ' + origin(c).slice(1) : '')
+              originLabel(c)
         "
         :aria-pressed="selection === c.i"
         @click="pick(c.i)"
@@ -721,6 +737,12 @@ g:has(> [data-travelling]) > [data-sort-item]:not([data-travelling]) {
   fill: var(--cv-ghost-bg);
   stroke: var(--cv-ink-40);
   stroke-dasharray: 4 3;
+}
+
+.cv__ghostBox.held-selected {
+  stroke: var(--primary);
+  stroke-width: 3;
+  stroke-dasharray: none;
 }
 
 .cv__ghostText {

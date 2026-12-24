@@ -15,6 +15,9 @@ const field = ref(null)
 const strip = ref(null)
 const error = ref('')
 const problem = computed(() => (draft.value.length ? props.config.validate(draft.value) : ''))
+const canRun = computed(
+  () => draft.value.length > 0 && !problem.value && !error.value && !value.value,
+)
 function append(action) {
   const write = inserts(action)
   const next = [...draft.value, write ? action + ' ' + value.value.trim() : action]
@@ -39,7 +42,7 @@ function replace(next) {
   value.value = ''
 }
 function run() {
-  if (error.value || problem.value || !draft.value.length) return
+  if (!canRun.value) return
   if (!player.load(player.algoKey, [...draft.value])) {
     error.value = '生成演示失败，请检查操作序列。'
     return
@@ -86,13 +89,7 @@ function run() {
     </div>
     <div class="row">
       <span class="count" aria-live="polite">{{ draft.length }}/{{ maxOperations }}</span>
-      <button
-        class="btn btn--primary"
-        :disabled="!draft.length || !!problem || !!error"
-        @click="run"
-      >
-        创建
-      </button>
+      <button class="btn btn--primary" :disabled="!canRun" @click="run">创建</button>
       <button class="btn" @click="replace(config.sample(sample))">
         {{ config.kind === 'circular' ? '回绕示例' : '示例' }}
       </button>
@@ -100,6 +97,7 @@ function run() {
       <button class="btn" @click="$emit('back')">数字输入</button>
     </div>
     <p v-if="problem || error" role="alert">{{ problem || error }}</p>
+    <p v-else-if="draft.length && value" role="status">数值尚未添加，请添加操作或清空数值。</p>
   </div>
 </template>
 <style scoped>

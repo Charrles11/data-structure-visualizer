@@ -32,6 +32,20 @@ const min = predecessor && !props.mode.head ? 2 : 1
 const deleting = computed(() => action.value === '删除')
 const fixed = computed(() => action.value !== '插入' && !deleting.value)
 const end = computed(() => items.value.length + Number(!deleting.value))
+const invalidPosition = computed(
+  () =>
+    !fixed.value &&
+    end.value > 0 &&
+    (!Number.isInteger(pos.value) || pos.value < min || pos.value > end.value),
+)
+const pending = computed(() => {
+  if (invalidPosition.value) return '逻辑位置需为 ' + min + ' 至 ' + end.value + ' 的整数。'
+  if (!deleting.value && value.value) return '新值尚未添加，请添加操作或清空新值。'
+  return ''
+})
+const canApply = computed(
+  () => steps.value.length > 0 && !preview.value.error && !error.value && !pending.value,
+)
 watch(
   [action, items],
   () => {
@@ -40,10 +54,14 @@ watch(
   },
   { immediate: true },
 )
+watch(pos, () => {
+  error.value = ''
+})
 function append() {
   const token = [action.value, pos.value, ...(deleting.value ? [] : [value.value.trim()])].join(' ')
   try {
     listProgram(player.algoKey, [...tokens.value, token])
+    error.value = ''
     steps.value.push(token)
     value.value = ''
   } catch (e) {
@@ -58,6 +76,7 @@ async function undo() {
   value.value = original ?? ''
 }
 function apply() {
+  if (!canApply.value) return
   if (!player.load(player.algoKey, tokens.value)) {
     error.value = '无法生成演示，请检查操作。'
     return
@@ -139,9 +158,9 @@ function cancel() {
             type="number"
             :min="min"
             :max="end"
+            :disabled="!end"
             required
             aria-label="逻辑位置"
-            @input="error = ''"
         /></label>
         <input
           v-if="!deleting"
@@ -162,11 +181,10 @@ function cancel() {
       </div>
     </div>
     <p v-if="preview.error || error" role="alert">{{ preview.error || error }}</p>
+    <p v-else-if="pending && steps.length" role="status">{{ pending }}</p>
     <div class="row footer">
       <button class="btn" @click="cancel">取消</button>
-      <button class="btn btn--primary" :disabled="!!preview.error || !steps.length" @click="apply">
-        应用输入
-      </button>
+      <button class="btn btn--primary" :disabled="!canApply" @click="apply">应用输入</button>
     </div>
   </div>
 </template>

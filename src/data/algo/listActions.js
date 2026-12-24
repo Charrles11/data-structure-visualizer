@@ -80,27 +80,17 @@ export function listProgram(key, values) {
 }
 
 function sequential(r, seed) {
-  const data = seed.slice()
-  const ids = data.map((_, i) => 'e' + i)
+  let data = seed
+  let ids
+  let order = 0
   return {
     code: listDemos.array.code,
     step({ pos, value }) {
-      const frames = buildSeqInsert(data, pos, value)
-      const id = 'e' + data.length
-      for (const f of frames) {
-        if (f.line === 5) {
-          const j = Number(f.vars[0].v)
-          ids[j] = ids[j - 1]
-          ids[j - 1] = null
-        }
-        if (f.line === 6) {
-          ids[pos - 1] = id
-          data.splice(pos - 1, 0, value)
-        }
-        f.state.elementIds = ids.slice()
-        f.state.length = f.line === 6 ? data.length - 1 : data.length
-        r.frames.push(f)
-      }
+      const frames = buildSeqInsert(data, pos, value, ids, ++order)
+      const last = frames.at(-1).state
+      data = last.arr
+      ids = last.elementIds
+      r.frames.push(...frames)
     },
   }
 }

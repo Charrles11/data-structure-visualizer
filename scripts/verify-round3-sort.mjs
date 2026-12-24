@@ -17,6 +17,34 @@ const vite = await createServer({
 const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
 let passed = 0
 
+const { objectEvents } = await vite.ssrLoadModule('/src/workbench/inspection.js')
+for (const key of [
+  'insert-sort',
+  'binary-insert-sort',
+  'shell-sort',
+  'quick-sort',
+  'heap-sort',
+  'merge-sort',
+  'radix-sort',
+]) {
+  const { frames } = buildSteps(key, [2, 3, 2, 1])
+  const histories = frames[0].state.elementIds.map((id) =>
+    objectEvents(frames, { array: true, id }),
+  )
+  let count = 0
+  for (const [index, { state }] of frames.entries()) {
+    const id = state.held?.id ?? state.bucketWrite?.id ?? state.buffer?.[state.bufferSlot]?.origin
+    if (id == null) continue
+    count++
+    assert.ok(histories[id].includes(index), key + ' 暂存遗漏 ' + index)
+    if (state.held && !frames[index + 1]?.state.held) {
+      assert.ok(histories[id].includes(index + 1), key + ' 放回遗漏 ' + index)
+    }
+  }
+  assert.ok(count > 0, key + ' 未产生暂存步骤')
+}
+passed += 1
+
 // 独立按前缀中的逆序对计数。进入内层时，除后移比较外，若有前驱还要比较一次才停止。
 for (let size = 3; size <= 6; size++) {
   for (let seed = 0; seed < 3 ** size; seed++) {
