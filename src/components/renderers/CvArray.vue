@@ -33,7 +33,7 @@ const props = defineProps({
 
 const emit = defineEmits(['inspect', 'select'])
 function pick(index, trigger) {
-  if (heap.value && props.state.elementIds[index] == null) return
+  if (props.state?.empty?.includes(index)) return
   emit('inspect')
   emit('select', index, trigger)
 }
@@ -479,11 +479,11 @@ const frame = computed(() => {
         v-for="c in cells"
         :key="c.i"
         :data-array-index="c.i"
-        :aria-disabled="(heap && c.blank) || undefined"
+        :aria-disabled="c.blank || undefined"
         role="button"
         tabindex="0"
         :aria-label="
-          heap && c.blank
+          c.blank
             ? '数组下标 ' + c.i + '，空位'
             : (prediction ? '预测基准归位到下标 ' : '查看数组下标 ') +
               c.i +

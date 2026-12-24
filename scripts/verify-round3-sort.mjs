@@ -33,7 +33,10 @@ for (const f of moveFrames) {
 const binDesc = buildSteps('binary-insert-sort', [4, 3, 2, 1]).frames.at(-1)
 assert.match(binDesc.desc, /折半查找共比较/, '52 结论随实测比较次数生成')
 // B 复核第 4 条：逆序 4,3,2,1 第 11 帧要说清「N 个元素各右移 1 格」，不能说「整体后移 N 格」
-const binMove11 = buildSteps('binary-insert-sort', [4, 3, 2, 1]).frames[10]
+// 新增逐次右移帧，按写回语句定位同一轮。
+const binMove11 = buildSteps('binary-insert-sort', [4, 3, 2, 1]).frames.filter(
+  (f) => f.line === 12,
+)[2]
 assert.match(binMove11.desc, /3 个元素各右移 1 格/, '52 应区分位移(1 格)与移动次数(3 次)')
 assert.match(binMove11.desc, /合计移动 3 次/, '52 应给出合计移动次数')
 assert(!/整体后移 3 格/.test(binMove11.desc), '52 不能再写「整体后移 3 格」')
@@ -42,7 +45,7 @@ console.log('ok - 52 折半 5 次 vs 直接 3 次结论按实测、无反向区�
 
 // ---- 53 希尔排序 ----
 const shell = buildSteps('shell-sort', [49, 38, 65, 97, 76, 13, 27, 49]).frames
-const frame12 = shell[11] // 原第 12 帧
+const frame12 = shell.filter((f) => f.line !== 8)[11] // 排除新增的组内后移帧，定位原第 12 帧
 assert.match(frame12.desc, /已处理的前 2\/4 个 27, 49 有序/, '53 第 12 帧只能声明已处理前缀有序')
 assert(!/27, 49, 76, 65.*有序/.test(frame12.desc), '53 第 12 帧不能宣称整组有序')
 // 组内插入帧：未到组内总数时限定「已处理前缀」；到总数时必须改口「整组有序」

@@ -1804,6 +1804,127 @@ try {
         }
     },
   )
+  await check(
+    'sequence editor · 15 lessons, identities, rotation invariants and paired labels',
+    async () => {
+      const { demos, buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
+      const { sequenceEditors, splitOptions } = await vite.ssrLoadModule(
+        '/src/data/algo/sequenceEditor.js',
+      )
+      assert.equal(Object.keys(sequenceEditors).length, 15)
+      function trace(key, input) {
+        const { frames, code } = buildSteps(key, input)
+        assert.ok(frames.length, key)
+        for (const f of frames)
+          assert.ok(f.desc && code[f.line]?.trim() && f.vars?.length, key + ' ' + f.line)
+        return frames
+      }
+      for (const [key, config] of Object.entries(sequenceEditors)) {
+        const parse = demos[key].parseInput
+        const max = Array.from({ length: config.max }, (_, i) => config.max - i)
+        assert.ok(parse([...max, 0].join(',')).error, key)
+        for (const values of [...Object.values(config.samples), max, max.slice(0, config.min)]) {
+          assert.deepEqual(parse(values.join(',')).values, values, key)
+          const frames = trace(key, values)
+          const final = frames.at(-1).state
+          const sorted = [...values].sort((a, b) => a - b)
+          if (!config.tree) {
+            const ids = frames[0].state.elementIds
+            assert.deepEqual(final.arr, sorted, key)
+            for (const { state: s } of frames) {
+              assert.equal(
+                new Set(s.elementIds.filter((id) => id != null)).size,
+                s.elementIds.filter((id) => id != null).length,
+                key,
+              )
+              s.elementIds.forEach((id, i) => {
+                if (id != null) assert.equal(s.arr[i], values[ids.indexOf(id)], key)
+              })
+              if (['insert-sort', 'binary-insert-sort', 'shell-sort'].includes(key)) {
+                assert.equal(s.empty.length, Number(!!s.held))
+                if (s.held) assert.equal(values[s.held.id], s.held.value)
+              }
+            }
+            if (
+              [
+                'insert-sort',
+                'binary-insert-sort',
+                'bubble-sort',
+                'merge-sort',
+                'radix-sort',
+              ].includes(key)
+            )
+              assert.deepEqual(
+                final.elementIds,
+                [...ids].sort((a, b) => values[ids.indexOf(a)] - values[ids.indexOf(b)]),
+                key,
+              )
+          } else if (key === 'b-tree') {
+            assert.deepEqual(
+              final.nodes.flatMap((n) => n.keys).sort((a, b) => a - b),
+              sorted,
+            )
+          } else if (key !== 'tree-huffman') {
+            const map = new Map(final.nodes.map((n) => [n.id, n]))
+            const order = []
+            const redBlack = key === 'red-black-tree'
+            if (redBlack) assert.equal(map.get(final.root).tone, 'black')
+            function visit(id) {
+              if (id == null) return 0
+              const n = map.get(id)
+              const l = visit(n.left)
+              order.push(Number(n.val))
+              const r = visit(n.right)
+              if (redBlack) {
+                assert.equal(l, r)
+                if (n.tone === 'red')
+                  for (const child of [n.left, n.right])
+                    assert.notEqual(map.get(child)?.tone, 'red')
+                return l + Number(n.tone === 'black')
+              }
+              if (key === 'tree-avl') assert.ok(Math.abs(l - r) <= 1)
+              return Math.max(l, r) + 1
+            }
+            visit(final.root)
+            assert.deepEqual(order, sorted)
+            for (const f of frames)
+              for (const n of f.state.nodes) assert.equal(String(n.val), String(map.get(n.id)?.val))
+          }
+        }
+      }
+      const hit = trace('tree-bst', ['查找 3', 4, 2, 3])
+      assert.match(hit.at(-1).desc, /命中 3/)
+      assert.deepEqual(hit.at(-1).state.path, [1, 2, 3])
+      assert.match(trace('tree-bst', ['查找 -2', 4, 2, 3]).at(-1).desc, /未找到/)
+      assert.throws(() => splitOptions('tree-bst', ['查找 2147483648', 2]))
+      assert.throws(() => splitOptions('tree-huffman', ['字符 aa', 1, 2]))
+      const h = trace('tree-huffman', ['字符 甲乙丙丁', 0, 0, 2, 2]).at(-1).state
+      const leaves = h.nodes.slice(0, 4)
+      assert.equal(leaves.map((n) => n.label).join(''), '甲乙丙丁')
+      assert.equal(
+        h.wpl,
+        leaves.reduce((sum, n) => sum + n.w * n.code.length, 0),
+      )
+      for (const [slug, line] of [
+        ['insert-sort', 7],
+        ['binary-insert-sort', 11],
+        ['shell-sort', 8],
+      ]) {
+        const frames = trace(slug, [3, 2, 1])
+        const shift = frames.find((f) => f.line === line)
+        assert.match(demos[slug].code[line], /A\[j \+ .*\] = A\[j\]/)
+        assert.equal(shift.state.empty[0], Number(shift.vars.find((v) => v.k === 'j').v))
+        assert.ok(shift.state.held)
+      }
+      const large = Number.MAX_SAFE_INTEGER
+      assert.deepEqual(trace('radix-sort', [large, 0, large - 1, 0]).at(-1).state.arr, [
+        0,
+        0,
+        large - 1,
+        large,
+      ])
+    },
+  )
   await check('threading only consumes missing child links in inorder', async () => {
     const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
     const { frames, code } = buildSteps('tree-threaded', [])

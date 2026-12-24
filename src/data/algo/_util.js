@@ -99,10 +99,10 @@ export function withIntegerInput(
       const error = validate(values)
       return error ? { error } : { values }
     },
-    build(values) {
+    build(values, options) {
       const error = validate(values)
       if (error) throw new RangeError(error)
-      return build(values)
+      return build(values, options)
     },
   }
 }

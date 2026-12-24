@@ -173,7 +173,18 @@ const bstCode = [
   '}',
 ]
 
-function buildBst(seq) {
+const bstSearchCode = [
+  ...bstCode,
+  'BiTree BST_Search(BiTree T, int key) {',
+  '    while (T != NULL) {',
+  '        if (key == T->data) return T;',
+  '        if (key < T->data) T = T->lchild;',
+  '        else T = T->rchild;',
+  '    }',
+  '    return NULL;',
+  '}',
+]
+function buildBst(seq, { target } = {}) {
   const r = recorder()
   const nodes = []
   let nextId = 1
@@ -196,7 +207,7 @@ function buildBst(seq) {
   seq.forEach((v) => {
     if (!nodes.length) {
       nodes.push({ id: nextId++, val: v, left: null, right: null })
-      r.add(3, `插入 ${v}：树是空的，直接当根节点。`, st(`插入 ${v} 作为根`, nodes[0].id), [
+      r.add(4, `插入 ${v}：树是空的，直接当根节点。`, st(`插入 ${v} 作为根`, nodes[0].id), [
         { k: '插入', v: String(v) },
         { k: '比较次数', v: '0' },
       ])
@@ -210,13 +221,31 @@ function buildBst(seq) {
       path.push(cur.id)
       cmp += 1
       if (v === cur.val) break
+      r.add(
+        v < cur.val ? 8 : 9,
+        '插入 ' +
+          v +
+          '：' +
+          v +
+          (v < cur.val ? ' < ' : ' > ') +
+          cur.val +
+          '，递归进入' +
+          (v < cur.val ? '左' : '右') +
+          '子树。',
+        st('比较 ' + v + ' 与 ' + cur.val, cur.id, path),
+        [
+          { k: 'k', v: String(v) },
+          { k: 'T->data', v: String(cur.val) },
+          { k: '比较次数', v: String(cmp) },
+        ],
+      )
       if (v < cur.val) {
         if (cur.left == null) {
           const id = nextId++
           nodes.push({ id, val: v, left: null, right: null })
           cur.left = id
           r.add(
-            8,
+            4,
             `插入 ${v}：${v} < ${cur.val} 往左走，左孩子是空的，插在这里。比了 ${cmp} 次。`,
             st(`${v} < ${cur.val} → 成为左孩子`, id, path),
             [
@@ -233,7 +262,7 @@ function buildBst(seq) {
           nodes.push({ id, val: v, left: null, right: null })
           cur.right = id
           r.add(
-            9,
+            4,
             `插入 ${v}：${v} > ${cur.val} 往右走，右孩子是空的，插在这里。比了 ${cmp} 次。`,
             st(`${v} > ${cur.val} → 成为右孩子`, id, path),
             [
@@ -258,7 +287,7 @@ function buildBst(seq) {
   }
   visit(nodes[0])
   r.add(
-    1,
+    5,
     `全部插入完成。中序遍历得到 ${inOrder.join('、')}，结果有序。`,
     st('中序遍历即有序序列', null),
     [
@@ -267,6 +296,41 @@ function buildBst(seq) {
     ],
   )
 
+  if (target !== undefined) {
+    let current = nodes[0]
+    const path = []
+    function searchFrame(anchor, desc) {
+      const note = '查找 ' + target + ' · ' + (current ? '当前 ' + current.val : '空指针')
+      r.add(statementIndex(bstSearchCode, anchor), desc, st(note, current?.id ?? null, path), [
+        { k: 'key', v: String(target) },
+        { k: 'T', v: current ? String(current.val) : 'NULL' },
+        { k: '访问数', v: String(path.length) },
+      ])
+    }
+    searchFrame('BiTree BST_Search', '从根节点开始查找 ' + target + '。')
+    while (current) {
+      path.push(current.id)
+      const value = current.val
+      if (value === target) {
+        searchFrame('if (key ==', '命中 ' + target + '，共访问 ' + path.length + ' 个节点。')
+        break
+      }
+      const left = target < value
+      current = byId.get(left ? current.left : current.right)
+      searchFrame(
+        left ? 'if (key <' : 'else T =',
+        target +
+          (left ? ' < ' : ' > ') +
+          value +
+          '，转向' +
+          (left ? '左' : '右') +
+          '孩子' +
+          (current ? ' ' + current.val : ' NULL') +
+          '。',
+      )
+    }
+    if (!current) searchFrame('return NULL', '到达空指针，未找到 ' + target + '。')
+  }
   return r.frames
 }
 
@@ -301,11 +365,11 @@ const huffCode = [
 ]
 const MAX_HUFFMAN_WEIGHTS = 8
 
-function buildHuffman(weights) {
+function buildHuffman(weights, { labels } = {}) {
   const r = recorder()
   const nodes = weights.map((w, i) => ({
     id: i + 1,
-    label: String.fromCharCode(97 + i),
+    label: labels?.[i] ?? String.fromCharCode(97 + i),
     w,
     parent: 0,
     left: 0,
@@ -698,6 +762,7 @@ export const treeDemos = {
   },
   'tree-bst': {
     code: bstCode,
+    extendedCode: bstSearchCode,
     def: [50, 30, 70, 20, 40, 60, 80],
     input: '50,30,70,20,40,60,80',
     ...withIntegerInput(buildBst, 8, { unique: true }),

@@ -542,7 +542,8 @@ function buildRadixSort(vals) {
   const r = recorder()
   const maxDigit = Math.max(...arr.map((v) => String(v).length))
 
-  const st = (note, extra = {}) => bars(arr, note, extra)
+  let ids = arr.map((_, i) => i)
+  const st = (note, extra = {}) => bars(arr, note, { elementIds: ids, ...extra })
 
   r.add(
     statementIndex(radixCode, 'int max = MaxBit'),
@@ -564,7 +565,7 @@ function buildRadixSort(vals) {
     const buckets = Array.from({ length: 10 }, () => [])
     for (let i = 0; i < n; i += 1) {
       const digit = Math.floor(arr[i] / place) % 10
-      buckets[digit].push(arr[i])
+      buckets[digit].push(ids[i])
       r.add(
         statementIndex(radixCode, 'bucket[k]'),
         `${arr[i]} 的${digitName}是 ${digit}，放进 ${digit} 号桶。`,
@@ -576,7 +577,8 @@ function buildRadixSort(vals) {
       )
     }
 
-    const flat = buckets.flat()
+    ids = buckets.flat()
+    const flat = ids.map((id) => vals[id])
     for (let i = 0; i < n; i += 1) arr[i] = flat[i]
     r.add(
       statementIndex(radixCode, 'A[idx++]'),

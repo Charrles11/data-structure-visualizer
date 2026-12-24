@@ -1,11 +1,12 @@
 <script setup>
 /**
  * 数据输入区 —— 对齐图码：输入框 + 创建 / 随机 / 清空
- * 部分算法（图、矩阵压缩、串）不接受自定义数据，此时整块隐藏。
+ * 树与排序可切换到逐项编辑，图、矩阵、字符串由各自的专用面板处理。
  */
 import { computed, nextTick, ref, watch } from 'vue'
 import ListSequence from './ListSequence.vue'
-defineEmits(['close'])
+import SequenceGrid from './SequenceGrid.vue'
+import { sequenceEditors, splitOptions } from '@/data/algo/sequenceEditor'
 import OperationSequence from './OperationSequence.vue'
 import { Shuffle, Trash2, Play } from 'lucide-vue-next'
 import { usePlayerStore } from '@/stores/player'
@@ -18,6 +19,20 @@ const error = ref('')
 const dataInput = ref(null)
 const errorMessage = ref(null)
 
+const emit = defineEmits(['close'])
+const gridOpen = ref(false)
+const config = computed(() => sequenceEditors[player.algoKey])
+function showGrid() {
+  player.pause()
+  error.value = ''
+  gridOpen.value = true
+}
+function finishGrid(source) {
+  if (source !== undefined) text.value = source
+  gridOpen.value = false
+  emit('close')
+}
+
 const meta = computed(() => demoMeta(player.algoKey))
 const editable = computed(() => !meta.value?.noInput && Boolean(meta.value?.parseInput))
 
@@ -25,6 +40,7 @@ watch(
   () => player.algoKey,
   () => {
     error.value = ''
+    gridOpen.value = false
     sequence.value =
       !!(meta.value?.operations || meta.value?.listMode) && typeof player.values[0] === 'string'
     text.value = sequence.value
@@ -33,7 +49,7 @@ watch(
           (editable.value &&
             player.values.length &&
             JSON.stringify(player.values) !== JSON.stringify(meta.value.def))
-        ? player.values.join(',')
+        ? splitOptions(player.algoKey, player.values).numbers.join(',')
         : meta.value?.input || (meta.value?.def || []).join(',')
   },
   { immediate: true },
@@ -56,6 +72,7 @@ function apply(source = text.value) {
 
 defineExpose({
   replaceValues(source) {
+    gridOpen.value = false
     sequence.value = false
     text.value = source
     return apply()
@@ -95,8 +112,8 @@ function onKey(e) {
     class="di"
     :class="{
       'di--invalid': error,
-      'di--list': sequence && meta.listMode,
-      'di--actions': meta.listMode,
+      'di--list': gridOpen || (sequence && meta.listMode),
+      'di--actions': config || meta.listMode,
     }"
   >
     <ListSequence
@@ -116,7 +133,15 @@ function onKey(e) {
       :sample="meta.def"
       @back="sequence = false"
     />
-    <template v-if="!sequence">
+    <SequenceGrid
+      v-if="gridOpen"
+      :config="config"
+      :parse="meta.parseInput"
+      :initial="text"
+      @cancel="finishGrid()"
+      @apply="finishGrid"
+    />
+    <template v-if="!sequence && !gridOpen">
       <input
         ref="dataInput"
         v-model="text"
@@ -140,6 +165,9 @@ function onKey(e) {
       <button class="di__btn" title="清空输入" @click="clear">
         <Trash2 :size="13" />
         清空
+      </button>
+      <button v-if="config" class="di__btn" @click="showGrid">
+        {{ config.tree ? '树编辑' : '数组编辑' }}
       </button>
       <button v-if="meta.operations || meta.listMode" class="di__btn" @click="openSequence">
         操作序列

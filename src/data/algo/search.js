@@ -197,6 +197,7 @@ const rbCode = [
   '        break;',
   '    }',
   '    T.root->color = BLACK;',
+  '    return; // 本次插入完成',
   '}',
 ]
 
@@ -452,7 +453,7 @@ function buildRb(vals) {
   })
 
   r.add(
-    0,
+    26,
     `最终这棵树有 ${seq} 个节点，黑高 ${blackH()}。任何一条从根到空叶子的路径，黑节点数都是 ${blackH()}，最长路径不超过最短的 2 倍——这就是红黑树「近似平衡」的全部含义。`,
     snap(`完成：${seq} 个节点，黑高 ${blackH()}`),
     v([{ k: '性质', v: '全部满足' }]),
