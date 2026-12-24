@@ -1,11 +1,11 @@
 <script setup>
-import { storageLimited } from './lib/appStorage.js'
-import { onMounted, ref } from 'vue'
+import { browserStorage, storageLimited } from './lib/appStorage.js'
+import { onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { clearNavigationFailure, failedNavigation } from './router'
 import NotFoundView from '@/views/NotFoundView.vue'
 import AppHeader from '@/components/AppHeader.vue'
-import { useUiStore } from '@/stores/ui'
+import { LESSON_RESET_KEY, useUiStore } from '@/stores/ui'
 
 const dismissed = ref(false)
 const route = useRoute()
@@ -21,7 +21,19 @@ function retryNavigation() {
   else window.location.assign(target.href)
 }
 
-onMounted(() => ui.init())
+function onStorage(event) {
+  if (event.key === LESSON_RESET_KEY && event.storageArea === browserStorage()) ui.syncLessonReset()
+}
+
+onMounted(() => {
+  ui.init()
+  window.addEventListener('storage', onStorage)
+  window.addEventListener('pageshow', ui.syncLessonReset)
+})
+onUnmounted(() => {
+  window.removeEventListener('storage', onStorage)
+  window.removeEventListener('pageshow', ui.syncLessonReset)
+})
 </script>
 
 <template>

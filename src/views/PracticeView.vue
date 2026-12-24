@@ -24,7 +24,7 @@ import {
   Sparkles,
   ArrowRight,
 } from 'lucide-vue-next'
-import { allAlgorithms, categories, findAlgorithm } from '@/data/algorithms'
+import { categories, findAlgorithm } from '@/data/algorithms'
 import { catIcon } from '@/lib/catIcons'
 import { useUiStore } from '@/stores/ui'
 import { isLessonStorageKey, useRecordsStore } from '@/stores/records'
@@ -254,11 +254,7 @@ function submitClear(event) {
   if (event.submitter?.value !== 'clear') return
   answerStore.clear()
   store.clear()
-  // 保留三门引导课的续学上下文，清除基础课在当前标签页的断点及共享树数据。
-  for (const lesson of allAlgorithms) {
-    if (lesson.learningMode !== 'guided') delete ui.lessonPositions[lesson.slug]
-  }
-  ui.binaryDraft = null
+  ui.clearBasicLessons()
   resetPage()
 }
 

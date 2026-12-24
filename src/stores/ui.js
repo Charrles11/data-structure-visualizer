@@ -1,9 +1,11 @@
 import { appStorage } from '../lib/appStorage.js'
+import { allAlgorithms } from '../data/algorithms.js'
 import { defineStore } from 'pinia'
 
 /* v2：之前默认浅色，手动切过 light 的浏览器里存着旧值，
  * 换 key 让所有人首次进入都落到深色，之后仍尊重手动切换。 */
 const KEY = 'tuzhan.theme.v2'
+export const LESSON_RESET_KEY = 'tuzhan.basicLessonReset.v1'
 const SIDEBAR_KEY = 'tuzhan.desktopSidebarOpen'
 const DETAILS_KEY = 'tuzhan.detailedSteps'
 const MOTION_KEY = 'tuzhan.reducedMotion'
@@ -16,6 +18,7 @@ export const useUiStore = defineStore('ui', {
     catalogReturn: null,
     editorExample: null,
     lessonPositions: {},
+    lessonReset: appStorage.getItem(LESSON_RESET_KEY),
     binaryDraft: null,
     searchOffscreen: false,
     returnToRetries: false,
@@ -34,6 +37,22 @@ export const useUiStore = defineStore('ui', {
       this.detailedSteps = appStorage.getItem(DETAILS_KEY) === 'true'
       this.reduceMotion = appStorage.getItem(MOTION_KEY) === 'true'
       this.apply()
+    },
+
+    clearBasicLessons() {
+      // 即使记录已是 []，每次确认也需要独立通知其他标签页。
+      appStorage.setItem(LESSON_RESET_KEY, Date.now() + '-' + Math.random())
+      this.syncLessonReset()
+    },
+
+    syncLessonReset() {
+      const reset = appStorage.getItem(LESSON_RESET_KEY)
+      if (reset === this.lessonReset) return
+      for (const lesson of allAlgorithms) {
+        if (lesson.learningMode !== 'guided') delete this.lessonPositions[lesson.slug]
+      }
+      this.binaryDraft = null
+      this.lessonReset = reset
     },
 
     toggleDesktopSidebar() {

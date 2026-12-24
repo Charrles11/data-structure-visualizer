@@ -183,3 +183,97 @@ test('长轨迹反查在三位数帧号和横竖屏下保留进度条与返回�
   await back.click()
   await expect(slider(page)).toHaveValue('201')
 })
+
+test('跨标签页清空同步重置目录断点和打开的基础课，三门引导课仍可续学', async ({
+  page,
+  context,
+}) => {
+  const guided = ['graph/bfs', 'list/linked-list-insert', track]
+  for (const path of guided) {
+    await open(page, path)
+    await button(page, '下一步').click()
+    await expect(path === 'graph/bfs' ? page.locator('#step-cursor') : slider(page)).toHaveValue(
+      '1',
+    )
+  }
+  const other = await context.newPage()
+  const clear = async () => {
+    await button(other, '清空全部').click()
+    await button(other, '确认清空').click()
+  }
+  await page.goto('/')
+  const card = page.locator('[data-lesson="bubble-sort"]')
+  const input = page.getByLabel('输入演示数据')
+  const create = async () => {
+    await data(page)
+    await input.fill('4,3,2,1')
+    await button(page, '创建').click()
+    await seek(page, 3)
+    await expect(slider(page)).toHaveValue('3')
+  }
+  await card.click()
+  const initial = await input.inputValue()
+  await create()
+  await page.locator('.wb__back').click()
+  await expect(card).toContainText('学习中')
+  await other.goto('/practice')
+  await button(other, '清空全部').click()
+  await button(other, '取消').click()
+  await card.click()
+  await expect(slider(page)).toHaveValue('3')
+  await expect(input).toHaveValue('4,3,2,1')
+  await page.locator('.wb__back').click()
+  await clear()
+  await expect(card).toContainText('未开始')
+  await card.click()
+  await expect(slider(page)).toHaveValue('0')
+  await expect(input).toHaveValue(initial)
+
+  // 第二次清空时旧记录已经是 []，仍须通知另一页，防止离开工作台时写回。
+  await create()
+  await clear()
+  await expect(slider(page)).toHaveValue('0')
+  await expect(input).toHaveCount(1)
+  await expect(input).toHaveValue(initial)
+  await page.locator('.wb__back').click()
+  await expect(card).toContainText('未开始')
+  await card.click()
+  await expect(slider(page)).toHaveValue('0')
+  await expect(input).toHaveValue(initial)
+  for (const path of guided) {
+    await open(page, path)
+    await expect(path === 'graph/bfs' ? page.locator('#step-cursor') : slider(page)).toHaveValue(
+      '1',
+    )
+  }
+})
+
+test('跨标签页清空时编辑器移除失效的返回帧号，保留正在编写的 JS', async ({
+  page,
+  context,
+  isMobile,
+}) => {
+  await open(page, 'sort/bubble-sort')
+  const input = page.getByLabel('输入演示数据')
+  const initial = await input.inputValue()
+  await data(page)
+  await input.fill('9,8,7,6,5,4,3,2,1')
+  await button(page, '创建').click()
+  await seek(page, 13)
+  await data(page)
+  if (isMobile) await button(page, '代码').click()
+  await button(page, '用当前数据试 JS').click()
+  const link = page.getByRole('link', { name: /返回课程/ })
+  await expect(link).toContainText('第 14 帧')
+  const draft = page.getByLabel('代码编辑器', { exact: true })
+  await draft.fill('const pending = 123')
+  const other = await context.newPage()
+  await other.goto('/practice')
+  await button(other, '清空全部').click()
+  await button(other, '确认清空').click()
+  await expect(link).toHaveText('← 返回课程')
+  await expect(draft).toHaveValue('const pending = 123')
+  await link.click()
+  await expect(slider(page)).toHaveValue('0')
+  await expect(input).toHaveValue(initial)
+})

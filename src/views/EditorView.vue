@@ -37,10 +37,12 @@ const source = window.history.state?.lessonSource
 const lesson =
   typeof source === 'string' && source.startsWith('/algorithms/') ? router.resolve(source) : null
 // 带定位参数的来源按链接进入，不能展示该课程上次普通学习的帧号。
-const position =
-  lesson &&
-  !['step', 'input', 'review', 'practice'].some((key) => Object.hasOwn(lesson.query, key)) &&
-  ui.lessonPositions[lesson.params.slug]
+const position = computed(
+  () =>
+    lesson &&
+    !['step', 'input', 'review', 'practice'].some((key) => Object.hasOwn(lesson.query, key)) &&
+    ui.lessonPositions[lesson.params.slug],
+)
 const loadedDraft = loadEditorSource(DRAFT_KEY, appStorage)
 const loadedSuccess = loadEditorSource(LAST_SUCCESS_KEY, appStorage)
 const code = ref(loadedDraft.record?.code ?? defaultSample.code)

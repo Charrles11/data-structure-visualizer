@@ -1053,6 +1053,8 @@ watch(
     () => route.query.review,
     () => route.query.input,
     () => route.query.step,
+    // 其他标签页清空后重建基础演示，避免离开时写回旧输入和断点。
+    () => (ordinaryEntry() && algo.value?.learningMode !== 'guided' ? ui.lessonReset : null),
   ],
   boot,
   { immediate: true },
