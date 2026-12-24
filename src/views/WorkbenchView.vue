@@ -424,6 +424,7 @@ const displayState = computed(() => displayFrame.value?.state)
 const kind = computed(() => displayState.value?.kind || 'array')
 
 const target = shallowRef(null)
+const lineOrigin = ref(null)
 const completedFrames = shallowRef(null)
 const summary = computed(() => {
   if (
@@ -463,6 +464,7 @@ const recordLesson = useLessonRecord(
     !isBfs.value &&
     player.algoKey === route.params.slug &&
     !target.value &&
+    lineOrigin.value === null &&
     !trackPractice.value &&
     ordinaryEntry()
       ? player.frames
@@ -615,9 +617,9 @@ function inspectObject(id, trigger) {
 }
 async function closeObjectHistory() {
   const item = target.value
-  target.value = null
   if (!item) return
   player.seek(item.origin)
+  target.value = null
   await nextTick()
   let trigger = item.trigger
   if (item.array) {
@@ -643,7 +645,6 @@ async function reviewKeyStep() {
   stepDetail.value?.focus({ preventScroll: true })
 }
 // 代码反查只在同一条演示轨迹内有效；预览、练习和节点历史各自管理位置。
-const lineOrigin = ref(null)
 const lineEnd = ref(false)
 const canInspect = computed(() => !practicing.value && !target.value && !previewing.value)
 const lineHits = computed(() => {
@@ -656,10 +657,14 @@ const lineHits = computed(() => {
 })
 const occurrences = computed(() => lineHits.value.get(displayFrame.value?.line) ?? [])
 const occurrence = computed(() => occurrences.value.indexOf(displayCursor.value))
-watch([() => player.frames, () => player.algoKey, practicing], () => {
-  lineOrigin.value = null
-  lineEnd.value = false
-})
+watch(
+  () => player.frames,
+  () => {
+    lineOrigin.value = null
+    lineEnd.value = false
+  },
+  { flush: 'sync' },
+)
 watch(
   () => player.cursor,
   () => {
@@ -669,8 +674,9 @@ watch(
 function locate(index) {
   if (!canInspect.value || index == null || index === player.cursor) return
   lineEnd.value = false
-  lineOrigin.value ??= player.cursor
+  const origin = lineOrigin.value ?? player.cursor
   player.seek(index)
+  lineOrigin.value = origin
 }
 function restoreLine() {
   if (lineOrigin.value === null) return
@@ -679,7 +685,7 @@ function restoreLine() {
   lineEnd.value = false
 }
 function visitLine(line) {
-  if (practicing.value || target.value || narrow.value) {
+  if (practicing.value || target.value) {
     const index = nextMatch(player.frames, player.cursor, (frame) => frame.line === line)
     if (index >= 0) player.seek(index)
     return
@@ -764,6 +770,7 @@ function openCoursePrediction() {
     pane: pane.value,
     zoomed: zoomed.value,
     target: target.value,
+    lineOrigin: lineOrigin.value,
     language: language.value,
     scrollTop: canvasPane.value?.scrollTop ?? 0,
   }
@@ -790,7 +797,10 @@ async function leaveCoursePrediction(continueFromAnswer = false) {
   player.loadFrames(origin.frames, origin.code, origin.question.slug, origin.values)
   player.detailed = origin.detailed
   player.seek(cursor)
-  if (!continueFromAnswer) target.value = origin.target
+  if (!continueFromAnswer) {
+    target.value = origin.target
+    lineOrigin.value = origin.lineOrigin
+  }
   courseSession.value = null
   answer.value = null
   choice.value = ''
@@ -821,12 +831,13 @@ function boot() {
 
 watch(
   // 继续演示时可能复用答案帧，只有预测会话发生变化。
-  [() => player.frames, () => player.cursor, courseSession],
+  [() => player.frames, () => player.cursor, courseSession, lineOrigin],
   ([frames, cursor]) => {
     if (
       player.algoKey !== route.params.slug ||
       trackPractice.value ||
       target.value ||
+      lineOrigin.value !== null ||
       !ordinaryEntry()
     )
       return
@@ -860,7 +871,13 @@ function rememberLesson() {
       if (state.tied) choices[state.visited.length - 1] = state.current
     }
   ui.lessonPositions[player.algoKey] = {
-    cursor: origin?.target?.origin ?? origin?.cursor ?? target.value?.origin ?? player.cursor,
+    cursor:
+      origin?.lineOrigin ??
+      lineOrigin.value ??
+      origin?.target?.origin ??
+      origin?.cursor ??
+      target.value?.origin ??
+      player.cursor,
     values: [...(origin?.values ?? player.values)],
     language: origin?.language ?? language.value,
     pane: origin?.pane ?? pane.value,
@@ -971,6 +988,7 @@ function onKey(e) {
     isBfs.value ||
     invalidQuizLink.value ||
     !supported.value ||
+    (dataOpen.value && !courseSession.value && (!narrow.value || pane.value === 'canvas')) ||
     document.querySelector('dialog[open]') ||
     e.altKey ||
     e.ctrlKey ||
@@ -1096,6 +1114,14 @@ const showReplay = computed(
 // Only a deliberate step back retraces a move. Seeking and previews stay static.
 const reverseRequest = shallowRef(null)
 player.$onAction(({ name }) => {
+  // 正式播放、单步或跳转接管当前位置。代码反查会在 seek 返回时恢复原点。
+  if (
+    !target.value &&
+    !trackPractice.value &&
+    ['play', 'stepForward', 'stepBack', 'seek'].includes(name)
+  ) {
+    lineOrigin.value = null
+  }
   // 系统偏好已切换时，下一次点击可能早于媒体查询的 change 通知。
   syncMotionPreference()
   if (name === 'setSpeed' || name === 'tick') return
@@ -1296,6 +1322,15 @@ onBeforeUnmount(() => {
             </button>
           </div>
 
+          <button
+            v-if="narrow && !practicing && lineOrigin !== null && !target"
+            type="button"
+            class="wb__return"
+            :aria-label="'返回第 ' + (lineOrigin + 1) + ' 帧'"
+            @click="restoreLine"
+          >
+            <Undo2 :size="15" />第 {{ lineOrigin + 1 }} 帧
+          </button>
           <select
             v-if="bubble"
             class="wb__mode"
@@ -2412,6 +2447,26 @@ onBeforeUnmount(() => {
   }
   .wb__canvas--detail {
     min-height: 150px;
+  }
+}
+
+@media (max-width: 900px) {
+  .wb__tools:has(.wb__return) {
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+  .wb__return {
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    gap: 2px;
+    min-height: 32px;
+    padding: 0 4px;
+    color: var(--primary-deep);
+    background: var(--primary-soft);
+    border-radius: 6px;
+    font-size: 12px;
+    white-space: nowrap;
   }
 }
 

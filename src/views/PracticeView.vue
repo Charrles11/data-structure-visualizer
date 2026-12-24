@@ -24,7 +24,7 @@ import {
   Sparkles,
   ArrowRight,
 } from 'lucide-vue-next'
-import { categories, findAlgorithm } from '@/data/algorithms'
+import { allAlgorithms, categories, findAlgorithm } from '@/data/algorithms'
 import { catIcon } from '@/lib/catIcons'
 import { useUiStore } from '@/stores/ui'
 import { isLessonStorageKey, useRecordsStore } from '@/stores/records'
@@ -254,6 +254,11 @@ function submitClear(event) {
   if (event.submitter?.value !== 'clear') return
   answerStore.clear()
   store.clear()
+  // 保留三门引导课的续学上下文，清除基础课在当前标签页的断点及共享树数据。
+  for (const lesson of allAlgorithms) {
+    if (lesson.learningMode !== 'guided') delete ui.lessonPositions[lesson.slug]
+  }
+  ui.binaryDraft = null
   resetPage()
 }
 
@@ -368,7 +373,7 @@ function recordLocation(record) {
         <p id="clear-records-description">
           将清空这台设备上的
           {{ allRecords.length }}
-          条演示和作答记录，并重置基础演示的学习状态。引导课续学位置会保留。清空后无法恢复。
+          条演示和作答记录，并重置基础演示的学习状态、输入和共享树草稿。引导课续学位置会保留。清空后无法恢复。
         </p>
         <div class="pv__confirm-actions">
           <button type="submit" value="cancel" autofocus>取消</button>

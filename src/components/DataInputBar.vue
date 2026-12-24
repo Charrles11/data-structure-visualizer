@@ -58,7 +58,17 @@ watch(
 function apply(source = text.value) {
   const parsed = meta.value?.parseInput?.(source)
   error.value = parsed?.error ?? ''
-  if (!error.value && (!parsed?.values || !player.load(player.algoKey, parsed.values))) {
+  // 数字框只编辑键或权值，树编辑附加的目标和字符仍属于当前输入。
+  const saved = splitOptions(player.algoKey, player.values)
+  const values = parsed?.values
+  if (values && !error.value) {
+    if (saved.labels && saved.labels.length !== values.length) {
+      error.value = '权值数量与已保存的字符数不同，请在树编辑中一起调整。'
+    } else if (saved.labels || saved.target != null) {
+      values.unshift(player.values[0])
+    }
+  }
+  if (!error.value && (!values || !player.load(player.algoKey, values))) {
     error.value = '无法用这组数据生成演示。'
   }
   if (error.value) {
@@ -83,7 +93,7 @@ function randomize() {
   // Use the course's known valid sample length. Draw without replacement for tree keys.
   const pool = Array.from({ length: 90 }, (_, index) => index + 10)
   const values = Array.from(
-    { length: meta.value.def.length },
+    { length: splitOptions(player.algoKey, player.values).labels?.length ?? meta.value.def.length },
     () => pool.splice(Math.floor(Math.random() * pool.length), 1)[0],
   )
   const source = values.join(',')

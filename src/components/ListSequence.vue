@@ -40,7 +40,8 @@ const invalidPosition = computed(
 )
 const pending = computed(() => {
   if (invalidPosition.value) return '逻辑位置需为 ' + min + ' 至 ' + end.value + ' 的整数。'
-  if (!deleting.value && value.value) return '新值尚未添加，请添加操作或清空新值。'
+  if (deleting.value && value.value) return '还有未添加的新值，请先切回插入操作处理或清空。'
+  if (value.value) return '新值尚未添加，请添加操作或清空新值。'
   return ''
 })
 const canApply = computed(
@@ -58,6 +59,7 @@ watch(pos, () => {
   error.value = ''
 })
 function append() {
+  if (deleting.value && value.value) return
   const token = [action.value, pos.value, ...(deleting.value ? [] : [value.value.trim()])].join(' ')
   try {
     listProgram(player.algoKey, [...tokens.value, token])
@@ -170,7 +172,12 @@ function cancel() {
           required
           @input="error = ''"
         />
-        <button class="btn" :disabled="!!preview.error || steps.length >= maxOperations || !end">
+        <button
+          class="btn"
+          :disabled="
+            !!preview.error || steps.length >= maxOperations || !end || !!(deleting && value)
+          "
+        >
           添加操作
         </button>
       </form>
@@ -181,7 +188,7 @@ function cancel() {
       </div>
     </div>
     <p v-if="preview.error || error" role="alert">{{ preview.error || error }}</p>
-    <p v-else-if="pending && steps.length" role="status">{{ pending }}</p>
+    <p v-else-if="pending && (steps.length || deleting)" role="status">{{ pending }}</p>
     <div class="row footer">
       <button class="btn" @click="cancel">取消</button>
       <button class="btn btn--primary" :disabled="!canApply" @click="apply">应用输入</button>
