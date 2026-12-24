@@ -165,3 +165,34 @@ test('代码与画布切换、展开收起变量保持当前行可见、代码�
     }
   }
 })
+
+test('展开过渡中换帧，溢出提示立即按新内容更新', async ({ page, isMobile }) => {
+  test.skip(!isMobile, '「还有变量」只在窄屏出现')
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('/algorithms/stack/stack-expression')
+  const values = page.locator('.values')
+  await expect(values).toBeVisible()
+  const heightMotions = () =>
+    values.evaluate(
+      (el) =>
+        el
+          .getAnimations()
+          .filter((item) => item.effect.getKeyframes().some((frame) => 'height' in frame)).length,
+    )
+  // 把过渡停在中途再换帧，保证每次都测到「过渡没结束」的情形。
+  await values.evaluate(async (el) => {
+    el.querySelector('button[aria-expanded]').click()
+    await new Promise((resolve) => globalThis.setTimeout(resolve))
+    el.getAnimations().forEach((item) => item.pause())
+  })
+  expect(await heightMotions()).toBe(1)
+  await page.locator('.slider input').evaluate((el) => {
+    el.value = '6'
+    el.dispatchEvent(new globalThis.Event('change', { bubbles: true }))
+  })
+  await expect(page.locator('.pl output')).toHaveText('7 / 15')
+  expect(await heightMotions()).toBe(0)
+  // 提示必须和真实溢出一致：装得下就不提示，装不下就提示。
+  const overflow = await values.evaluate((el) => el.scrollHeight - el.clientHeight)
+  await expect(page.getByRole('button', { name: '还有变量 ↓' })).toHaveCount(overflow > 2 ? 1 : 0)
+})

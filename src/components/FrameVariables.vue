@@ -152,9 +152,16 @@ function scrollMore() {
   el.scrollTo({ top: nextTop, behavior: props.reduced ? 'auto' : 'smooth' })
   onScroll()
 }
-watch([list, expanded, key, () => props.narrow, () => props.cursor], syncSpace, {
-  flush: 'post',
-})
+watch(
+  [list, expanded, key, () => props.narrow, () => props.cursor],
+  () => {
+    // 内容一变，正在过渡的目标高度就过期了，直接到位再判断溢出。
+    resizing?.cancel()
+    resizing = null
+    syncSpace()
+  },
+  { flush: 'post' },
+)
 watch(
   root,
   (el, _, onCleanup) => {
