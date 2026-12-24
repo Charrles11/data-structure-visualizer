@@ -206,6 +206,7 @@ const pos = computed(() => {
   return positions
 })
 
+const deepCalls = computed(() => props.state?.calls?.length === 4)
 const traversalLabel = computed(() => {
   const s = props.state
   if (s.visitId != null) return '访问 ' + s.visitId + ' · 写入序列'
@@ -342,6 +343,30 @@ const hints = computed(() => {
     })
     .filter(Boolean)
 })
+const scene = ref(null)
+useStepTransition(
+  () => props.state,
+  (next, prev, move, animate) => {
+    if (!scene.value || !prev || !next) return
+    if (next.traversal === 'level' && prev.queue && next.queue.length !== prev.queue.length)
+      move(
+        scene.value.querySelector('.traversal-queue'),
+        next.queue.length > prev.queue.length ? 32 : -32,
+        0,
+      )
+    if (!next.nodes?.some((n) => n.ltag || n.rtag)) return
+    const before = new Set(
+      prev.nodes?.flatMap((n) => [n.leftThread && '前驱' + n.id, n.thread && '后继' + n.id]),
+    )
+    for (const path of scene.value.querySelectorAll('.cv__thread')) {
+      if (!before.has(path.dataset.link))
+        animate(path, [
+          { strokeDashoffset: 36, opacity: 0 },
+          { strokeDashoffset: 0, opacity: 0.8 },
+        ])
+    }
+  },
+)
 const callLayer = ref(null)
 useStepTransition(
   () => props.state?.calls,
@@ -357,6 +382,7 @@ useStepTransition(
 <template>
   <svg
     v-if="items.length || state?.note"
+    ref="scene"
     class="cv"
     :class="{
       'cv--focus': focusTree,
@@ -389,7 +415,13 @@ useStepTransition(
     </defs>
 
     <text v-if="state?.note" :x="(VB_W * stretch) / 2" :y="smallTree ? 3 : 42" class="cv__note">
-      {{ adjustment ? rotationNote : state.note }}
+      {{
+        adjustment
+          ? rotationNote
+          : mobile && state.traversal && state.note.length > 29
+            ? state.note.replaceAll(' → ', '→')
+            : state.note
+      }}
     </text>
 
     <line
@@ -420,6 +452,7 @@ useStepTransition(
     <path
       v-for="t in threads"
       :key="t.key"
+      :data-link="t.key"
       :d="t.d"
       fill="none"
       class="cv__thread"
@@ -550,7 +583,7 @@ useStepTransition(
         class="traversal-queue"
       >
         {{ state.level ? '第 ' + state.level + ' 层 · ' : '' }}队首
-        {{ state.queue.join(' → ') || '空' }}
+        {{ state.queue.join(mobile && state.queue.length >= 3 ? '→' : ' → ') || '空' }}
       </text>
       <g v-else-if="state.calls" ref="callLayer">
         <text
@@ -568,16 +601,21 @@ useStepTransition(
         <text v-if="!state.calls.length" x="220" y="599" fill="var(--cv-ink-82)">空</text>
         <g v-for="(call, i) in state.calls" :key="call.id" class="call-frame" :data-call="call.id">
           <rect
-            :x="200 + i * 254"
+            :x="deepCalls ? 182 + i * 201 : 200 + i * 254"
             y="552"
-            width="240"
+            :width="deepCalls ? 191 : 240"
             height="60"
             rx="14"
             fill="var(--primary-soft)"
             :stroke="i === state.calls.length - 1 ? 'var(--primary)' : 'var(--border)'"
           />
-          <text :x="320 + i * 254" y="595" text-anchor="middle" fill="var(--cv-ink-82)">
-            #{{ call.id }} · T={{ call.node }}
+          <text
+            :x="deepCalls ? 277 + i * 201 : 320 + i * 254"
+            y="595"
+            text-anchor="middle"
+            fill="var(--cv-ink-82)"
+          >
+            {{ deepCalls ? '#' + call.id + '·' + call.node : '#' + call.id + ' · T=' + call.node }}
           </text>
         </g>
       </g>

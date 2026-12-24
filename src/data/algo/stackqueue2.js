@@ -2,8 +2,9 @@
  * 栈和队列 · 后 3 个应用
  *   栈-括号匹配 / 栈-表达式计算 / 队列-层次遍历
  */
-import { bracketFields } from './lessonFields'
-import { recorder, arrState, mk, buildLevelOrder as makeTree } from './_util'
+import { fullTree, treeLesson } from './treeInput'
+import { bracketFields, fields } from './lessonFields'
+import { recorder, arrState, mk } from './_util'
 
 /* ======================== 栈-括号匹配 ======================== */
 const bracketCode = [
@@ -137,9 +138,29 @@ const exprCode = [
   '}',
 ]
 
-function buildExpr() {
-  const r = recorder()
-  const expr = '3+5*2-4'
+function parseExpression([source]) {
+  const expr = source.replace(/\s/g, '')
+  const fail = (error) => ({ index: 0, error })
+  if (!expr || expr.length > 11) return fail('请输入 1–11 个字符，空白不计。')
+  let operand = true,
+    depth = 0
+  for (const [i, ch] of [...expr].entries()) {
+    if (operand && /[0-9]/.test(ch)) operand = false
+    else if (operand && ch === '(') depth++
+    else if (!operand && '+-*/'.includes(ch)) operand = true
+    else if (!operand && ch === ')' && depth) depth--
+    else return fail('第 ' + (i + 1) + ' 个字符有误，请使用单个数字、四则运算和配对的英文括号。')
+  }
+  if (depth || operand) return fail('请补齐操作数或右括号。')
+  try {
+    return { args: [buildExpr(expr)] }
+  } catch (e) {
+    if (e instanceof RangeError) return fail(e.message)
+    throw e
+  }
+}
+function buildExpr(expr) {
+  const r = recorder(36)
   const nums = [] // OPND 操作数栈
   const ops = ['#'] // OPTR 运算符栈，栈底先压哨兵 #
   const precedence = { '#': 0, '+': 1, '-': 1, '*': 2, '/': 2, '(': 0 }
@@ -148,6 +169,8 @@ function buildExpr() {
   const precede = (a, b) => {
     if (a === '(' && b === ')') return '='
     if (a === '#' && b === '#') return '='
+    if (b === '(') return '<'
+    if (b === ')') return '>'
     return precedence[a] >= precedence[b] ? '>' : '<'
   }
 
@@ -188,7 +211,8 @@ function buildExpr() {
 
   let p = 0
   let guard = 0
-  while (guard++ < 40) {
+  while (true) {
+    if (++guard > 32) throw new RangeError('表达式步骤过多。')
     const ch = expr[p] ?? '#'
     if (ch === '#' && ops.length === 1 && ops[0] === '#') break
 
@@ -211,7 +235,7 @@ function buildExpr() {
       ops.push(ch)
       r.add(
         9,
-        `i = ${p}，读到「${ch}」。OPTR 栈顶 '${top}'，${ch} 优先级更高，压栈。`,
+        `i = ${p}，读到「${ch}」。OPTR 栈顶 '${top}'，${ch === '(' ? '左括号单独入栈' : ch + ' 优先级更高，压栈'}。`,
         state(p, `Precede('${top}', '${ch}') = '<'，${ch} 入 OPTR。`, {
           stackAction: `${ch} 入 OPTR`,
         }),
@@ -223,10 +247,11 @@ function buildExpr() {
       const theta = ops.pop()
       const b = nums.pop()
       const a = nums.pop()
+      if (theta === '/' && b === 0) throw new RangeError('除数为零，请修改表达式。')
       const val = theta === '+' ? a + b : theta === '-' ? a - b : theta === '*' ? a * b : a / b
       r.add(
         11,
-        `i = ${p}，读到「${ch}」。OPTR 栈顶 '${theta}' 优先级更高，弹出 '${theta}' 与操作数 ${a}、${b}。`,
+        `i = ${p}，读到「${ch}」。OPTR 栈顶 '${theta}' 需要先归约，弹出 '${theta}' 与操作数 ${a}、${b}。`,
         state(p, `Precede('${theta}', '${ch}') = '>'，先算栈顶。`, {
           stackAction: `弹出 ${a} ${theta} ${b}`,
         }),
@@ -244,12 +269,12 @@ function buildExpr() {
         ],
       )
     } else {
-      // 同级/括号配对 → 弹栈（对应代码第 13 行）
-      const theta = ops.pop()
+      ops.pop()
+      p++
       r.add(
         13,
-        `OPTR 栈顶 '${top}' 与「${ch}」同优先级或括号配对，弹出 '${theta}'，i 不动。`,
-        state(p, `Precede = '='，弹栈。`),
+        `左右括号配对，弹出左括号，跳过右括号，i 从 ${p - 1} 推进到 ${p}。`,
+        state(p, '括号配对 · i 前进'),
         vars(p),
       )
     }
@@ -288,71 +313,62 @@ const levelCode = [
   '}',
 ]
 
-function buildLevelOrder() {
-  const { nodes, root } = makeTree([1, 2, 3, 4, 5, 6, 7])
-  const byId = new Map(nodes.map((n) => [n.id, n]))
-  const visited = []
-  const queue = []
-  const r2 = recorder()
-
-  const st = (note, extra = {}) => ({
-    kind: 'tree',
-    nodes: nodes.map((n) => ({ ...n })),
-    root,
-    visited: visited.slice(),
-    path: [],
-    active: extra.active ?? null,
-    note,
-    ...extra,
-  })
-
-  r2.add(
-    3,
-    '把根节点 1 入队。队列是层次遍历的心脏——它保证「先进先出」，也就是按层从左到右。',
-    st('队列：[1]'),
-    [
-      { k: '队列', v: '1' },
-      { k: '已访问', v: '0' },
-    ],
-  )
-
-  queue.push(root)
-  while (queue.length) {
-    const id = queue.shift()
-    const n = byId.get(id)
-    visited.push(id)
-    r2.add(
-      6,
-      `出队 ${n.val}，访问它。然后把它的左右孩子依次入队${n.left != null || n.right != null ? '' : '（它是叶子，没有孩子）'}。`,
-      st(`出队 ${n.val}　　队列：[${queue.map((q) => byId.get(q).val).join(', ') || '空'}]`, {
-        active: id,
-      }),
+function buildLevelOrder({ nodes, root }) {
+  const r = recorder(),
+    byId = new Map(nodes.map((n) => [n.id, n]))
+  const queue = [root],
+    visited = []
+  function step(line, desc, active = null, visitId = null) {
+    const seq = visited.join(' → ') || '尚未访问'
+    r.add(
+      line,
+      desc,
+      {
+        kind: 'tree',
+        nodes,
+        root,
+        visited,
+        queue,
+        path: [],
+        active,
+        visitId,
+        traversal: 'level',
+        level: byId.get(active)?.level,
+        note: '层序 · ' + seq,
+      },
       [
-        { k: '当前', v: String(n.val) },
-        { k: '已访问', v: String(visited.length) },
+        { k: '队列', v: queue.join(',') || '空' },
+        { k: '当前', v: String(active ?? '—') },
+        { k: '访问序列', v: visited.join(',') || '—' },
       ],
     )
-
-    if (n.left != null) queue.push(n.left)
-    if (n.right != null) queue.push(n.right)
-    if (n.left != null || n.right != null) {
-      r2.add(
-        7,
-        `孩子入队后队列变成 [${queue.map((q) => byId.get(q).val).join(', ')}]。注意顺序：左孩子先进，所以下一层也是从左往右访问。`,
-        st(`队列：[${queue.map((q) => byId.get(q).val).join(', ')}]`, { active: id }),
-        [{ k: '队列长度', v: String(queue.length) }],
+  }
+  step(3, '把根节点 ' + root + ' 入队。', root)
+  while (queue.length) {
+    const id = queue.shift()
+    step(5, '队首 ' + id + ' 出队，下一步访问它。', id)
+    visited.push(id)
+    step(6, '访问 ' + id + '，按先左后右的次序检查孩子。', id, id)
+    for (const side of ['left', 'right']) {
+      const child = byId.get(id)[side]
+      if (child == null) continue
+      queue.push(child)
+      step(
+        side === 'left' ? 7 : 8,
+        id +
+          ' 的' +
+          (side === 'left' ? '左' : '右') +
+          '孩子 ' +
+          child +
+          ' 入队，队首为 ' +
+          queue[0] +
+          '。',
+        child,
       )
     }
   }
-
-  r2.add(
-    10,
-    `队列空，遍历结束。访问顺序 ${visited.map((v) => byId.get(v).val).join(' → ')} 正好是按层从左到右。`,
-    st('队列空，全部访问完毕', { active: null }),
-    [{ k: '访问序列', v: visited.map((v) => byId.get(v).val).join(',') }],
-  )
-
-  return r2.frames
+  step(4, '队列空，遍历结束。访问顺序 ' + visited.join(' → ') + '。')
+  return r.frames
 }
 
 export const stackQueueDemos2 = {
@@ -362,16 +378,14 @@ export const stackQueueDemos2 = {
   },
   'stack-expression': {
     code: exprCode,
-    def: [],
-    input: '',
-    noInput: true,
-    build: () => buildExpr(),
+    ...fields(
+      [{ label: '表达式', initial: '3+5*2-4', hint: '单个数字、+-*/ 和英文括号，最多 11 字符' }],
+      parseExpression,
+      (frames) => frames,
+    ),
   },
   'queue-level-order': {
     code: levelCode,
-    def: [],
-    input: '',
-    noInput: true,
-    build: () => buildLevelOrder(),
+    ...treeLesson(fullTree, buildLevelOrder),
   },
 }

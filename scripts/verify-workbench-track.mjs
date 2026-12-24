@@ -537,7 +537,7 @@ try {
         else if (!meta.noInput && meta.parseInput) counts.custom++
         else counts.fixed++
       }
-      assert.deepEqual(counts, { custom: 31, special: 9, fixed: 12, fields: 8 })
+      assert.deepEqual(counts, { custom: 31, special: 11, fixed: 9, fields: 9 })
     },
   )
 
@@ -1429,6 +1429,133 @@ try {
     },
   )
 
+  await check('18 · 括号消费、左结合、double、语法与除零', async () => {
+    const { demos } = await vite.ssrLoadModule('/src/data/algo/index.js')
+    const d = demos['stack-expression']
+    for (const text of [
+      '',
+      '10',
+      '(3+4',
+      '3+',
+      '3/(2-2)',
+      '3**2',
+      '-3',
+      '()',
+      '3(2)',
+      '2#',
+      '2+3)',
+      '1+2+3+4+5+6+7',
+      '8/0',
+      '3e2',
+      '(((1+))))',
+    ]) {
+      assert.ok(d.form.parse([text]).error, text)
+      assert.throws(() => d.build([text]), RangeError)
+    }
+    for (const [source, answer] of [
+      ['7', 7],
+      [' 2 * (3 + 4) ', 14],
+      ['8/4/2', 1],
+      ['1/3', 1 / 3],
+      ['9-(8-3)', 4],
+      ['((1+2)*3)/2', 4.5],
+      ['(((2)))', 2],
+      ['1-(2*4)', -7],
+      ['1+2*3-4/5+6', 12.2],
+    ]) {
+      const frames = d.build([source])
+      assert.ok(frames.length <= 36)
+      for (const f of frames) {
+        const s = f.state.expression
+        const vars = Object.fromEntries(f.vars.map((v) => [v.k, v.v]))
+        assert.equal(vars['i（下标）'], String(s.pointer))
+        if ('OPTR' in vars) assert.equal(vars.OPTR, s.operators.join(' '))
+        if ('OPND' in vars) assert.equal(vars.OPND, s.operands.join(' '))
+        if (f.line === 13) {
+          assert.equal(s.input[s.pointer - 1], ')')
+          assert.match(d.code[f.line], /Pop.*i\+\+/)
+        }
+        if (f.line === 12) assert.match(d.code[f.line], /Operate/)
+      }
+      assert.deepEqual(frames.at(-1).state.expression.operands, [answer])
+      assert.deepEqual(frames.at(-1).state.expression.operators, ['#'])
+      assert.equal(frames.at(-1).state.expression.pointer, source.replace(/\s/g, '').length)
+    }
+  })
+  await check('20、28、31 · 同树四种遍历、单侧队列、前驱后继与空位往返', async () => {
+    const { demos } = await vite.ssrLoadModule('/src/data/algo/index.js')
+    const { parseTree, serializeTree } = await vite.ssrLoadModule('/src/data/algo/treeInput.js')
+    const { binaryTraversal } = await vite.ssrLoadModule('/src/data/algo/tree.js')
+    for (const t of [
+      '',
+      '#',
+      '1,,2',
+      '1,1',
+      '1,#,#,2',
+      '1,2,3,4,5,6,7,8',
+      '1,2,#,3,#,4,#,5',
+      '0',
+      '100',
+      '1,-1',
+    ])
+      assert.throws(() => parseTree(t), RangeError)
+    for (const [text, pre, mid, post, level] of [
+      ['9', [9], [9], [9], [9]],
+      ['8,#,4,2,7', [8, 4, 2, 7], [8, 2, 4, 7], [2, 7, 4, 8], [8, 4, 2, 7]],
+      [
+        '91,52,28,#,36,78,#,32,77',
+        [91, 52, 36, 32, 77, 28, 78],
+        [52, 32, 36, 77, 91, 78, 28],
+        [32, 77, 36, 52, 78, 28, 91],
+        [91, 52, 28, 36, 78, 32, 77],
+      ],
+      ['7,#,9,#,8,#,5', [7, 9, 8, 5], [7, 9, 8, 5], [5, 8, 9, 7], [7, 9, 8, 5]],
+    ]) {
+      const tree = parseTree(text)
+      assert.equal(serializeTree(tree), text)
+      for (const [mode, sequence] of Object.entries({ pre, in: mid, post, level })) {
+        const { frames, code } = binaryTraversal(mode, tree)
+        const visits = frames.filter((f) => f.state.visitId != null)
+        assert.deepEqual(
+          visits.map((f) => f.state.visitId),
+          sequence,
+        )
+        for (const f of visits) {
+          assert.match(code[f.line], /visit\(/)
+          if (mode === 'level')
+            assert.equal(f.state.level, tree.nodes.find((n) => n.id === f.state.active).level)
+        }
+      }
+      const q = demos['queue-level-order']
+      const queue = []
+      const visited = []
+      for (const f of q.build([text])) {
+        const s = f.state
+        if ([3, 7, 8].includes(f.line)) queue.push(s.active)
+        if (f.line === 5) assert.equal(queue.shift(), s.active)
+        if (f.line === 6) visited.push(s.visitId)
+        assert.deepEqual(s.queue, queue)
+        assert.deepEqual(s.visited, visited)
+        if (f.line === 8) assert.match(q.code[f.line], /rchild/)
+      }
+      assert.deepEqual(visited, level)
+      const threaded = demos['tree-threaded'].build([text])
+      const last = threaded.at(-1).state
+      assert.deepEqual(last.visited, mid)
+      for (const n of last.nodes) {
+        const i = mid.indexOf(n.id)
+        if (!n.left) {
+          assert.equal(n.ltag, 1)
+          assert.equal(n.leftThread, mid[i - 1] ?? null)
+        } else assert.ok(!('leftThread' in n))
+        if (!n.right) {
+          assert.equal(n.rtag, 1)
+          assert.equal(n.thread, mid[i + 1] ?? null)
+        } else assert.ok(!('thread' in n))
+      }
+      assert.ok(threaded[0].state.nodes.every((n) => !n.ltag && !n.rtag))
+    }
+  })
   await check('threading only consumes missing child links in inorder', async () => {
     const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
     const { frames, code } = buildSteps('tree-threaded', [])

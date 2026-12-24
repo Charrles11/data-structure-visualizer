@@ -129,7 +129,7 @@ export const categories = [
         slug: 'stack-expression',
         name: '栈-表达式计算-顺序表',
         ready: true,
-        desc: '中缀转后缀再求值，运算符栈与操作数栈配合使用。',
+        desc: '用运算符栈与操作数栈直接计算中缀表达式，观察括号和优先级。',
       },
       {
         slug: 'queue-deque',

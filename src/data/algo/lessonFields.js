@@ -1,7 +1,7 @@
 import { splitIntegerInput } from '../../algorithms/integer-input.ts'
 
 // 顺序与表单一致的字符串快照可直接随课程位置恢复。只有校验通过才生成执行帧。
-function fields(inputs, parse, generate) {
+export function fields(inputs, parse, generate) {
   const def = inputs.map((f) => f.initial)
   return {
     def,
