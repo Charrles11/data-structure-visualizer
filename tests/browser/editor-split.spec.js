@@ -377,3 +377,30 @@ test('切档过渡中按方向键后，再切档仍以用户新选的画布位�
   await settled()
   expect(Math.abs((await centre()) - chosen)).toBeLessThanOrEqual(2)
 })
+
+test('减少动画时三档切换在同一次更新内到位，不留极短过渡', async ({ page, isMobile }) => {
+  test.skip(isMobile, '桌面分栏')
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/editor')
+  await expect(splitOf(page)).toBeVisible()
+
+  for (const [name, share] of [
+    ['代码优先', 0.7],
+    ['画布优先', 0.3],
+    ['并排', 0.42],
+  ]) {
+    // 点击后立刻读布局，不给浏览器多余的帧去补完过渡
+    const ratio = await button(page, name).evaluate(async (el) => {
+      el.click()
+      await new Promise((resolve) => globalThis.setTimeout(resolve, 0))
+      const main = globalThis.document.querySelector('.ed__main')
+      const [code, , view] = globalThis
+        .getComputedStyle(main)
+        .gridTemplateColumns.split(' ')
+        .map(Number.parseFloat)
+      return code / (code + view)
+    })
+    expect(ratio, name).toBeCloseTo(share, 2)
+  }
+})

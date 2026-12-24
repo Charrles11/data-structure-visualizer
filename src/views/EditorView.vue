@@ -1284,6 +1284,13 @@ function showEditor() {
   transition: grid-template-columns 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* 全局减动规则仍留 0.01ms 过渡，会让分栏晚几帧到位，这里直接关掉 */
+@media (prefers-reduced-motion: reduce) {
+  .ed__main {
+    transition-property: none !important;
+  }
+}
+
 .ed__main--diagnostic {
   grid-template-rows: auto minmax(0, 1fr);
 }
