@@ -167,7 +167,8 @@ test('预设过渡、快速连点、过渡中拖动打断与减少动画均按�
   await page.waitForTimeout(260)
   const settled = Number(await splitOf(page).getAttribute('aria-valuenow'))
   const afterBox = await splitOf(page).boundingBox()
-  expect(settled).toBeGreaterThan(42)
+  // 抓住分隔条时过渡走到哪里取决于机器快慢，只要求没被拉回 30%，落点由下面两条核对
+  expect(settled).toBeGreaterThan(35)
   expect(Math.abs(afterBox.x + afterBox.width / 2 - targetX)).toBeLessThanOrEqual(8)
   expect(await paneRatio(page)).toBeCloseTo(settled / 100, 2)
 
