@@ -44,9 +44,11 @@ export const lomutoAnchorLines = {
   'quick.recurse': 1,
   'quick.pickPivot': 3,
   'quick.compare': 6,
-  'quick.swap': 8,
+  'quick.swap': 11,
+  'quick.skipSwap': 8,
   'quick.keepGreater': 14,
-  'quick.placePivot': 17,
+  'quick.placePivot': 20,
+  'quick.keepPivot': 18,
   'quick.done': 24,
 } as const satisfies Record<QuickSortAnchor, number>
 

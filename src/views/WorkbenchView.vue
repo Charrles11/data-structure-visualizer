@@ -576,6 +576,8 @@ watch(
   () => {
     target.value = null
   },
+  // 换轨时立即清空旧对象，允许退出预测在进度监听器运行前还原历史上下文。
+  { flush: 'sync' },
 )
 const selection = computed(() => {
   if (practicing.value) return picked.value
@@ -791,6 +793,7 @@ async function leaveCoursePrediction(continueFromAnswer = false) {
   player.loadFrames(origin.frames, origin.code, origin.question.slug, origin.values)
   player.detailed = origin.detailed
   player.seek(cursor)
+  if (!continueFromAnswer) target.value = origin.target
   courseSession.value = null
   answer.value = null
   choice.value = ''
@@ -801,7 +804,6 @@ async function leaveCoursePrediction(continueFromAnswer = false) {
   if (continueFromAnswer) {
     stepDetail.value?.focus()
   } else {
-    target.value = origin.target
     predictButton.value?.focus({ preventScroll: true })
     await nextTick()
     canvasPane.value?.scrollTo(0, origin.scrollTop)

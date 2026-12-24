@@ -21,8 +21,10 @@ export const quickSortAnchors = [
   'quick.pickPivot',
   'quick.compare',
   'quick.swap',
+  'quick.skipSwap',
   'quick.keepGreater',
   'quick.placePivot',
+  'quick.keepPivot',
   'quick.done',
 ] as const
 
@@ -239,7 +241,7 @@ export function createQuickSortSteps(values: readonly number[]): QuickSortStep[]
         if (boundary === scan) {
           emit(
             { kind: 'swap', i: boundary, j: scan, ids, inPlace: true },
-            ['quick.swap'],
+            ['quick.skipSwap'],
             `${leftReason}，左区扩大到 i = ${boundary}。此时 i = j，原地交换不计次数。`,
           )
         } else {
@@ -294,7 +296,7 @@ export function createQuickSortSteps(values: readonly number[]): QuickSortStep[]
     const tail = singleNotes.length ? `；${singleNotes.join('，')}` : ''
     emit(
       { kind: 'placePivot', from: high, to, pivotId: pivot.id, moved },
-      ['quick.placePivot'],
+      [moved ? 'quick.placePivot' : 'quick.keepPivot'],
       `左区有 ${leftWidth} 个元素，基准紧跟左区，位置是 i + 1 = ${to}。${moveText}；左边都 ≤ ${pivot.value}，右边都 > ${pivot.value}${tail}。`,
       { label: `基准 ${pivot.value} 已归位（下标 ${to}）` },
     )

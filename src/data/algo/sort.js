@@ -117,7 +117,21 @@ function buildInsertSort(vals) {
     )
 
     let j = i - 1
-    while (j >= 0 && arr[j] > temp) {
+    while (j >= 0) {
+      cmp += 1
+      if (arr[j] <= temp) {
+        r.add(
+          6,
+          `A[${j}] = ${arr[j]} ≤ ${temp}，A[j] > temp 不成立，停止后移。此次判断也计入比较次数。`,
+          track.snapshot('停止后移', { highlight: [j] }),
+          [
+            { k: 'j', v: String(j) },
+            { k: 'temp', v: String(temp) },
+            { k: '比较', v: String(cmp) },
+          ],
+        )
+        break
+      }
       track.shift(j, j + 1)
       move += 1
       r.add(
@@ -129,11 +143,11 @@ function buildInsertSort(vals) {
         }),
         [
           { k: 'j', v: String(j) },
+          { k: '比较', v: String(cmp) },
           { k: '移动', v: String(move) },
         ],
       )
       j -= 1
-      cmp += 1
     }
     track.place(j + 1)
     r.add(
@@ -195,10 +209,11 @@ function directInsertComparisons(original) {
     if (a[i] >= a[i - 1]) continue // 已就位，只比一次
     const temp = a[i]
     let j = i - 1
-    while (j >= 0 && a[j] > temp) {
+    while (j >= 0) {
+      cmp += 1
+      if (a[j] <= temp) break
       a[j + 1] = a[j]
       j -= 1
-      cmp += 1
     }
     a[j + 1] = temp
   }

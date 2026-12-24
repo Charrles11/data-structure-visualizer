@@ -17,6 +17,36 @@ const vite = await createServer({
 const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
 let passed = 0
 
+// 独立按前缀中的逆序对计数。进入内层时，除后移比较外，若有前驱还要比较一次才停止。
+for (let size = 3; size <= 6; size++) {
+  for (let seed = 0; seed < 3 ** size; seed++) {
+    const input = Array.from({ length: size }, (_, i) => Math.floor(seed / 3 ** i) % 3)
+    let comparisons = size - 1
+    for (let i = 1; i < size; i++) {
+      const greater = input.slice(0, i).filter((value) => value > input[i]).length
+      if (greater) comparisons += greater + Number(greater < i)
+    }
+    const direct = buildSteps('insert-sort', input).frames.at(-1)
+    const binary = buildSteps('binary-insert-sort', input).frames.at(-1)
+    const metric = (frame, key) => Number(frame.vars.find((item) => item.k === key).v)
+    assert.equal(metric(direct, '比较'), comparisons, '51 ' + input)
+    assert.equal(metric(binary, '直接比较'), comparisons, '52 ' + input)
+    const diff = metric(binary, '折半比较') - comparisons
+    assert.ok(
+      binary.desc.includes(
+        '直接插入的 ' + comparisons + ' 次' + (diff < 0 ? '少' : diff > 0 ? '多' : '一样'),
+      ),
+    )
+  }
+}
+const stop = buildSteps('insert-sort', [1, 3, 2])
+const failed = stop.frames.find((f) => f.line === 6)
+assert.match(stop.code[failed.line], /A\[j\] > temp/)
+assert.match(failed.desc, /1 ≤ 2/)
+assert.equal(failed.vars.find((v) => v.k === '比较').v, '4')
+assert.match(buildSteps('binary-insert-sort', [1, 3, 2]).frames.at(-1).desc, /比直接插入的 4 次少/)
+passed += 1
+
 // ---- 52 折半插入 ----
 const bin = buildSteps('binary-insert-sort', [1, 2, 3, 4]).frames
 const binEnd = bin.at(-1)
@@ -132,6 +162,19 @@ assert.equal(eq.at(-2).vars.find((v) => v.k === 'high').v, '0', '55 归位帧 hi
 passed += 1
 console.log('ok - 55 快排 low/high/p 每帧可见、末帧不取枢轴、有序/逆序/全等/重复值/等值')
 
+// 逐个对照实际写入与原地分支，期望语句独立于锚点映射。
+for (const input of [
+  [3, 1, 2],
+  [1, 2, 2],
+]) {
+  const { frames, code } = buildSteps('quick-sort-lomuto', input)
+  for (const { action, line } of frames) {
+    if (action.kind === 'swap')
+      assert.equal(code[line].trim(), action.inPlace ? 'if (i != j) {' : 'arr[j] = value;')
+    if (action.kind === 'placePivot')
+      assert.equal(code[line].trim(), action.moved ? 'arr[k] = pivot;' : 'if (k != high) {')
+  }
+}
 // Lomuto 课程不受影响
 const lomuto = buildSteps('quick-sort-lomuto', [7, 2, 6, 3, 5]).frames
 assert(lomuto.length > 0, 'Lomuto 课程应仍有帧')
