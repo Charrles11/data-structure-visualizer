@@ -12,6 +12,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Play, ChevronDown, Terminal, CircleAlert, Eraser } from 'lucide-vue-next'
 import VisualCanvas from '@/components/VisualCanvas.vue'
 import FrameVariables from '@/components/FrameVariables.vue'
+import { readBubblePosition } from '@/workbench/bubblePosition'
 import { nextMatch } from '@/workbench/inspection'
 import PlayerControls from '@/components/PlayerControls.vue'
 import { runCode, MAX_STEPS } from '@/lib/jstrace/adapt'
@@ -37,12 +38,14 @@ const source = window.history.state?.lessonSource
 const lesson =
   typeof source === 'string' && source.startsWith('/algorithms/') ? router.resolve(source) : null
 // 带定位参数的来源按链接进入，不能展示该课程上次普通学习的帧号。
-const position = computed(
-  () =>
-    lesson &&
-    !['step', 'input', 'review', 'practice'].some((key) => Object.hasOwn(lesson.query, key)) &&
-    ui.lessonPositions[lesson.params.slug],
-)
+const ordinarySource =
+  lesson && !['step', 'input', 'review', 'practice'].some((key) => Object.hasOwn(lesson.query, key))
+const position = computed(() => ordinarySource && ui.lessonPositions[lesson.params.slug])
+// 刷新编辑器会重建 Pinia。只有当前入口的基础课断点能回填，不能复活已清空的记录。
+if (ordinarySource && lesson.path === '/algorithms/sort/bubble-sort' && !position.value) {
+  const back = readBubblePosition(window.history.state?.bubbleReturn, ui.lessonReset)
+  if (back) ui.lessonPositions[lesson.params.slug] = back
+}
 const loadedDraft = loadEditorSource(DRAFT_KEY, appStorage)
 const loadedSuccess = loadEditorSource(LAST_SUCCESS_KEY, appStorage)
 const code = ref(loadedDraft.record?.code ?? defaultSample.code)

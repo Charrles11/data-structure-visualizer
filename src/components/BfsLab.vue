@@ -101,6 +101,7 @@ const {
   jump,
   move,
   stop,
+  resume,
   toggle,
   replay,
   restore,
@@ -661,9 +662,17 @@ onUnmounted(() => {
           }}</RouterLink>
           <h1>
             广度优先搜索 <span>BFS</span
-            ><LessonIntro v-if="bfsLesson && !fromPractice" :lesson="bfsLesson" />
+            ><LessonIntro
+              v-if="bfsLesson && !fromPractice"
+              :lesson="bfsLesson"
+              input-label="自定义输入"
+              :playing="playing"
+              :track="steps"
+              @pause="stop"
+              @resume="resume"
+            />
           </h1>
-          <p>观察无向无权图的遍历顺序、最短边数和父节点。</p>
+          <p class="lab-heading__summary">观察无向无权图的遍历顺序、最短边数和父节点。</p>
         </div>
         <div class="lab-inputs">
           <label

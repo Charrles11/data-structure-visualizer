@@ -8,6 +8,7 @@ import LessonFields from '@/components/LessonFields.vue'
 import LessonIntro from '@/components/LessonIntro.vue'
 import ActionButton from '@/components/ActionButton.vue'
 import { demoMeta } from '@/data/algo'
+import { readBubblePosition } from '@/workbench/bubblePosition'
 import { buildDijkstra } from '@/data/algo/graph2'
 import { binaryTraversal } from '@/data/algo/tree'
 import StepReason from '@/components/StepReason.vue'
@@ -231,10 +232,21 @@ const editorExample = computed(() => {
   if (player.algoKey === 'bubble-sort') return 'bubble'
   return null
 })
+function bubbleReturn() {
+  if (ordinaryEntry() && player.algoKey === 'bubble-sort') {
+    return { reset: ui.lessonReset, position: currentPosition() }
+  }
+}
+function onTourStart(event) {
+  if (event.detail?.tourSource === route.fullPath) event.detail.bubbleReturn = bubbleReturn()
+}
 function openExample() {
   player.pause()
   ui.editorExample = { id: editorExample.value, values: [...player.values] }
-  router.push({ name: 'editor', state: { lessonSource: route.fullPath } })
+  router.push({
+    name: 'editor',
+    state: { lessonSource: route.fullPath, bubbleReturn: bubbleReturn() },
+  })
 }
 
 const practicing = computed(() => trackPractice.value?.mode === 'practice')
@@ -860,7 +872,7 @@ function ordinaryEntry() {
     !['step', 'practice', 'review', 'input'].some((k) => Object.hasOwn(route.query, k))
   )
 }
-function rememberLesson() {
+function currentPosition() {
   if (!ordinaryEntry() || !algo.value || !player.total || player.algoKey !== route.params.slug)
     return
   const origin = courseSession.value
@@ -870,7 +882,7 @@ function rememberLesson() {
     for (const { state } of frames) {
       if (state.tied) choices[state.visited.length - 1] = state.current
     }
-  ui.lessonPositions[player.algoKey] = {
+  return {
     cursor:
       origin?.lineOrigin ??
       lineOrigin.value ??
@@ -887,6 +899,10 @@ function rememberLesson() {
     share: canvasShare.value,
   }
 }
+function rememberLesson() {
+  const position = currentPosition()
+  if (position) ui.lessonPositions[player.algoKey] = position
+}
 onBeforeRouteLeave(rememberLesson)
 onBeforeRouteUpdate((to, from) => {
   if (to.path !== from.path || JSON.stringify(to.query) !== JSON.stringify(from.query))
@@ -895,6 +911,15 @@ onBeforeRouteUpdate((to, from) => {
 
 function initializeLesson() {
   comparisonOrigin = null
+  if (
+    ordinaryEntry() &&
+    route.params.slug === 'bubble-sort' &&
+    !ui.lessonPositions['bubble-sort'] &&
+    (route.hash === '#try-bubble' || route.hash === '#try-again')
+  ) {
+    const back = readBubblePosition(window.history.state?.bubbleReturn, ui.lessonReset)
+    if (back) ui.lessonPositions['bubble-sort'] = back
+  }
   const position =
     ordinaryEntry() && Object.hasOwn(ui.lessonPositions, route.params.slug)
       ? ui.lessonPositions[route.params.slug]
@@ -1037,6 +1062,7 @@ function onKey(e) {
  * 加一个分段开关，一次只显示一块，位置固定。
  */
 const narrow = ref(false)
+const inputLabel = computed(() => (narrow.value ? '数据' : '自定义数据'))
 const pane = ref('canvas')
 const mq = typeof window !== 'undefined' ? window.matchMedia('(max-width: 900px)') : null
 const syncNarrow = () => {
@@ -1218,11 +1244,13 @@ watch(
 )
 
 onMounted(() => {
+  window.addEventListener('tuzhan:inspect', onTourStart)
   window.addEventListener('keydown', onKey)
   mq?.addEventListener?.('change', syncNarrow)
   motionPreference.addEventListener('change', syncMotionPreference)
 })
 onBeforeUnmount(() => {
+  window.removeEventListener('tuzhan:inspect', onTourStart)
   window.removeEventListener('keydown', onKey)
   mq?.removeEventListener?.('change', syncNarrow)
   motionPreference.removeEventListener('change', syncMotionPreference)
@@ -1280,7 +1308,12 @@ onBeforeUnmount(() => {
             <LessonIntro
               v-if="algo && !trackPractice"
               :lesson="algo"
+              :input-label="inputLabel"
               :fixed="!!fixedExample && !routeTrack"
+              :playing="player.playing"
+              :track="player.frames"
+              @pause="player.pause()"
+              @resume="player.play()"
             />
             <span v-if="!supported" class="wb__todo">待接入</span>
             <button
@@ -1358,7 +1391,7 @@ onBeforeUnmount(() => {
             aria-controls="demo-inputs"
             @click="toggleData"
           >
-            {{ narrow ? '数据' : '自定义数据' }} <ChevronDown :size="13" aria-hidden="true" />
+            {{ inputLabel }} <ChevronDown :size="13" aria-hidden="true" />
           </button>
           <ActionButton
             v-if="!narrow"
