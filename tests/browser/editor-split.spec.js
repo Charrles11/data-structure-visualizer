@@ -347,3 +347,33 @@ test('等效 125% 缩放（1093×614，DPR 1.25 模拟）下拖动分栏与三�
     await context.close()
   }
 })
+
+test('切档过渡中按方向键后，再切档仍以用户新选的画布位置为准', async ({ page, isMobile }) => {
+  test.skip(isMobile, '桌面分栏')
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('/editor')
+  const click = (name) => page.getByRole('button', { name, exact: true }).click()
+  await click('运行代码')
+  await click('放大图形')
+  const view = page.locator('.cvw')
+  const pan = (offset) =>
+    view.evaluate((el, value) => {
+      el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2 + value
+    }, offset)
+  const centre = () =>
+    view.evaluate((el) => el.scrollLeft + el.clientWidth / 2 - el.scrollWidth / 2)
+  const settled = () => expect(page.locator('.ed__main')).not.toHaveClass(/ed__main--animating/)
+
+  await pan(60)
+  await click('画布优先')
+  // 必须在过渡结束前打断，否则测不到残留的旧位置。
+  await expect(page.locator('.ed__main')).toHaveClass(/ed__main--animating/)
+  await page.getByRole('separator').press('ArrowRight')
+  await settled()
+
+  await pan(-60)
+  const chosen = await centre()
+  await click('并排')
+  await settled()
+  expect(Math.abs((await centre()) - chosen)).toBeLessThanOrEqual(2)
+})

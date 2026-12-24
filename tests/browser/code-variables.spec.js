@@ -2,7 +2,29 @@ import { expect, test } from '@playwright/test'
 
 const button = (page, name) => page.getByRole('button', { name, exact: true })
 
-test('变量展开收起与详情过渡时长合规，快速开关 5 次无残留，减少动画直接到位', async ({ page }) => {
+/** 点一下展开按钮，把过渡停在中途量高度。不靠逐帧采样，机器再忙结果也一样。 */
+const toggleAndMeasure = (values) =>
+  values.evaluate(async (el) => {
+    const height = () => el.getBoundingClientRect().height
+    const from = height()
+    el.querySelector('button[aria-expanded]').click()
+    await new Promise((resolve) => globalThis.setTimeout(resolve))
+    const motion = el
+      .getAnimations()
+      .find((item) => item.effect.getKeyframes().some((frame) => 'height' in frame))
+    if (!motion) return { from, middle: null, to: height() }
+    motion.pause()
+    motion.currentTime = 30
+    const middle = height()
+    const duration = motion.effect.getTiming().duration
+    motion.finish()
+    await motion.finished
+    return { from, middle, to: height(), duration }
+  })
+test('变量展开收起与详情过渡时长合规，快速开关 5 次无残留，减少动画直接到位', async ({
+  page,
+  isMobile,
+}) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.goto('/algorithms/graph/dijkstra?step=5')
 
@@ -10,13 +32,18 @@ test('变量展开收起与详情过渡时长合规，快速开关 5 次无残�
   const toggle = values.getByRole('button', { name: /查看变量|收起变量/ })
   await expect(toggle).toHaveAttribute('aria-expanded', 'false')
 
-  // 检查展开/收起过渡时长在 120–160ms
-  const expandDuration = await values.evaluate((el) =>
-    Number.parseFloat(globalThis.getComputedStyle(el).transitionDuration),
-  )
-  expect(expandDuration).toBeGreaterThanOrEqual(0.12)
-  expect(expandDuration).toBeLessThanOrEqual(0.16)
-
+  // 展开与收起都要量到真实的中间高度，只查样式时长会漏掉「没有动」。
+  for (const state of ['true', 'false']) {
+    const { from, middle, to, duration } = await toggleAndMeasure(values)
+    await expect(toggle).toHaveAttribute('aria-expanded', state)
+    // 手机上展开一定会变高；桌面内容可能本来就占一行。
+    if (isMobile) expect(Math.abs(to - from)).toBeGreaterThan(1)
+    if (Math.abs(to - from) < 1) continue
+    expect(middle).toBeGreaterThan(Math.min(from, to))
+    expect(middle).toBeLessThan(Math.max(from, to))
+    expect(duration).toBeGreaterThanOrEqual(120)
+    expect(duration).toBeLessThanOrEqual(160)
+  }
   // 快速开关 5 次，最终停在展开态且无残留
   for (let i = 0; i < 5; i++) await toggle.click()
   await expect(toggle).toHaveAttribute('aria-expanded', 'true')
@@ -40,13 +67,9 @@ test('变量展开收起与详情过渡时长合规，快速开关 5 次无残�
 
   // 减少动画模式下直接到位
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await toggle.click()
+  const direct = await toggleAndMeasure(values)
   await expect(toggle).toHaveAttribute('aria-expanded', 'false')
-  expect(
-    await values.evaluate((el) =>
-      Number.parseFloat(globalThis.getComputedStyle(el).transitionDuration),
-    ),
-  ).toBeLessThanOrEqual(0.001)
+  expect(direct.middle).toBeNull()
 })
 
 test('临时回放（回看前后步骤）与拖动预览不被当成正式回退，不显示反向变化', async ({

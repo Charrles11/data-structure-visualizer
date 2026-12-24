@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { usePlayerStore } from '@/stores/player'
 import { variableChanges, lastChange } from '@/workbench/inspection'
 const props = defineProps({
@@ -8,7 +8,7 @@ const props = defineProps({
   reduced: Boolean,
 })
 const player = usePlayerStore()
-// 临时预览只改变展示帧，回到原位时保留上一次正式操作的方向。
+// 只有正式的「上一步」显示反向变化；离开正式帧后由下方监听清除。
 const committedDirection = ref('forward')
 const direction = computed(() =>
   props.cursor === player.cursor ? committedDirection.value : 'forward',
@@ -100,7 +100,36 @@ function onScroll() {
   if (!el || !hasMore.value) return
   atBottom.value = el.scrollHeight - el.clientHeight - el.scrollTop <= 2
 }
+let resizing = null
+// 两端高度都由内容决定，CSS 无法直接过渡，量出实际高度后再播放。
+async function toggleList() {
+  const el = root.value
+  const from = el.getBoundingClientRect().height
+  resizing?.cancel()
+  resizing = null
+  // 工作台样式会让高度上限缓慢变化，量目标高度时先停掉，否则会量小。
+  el.style.transition = 'none'
+  expanded.value = !expanded.value
+  await nextTick()
+  const to = el.getBoundingClientRect().height
+  el.style.transition = ''
+  if (!el.isConnected || props.reduced) return
+  if (Math.abs(to - from) < 1) return
+  const size = (px) => ({ height: px + 'px', maxHeight: px + 'px', overflow: 'hidden' })
+  const motion = el.animate([size(from), size(to)], {
+    duration: 140,
+    easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+  })
+  resizing = motion
+  motion.onfinish = () => {
+    if (resizing !== motion) return
+    resizing = null
+    syncSpace()
+  }
+}
 function syncSpace() {
+  // 过渡途中的高度不代表真实溢出。
+  if (resizing) return
   const el = root.value
   if (!el || !props.narrow || !expanded.value) {
     hasMore.value = false
@@ -135,7 +164,11 @@ watch(
     const pane = el.closest('.wb__pane')
     if (pane) observer.observe(pane)
     syncSpace()
-    onCleanup(() => observer.disconnect())
+    onCleanup(() => {
+      observer.disconnect()
+      resizing?.cancel()
+      resizing = null
+    })
   },
   { flush: 'post' },
 )
@@ -158,7 +191,7 @@ watch(
       v-if="narrow || list.length > 3"
       type="button"
       :aria-expanded="expanded"
-      @click="expanded = !expanded"
+      @click="toggleList"
     >
       {{ expanded ? '收起变量' : '查看变量' }} · {{ list.length }}
     </button>
@@ -220,12 +253,6 @@ watch(
   overflow: auto;
   border-bottom: 1px solid var(--border);
   font-size: 13px;
-  transition:
-    max-height 140ms cubic-bezier(0.22, 1, 0.36, 1),
-    padding 140ms ease;
-}
-.values.is-reduced {
-  transition: none;
 }
 .preview {
   flex: 1;

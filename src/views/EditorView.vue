@@ -192,6 +192,8 @@ async function onSplitChange() {
     animatingLayout.value = false
   }
   const restore = pendingRestore ?? canvas.value?.captureView()
+  // 键盘调整没有「拖动结束」来收尾，留下的旧位置会在下次切档时把画布拉回去。
+  if (!draggingSplit.value) pendingRestore = null
   await nextTick()
   restore?.()
   syncScroll()
