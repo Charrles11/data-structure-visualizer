@@ -140,3 +140,122 @@ test('引导资源加载失败时保留来源，刷新后可重新进入', async
   await entry.click()
   await expect(tour(page)).toBeVisible()
 })
+
+test('首页滚动离开状态菜单后不保留浮层，返回可继续键盘筛选', async ({ page }) => {
+  await page.goto('/')
+  const picker = page.getByRole('combobox', { name: '学习状态' })
+  await picker.click()
+  await expect(page.getByRole('listbox')).toBeVisible()
+  await page.evaluate(() => globalThis.scrollTo(0, 1400))
+  await expect(picker).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByRole('listbox')).toBeHidden()
+  await picker.scrollIntoViewIfNeeded()
+  await picker.press('Enter')
+  await picker.press('ArrowDown')
+  await picker.press('Enter')
+  await expect(picker).toHaveText('未开始')
+})
+
+test('引导回放中按下时间轴后取消可重试，连续退出只退回当前课程', async ({ page }) => {
+  await page.goto('/?q=冒泡')
+  await page.locator('.catalog__course').click()
+  await button(page, '下一步').click()
+  const url = page.url()
+  const before = await records(page)
+  const d = tour(page)
+  await button(page, '新手操作引导').click()
+  for (let i = 0; i < 3; i++) await button(d, '跳过此步').click()
+  const slider = d.getByRole('slider')
+  await slider.press('ArrowLeft')
+  const at = await slider.inputValue()
+  const replay = button(d, '回看前后步骤')
+  await replay.click()
+  await expect(replay).toBeDisabled()
+  await slider.dispatchEvent('pointerdown', { pointerId: 1 })
+  await slider.dispatchEvent('pointercancel', { pointerId: 1 })
+  await expect(slider).toHaveValue(at)
+  await expect(replay).toBeEnabled()
+  await replay.click()
+  await button(d, '退出引导').evaluate((el) => {
+    el.click()
+    el.click()
+  })
+  await expect(d).toHaveCount(0)
+  await expect(button(page, '新手操作引导')).toBeFocused()
+  await expect(page).toHaveURL(url)
+  await expect(page.locator('.frame-jump input')).toHaveValue('2')
+  expect(await records(page)).toEqual(before)
+})
+
+test('短桌面窗口中浅深主题均能看全引导和反馈，连续开关保留学习位置', async ({ page, isMobile }) => {
+  test.skip(isMobile, '桌面双栏')
+  await page.setViewportSize({ width: 1000, height: 500 })
+  await page.goto('/')
+  const theme = page.locator('.hd__theme')
+  for (const mode of ['dark', 'light']) {
+    if (mode === 'light') await theme.click()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', mode)
+    await button(page, '第一次用？跟我操作').click()
+    const d = tour(page)
+    await button(d, '小，不交换').click()
+    await expect(d.getByRole('status')).toContainText('再选一次')
+    await expect(d.locator('footer')).toBeInViewport({ ratio: 0.99 })
+    const contrast = await d.locator('button.primary').evaluate((el) => {
+      const style = globalThis.getComputedStyle(el)
+      const luminance = (color) =>
+        color
+          .match(/[0-9]+/g)
+          .slice(0, 3)
+          .reduce((total, channel, i) => {
+            const v = Number(channel) / 255
+            return (
+              total +
+              [0.2126, 0.7152, 0.0722][i] *
+                (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+            )
+          }, 0)
+      const a = luminance(style.color),
+        b = luminance(style.backgroundColor)
+      return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+    })
+    expect(contrast).toBeGreaterThanOrEqual(4.5)
+    await button(d, '退出引导').click()
+    await expect(d).toHaveCount(0)
+  }
+  await page.goto('/algorithms/sort/bubble-sort')
+  await button(page, '下一步').click()
+  for (const selector of [
+    '#workbench-sidebar-toggle',
+    '.wb__expand',
+    '[aria-controls="demo-inputs"]',
+    '.pl__settings summary',
+    '.hd__theme',
+  ]) {
+    await page
+      .locator(selector)
+      .first()
+      .evaluate(async (el) => {
+        for (let i = 0; i < 10; i++) {
+          el.click()
+          await new Promise(globalThis.requestAnimationFrame)
+        }
+      })
+  }
+  await expect(page.locator('.side')).toBeVisible()
+  await expect(button(page, '扩大画布')).toBeVisible()
+  await expect(page.locator('.pl__settings')).not.toHaveAttribute('open', '')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  await expect(page.locator('#demo-inputs')).toBeHidden()
+  await button(page, '自定义数据').click()
+  await expect
+    .poll(() =>
+      page.locator('#demo-inputs').evaluate((el) => {
+        if (el.getAnimations().length) return -100
+        return (
+          el.closest('.wb__pane').getBoundingClientRect().bottom - el.getBoundingClientRect().bottom
+        )
+      }),
+    )
+    .toBeGreaterThanOrEqual(-1)
+  await expect(page.locator('.frame-jump input')).toHaveValue('2')
+})
