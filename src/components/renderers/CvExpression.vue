@@ -41,17 +41,20 @@ const stacks = computed(() =>
       :transform="'translate(' + (stacks.length === 1 ? 170 : 85 + 170 * k) + ' 0)'"
     >
       <text y="91">{{ stack.label }}</text>
+      <text v-if="stack.values.length > 3" x="-98" y="199" class="tag">
+        下方另有 {{ stack.values.length - 3 }} 项
+      </text>
       <path d="M-37 101V207H37V101" stroke="currentColor" fill="none" stroke-width="2" />
       <text v-if="!stack.values.length" y="187">空</text>
       <g
-        v-for="(v, j) in stack.values"
+        v-for="(v, j) in stack.values.slice(-3)"
         :key="j"
         :transform="'translate(0 ' + (188 - 35 * j) + ')'"
-        :class="{ top: j === stack.values.length - 1 }"
+        :class="{ top: j === Math.min(3, stack.values.length) - 1 }"
       >
         <rect x="-32" y="-15" width="64" height="30" rx="5" />
         <text class="entry" y="6">{{ v }}</text>
-        <text v-if="j === stack.values.length - 1" x="58" y="5" class="tag">栈顶</text>
+        <text v-if="j === Math.min(3, stack.values.length) - 1" x="58" y="5" class="tag">栈顶</text>
       </g>
     </g>
   </svg>

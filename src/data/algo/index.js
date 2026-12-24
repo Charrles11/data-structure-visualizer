@@ -47,13 +47,14 @@ export function demoMeta(key) {
     input: d.input ?? '',
     noInput: Boolean(d.noInput),
     parseInput: d.parseInput,
+    form: d.form,
   }
 }
 
 /**
  * 生成演示帧
  * @param {string} key   算法 slug
- * @param {number[]} values 用户输入的数据（空则用默认）
+ * @param {number[] | string[]} values 数字序列或课程表单字段（空数组使用默认示例）
  */
 export function buildSteps(key, values, detailed = false) {
   const d = demos[key]

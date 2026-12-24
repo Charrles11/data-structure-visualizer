@@ -1,4 +1,5 @@
 <script setup>
+import LessonFields from '@/components/LessonFields.vue'
 import LessonIntro from '@/components/LessonIntro.vue'
 import ActionButton from '@/components/ActionButton.vue'
 import { demoMeta } from '@/data/algo'
@@ -465,17 +466,27 @@ watch(
         `[${input.values}] · 下标 ${input.index} 插入 ${input.value}${mode === 'correct' ? '' : '（错序）'}`,
       )
     } else {
-      recordLesson(algo.value, player.values?.length ? player.values : '默认示例')
+      const inputs = lessonForm.value?.inputs
+      recordLesson(
+        algo.value,
+        inputs
+          ? inputs.map((f, i) => f.label + ' ' + player.values[i]).join(' · ')
+          : player.values?.length
+            ? player.values
+            : '默认示例',
+      )
     }
   },
 )
 
 const canvasSurface = ref(null)
+const lessonForm = computed(() => demoMeta(player.algoKey)?.form)
 const fixedExample = computed(() => {
   const meta = demoMeta(player.algoKey)
   return (
     meta &&
     !['linked-list-insert', 'tree-binary-link'].includes(player.algoKey) &&
+    !meta.form &&
     (meta.noInput || !meta.parseInput)
   )
 })
@@ -1470,6 +1481,13 @@ onBeforeUnmount(() => {
                   id="demo-inputs"
                   v-show="dataOpen && !courseSession"
                   @applied="applyLinkedSetup"
+                />
+                <LessonFields
+                  v-else-if="lessonForm"
+                  :form="lessonForm"
+                  :key="sessionKey"
+                  id="demo-inputs"
+                  v-show="dataOpen && !courseSession"
                 />
                 <DataInputBar
                   :key="sessionKey"
