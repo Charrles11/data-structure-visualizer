@@ -303,7 +303,7 @@ export const categories = [
         keywords: ['最短路径', '最短路'],
         name: 'BellmanFord(贝尔曼福特)',
         ready: true,
-        desc: '对所有边做 n-1 轮松弛，能处理负权并检测负环。',
+        desc: '最多松弛 n−1 轮，可提前收敛，检测起点可达的负环。',
       },
       {
         slug: 'topological',

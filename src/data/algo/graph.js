@@ -1,3 +1,4 @@
+import { graphLesson } from './graphInput'
 import { adjacencyList } from '@/algorithms/bfs'
 import { parseGraphDraft } from '@/algorithms/graph-draft'
 import { graphNodes, bfsCatalogueDemo } from '@/algorithms/bfs-graph-frame'
@@ -49,9 +50,9 @@ const matrixCode = [
   '}',
 ]
 
-function buildAdjMatrix() {
+function buildAdjMatrix(graph) {
   const r = recorder()
-  const vs = G6.nodes.map((n) => n.id)
+  const vs = graph.nodes.map((n) => n.id)
   const idx = new Map(vs.map((v, i) => [v, i]))
   const m = Array.from({ length: vs.length }, () => new Array(vs.length).fill(0))
 
@@ -70,7 +71,7 @@ function buildAdjMatrix() {
 
   r.add(
     10,
-    '6 个顶点的图，邻接矩阵是 6×6。初始全部置 0，然后每加一条边就把对应的两个格子填 1。',
+    `${vs.length} 个顶点的图，邻接矩阵是 ${vs.length}×${vs.length}。初始全部置 0，每加一条边就把对应的两个格子填 1。`,
     {
       kind: 'matrix',
       rows: vs.length,
@@ -86,7 +87,7 @@ function buildAdjMatrix() {
     ],
   )
 
-  G6.edges.forEach(([a, b], k) => {
+  graph.edges.forEach(([a, b], k) => {
     m[idx.get(a)][idx.get(b)] = 1
     m[idx.get(b)][idx.get(a)] = 1
     r.add(
@@ -111,7 +112,7 @@ function buildAdjMatrix() {
 
   r.add(
     15,
-    `建完了。${vs.length}×${vs.length} = ${vs.length * vs.length} 个格子，存了 ${G6.edges.length * 2} 个 1，其余全是 0。稠密图这样存省事，稀疏图就太浪费。`,
+    `建完了。${vs.length}×${vs.length} = ${vs.length * vs.length} 个格子，存了 ${graph.edges.length * 2} 个 1，其余全是 0。稠密图这样存省事，稀疏图就太浪费。`,
     {
       kind: 'matrix',
       rows: vs.length,
@@ -119,7 +120,7 @@ function buildAdjMatrix() {
       cells: cells(null),
       rowLabels: vs,
       colLabels: vs,
-      note: '对称矩阵，8 条边对应 16 个 1',
+      note: `对称矩阵，${graph.edges.length} 条边对应 ${graph.edges.length * 2} 个 1`,
     },
     [{ k: '空间', v: `O(n²) = ${vs.length * vs.length}` }],
   )
@@ -131,7 +132,7 @@ function buildAdjMatrix() {
 const adjLinkCode = [
   'struct ArcNode { int adjvex, weight; ArcNode *next; };',
   'struct VNode { ArcNode *first = NULL; };',
-  'VNode vertices[6];  // 下标 0 到 5 对应 A 到 F',
+  'VNode vertices[6];  // 下标按输入的顶点表排列',
   'void Push(int i, int j, int w) {',
   '    vertices[i].first = new ArcNode{j, w, vertices[i].first};',
   '}',
@@ -147,16 +148,17 @@ const adjLinkCode = [
   '}',
 ]
 
-function buildAdjLink() {
+function buildAdjLink(graph) {
   const r = recorder()
-  const vs = G6.nodes.map((n) => n.id)
+  const vs = graph.nodes.map((n) => n.id)
   const adj = Object.fromEntries(vs.map((v) => [v, []]))
   const edges = []
   const st = (note, current, neighbor) => ({
     kind: 'graph',
     directed: false,
-    nodes: G6.nodes,
+    nodes: graph.nodes,
     layout: 'adjacency',
+    adj,
     current,
     scanning: neighbor ? [neighbor] : [],
     edges: edges.map(([u, v, w]) => ({
@@ -176,11 +178,11 @@ function buildAdjLink() {
   r.add(
     2,
     '每个顶点的表头初始为空。无向边在两个端点的边表里各存一次，边权标在连线上。',
-    st('六条空边表'),
+    st(vs.length + ' 条空边表'),
     [{ k: '总边数', v: '0' }],
   )
 
-  for (const edge of G6.edges) {
+  for (const edge of graph.edges) {
     const [a, b, w] = edge
     edges.push(edge)
     adj[a].unshift(b)
@@ -192,12 +194,14 @@ function buildAdjLink() {
       [
         { k: '总边数', v: String(edges.length) },
         { k: `度(${a})`, v: String(adj[a].length) },
+        { k: '权重', v: String(w) },
+        { k: '边表记录数', v: String(edges.length * 2) },
       ],
     )
   }
 
-  const source = 'A'
-  const target = 'F'
+  const source = vs[0]
+  const target = vs.at(-1)
   let count = 0
   const vars = (p) => [
     { k: '起点', v: source },
@@ -207,9 +211,9 @@ function buildAdjLink() {
   ]
   r.add(
     10,
-    '判断 A 与 F 是否相邻。头插使 A 的边表顺序为 C→B，从表头开始扫描。',
-    st('查找 A — F，从表头开始', source, adj[source][0]),
-    vars(adj[source][0]),
+    `判断 ${source} 与 ${target} 是否相邻。头插使 ${source} 的边表顺序为 ${adj[source].join('→') || '空'}，从表头开始扫描。`,
+    st(`查找 ${source} — ${target}，从表头开始`, source, adj[source][0]),
+    vars(adj[source][0] ?? '空'),
   )
   for (const neighbor of adj[source]) {
     count++
@@ -218,14 +222,14 @@ function buildAdjLink() {
       hit ? 12 : 11,
       `第 ${count} 次比较，${neighbor} ${hit ? '=' : '≠'} ${target}，${hit ? '找到相邻顶点' : '继续沿 next 扫描'}。`,
       st(`扫描 ${source} 的边表：${neighbor} ${hit ? '=' : '≠'} ${target}`, source, neighbor),
-      vars(neighbor),
+      hit ? [...vars(neighbor), { k: '返回值', v: 'true' }] : vars(neighbor),
     )
     if (hit) return r.frames
   }
   r.add(
     14,
     `扫描完 ${source} 的 ${count} 个邻居，指针为空。没有找到 ${target}，两点不相邻。最坏需检查起点的所有邻居。`,
-    st('到达链尾，A 与 F 不相邻', source),
+    st(`到达链尾，${source} 与 ${target} 不相邻`, source),
     [...vars('空'), { k: '返回值', v: 'false' }],
   )
   return r.frames
@@ -379,7 +383,7 @@ const topoCode = [
   '        if (indegree[i] == 0) Push(S, i);   // 入度为 0 的先入栈',
   '    int count = 0;',
   '    while (!IsEmpty(S)) {',
-  '        Pop(S, i); print[i]; count++;',
+  '        Pop(S, i); print(i); count++;',
   '        for (p = G.vertices[i].first; p; p = p->next) {',
   '            int j = p->adjvex;',
   '            indegree[j]--;                  // 删掉这条边，入度减一',
@@ -390,25 +394,25 @@ const topoCode = [
   '}',
 ]
 
-function buildTopo() {
+const topoNodes = [
+  { id: 'v1', x: 0.1, y: 0.2 },
+  { id: 'v2', x: 0.1, y: 0.72 },
+  { id: 'v3', x: 0.38, y: 0.45 },
+  { id: 'v4', x: 0.65, y: 0.2 },
+  { id: 'v5', x: 0.65, y: 0.72 },
+  { id: 'v6', x: 0.9, y: 0.45 },
+]
+const topoArcs = [
+  ['v1', 'v3'],
+  ['v1', 'v2'],
+  ['v2', 'v5'],
+  ['v3', 'v4'],
+  ['v3', 'v5'],
+  ['v4', 'v6'],
+  ['v5', 'v6'],
+]
+function buildTopo({ nodes, edges: arcs }) {
   const r = recorder()
-  const nodes = [
-    { id: 'v1', x: 0.1, y: 0.2 },
-    { id: 'v2', x: 0.1, y: 0.72 },
-    { id: 'v3', x: 0.38, y: 0.45 },
-    { id: 'v4', x: 0.65, y: 0.2 },
-    { id: 'v5', x: 0.65, y: 0.72 },
-    { id: 'v6', x: 0.9, y: 0.45 },
-  ]
-  const arcs = [
-    ['v1', 'v3'],
-    ['v1', 'v2'],
-    ['v2', 'v5'],
-    ['v3', 'v4'],
-    ['v3', 'v5'],
-    ['v4', 'v6'],
-    ['v5', 'v6'],
-  ]
   const indeg = {}
   nodes.forEach((n) => (indeg[n.id] = 0))
   arcs.forEach(([, b]) => (indeg[b] += 1))
@@ -439,18 +443,16 @@ function buildTopo() {
 
   r.add(
     3,
-    `有向无环图，6 个顶点。${Object.entries(indeg)
-      .filter(([, d]) => d === 0)
-      .map(([k]) => k)
-      .join('、')} 的入度为 0，没有前置依赖，可以先做。`,
+    `有向图，${nodes.length} 个顶点。按顶点表顺序将入度为 0 的点压栈，后进先出；出边按输入顺序处理。`,
     st('入度为 0 的顶点进栈'),
     [
       {
         k: '入度0',
-        v: Object.entries(indeg)
-          .filter(([, d]) => d === 0)
-          .map(([k]) => k)
-          .join(','),
+        v:
+          Object.entries(indeg)
+            .filter(([, d]) => d === 0)
+            .map(([k]) => k)
+            .join(',') || '无',
       },
     ],
   )
@@ -462,18 +464,17 @@ function buildTopo() {
     4,
     `栈里现在有 [${stack.join(', ')}]。拓扑排序的推进方式就是：出栈一个、删掉它的所有出边、谁入度变 0 谁进栈。`,
     st(`栈：[${stack.join(',')}]`),
-    [{ k: '栈', v: stack.join(',') }],
+    [{ k: '栈', v: stack.join(',') || '空' }],
   )
 
-  let guard = 0
-  while (stack.length && guard++ < 20) {
+  while (stack.length) {
     const v = stack.pop()
     done.push(v)
     r.add(
       7,
       `出栈 ${v}，放进拓扑序列。位置 ${done.length}。然后删掉它所有的出边。`,
       st(`输出 ${v}　序列：${done.join(' → ')}`, { current: v }),
-      [{ k: '序列', v: done.join(',') }],
+      [{ k: '序列', v: done.join(',') || '空' }],
     )
 
     arcs
@@ -484,12 +485,13 @@ function buildTopo() {
         const zero = indeg[b] === 0
         if (zero) stack.push(b)
         r.add(
-          11,
+          zero ? 11 : 10,
           `删边 ${a}→${b}：${b} 的入度从 ${indeg[b] + 1} 减到 ${indeg[b]}。${zero ? '变成 0 了，进栈——它的所有前置任务都完成了。' : '还没到 0，继续等。'}`,
           st(`删 ${a}→${b}，${b} 入度 = ${indeg[b]}`),
           [
             { k: '边', v: `${a}→${b}` },
             { k: '入度', v: String(indeg[b]) },
+            { k: '栈', v: stack.join(',') || '空' },
           ],
         )
       })
@@ -497,11 +499,14 @@ function buildTopo() {
 
   r.add(
     14,
-    `全部输出完，拓扑序列 ${done.join(' → ')}。如果图里有环，count 会小于顶点数——这就是拓扑排序能用来判环的原因。`,
-    st(`拓扑序列：${done.join(' → ')}`),
+    done.length < nodes.length
+      ? `仅输出 ${done.length}/${nodes.length} 个顶点，栈已空，剩余图有环，无法完成拓扑排序。`
+      : `全部输出完，拓扑序列 ${done.join(' → ')}。如果图里有环，count 会小于顶点数——这就是拓扑排序能用来判环的原因。`,
+    st(done.length < nodes.length ? '有环，拓扑排序失败' : `拓扑序列：${done.join(' → ')}`),
     [
-      { k: '序列', v: done.join(',') },
-      { k: '有环', v: '否' },
+      { k: '序列', v: done.join(',') || '空' },
+      { k: '有环', v: done.length < nodes.length ? '是' : '否' },
+      { k: 'count', v: String(done.length) },
     ],
   )
 
@@ -509,21 +514,15 @@ function buildTopo() {
 }
 
 export const graphDemos = {
-  'graph-matrix': {
-    code: matrixCode,
-    def: [],
-    input: '',
-    noInput: true,
-    build: () => buildAdjMatrix(),
-  },
-  'graph-link': {
-    code: adjLinkCode,
-    def: [],
-    input: '',
-    noInput: true,
-    build: () => buildAdjLink(),
-  },
+  'graph-matrix': graphLesson(
+    'graph-matrix',
+    matrixCode,
+    G6.nodes,
+    G6.edges.map(([a, b]) => [a, b]),
+    buildAdjMatrix,
+  ),
+  'graph-link': graphLesson('graph-link', adjLinkCode, G6.nodes, G6.edges, buildAdjLink),
   bfs: bfsCatalogueDemo,
   dfs: { code: dfsCode, def: dfsDefaults, canvas: 'dfs', build: buildDfs },
-  topological: { code: topoCode, def: [], input: '', noInput: true, build: () => buildTopo() },
+  topological: graphLesson('topological', topoCode, topoNodes, topoArcs, buildTopo),
 }

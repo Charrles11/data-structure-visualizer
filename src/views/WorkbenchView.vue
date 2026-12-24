@@ -1,4 +1,5 @@
 <script setup>
+import GraphInput from '@/components/GraphInput.vue'
 import TreeInput from '@/components/TreeInput.vue'
 import { parseTree, fullTree } from '@/data/algo/treeInput'
 import MatrixInput from '@/components/MatrixInput.vue'
@@ -304,7 +305,12 @@ function changeTie(next) {
   }
   choices[player.canvasState.visited.length - 1] = next
   target.value = null
-  player.loadFrames(buildDijkstra(choices), player.codeLines, 'dijkstra')
+  player.loadFrames(
+    buildDijkstra(choices, player.values),
+    player.codeLines,
+    'dijkstra',
+    player.values,
+  )
   player.seek(index)
 }
 
@@ -480,6 +486,17 @@ watch(
       )
     } else {
       const inputs = lessonForm.value?.inputs
+      if (canvasMeta.value?.canvas === 'network') {
+        const [ids, edges, start] = player.values
+        recordLesson(
+          algo.value,
+          ids +
+            ' · ' +
+            (edges || '无边') +
+            (['dijkstra', 'bellman', 'prim'].includes(player.algoKey) ? ' · 起点 ' + start : ''),
+        )
+        return
+      }
       if (canvasMeta.value?.canvas === 'binary') {
         recordLesson(
           algo.value,
@@ -904,7 +921,12 @@ function initializeLesson() {
   if (position && algo.value?.learningMode !== 'guided') {
     if (slug === 'tree-binary-link') changeTraversal(position.traversal, position.values)
     else if (slug === 'dijkstra')
-      player.loadFrames(buildDijkstra(position.choices), demoMeta(slug).code, slug)
+      player.loadFrames(
+        buildDijkstra(position.choices, position.values),
+        demoMeta(slug).code,
+        slug,
+        position.values,
+      )
     else if (!player.load(slug, position.values, position.detailed)) player.load(slug, [], false)
     player.seek(position.cursor)
     return
@@ -1345,6 +1367,7 @@ onBeforeUnmount(() => {
             ref="canvasPane"
             class="wb__pane"
             :class="{
+              'wb__pane--network': canvasMeta?.canvas === 'network' && dataOpen && !courseSession,
               'wb__pane--guided': algo?.learningMode === 'guided' && !practicing && !target,
             }"
             @scroll.passive="updatePaneScroll"
@@ -1533,6 +1556,16 @@ onBeforeUnmount(() => {
                   id="demo-inputs"
                   v-show="dataOpen && !courseSession"
                   @applied="applyLinkedSetup"
+                />
+                <GraphInput
+                  v-else-if="canvasMeta?.canvas === 'network'"
+                  :key="sessionKey"
+                  id="demo-inputs"
+                  :lesson="player.algoKey"
+                  :initial="canvasMeta.def"
+                  :open="dataOpen"
+                  v-show="dataOpen && !courseSession"
+                  @close="closeDraft"
                 />
                 <TreeInput
                   v-else-if="canvasMeta?.canvas === 'binary'"
@@ -1765,7 +1798,15 @@ onBeforeUnmount(() => {
 .wb__pane > .lesson-summary {
   margin: 0 10px 8px;
 }
+.wb__pane.wb__pane--network {
+  overflow: clip;
+}
+.wb__pane--network > :not(#demo-inputs) {
+  visibility: hidden;
+  pointer-events: none;
+}
 .wb__pane {
+  position: relative;
   display: flex;
   flex-direction: column;
   flex: 1;

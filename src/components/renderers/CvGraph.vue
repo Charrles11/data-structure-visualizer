@@ -34,7 +34,8 @@ const readable = computed(
   () => props.mobile && compact.value && props.state.nodes.every((n) => n.id.length <= 2),
 )
 // Prim 与 Kruskal 共用固定图。把 C 放在环内，十条边无需交叉。
-const mst = computed(() => props.mobile && props.state?.layout === 'mst')
+const custom = computed(() => props.state?.customGraph)
+const mst = computed(() => !custom.value && props.mobile && props.state?.layout === 'mst')
 const phone = computed(() => props.mobile && !compact.value && !mst.value)
 const mstPositions = {
   A: { x: 38, y: 155 },
@@ -58,6 +59,11 @@ const { selected, nodeProps, incident } = useNodeSelection(nodes, emit, props)
 const pos = computed(() => {
   const m = new Map()
   nodes.value.forEach((n) => {
+    if (custom.value) {
+      const x = phone.value ? 35 + n.x * 470 : 88 + n.x * 866
+      const y = phone.value ? 60 + n.y * (props.state.stack ? 180 : 217) : 80 + n.y * 330
+      return m.set(n.id, { x, y })
+    }
     if (mst.value) return m.set(n.id, mstPositions[n.id])
     if (phone.value) {
       // 与 Prim 共用同一带权图时沿用相同的平面布局。
@@ -100,8 +106,10 @@ const items = computed(() =>
 
 const byId = computed(() => new Map(items.value.map((n) => [n.id, n])))
 
-const edges = computed(() =>
-  (props.state?.edges || [])
+const edges = computed(() => {
+  const labels = []
+  const list = props.state?.edges || []
+  return list
     .map((e) => {
       const a = byId.value.get(e.u)
       const b = byId.value.get(e.v)
@@ -111,21 +119,54 @@ const edges = computed(() =>
       const len = Math.hypot(dx, dy) || 1
       const ux = dx / len
       const uy = dy / len
+      // 双向弧各自沿法线错开。稠密图优先在本边上选不遮挡节点或其它权值的位置。
+      const shift =
+        custom.value && props.state.directed && list.some((l) => l.u === e.v && l.v === e.u)
+          ? 11
+          : 0
+      const px = a.cx - uy * shift,
+        py = a.cy + ux * shift
+      let mx = px + dx / 2,
+        my = py + dy / 2 + (mst.value || phone.value ? 8 : -8)
+      if (custom.value && e.w !== '') {
+        const width = String(e.w).length * (phone.value ? 13 : 10) + 6
+        let best = -Infinity
+        for (const t of [0.5, 0.4, 0.6, 0.3, 0.7, 0.24, 0.76]) {
+          const x = px + t * dx,
+            y = py + t * dy
+          const clear = Math.min(
+            ...items.value.map((n) => Math.hypot(n.cx - x, n.cy - y) - R.value - width / 2),
+            ...labels.map((l) =>
+              Math.max(
+                Math.abs(l.x - x) - (l.width + width) / 2,
+                Math.abs(l.y - y) - (phone.value ? 24 : 19),
+              ),
+            ),
+          )
+          const score = Math.min(5, clear) - Math.abs(0.5 - t)
+          if (score > best) {
+            best = score
+            mx = x
+            my = y + (phone.value ? 7 : 5)
+          }
+        }
+        labels.push({ x: mx, y: my - (phone.value ? 7 : 5), width })
+      }
       return {
         ...e,
-        x1: a.cx + ux * R.value,
-        y1: a.cy + uy * R.value,
-        x2: b.cx - ux * (R.value + 2),
-        y2: b.cy - uy * (R.value + 2),
-        mx: (a.cx + b.cx) / 2,
-        my: (a.cy + b.cy) / 2 + (mst.value || phone.value ? 8 : -8),
+        x1: px + ux * R.value,
+        y1: py + uy * R.value,
+        x2: px + dx - ux * (R.value + 2),
+        y2: py + dy - uy * (R.value + 2),
+        mx,
+        my,
         cls: e.state || (e.inTree ? 'tree' : ''),
         w: e.w,
         directed: Boolean(props.state?.directed),
       }
     })
-    .filter(Boolean),
-)
+    .filter(Boolean)
+})
 
 // 以本步实际访问的端点定向。无向边的存储顺序不代表本次访问方向。
 const trace = ref(null)
@@ -163,13 +204,17 @@ const labels = computed(() => {
       const n = byId.value.get(l.id)
       if (!n) return null
       // 邻接表较长，分两行排列。其他算法将每个顶点与对应数值排成一列。
+      if (custom.value && !phone.value) {
+        const x = ((i + 0.5) * 1000) / list.length
+        return { ...l, x, y: bar.value ? 442 : 492, titleX: x, titleY: bar.value ? 418 : 466 }
+      }
       if (phone.value) {
         if (props.state.layout === 'adjacency')
           return {
             ...l,
-            x: 41 + (i % 3) * 172,
+            x: (l.id.length > 1 ? 43 : 36) + (i % 3) * 172,
             y: 307 + Math.floor(i / 3) * 40,
-            titleX: 10 + (i % 3) * 172,
+            titleX: 7 + (i % 3) * 172,
             titleY: 307 + Math.floor(i / 3) * 40,
           }
         return {
@@ -200,7 +245,7 @@ const bar = computed(() => {
   <svg
     v-if="items.length"
     class="cv"
-    :class="{ readable, mst, phone }"
+    :class="{ readable, mst, phone, custom }"
     :viewBox="`0 0 ${VB_W} ${VB_H}`"
     preserveAspectRatio="xMidYMid meet"
   >
@@ -229,7 +274,11 @@ const bar = computed(() => {
       </marker>
     </defs>
 
-    <text v-if="state?.note" :x="VB_W / 2" y="32" class="cv__note">{{ state.note }}</text>
+    <text v-if="state?.note" :x="VB_W / 2" y="32" class="cv__note">
+      {{
+        custom && phone && state.note.length > 21 ? state.note.replaceAll(' → ', '→') : state.note
+      }}
+    </text>
 
     <g>
       <line
@@ -300,20 +349,20 @@ const bar = computed(() => {
 
     <g pointer-events="none" v-for="(l, k) in labels" :key="'l' + k">
       <text
-        v-if="phone"
+        v-if="phone || custom"
         :x="l.titleX"
         :y="l.titleY"
         class="legend-id"
-        :text-anchor="state.layout === 'adjacency' ? 'start' : 'middle'"
+        :text-anchor="phone && state.layout === 'adjacency' ? 'start' : 'middle'"
       >
         {{ l.id }}
       </text>
       <rect
         v-if="change?.edge?.updated && change.edge.to === l.id"
         class="distance-update"
-        :x="phone ? l.x - 24 : l.x - 5"
+        :x="phone || custom ? l.x - 24 : l.x - 5"
         :y="l.y - 20"
-        :width="phone ? 48 : l.text.length * 12 + 12"
+        :width="phone || custom ? 48 : l.text.length * 12 + 12"
         height="27"
         rx="5"
         fill="var(--cv-fill-10)"
@@ -324,7 +373,19 @@ const bar = computed(() => {
         :x="l.x"
         :y="l.y"
         class="cv__label"
-        :text-anchor="phone && state.layout !== 'adjacency' ? 'middle' : 'start'"
+        :textLength="
+          custom && state.layout === 'adjacency' && l.text.length > 8
+            ? phone
+              ? 124
+              : 148
+            : custom && phone && labels.length === 6 && l.text.length > 5
+              ? 74
+              : undefined
+        "
+        lengthAdjust="spacingAndGlyphs"
+        :text-anchor="
+          (phone && state.layout !== 'adjacency') || (!phone && custom) ? 'middle' : 'start'
+        "
         :class="`tone-${l.tone || 'gold'}`"
       >
         {{ l.text }}
@@ -585,5 +646,14 @@ const bar = computed(() => {
 }
 .phone :is(.cv__barTitle, .cv__barVal) {
   font-size: 16px;
+}
+.custom:not(.phone) :is(.cv__w, .cv__label, .legend-id) {
+  font-size: 16px;
+  paint-order: stroke;
+  stroke: var(--am-bg);
+  stroke-width: 5px;
+}
+.custom .legend-id {
+  fill: var(--cv-ink-82);
 }
 </style>

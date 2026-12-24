@@ -521,7 +521,7 @@ try {
   )
 
   await check(
-    '60 门课程摘要和完整简介齐全，31 门通用输入、8 门字段输入、9 门专用交互与 12 门固定示例',
+    '60 门课程摘要和完整简介齐全，31 门通用输入、9 门字段输入与 20 门专用交互',
     async () => {
       const { demoMeta } = await vite.ssrLoadModule('/src/data/algo/index.js')
       const { allAlgorithms } = await vite.ssrLoadModule('/src/data/algorithms.js')
@@ -537,7 +537,7 @@ try {
         else if (!meta.noInput && meta.parseInput) counts.custom++
         else counts.fixed++
       }
-      assert.deepEqual(counts, { custom: 31, special: 11, fixed: 9, fields: 9 })
+      assert.deepEqual(counts, { custom: 31, special: 20, fixed: 0, fields: 9 })
     },
   )
 
@@ -1554,6 +1554,142 @@ try {
         } else assert.ok(!('thread' in n))
       }
       assert.ok(threaded[0].state.nodes.every((n) => !n.ltag && !n.rtag))
+    }
+  })
+  await check('图输入 · 九门课独立约束、反例、远端点与教学语句', async () => {
+    const { demos } = await vite.ssrLoadModule('/src/data/algo/index.js')
+    const { buildDijkstra } = await vite.ssrLoadModule('/src/data/algo/graph2.js')
+    const run = (key, e, ids = 'A,B,C,D', start = 'A') => {
+      const d = demos[key]
+      const frames = d.build([ids, e, start])
+      assert.ok(frames.length && frames.length < 400)
+      for (const f of frames) {
+        assert.ok(d.code[f.line]?.trim(), key)
+        assert.ok(f.desc && f.vars.length)
+      }
+      return frames
+    }
+    const last = (...args) => run(...args).at(-1)
+    const vars = (f) => Object.fromEntries(f.vars.map((v) => [v.k, v.v]))
+    const labels = (f) => f.state.labels.map((l) => l.text)
+    for (const args of [
+      ['graph-matrix', 'A-A'],
+      ['graph-matrix', 'A-B,B-A'],
+      ['prim', 'B-A:1,A-B:2'],
+      ['graph-link', 'A-X:0'],
+      ['dijkstra', 'A-B:-1'],
+      ['dijkstra', '', 'A,B', 'Z'],
+      ['critical-path', 'A-B:1,B-A:1'],
+      ['critical-path', 'A-C:2,B-C:2,C-D:1'],
+      ['critical-path', 'A-B:1,A-C:1,A-D:1'],
+      ['critical-path', 'A-B:0', 'A,B'],
+      ['bellman', 'A-B:-100'],
+      ['topological', 'A-B,A-B'],
+      ['floyd', '', 'A,B,C'],
+      ['graph-link', 'A-B:3', 'A,A'],
+      ['graph-link', 'A-B:', 'A,B'],
+      [
+        'floyd',
+        'A-B:1,A-C:2,A-D:3,A-E:4,A-F:5,B-A:3,B-C:2,B-D:4,B-E:5,B-F:1,C-A:1,C-B:2,C-D:3',
+        'A,B,C,D,E,F',
+      ],
+    ])
+      assert.throws(() => run(...args), RangeError)
+    const m = run('graph-matrix', 'D-A,B-C')
+    assert.equal(m[1].state.cells.flat().filter((c) => c.state === 'on').length, 2)
+    assert.equal(
+      m
+        .at(-1)
+        .state.cells.flat()
+        .filter((c) => c.v).length,
+      4,
+    )
+    const adj = run('graph-link', 'A-B:0,C-A:-1,D-A:3')
+    assert.deepEqual(adj[3].state.adj.A, ['D', 'C', 'B'])
+    assert.equal(Object.values(adj[3].state.adj).flat().length, 6)
+    assert.equal(vars(adj.at(-1)).返回值, 'true')
+    assert.equal(vars(last('graph-link', '', 'Z')).比较次数, '0')
+    const tied = 'B-C:0,A-C:0,A-B:0,D-A:-1'
+    const prim = run('prim', tied, 'A,B,C,D', 'C')
+    assert.deepEqual(prim.at(-1).state.visited, ['C', 'B', 'A', 'D'])
+    assert.equal(vars(prim.at(-1)).总权值, '-1')
+    assert.equal(vars(last('kruskal', tied)).总权值, '-1')
+    assert.match(demos.prim.code[last('prim', 'A-B:1').line], /ReportDisconnected/)
+    const forest = last('kruskal', 'A-B:1,D-C:0')
+    assert.equal(vars(forest).分量, '2')
+    assert.match(demos.kruskal.code[forest.line], /ReportForest/)
+    const data = ['A,B,C,D', 'C-B:0,C-A:0,A-B:2', 'C']
+    const alt = buildDijkstra([null, 'B'], data)
+    assert.deepEqual(alt[1].state.tied, ['A', 'B'])
+    assert.equal(alt[1].state.current, 'B')
+    assert.deepEqual(labels(alt.at(-1)), ['0', '0', '0', '∞'])
+    assert.match(demos.dijkstra.code[alt.at(-2).line], /break/)
+    assert.match(demos.floyd.code[last('floyd', 'B-C:-1,C-B:0').line], /NegativeCycle/)
+    const fw = last('floyd', 'A-B:0,B-C:-1')
+    assert.deepEqual(
+      fw.state.cells[0].map((c) => c.v),
+      [0, 0, -1, '∞'],
+    )
+    assert.equal(vars(last('bellman', 'A-B:0,B-A:-1,D-C:2', 'A,B,C,D', 'D'))['dist[A]'], '∞')
+    assert.match(demos.bellman.code[last('bellman', 'A-B:0,B-A:-1').line], /return false/)
+    assert.equal(vars(last('topological', 'A-B,B-A,C-D')).有环, '是')
+    assert.equal(vars(last('topological', 'A-B,A-C,B-D,C-D')).序列, 'A,C,B,D')
+    const cp = last('critical-path', 'D-A:4,D-C:2,A-B:2,C-B:4')
+    assert.equal(vars(cp).总工期, '6')
+    assert.equal(cp.state.edges.filter((e) => e.state === 'hot').length, 4)
+    assert.deepEqual(labels(cp), ['4/4', '6/6', '2/2', '0/0'])
+  })
+  await check('四点无向图全部 64 种边集 · 枚举简单路径和生成树对照', async () => {
+    const { demos } = await vite.ssrLoadModule('/src/data/algo/index.js')
+    const vertices = ['A', 'B', 'C', 'D']
+    const pool = [
+      ['A', 'B', 0],
+      ['A', 'C', 1],
+      ['A', 'D', 2],
+      ['B', 'C', 1],
+      ['B', 'D', 3],
+      ['C', 'D', 0],
+    ]
+    for (let mask = 0; mask < 64; mask++) {
+      const edges = pool.filter((_, i) => mask & (1 << i))
+      const source = vertices[mask % 4]
+      const input = ['A,B,C,D', edges.map(([a, b, w]) => a + '-' + b + ':' + w).join(','), source]
+      const dist = Object.fromEntries(vertices.map((v) => [v, Infinity]))
+      function walk(v, path, cost) {
+        dist[v] = Math.min(cost, dist[v])
+        for (const [a, b, w] of edges) {
+          const next = a === v ? b : b === v ? a : null
+          if (next && !path.includes(next)) walk(next, [...path, next], cost + w)
+        }
+      }
+      walk(source, [source], 0)
+      const shortest = demos.dijkstra.build(input).at(-1)
+      assert.deepEqual(
+        shortest.state.labels.map((l) => l.text),
+        vertices.map((id) => (dist[id] === Infinity ? '∞' : String(dist[id]))),
+      )
+      let best = Infinity
+      for (let subset = 0; subset < 2 ** edges.length; subset++) {
+        const picks = edges.filter((_, i) => subset & (1 << i))
+        if (picks.length !== 3) continue
+        const seen = new Set([source])
+        for (let j = 0; j < 3; j++)
+          for (const [u, v] of picks)
+            if (seen.has(u) || seen.has(v)) {
+              seen.add(u)
+              seen.add(v)
+            }
+        if (seen.size === 4)
+          best = Math.min(
+            best,
+            picks.reduce((sum, e) => sum + e[2], 0),
+          )
+      }
+      for (const key of ['prim', 'kruskal']) {
+        const end = demos[key].build(input).at(-1)
+        if (best === Infinity) assert.match(end.desc, /不连通/)
+        else assert.equal(end.vars.find((v) => v.k === '总权值').v, String(best))
+      }
     }
   })
   await check('threading only consumes missing child links in inorder', async () => {

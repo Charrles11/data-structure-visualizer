@@ -11,6 +11,10 @@ export const motionLessons = new Set([
   'matrix-sparse',
   'dfs',
   'prim',
+  'kruskal',
+  'graph-link',
+  'topological',
+  'critical-path',
   'dijkstra',
   'bellman',
   'matrix-symmetric',
@@ -165,6 +169,17 @@ export function teachingChange(slug, before, after) {
     if (after.back) return { edge: { from: after.back, to: after.current } }
     if (after.current && after.scanning?.length)
       return { edge: { from: after.current, to: after.scanning[0] } }
+  }
+  if (slug === 'kruskal' && after.hot) return { edge: { from: after.hot[0], to: after.hot[1] } }
+  if (slug === 'graph-link' && after.current && after.scanning?.length)
+    return { edge: { from: after.current, to: after.scanning[0] } }
+  if (slug === 'topological' || slug === 'critical-path') {
+    const e = after.edges.find((e, i) =>
+      slug === 'topological'
+        ? e.state === 'drop' && before.edges[i]?.state !== 'drop'
+        : e.state === 'hot',
+    )
+    if (e) return { edge: { from: e.u, to: e.v } }
   }
   if (slug === 'prim' && after.visited.length === before.visited.length + 1) {
     const to = after.visited.at(-1)

@@ -11,6 +11,7 @@
  *   linear      : 底部一维压缩展示 [{ i, v, on }]
  */
 import { computed, ref } from 'vue'
+import { useStepTransition } from '@/composables/useStepTransition'
 import { useTeachingMotion } from '@/composables/useTeachingMotion'
 
 const props = defineProps({
@@ -21,6 +22,16 @@ const props = defineProps({
   empty: { type: Boolean, default: false },
 })
 
+const scene = ref(null)
+const graphMatrix = computed(() => props.state?.graphMatrix)
+useStepTransition(
+  () => props.state,
+  (next, prev, move, animate) => {
+    if (!graphMatrix.value || !scene.value) return
+    for (const rect of scene.value.querySelectorAll('.cv__cell.is-on'))
+      animate(rect, [{ opacity: 0.25 }, { opacity: 1 }])
+  },
+)
 const rows = computed(() => props.state?.rows || props.state?.cells?.length || 0)
 const cols = computed(() => props.state?.cols || props.state?.cells?.[0]?.length || 0)
 
@@ -38,6 +49,7 @@ const layout = computed(() => {
       x: 500 - cols.value * 39,
       y: props.mobile ? 60 : 74,
     }
+  if (graphMatrix.value && props.mobile) return { cw: 80, ch: 52, x: 500 - cols.value * 40, y: 100 }
   const cw = Math.min(64, Math.floor((VB_W - 220) / Math.max(cols.value, 1)))
   const ch = Math.min(52, Math.floor((VB_H - 220) / Math.max(rows.value, 1)))
   const w = cw * cols.value
@@ -96,16 +108,19 @@ useTeachingMotion(props, ({ transfers }, animate) => {
 <template>
   <svg
     v-if="rows"
+    ref="scene"
     class="cv"
-    :class="{ compact, sparse: state.sparse }"
+    :class="{ compact, sparse: state.sparse, network: graphMatrix && mobile }"
     :viewBox="
-      state.sparse
-        ? mobile
-          ? '160 0 680 402'
-          : '160 0 680 530'
-        : compact
-          ? '120 0 760 478'
-          : `0 0 ${VB_W} ${VB_H}`
+      graphMatrix && mobile
+        ? '200 0 600 435'
+        : state.sparse
+          ? mobile
+            ? '160 0 680 402'
+            : '160 0 680 530'
+          : compact
+            ? '120 0 760 478'
+            : `0 0 ${VB_W} ${VB_H}`
     "
     preserveAspectRatio="xMidYMid meet"
   >
@@ -368,5 +383,20 @@ useTeachingMotion(props, ({ transfers }, animate) => {
     min-height: 181px;
     flex: none;
   }
+}
+.cv.network {
+  min-height: 185px;
+  min-width: 256px;
+  flex: none;
+}
+.cv.network :is(.cv__val, .cv__note, .cv__axisLabel) {
+  font-size: 24px;
+  transform: none;
+}
+.cv.network .cv__axisLabel {
+  text-anchor: middle;
+}
+.cv.network [text-anchor='end'] {
+  text-anchor: end;
 }
 </style>
