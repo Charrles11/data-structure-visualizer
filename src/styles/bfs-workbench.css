@@ -117,7 +117,7 @@
 :where(.bfs-lab) .back-link:hover {
   text-decoration: underline;
 }
-:where(.bfs-lab) .lab-heading p {
+:where(.bfs-lab) .lab-heading__summary {
   margin: 0.25rem 0 0;
 }
 :where(.bfs-lab) .lab-inputs {
@@ -638,7 +638,7 @@
     font-size: 1.2rem;
     margin-top: 0;
   }
-  :where(.bfs-lab) .lab-heading p,
+  :where(.bfs-lab) .lab-heading__summary,
   :where(.bfs-lab) .lab-input-label,
   :where(.bfs-lab) .panel-heading,
   :where(.bfs-lab) .current-code > span {
@@ -887,7 +887,7 @@
     font-size: 18px;
     margin: 0;
   }
-  .bfs-lab .lab-heading p {
+  .bfs-lab .lab-heading__summary {
     display: none;
   }
   .bfs-lab .explanation .eyebrow {

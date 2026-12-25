@@ -168,6 +168,14 @@ export function useStepPlayback<Step>(
     { flush: 'sync' },
   )
 
+  // 阅读简介后先留出当前帧的阅读时间，避免关闭弹窗即跳步。
+  function resume() {
+    if (playing.value || cursor.value >= reach.value) return
+    halt()
+    playing.value = true
+    scheduleNext(run)
+  }
+
   function toggle() {
     if (playing.value) {
       stop()
@@ -273,6 +281,7 @@ export function useStepPlayback<Step>(
     jump,
     preview,
     move,
+    resume,
     toggle,
     replay,
     restore,

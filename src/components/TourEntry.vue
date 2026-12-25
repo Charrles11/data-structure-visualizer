@@ -1,5 +1,5 @@
 <script setup>
-import { ref, shallowRef, watch, onBeforeUnmount } from 'vue'
+import { ref, shallowRef, watch, onBeforeUnmount, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { CircleHelp, ArrowRight } from 'lucide-vue-next'
 import { appStorage } from '@/lib/appStorage'
@@ -33,8 +33,9 @@ watch(
 async function start() {
   if (loading.value || active.value || document.querySelector('dialog[open]')) return
   dismiss()
-  window.dispatchEvent(new Event('tuzhan:inspect'))
   const source = route.fullPath
+  const state = { tourSource: source }
+  window.dispatchEvent(new CustomEvent('tuzhan:inspect', { detail: state }))
   loading.value = true
   try {
     Tour.value = (await import('./BubbleTour.vue')).default
@@ -46,7 +47,7 @@ async function start() {
   }
   if (!trigger.value || source !== route.fullPath) return
   const hash = route.hash === '#try-bubble' ? '#try-again' : '#try-bubble'
-  if (await router.push({ path: route.path, query: route.query, hash })) return
+  if (await router.push({ path: route.path, query: route.query, hash, state })) return
   active.value = true
 }
 watch(
@@ -58,6 +59,16 @@ watch(
     }
   },
 )
+onMounted(() => {
+  // 刷新后弹窗已销毁，移除引导专用锚点，同时保留课程地址和筛选条件。
+  if (route.hash !== '#try-bubble' && route.hash !== '#try-again') return
+  const source = window.history.state?.tourSource
+  if (source && window.history.state?.back === source && source === route.fullPath.split('#')[0]) {
+    router.back()
+  } else {
+    router.replace({ path: route.path, query: route.query, hash: '' })
+  }
+})
 onBeforeUnmount(() => clearTimeout(timer))
 </script>
 <template>

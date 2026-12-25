@@ -16,19 +16,26 @@ async function create(page, input) {
   await button(page, '自定义数据').click()
 }
 const bubble = '/algorithms/sort/bubble-sort'
-test('冒泡自定义数据第14帧通过编辑器入口和浏览器后退均可原位返回', async ({ page, isMobile }) => {
+test('冒泡自定义数据第14帧进编辑器刷新后通过站内入口和浏览器后退均可原位返回', async ({
+  page,
+  isMobile,
+}) => {
   await page.goto(bubble)
   const input = '9,8,7,6,5,4,3,2,1'
   await create(page, input)
   await seek(page, 14)
   const original = await page.locator('.wb__desc').textContent()
-  for (const back of [false, true]) {
+  for (const action of ['link', 'back', 'reload-link', 'reload-back']) {
     if (isMobile) await button(page, '代码').click()
     await button(page, '用当前数据试 JS').click()
     const link = page.getByRole('link', { name: /返回课程.*14/ })
     await expect(link).toBeVisible()
     await expect(page.getByText('JS 从头运行')).toBeVisible()
-    if (back) await page.goBack()
+    if (action.startsWith('reload-')) {
+      await page.reload()
+      await expect(link).toBeVisible()
+    }
+    if (action.endsWith('back')) await page.goBack()
     else await link.click()
     await expect(frame(page)).toHaveValue('14')
     if (isMobile) await button(page, '画布').click()
@@ -111,4 +118,28 @@ test('保持精讲模式重新创建有序输入，7次比较、无交换、提�
   await create(page, '1,1,2')
   await seek(page, 2)
   await expect(desc).toContainText('相等时不交换')
+})
+
+test('引导刷新后退出临时地址，恢复冒泡自定义输入、精讲模式、代码语言和帧号', async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto('/')
+  await page.locator('[data-lesson="bubble-sort"]').click()
+  const values = '9,8,7,6,5,4,3,2,1'
+  await create(page, values)
+  await page.getByLabel('演示模式').selectOption('detail')
+  await seek(page, 14)
+  if (isMobile) await button(page, '代码').click()
+  await page.getByLabel('选择代码语言').selectOption('cpp')
+  await button(page, '新手操作引导').click()
+  await expect(page.getByRole('dialog', { name: '新手操作引导' })).toBeVisible()
+  await page.reload()
+  await expect(page).toHaveURL(bubble)
+  await expect(frame(page)).toHaveValue('14')
+  await expect(page.getByLabel('演示模式')).toHaveValue('detail')
+  await expect(page.getByLabel('选择代码语言')).toHaveValue('cpp')
+  await expect(page.getByLabel('输入演示数据')).toHaveValue(values)
+  await page.goBack()
+  await expect(page.locator('[data-lesson="bubble-sort"]')).toBeVisible()
 })
