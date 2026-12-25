@@ -4,7 +4,7 @@
 
 `interpreter.js` / `evaluator.js` / `parser.js` / `brain-text.js` / `utils.js`
 来自 [HenryOnilude/vivix](https://github.com/HenryOnilude/vivix)，MIT License（见同目录 `LICENSE`）。
-它是一个浏览器端 JS 逐帧解释器：acorn 解析 AST，自定义 walker 按语句走，每步吐一份 `StepData` 快照。
+这套解释器在浏览器里逐步执行 JS。Acorn 先把代码解析成抽象语法树（AST），再由自定义的 walker 逐条执行语句，每一步都生成一份 `StepData` 快照。
 
 用它的原因：这套语义（块作用域、let/const 的 TDZ、循环绑定、闭包、数组方法）自己写一遍要几千行，
 而且坑极多。解析和求值属于成熟轮子，不该重造。

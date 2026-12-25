@@ -145,7 +145,7 @@ try {
               await go(next)
               checkHeap(swapped)
               await go(next)
-              // 暂存堆顶，较大的左孩子上移。暂存元素不得同时留在两个视图中。
+              // 暂存堆顶，较大的左孩子上移。暂存的元素只在一个视图里显示。
               checkHeap(swapped.slice(1))
               if (
                 !doc.querySelector('.heap-node.is-empty[data-heap-index="1"]') ||
