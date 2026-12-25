@@ -7,12 +7,13 @@
  *
  * 只用浏览器本地执行，代码不外传；步数封顶 900 步，死循环会自己停。
  */
-import { appStorage } from '../lib/appStorage.js'
+import { appStorage, browserStorage } from '../lib/appStorage.js'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Play, ChevronDown, Terminal, CircleAlert, Eraser } from 'lucide-vue-next'
 import VisualCanvas from '@/components/VisualCanvas.vue'
 import FrameVariables from '@/components/FrameVariables.vue'
 import { nextMatch } from '@/workbench/inspection'
+import { loadTrackProgress, trackProgressKey } from '@/progress/trackProgress'
 import { readBubblePosition } from '@/workbench/bubblePosition'
 import PlayerControls from '@/components/PlayerControls.vue'
 import { runCode, MAX_STEPS } from '@/lib/jstrace/adapt'
@@ -40,9 +41,38 @@ const lesson =
 // 带定位参数的来源按链接进入，不能展示该课程上次普通学习的帧号。
 const ordinarySource =
   lesson && !['step', 'input', 'review', 'practice'].some((key) => Object.hasOwn(lesson.query, key))
-const position = computed(() => ordinarySource && ui.lessonPositions[lesson.params.slug])
+// 引导课按最新有效存档返回，基础课按本页断点返回。编辑器只读取帧号。
+const lomuto = ordinarySource && lesson.params.slug === 'quick-sort-lomuto'
+const savedCursor = ref(null)
+if (lomuto) {
+  const slug = lesson.params.slug
+  function refreshCursor() {
+    savedCursor.value = loadTrackProgress(slug)?.cursor ?? null
+  }
+  function syncStorage({ storageArea, key }) {
+    if (storageArea === browserStorage() && (key === null || key === trackProgressKey(slug)))
+      refreshCursor()
+  }
+  onMounted(() => {
+    refreshCursor()
+    window.addEventListener('storage', syncStorage)
+    window.addEventListener('pageshow', refreshCursor)
+  })
+  onBeforeUnmount(() => {
+    window.removeEventListener('storage', syncStorage)
+    window.removeEventListener('pageshow', refreshCursor)
+  })
+}
+const returnCursor = computed(() => {
+  if (!ordinarySource) return null
+  return lomuto ? savedCursor.value : ui.lessonPositions[lesson.params.slug]?.cursor
+})
 // 刷新编辑器会重建 Pinia。只有当前入口的基础课断点能回填，不能复活已清空的记录。
-if (ordinarySource && lesson.path === '/algorithms/sort/bubble-sort' && !position.value) {
+if (
+  ordinarySource &&
+  lesson.path === '/algorithms/sort/bubble-sort' &&
+  returnCursor.value == null
+) {
   const back = readBubblePosition(window.history.state?.bubbleReturn, ui.lessonReset)
   if (back) ui.lessonPositions[lesson.params.slug] = back
 }
@@ -554,8 +584,8 @@ function showEditor() {
   <div class="ed">
     <div v-if="lesson" class="ed__origin">
       <RouterLink :to="lesson.fullPath"
-        >← 返回课程<template v-if="position">
-          · 第 {{ position.cursor + 1 }} 帧</template
+        >← 返回课程<template v-if="returnCursor != null">
+          · 第 {{ returnCursor + 1 }} 帧</template
         ></RouterLink
       >
       <span>JS 从头运行</span>

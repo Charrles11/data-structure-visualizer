@@ -143,3 +143,35 @@ test('引导刷新后退出临时地址，恢复冒泡自定义输入、精讲�
   await page.goBack()
   await expect(page.locator('[data-lesson="bubble-sort"]')).toBeVisible()
 })
+
+for (const refresh of [true, false]) {
+  test(
+    'Lomuto 返回帧号与续学一致 · ' + (refresh ? '编辑器刷新' : '另一标签页推进课程'),
+    async ({ page, context, isMobile }) => {
+      const path = '/algorithms/sort/quick-sort-lomuto'
+      await page.goto(path)
+      await create(page, '3,1,2')
+      await seek(page, 7)
+      if (isMobile) await button(page, '代码').click()
+      await button(page, '用当前数据试 JS').click()
+      const link = page.getByRole('link', { name: /返回课程/ })
+      await expect(link).toContainText('第 7 帧')
+      const draft = page.getByLabel('代码编辑器', { exact: true })
+      await draft.fill('const localDraft = 7')
+      if (refresh) await page.reload()
+      else {
+        const other = await context.newPage()
+        await other.goto(path)
+        await expect(frame(other)).toHaveValue('7')
+        await seek(other, 4)
+        await expect(frame(other)).toHaveValue('4')
+      }
+      const expected = refresh ? '7' : '4'
+      await expect(link).toContainText('第 ' + expected + ' 帧')
+      await expect(draft).toHaveValue('const localDraft = 7')
+      await link.click()
+      await expect(frame(page)).toHaveValue(expected)
+      await expect(page.getByLabel('输入演示数据')).toHaveValue('3,1,2')
+    },
+  )
+}
