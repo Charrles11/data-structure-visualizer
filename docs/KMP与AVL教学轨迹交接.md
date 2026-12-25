@@ -1,6 +1,6 @@
 # KMP 与 AVL 旋转教学轨迹交接文档
 
-本文档面向后续集成（任务 12）与画布视觉增强，汇总 KMP（`string-kmp`）与 AVL 平衡二叉树（`tree-avl`）的教学轨迹、工作台适配条目与预测检查点契约。
+接入 KMP（`string-kmp`）和 AVL 平衡二叉树（`tree-avl`）时，可以从这里查到每一步的演示数据、工作台的接入方式和预测题暂停的位置。后面的例子供任务 12 联调和调整画布时使用。
 
 ## 模块清单
 
@@ -161,7 +161,7 @@ KMP 两题与 AVL 旋转类型题满足 `reach + 1 === revealAt`；AVL 新根题
 2. **练习题注册与恢复（`src/practice/trackQuiz.ts`）**
    - 在 `trackQuizzes` 中并入 `kmpQuizzes`、`avlQuizzes`（以及按需加入 `avlLrQuizzes` 展示 LR 双旋）。
    - 扩展 `CourseRecipe` 联合类型，加入 `KmpQuizRecipe` 与 `AvlQuizRecipe`。
-   - 在 `restoreCourseQuiz(id, raw)` 中先按 `id` 分派到 `restoreKmpQuiz(id, raw)` 与 `restoreAvlQuiz(id, raw)`（注意：不要在分派前强行要求 `recipe.values` 为整数数组，因为 KMP recipe 使用 `{ kind, text, pattern }`）。
+   - 在 `restoreCourseQuiz(id, raw)` 中先按 `id` 分派到 `restoreKmpQuiz(id, raw)` 与 `restoreAvlQuiz(id, raw)`。KMP 的输入格式是 `{ kind, text, pattern }`，如果在分派前统一检查 `recipe.values` 是否为整数数组，合法的 KMP 输入也会被拦下。
 3. **工作台按 slug 挑题与错题反馈（`src/views/WorkbenchView.vue` / `PracticeQuiz.vue`）**
    - 在 `lessonPrediction` 中新增分支：
      - `player.algoKey === 'string-kmp'`：调用 `makeKmpFallbackQuiz({ text: player.values[0], pattern: player.values[1] }, track)`（若返回 `null` 可回退到 `makeKmpNextQuiz`）；

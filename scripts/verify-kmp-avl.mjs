@@ -656,13 +656,13 @@ function varValue(frame, key) {
 /**
  * 校验作答前一帧（reachFrame）不提前剧透答案。
  *
- * 合理信息与剧透的区分标准：
- * - kmp-mismatch-fallback-v1：允许且必须展示已求出的 next 表（state.next / nextValues）及当前失配位 nextOn，
- *   因为查 next[j] 本身就是题目要求学生完成的推理；但不得提前执行回退，也不得在 desc/note/vars 中出现回退目标或答案文本。
+ * 学生作答前，画面应停在哪里、可以看到哪些信息：
+ * - kmp-mismatch-fallback-v1：展示已经算出的 next 表（state.next / nextValues）及当前失配位 nextOn，
+ *   学生要自己查 next[j]。画面停在回退之前，desc/note/vars 也要留到作答后再给出回退位置和答案。
  * - kmp-next-value-v1：答案是单个整数（如 "2" / "3"），一般输入下当前指针 i 或累计比较次数偶尔可能与待写值巧合同号
  *   （如 AAAABA 在 i=3, j=2 时写入 next[4]=3），属于合理上下文；防剧透标准是目标槽位 next[index] 仍为占位符 '—'/null、
  *   指针尚未自增到 ++i/++j，且 desc/note 未写出 next[index] 或写入结果。默认样例额外断言所有文本字段均不含答案数字。
- * - avl-rotation-type-v1：允许展示失衡节点与孩子的 BF 供学生判断；但 desc/note/vars/state 均不得出现任何旋转类型字样。
+ * - avl-rotation-type-v1：学生根据失衡节点和孩子的 BF 判断旋转类型。作答前，desc/note/vars/state 都要隐藏旋转类型。
  * - avl-new-root-v1：停在 detectImbalance 判定帧，允许展示已判定的旋转类型与当前插入键（三节点 LR/RL 样例中当前插入键
  *   恰好也是孙节点）；防剧透标准是本次旋转在 reach 及之前零次 rewritePointer、desc/note/vars 不含答案文本与指针改写描述、
  *   state.root / state.active / vars['根'] 不等于新根，且树中父子指针尚未改写。
@@ -765,7 +765,7 @@ function verifyQuizNoSpoiler(quiz, { strictSingleDigitTextCheck = false } = {}) 
     assert.equal(reachFrame.action.unbalancedId, unbalancedId)
     assert.equal(reachFrame.action.rotationType, rotationType)
 
-    // 关键约束：本次旋转在 reach 帧及之前不得出现任何 rewritePointer（也不得已出现 rotateDone）
+    // 到 reach 帧为止，本次旋转还没开始，轨迹中应找不到本次的 rewritePointer 和 rotateDone
     let segmentStart = 0
     for (let idx = quiz.reach - 1; idx >= 0; idx -= 1) {
       const kind = quiz.frames[idx].action.kind
@@ -803,7 +803,7 @@ function verifyQuizNoSpoiler(quiz, { strictSingleDigitTextCheck = false } = {}) 
       `${quiz.id}: reachFrame vars must not show 改写指针`,
     )
 
-    // 说明与提示不得剧透新根或指针改写
+    // 新根和指针的变化留到作答后的说明里
     for (const forbidden of ['新根', '上位', '指向', '改写']) {
       assert(
         !reachFrame.desc.includes(forbidden),

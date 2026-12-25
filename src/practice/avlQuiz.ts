@@ -237,7 +237,7 @@ export function makeAvlNewRootQuiz(
       `${rotationType} 是单旋，直接由孩子节点 ${bVal} 上位成为新根；孙节点 ${cVal} 上位是双旋（LR / RL）的结果，不要把孩子和孙节点弄反。`
   }
 
-  // 删除可能因防御性覆盖而存在的答案键，确保只对错误选项提供反馈
+  // 只给选错的同学显示对应提示，所以从反馈表里移除正确答案
   delete optionFeedback[answer]
 
   const candidates = [

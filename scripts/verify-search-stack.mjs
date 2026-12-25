@@ -272,7 +272,7 @@ for (const [label, input] of stackCases) {
     assert.equal(frames[0].vars.find((entry) => entry.k === '返回值')?.v, '—')
     assert(steps[0].snapshot.slots.every((slot) => slot.value === null && !slot.inStack))
 
-    // 每条操作的判定帧（步骤 1, 3, 5...）不得显示上一次操作的返回值；完成帧（步骤 2, 4, 6...）与参考实现逐一对齐
+    // 判定帧（步骤 1, 3, 5...）清掉上一次的返回值，完成帧（步骤 2, 4, 6...）逐一对照参考实现
     for (let opIndex = 0; opIndex < input.ops.length; opIndex += 1) {
       const checkStep = steps[1 + opIndex * 2]
       const checkFrame = frames[1 + opIndex * 2]
@@ -464,7 +464,7 @@ function varValue(frame, key) {
 /**
  * 校验作答前一帧（frames[reach]）不提前泄露答案，也不展示误导性的上一次操作返回值。
  *
- * 合理信息与剧透的区分标准：
+ * 学生作答前，画面应停在哪里、可以看到哪些信息：
  * - binary-next-range-v1 / binary-miss-stop-v1：作答前一帧（compare）的 desc 与 state.note 中出现
  *   「33 < 41」「52 < 55」这类比较条件，以及当前 low/high/mid，是学生推导边界更新与退出条件的必要前提，
  *   属于合理信息而非剧透；真正的防剧透标准是 desc/note/vars 均不含答案文本，且下一轮缩减后的边界、
