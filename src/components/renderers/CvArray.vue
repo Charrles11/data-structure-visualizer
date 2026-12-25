@@ -270,6 +270,7 @@ const frame = computed(() => {
     class="cv"
     :class="{
       phoneBars,
+      'cv--adjacent': phoneBars && state.markers?.some((m) => m?.label === 'j+1'),
       readable,
       search,
       'cv--heap': heap,
@@ -369,7 +370,14 @@ const frame = computed(() => {
           class="cv__bar-slot"
         />
       </g>
-      <text v-for="c in cells" :key="'bx' + c.i" :x="c.cx" :y="c.baseY + 20" class="cv__idx">
+      <text
+        v-for="c in cells"
+        :key="'bx' + c.i"
+        :x="c.cx"
+        :y="c.baseY + 20"
+        class="cv__idx"
+        :class="{ 'is-hot': c.hot }"
+      >
         {{ c.i }}
       </text>
       <line :x1="60" :x2="VB_W - 60" :y1="layout.baseY" :y2="layout.baseY" class="cv__axis" />
@@ -618,6 +626,11 @@ g:has(> [data-travelling]) > [data-sort-item]:not([data-travelling]) {
   fill: var(--cv-amber-ink);
 }
 
+.cv__idx.is-hot {
+  fill: var(--cv-amber);
+  font-weight: 700;
+}
+
 .cv__idx {
   fill: var(--cv-ink-55);
   font-family: var(--font-mono);
@@ -834,6 +847,18 @@ g:has(> [data-travelling]) > [data-sort-item]:not([data-travelling]) {
   .cv.cv--heap:not(.cv--long-value) .cv__barnum {
     font-size: 42px;
   }
+}
+/* 冒泡精讲的下标与 j、j+1 分行，整组移动保留箭头与文字的相对位置。 */
+.cv.cv--adjacent .cv__idx {
+  font-size: 34px;
+  transform: translateY(12px);
+}
+.cv.cv--adjacent :deep(.array-pointers) {
+  transform: translateY(36px);
+}
+.cv.cv--adjacent :deep(.cv__ptr) {
+  font-size: 34px;
+  transform: translateY(12px);
 }
 .cv.phoneBars .cv__ghostText {
   font-size: 17px;
