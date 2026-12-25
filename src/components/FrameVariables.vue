@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { usePlayerStore } from '@/stores/player'
 import { variableChanges, lastChange } from '@/workbench/inspection'
 const props = defineProps({
@@ -8,7 +8,7 @@ const props = defineProps({
   reduced: Boolean,
 })
 const player = usePlayerStore()
-// 临时预览只改变展示帧，回到原位时保留上一次正式操作的方向。
+// 只有正式的「上一步」显示反向变化；离开正式帧后由下方监听清除。
 const committedDirection = ref('forward')
 const direction = computed(() =>
   props.cursor === player.cursor ? committedDirection.value : 'forward',
@@ -44,10 +44,15 @@ watch(
   },
 )
 
-// 拖动时已展示目标值，松手提交同一帧无需再次播放动画。
+// 拖动时已展示目标值，松手提交同一帧无需再次播放动画；
+// 临时回放或拖动预览离开正式帧后，清除反向回退标记，避免被误认作正式回退。
 watch(
   () => props.cursor,
-  () => {
+  (cursor) => {
+    if (cursor !== player.cursor) {
+      committedDirection.value = 'forward'
+      revertedFrom.value = null
+    }
     animateDelta.value = !props.reduced
   },
 )
@@ -95,7 +100,36 @@ function onScroll() {
   if (!el || !hasMore.value) return
   atBottom.value = el.scrollHeight - el.clientHeight - el.scrollTop <= 2
 }
+let resizing = null
+// 两端高度都由内容决定，CSS 无法直接过渡，量出实际高度后再播放。
+async function toggleList() {
+  const el = root.value
+  const from = el.getBoundingClientRect().height
+  resizing?.cancel()
+  resizing = null
+  // 工作台样式会让高度上限缓慢变化，量目标高度时先停掉，否则会量小。
+  el.style.transition = 'none'
+  expanded.value = !expanded.value
+  await nextTick()
+  const to = el.getBoundingClientRect().height
+  el.style.transition = ''
+  if (!el.isConnected || props.reduced) return
+  if (Math.abs(to - from) < 1) return
+  const size = (px) => ({ height: px + 'px', maxHeight: px + 'px', overflow: 'hidden' })
+  const motion = el.animate([size(from), size(to)], {
+    duration: 140,
+    easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+  })
+  resizing = motion
+  motion.onfinish = () => {
+    if (resizing !== motion) return
+    resizing = null
+    syncSpace()
+  }
+}
 function syncSpace() {
+  // 过渡途中的高度不代表真实溢出。
+  if (resizing) return
   const el = root.value
   if (!el || !props.narrow || !expanded.value) {
     hasMore.value = false
@@ -118,9 +152,16 @@ function scrollMore() {
   el.scrollTo({ top: nextTop, behavior: props.reduced ? 'auto' : 'smooth' })
   onScroll()
 }
-watch([list, expanded, key, () => props.narrow, () => props.cursor], syncSpace, {
-  flush: 'post',
-})
+watch(
+  [list, expanded, key, () => props.narrow, () => props.cursor],
+  () => {
+    // 内容一变，正在过渡的目标高度就过期了，直接到位再判断溢出。
+    resizing?.cancel()
+    resizing = null
+    syncSpace()
+  },
+  { flush: 'post' },
+)
 watch(
   root,
   (el, _, onCleanup) => {
@@ -130,7 +171,11 @@ watch(
     const pane = el.closest('.wb__pane')
     if (pane) observer.observe(pane)
     syncSpace()
-    onCleanup(() => observer.disconnect())
+    onCleanup(() => {
+      observer.disconnect()
+      resizing?.cancel()
+      resizing = null
+    })
   },
   { flush: 'post' },
 )
@@ -140,7 +185,11 @@ watch(
     v-if="list.length"
     ref="root"
     class="values"
-    :class="{ still: props.reduced || !animateDelta, 'values--roomy': expanded }"
+    :class="{
+      still: props.reduced || !animateDelta,
+      'is-reduced': props.reduced,
+      'values--roomy': expanded,
+    }"
     :style="{ '--delta-duration': deltaDuration }"
     aria-label="变量变化"
     @scroll.passive="onScroll"
@@ -149,7 +198,7 @@ watch(
       v-if="narrow || list.length > 3"
       type="button"
       :aria-expanded="expanded"
-      @click="expanded = !expanded"
+      @click="toggleList"
     >
       {{ expanded ? '收起变量' : '查看变量' }} · {{ list.length }}
     </button>
@@ -185,12 +234,14 @@ watch(
           ><template v-else>{{ v.v }}</template></span
         >
       </button>
-      <div v-if="key" class="history">
-        <button v-if="change > 0" type="button" @click="player.seek(change - 1)">
-          {{ key }} 在第 {{ change + 1 }} 帧变化 · 看变化前
-        </button>
-        <span v-else>{{ key }} 暂无连续的值变化记录</span>
-      </div>
+      <Transition name="var-detail" :css="!props.reduced">
+        <div v-if="key" class="history">
+          <button v-if="change > 0" type="button" @click="player.seek(change - 1)">
+            {{ key }} 在第 {{ change + 1 }} 帧变化 · 看变化前
+          </button>
+          <span v-else>{{ key }} 暂无连续的值变化记录</span>
+        </div>
+      </Transition>
     </template>
     <span v-else class="caption preview" :title="preview">{{ preview }}</span>
   </section>
@@ -259,6 +310,24 @@ watch(
 }
 .history {
   flex-basis: 100%;
+  transform-origin: top left;
+  transition:
+    opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.values.is-reduced .history {
+  transition: none;
+}
+.var-detail-enter-active,
+.var-detail-leave-active {
+  transition:
+    opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.var-detail-enter-from,
+.var-detail-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
 }
 @media (max-width: 900px) {
   .values {

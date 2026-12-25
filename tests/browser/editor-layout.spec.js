@@ -10,6 +10,7 @@ const layouts = [
 async function checkSplit(page, name, share) {
   await button(page, name).click()
   await expect(button(page, name)).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.ed__main')).not.toHaveClass(/ed__main--animating/)
   const [left, right] = await page
     .locator('.ed__pane')
     .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().width))
