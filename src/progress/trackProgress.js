@@ -6,13 +6,13 @@ const courses = {
   'linked-list-insert': { category: 'list', title: '无头单链表插入' },
   'quick-sort-lomuto': { category: 'sort', title: 'Lomuto 快排' },
 }
-const key = (slug) => 'tuzhan.progress.v1.' + slug
+export const trackProgressKey = (slug) => 'tuzhan.progress.v1.' + slug
 
 // 只保存已应用的输入。恢复时重新生成轨迹，不信任存储中的帧或代码。
 export function loadTrackProgress(slug) {
   if (!Object.hasOwn(courses, slug)) return null
   try {
-    const raw = appStorage.getItem(key(slug))
+    const raw = appStorage.getItem(trackProgressKey(slug))
     if (!raw || raw.length > 2048) return null
     const { version, input, mode, cursor, updatedAt } = JSON.parse(raw)
     if (version !== undefined && version !== 1) return null
@@ -51,7 +51,7 @@ export function saveTrackProgress(player, setup) {
   const data = slug === 'linked-list-insert' ? setup : { input: { values: player.values } }
   try {
     appStorage.setItem(
-      key(slug),
+      trackProgressKey(slug),
       JSON.stringify({
         version: 1,
         ...data,
