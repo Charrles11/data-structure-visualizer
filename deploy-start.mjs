@@ -13,7 +13,7 @@ execFileSync(process.execPath, [vite, 'build'], options)
 
 const server = spawn(
   process.execPath,
-  [vite, 'preview', '--host', '0.0.0.0', '--port', String(port), '--strictPort'],
+  [vite, 'preview', '--port', String(port), '--strictPort'],
   options,
 )
 server.on('error', (error) => {

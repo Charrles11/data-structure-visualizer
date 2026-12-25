@@ -1,0 +1,123 @@
+import assert from 'node:assert/strict'
+import { readdirSync, readFileSync } from 'node:fs'
+import { get } from 'node:http'
+import { createServer, preview } from 'vite'
+import { unstable_dev as startWorker, unstable_readConfig as readConfig } from 'wrangler'
+
+const index = readFileSync('dist/index.html', 'utf8')
+const assets = readdirSync('dist/assets').filter((file) => /\.(css|js)$/.test(file))
+assert(assets.some((f) => f.endsWith('.js')) && assets.some((f) => f.endsWith('.css')))
+
+async function checkRoutes(base) {
+  for (const path of [
+    '/',
+    '/editor',
+    '/practice/',
+    '/about',
+    '/lab/bfs',
+    '/algorithms/graph/bfs?step=7',
+  ]) {
+    const response = await fetch(base + path, {
+      headers: { Accept: 'text/html' },
+      redirect: 'error',
+    })
+    assert.equal(response.status, 200, path)
+    assert.equal(await response.text(), index, path)
+  }
+  const head = await fetch(base + '/editor', { method: 'HEAD' })
+  assert.equal(head.status, 200)
+  assert.equal(await head.text(), '')
+  for (const file of assets) {
+    const res = await fetch(base + '/assets/' + file)
+    assert.equal(res.status, 200, file)
+    assert.match(
+      res.headers.get('content-type'),
+      file.endsWith('.js') ? /javascript/ : /text\/css/,
+      file,
+    )
+    assert.deepEqual(
+      Buffer.from(await res.arrayBuffer()),
+      readFileSync('dist/assets/' + file),
+      file,
+    )
+  }
+  for (const path of [
+    '/assets/missing-entry.js?v=1',
+    '/assets/missing.css',
+    '/assets/missing',
+    '/missing.svg',
+    '/assets/missing.js.map',
+  ]) {
+    for (const accept of ['*/*', 'text/html']) {
+      const res = await fetch(base + path, { headers: { Accept: accept }, redirect: 'error' })
+      assert.equal(res.status, 404, path + ' ' + accept)
+      assert.doesNotMatch(await res.text(), /id="app"/)
+    }
+    assert.equal((await fetch(base + path, { method: 'HEAD' })).status, 404, path)
+  }
+}
+
+function hostStatus(port, host) {
+  return new Promise((resolve, reject) => {
+    get({ hostname: '127.0.0.1', port, headers: { Host: host } }, (res) => {
+      res.resume()
+      resolve(res.statusCode)
+    }).on('error', reject)
+  })
+}
+
+for (const mode of ['server', 'preview']) {
+  const app =
+    mode === 'server'
+      ? await createServer({ server: { port: 0 } })
+      : await preview({ preview: { port: 0 } })
+  try {
+    if (mode === 'server') await app.listen()
+    const { address, port } = app.httpServer.address()
+    assert.equal(address, '127.0.0.1')
+    assert.equal(await hostStatus(port, 'localhost'), 200)
+    assert.equal(await hostStatus(port, 'untrusted.invalid'), 403)
+    if (mode === 'preview') await checkRoutes('http://127.0.0.1:' + port)
+    console.log(mode, 'OK')
+  } finally {
+    await app.close()
+  }
+}
+
+const config = 'wrangler.jsonc'
+const worker = await startWorker(readConfig({ config }).main, {
+  config,
+  local: true,
+  ip: '127.0.0.1',
+  port: 0,
+  logLevel: 'error',
+  experimental: { disableExperimentalWarning: true },
+})
+try {
+  await checkRoutes('http://127.0.0.1:' + worker.port)
+  const stale = await worker.fetch('/assets/old.js')
+  assert.equal(stale.status, 404)
+  assert.match(stale.headers.get('content-type'), /^text\/plain/)
+  assert.equal(stale.headers.get('x-content-type-options'), 'nosniff')
+  assert.equal(stale.headers.get('cache-control'), 'no-store')
+  assert.equal(await stale.text(), 'Not Found')
+  const missing = await worker.fetch('/unknown', { headers: { Accept: 'text/html' } })
+  assert.equal(missing.status, 404)
+  assert.equal(await missing.text(), index)
+  assert.equal((await worker.fetch('/editor', { method: 'POST' })).status, 405)
+  assert.equal(
+    (await worker.fetch('/editor', { headers: { Accept: 'application/json' } })).status,
+    404,
+  )
+  assert.equal(
+    (
+      await worker.fetch('/assets/missing.js', {
+        headers: { 'Sec-Fetch-Mode': 'navigate', Accept: 'text/html' },
+      })
+    ).status,
+    404,
+  )
+  console.log('Cloudflare Worker OK, checked', assets.length, 'JS/CSS files')
+} finally {
+  await worker.stop()
+}

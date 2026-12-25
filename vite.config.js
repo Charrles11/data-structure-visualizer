@@ -1,3 +1,4 @@
+import { isAssetPath } from './worker.mjs'
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { fileURLToPath, URL } from 'node:url'
@@ -15,7 +16,7 @@ export default defineConfig({
       configurePreviewServer(server) {
         server.middlewares.use((req, res, next) => {
           // 静态资源缺失时禁止 SPA 回退。HTML 每次复验，避免继续引用旧资源。
-          if (req.url?.startsWith('/assets/')) {
+          if (isAssetPath(req.url.split('?')[0])) {
             req.headers.accept = 'application/octet-stream'
           }
           res.setHeader('Cache-Control', 'no-cache')
@@ -27,18 +28,16 @@ export default defineConfig({
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
-  // host 必须放 0.0.0.0；allowedHosts 要放开，否则走反向代理域名访问会被
-  // Vite 403 拦掉（Blocked request. This host is not allowed.）
   server: {
     port,
-    host: '0.0.0.0',
-    allowedHosts: true,
+    host: '127.0.0.1',
+    allowedHosts: [],
     strictPort: true,
   },
   preview: {
     port,
-    host: '0.0.0.0',
-    allowedHosts: true,
+    host: '127.0.0.1',
+    allowedHosts: [],
     strictPort: true,
   },
 })
