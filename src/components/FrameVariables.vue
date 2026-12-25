@@ -104,12 +104,17 @@ let resizing = null
 function revealExpanded(el) {
   if (!props.narrow || !expanded.value) return
   const pane = el.closest('.wb__pane')
-  if (!pane) return
+  if (!pane?.clientHeight || !el.clientHeight) return
   const box = el.getBoundingClientRect()
-  const viewport = pane.getBoundingClientRect()
-  // 只移动当前画布，避免播放栏裁掉变量提示，也不改变变量列表内部滚动位置。
-  const delta = Math.min(box.bottom - viewport.bottom, box.top - viewport.top)
-  if (delta > 0) pane.scrollTop += Math.ceil(delta)
+  // 播放栏在画布滚动容器之外。按容器的实际内容边界校正，不改变变量列表的内部滚动。
+  const top = pane.getBoundingClientRect().top + pane.clientTop
+  const bottom = top + pane.clientHeight
+  if (box.top < top || box.height > pane.clientHeight) {
+    // 极矮视口放不下整块时，优先露出顶部操作行。
+    pane.scrollTop += Math.round(box.top - top)
+  } else if (box.bottom > bottom) {
+    pane.scrollTop += Math.ceil(box.bottom - bottom)
+  }
 }
 // 两端高度都由内容决定，CSS 无法直接过渡，量出实际高度后再播放。
 async function toggleList() {
@@ -154,10 +159,10 @@ function syncSpace() {
   atBottom.value = overflow - el.scrollTop <= 2
   // 切帧时父组件会把画布滚回顶部。等它复位并渲染溢出提示后再校正，
   // 视口变化也走同一路径。手动滚动和临时预览不触发跟随。
-  if (player.algoKey === 'stack-expression' && hasMore.value && !atBottom.value) {
+  // 内部是否溢出、是否已读到底，与外层面板是否被裁切无关。
+  if (player.algoKey === 'stack-expression') {
     nextTick(() => {
-      if (root.value === el && props.cursor === player.cursor && !resizing && !atBottom.value)
-        revealExpanded(el)
+      if (root.value === el && props.cursor === player.cursor && !resizing) revealExpanded(el)
     })
   }
 }
@@ -208,6 +213,7 @@ watch(
       still: props.reduced || !animateDelta,
       'is-reduced': props.reduced,
       'values--roomy': expanded,
+      'values--expression': player.algoKey === 'stack-expression',
     }"
     :style="{ '--delta-duration': deltaDuration }"
     aria-label="变量变化"
@@ -356,6 +362,11 @@ watch(
     max-height: max(46px, 15dvh);
   }
 
+  /* 旋转和缩放时立即使用最终高度，避免「还有变量」按过渡中的高度计算翻页。
+     主动展开和收起仍由 toggleList 的高度动画负责。 */
+  .values.values--expression {
+    transition: none;
+  }
   .values button {
     min-height: 32px;
     padding: 3px 8px;

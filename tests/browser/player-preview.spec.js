@@ -830,3 +830,66 @@ for (const scenario of ['直接展开', '切帧往返', '缩短视口']) {
     }
   })
 }
+
+// 不用 locator.click() 校验可见性，避免 Playwright 自动滚动掩盖外层裁切。
+async function expectVariablePanelInView(page) {
+  await expect
+    .poll(() =>
+      page.locator('.values').evaluate((el) => {
+        const doc = el.ownerDocument
+        const pane = el.closest('.wb__pane').getBoundingClientRect()
+        const panel = el.getBoundingClientRect()
+        const bottom = Math.min(pane.bottom, doc.querySelector('.pl').getBoundingClientRect().top)
+        const x = panel.left + panel.width / 2
+        return (
+          panel.height > 0 &&
+          panel.top >= pane.top - 1 &&
+          panel.bottom <= bottom + 1 &&
+          [panel.top + 2, panel.bottom - 2].every((y) => el.contains(doc.elementFromPoint(x, y)))
+        )
+      }),
+    )
+    .toBe(true)
+}
+
+for (const width of [320, 360, 390, 414]) {
+  test('表达式变量区整体可见 · 连续切帧和旋转 ' + width, async ({ page, isMobile }) => {
+    test.skip(!isMobile, '触屏工作台')
+    const button = (name) => page.getByRole('button', { name, exact: true })
+    const panel = page.locator('.values')
+    await page.setViewportSize({ width, height: 640 })
+    await page.emulateMedia({
+      reducedMotion: width === 320 || width === 414 ? 'reduce' : 'no-preference',
+    })
+    await page.goto('/algorithms/stack/stack-expression')
+    await page.locator('.pl .slider input').evaluate((el) => {
+      el.value = '13'
+      el.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    await panel.locator('button[aria-expanded]').tap()
+    await expect(panel.locator('button[aria-expanded]')).toHaveAttribute('aria-expanded', 'true')
+    await expect.poll(() => panel.evaluate((el) => el.getAnimations().length)).toBe(0)
+    await page.setViewportSize({ width, height: 500 })
+    await expectVariablePanelInView(page)
+    // 窄屏先读到变量列表末尾。宽屏可能不需要内部滚动，外层仍须完整露出。
+    if (width <= 360) {
+      await button('还有变量 ↓').tap()
+      await expect(button('还有变量 ↓')).toBeHidden()
+      await expect.poll(() => panel.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+    }
+    for (let i = 0; i < 2; i++) {
+      await button('上一步').tap()
+      await expect(page.locator('.frame-jump input')).toHaveValue('13')
+      await button('下一步').tap()
+      await expect(page.locator('.frame-jump input')).toHaveValue('14')
+      await expectVariablePanelInView(page)
+    }
+    await page.setViewportSize({ width: 740, height: 360 })
+    await expectVariablePanelInView(page)
+    await page.setViewportSize({ width, height: 500 })
+    await expectVariablePanelInView(page)
+    await button('代码').tap()
+    await button('画布').tap()
+    await expectVariablePanelInView(page)
+  })
+}
