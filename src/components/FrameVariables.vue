@@ -101,7 +101,6 @@ function onScroll() {
   atBottom.value = el.scrollHeight - el.clientHeight - el.scrollTop <= 2
 }
 let resizing = null
-// 两端高度都由内容决定，CSS 无法直接过渡，量出实际高度后再播放。
 function revealExpanded(el) {
   if (!props.narrow || !expanded.value) return
   const pane = el.closest('.wb__pane')
@@ -112,6 +111,7 @@ function revealExpanded(el) {
   const delta = Math.min(box.bottom - viewport.bottom, box.top - viewport.top)
   if (delta > 0) pane.scrollTop += Math.ceil(delta)
 }
+// 两端高度都由内容决定，CSS 无法直接过渡，量出实际高度后再播放。
 async function toggleList() {
   const el = root.value
   const from = el.getBoundingClientRect().height
@@ -152,6 +152,14 @@ function syncSpace() {
   const overflow = el.scrollHeight - el.clientHeight
   hasMore.value = overflow > 2
   atBottom.value = overflow - el.scrollTop <= 2
+  // 切帧时父组件会把画布滚回顶部。等它复位并渲染溢出提示后再校正，
+  // 视口变化也走同一路径。手动滚动和临时预览不触发跟随。
+  if (player.algoKey === 'stack-expression' && hasMore.value && !atBottom.value) {
+    nextTick(() => {
+      if (root.value === el && props.cursor === player.cursor && !resizing && !atBottom.value)
+        revealExpanded(el)
+    })
+  }
 }
 function scrollMore() {
   const el = root.value

@@ -773,39 +773,60 @@ test('编辑器连续拖过个位数帧后，轨道宽度和同一落点保持�
   expect(gradual.width).toBeCloseTo(box.width, 1)
 })
 
-test('表达式矮屏原位触摸后提示整行可见且可点', async ({ page, isMobile }) => {
-  test.skip(!isMobile, '使用触屏原位点击')
-  for (const width of [320, 360]) {
-    await page.setViewportSize({ width, height: 500 })
-    await page.emulateMedia({ reducedMotion: width === 320 ? 'reduce' : 'no-preference' })
-    await page.goto('/algorithms/stack/stack-expression')
-    await page.locator('.pl .slider input').evaluate((el) => {
-      el.value = '13'
-      el.dispatchEvent(new Event('change', { bubbles: true }))
-    })
-    const pane = page.locator('.wb__pane').first()
-    await pane.evaluate((el) => {
-      el.scrollTop = 0
-    })
-    const toggle = await page.locator('.values button[aria-expanded]').boundingBox()
-    await page.touchscreen.tap(toggle.x + 6, toggle.y + 6)
-    const cue = page.getByRole('button', { name: '还有变量 ↓' })
-    await expect(cue).toBeVisible()
-    await expect
-      .poll(() =>
-        cue.evaluate((el) => {
-          const r = el.getBoundingClientRect()
-          return (
-            r.bottom <= el.ownerDocument.querySelector('.pl').getBoundingClientRect().top &&
-            el.contains(el.ownerDocument.elementFromPoint(r.x + r.width / 2, r.bottom - 2))
-          )
-        }),
+for (const scenario of ['直接展开', '切帧往返', '缩短视口']) {
+  test('表达式矮屏原位触摸 · ' + scenario + '后提示整行可见且可点', async ({ page, isMobile }) => {
+    test.skip(!isMobile, '使用触屏原位点击')
+    for (const width of [320, 360]) {
+      await page.setViewportSize({ width, height: scenario === '缩短视口' ? 640 : 500 })
+      await page.emulateMedia({ reducedMotion: width === 320 ? 'reduce' : 'no-preference' })
+      await page.goto('/algorithms/stack/stack-expression')
+      await page.locator('.pl .slider input').evaluate((el) => {
+        el.value = '13'
+        el.dispatchEvent(new Event('change', { bubbles: true }))
+      })
+      const pane = page.locator('.wb__pane').first()
+      await pane.evaluate((el) => {
+        el.scrollTop = 0
+      })
+      const toggle = await page.locator('.values button[aria-expanded]').boundingBox()
+      await page.touchscreen.tap(toggle.x + 6, toggle.y + 6)
+      await expect(page.locator('.values button[aria-expanded]')).toHaveAttribute(
+        'aria-expanded',
+        'true',
       )
-      .toBe(true)
-    const r = await cue.boundingBox()
-    await page.touchscreen.tap(r.x + r.width / 2, r.y + r.height / 2)
-    await expect
-      .poll(() => page.locator('.values').evaluate((el) => el.scrollTop))
-      .toBeGreaterThan(0)
-  }
-})
+      // 等展开结束，再触发切帧或视口变化，避免展开本身的滚动掩盖后续回归。
+      await expect
+        .poll(() => page.locator('.values').evaluate((el) => el.getAnimations().length))
+        .toBe(0)
+      if (scenario === '缩短视口') {
+        await page.setViewportSize({ width, height: 500 })
+      } else if (scenario === '切帧往返') {
+        for (const [name, frame] of [
+          ['上一步', '13'],
+          ['下一步', '14'],
+        ]) {
+          await page.getByRole('button', { name, exact: true }).tap()
+          await expect(page.locator('.frame-jump input')).toHaveValue(frame)
+        }
+      }
+      const cue = page.getByRole('button', { name: '还有变量 ↓' })
+      await expect(cue).toBeVisible()
+      await expect
+        .poll(() =>
+          cue.evaluate((el) => {
+            const r = el.getBoundingClientRect()
+            return (
+              r.bottom <= el.ownerDocument.querySelector('.pl').getBoundingClientRect().top &&
+              el.contains(el.ownerDocument.elementFromPoint(r.x + r.width / 2, r.bottom - 2))
+            )
+          }),
+        )
+        .toBe(true)
+      const r = await cue.boundingBox()
+      await page.touchscreen.tap(r.x + r.width / 2, r.y + r.height / 2)
+      await expect
+        .poll(() => page.locator('.values').evaluate((el) => el.scrollTop))
+        .toBeGreaterThan(0)
+    }
+  })
+}
