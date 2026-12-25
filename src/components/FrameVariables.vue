@@ -102,6 +102,16 @@ function onScroll() {
 }
 let resizing = null
 // 两端高度都由内容决定，CSS 无法直接过渡，量出实际高度后再播放。
+function revealExpanded(el) {
+  if (!props.narrow || !expanded.value) return
+  const pane = el.closest('.wb__pane')
+  if (!pane) return
+  const box = el.getBoundingClientRect()
+  const viewport = pane.getBoundingClientRect()
+  // 只移动当前画布，避免播放栏裁掉变量提示，也不改变变量列表内部滚动位置。
+  const delta = Math.min(box.bottom - viewport.bottom, box.top - viewport.top)
+  if (delta > 0) pane.scrollTop += Math.ceil(delta)
+}
 async function toggleList() {
   const el = root.value
   const from = el.getBoundingClientRect().height
@@ -113,8 +123,9 @@ async function toggleList() {
   await nextTick()
   const to = el.getBoundingClientRect().height
   el.style.transition = ''
-  if (!el.isConnected || props.reduced) return
-  if (Math.abs(to - from) < 1) return
+  if (!el.isConnected) return
+  revealExpanded(el)
+  if (props.reduced || Math.abs(to - from) < 1) return
   const size = (px) => ({ height: px + 'px', maxHeight: px + 'px', overflow: 'hidden' })
   const motion = el.animate([size(from), size(to)], {
     duration: 140,

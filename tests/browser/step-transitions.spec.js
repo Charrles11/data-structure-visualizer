@@ -132,3 +132,28 @@ test('切换到 C++ 后调用点包含头文件偏移，减少动态效果时不
   await expect(page.locator('.call-event')).toContainText('第 ' + line + ' 行', { timeout: 1200 })
   await shot(page, info, 'stack-cpp')
 })
+
+test('B 树减动选择 C++ 后标记贴齐根分裂行且不生成隐式过渡', async ({ page, isMobile }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/algorithms/search/b-tree')
+  await seek(page, 6)
+  if (isMobile) await button(page, '代码').click()
+  for (let i = 0; i < 3; i++) {
+    if (i) await button(page, '上一步').click()
+    await button(page, '下一步').click()
+    await page.getByLabel('选择代码语言').selectOption('cpp')
+    const line = page.locator('.cp__line[aria-current]')
+    await expect(line).toContainText('NewRoot')
+    const metrics = await line.evaluate((el) => {
+      const mark = el.querySelector('.cp__indicator')
+      return [
+        globalThis.getComputedStyle(mark).transitionProperty,
+        mark.getAnimations().length,
+        Math.abs(mark.getBoundingClientRect().top - el.getBoundingClientRect().top),
+      ]
+    })
+    expect(metrics[0]).toBe('none')
+    expect(metrics[1]).toBe(0)
+    expect(metrics[2]).toBeLessThan(2)
+  }
+})

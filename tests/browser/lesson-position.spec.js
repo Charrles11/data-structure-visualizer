@@ -175,3 +175,28 @@ for (const refresh of [true, false]) {
     },
   )
 }
+
+for (const path of ['tree/tree-bst', 'sort/insert-sort']) {
+  test(path + ' 新手引导刷新还原本课自定义输入和位置，清空后不复活', async ({ page }) => {
+    const url = '/algorithms/' + path
+    await page.goto(url)
+    await create(page, '9,7,5,3,1')
+    await seek(page, 4)
+    const desc = await page.locator('.wb__desc').textContent()
+    for (const clear of [false, true]) {
+      await button(page, '新手操作引导').click()
+      await expect(page.getByRole('dialog', { name: '新手操作引导' })).toBeVisible()
+      if (clear)
+        await page.evaluate(() => localStorage.setItem('tuzhan.basicLessonReset.v1', 'reset'))
+      await page.reload()
+      await expect(page).toHaveURL(url)
+      await expect(frame(page)).toHaveValue(clear ? '1' : '4')
+      if (!clear) await expect(page.locator('.wb__desc')).toHaveText(desc)
+      await openData(page)
+      const input = page.getByLabel('输入演示数据')
+      if (clear) await expect(input).not.toHaveValue('9,7,5,3,1')
+      else await expect(input).toHaveValue('9,7,5,3,1')
+      await button(page, '自定义数据').click()
+    }
+  })
+}

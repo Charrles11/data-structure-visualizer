@@ -238,7 +238,39 @@ function bubbleReturn() {
   }
 }
 function onTourStart(event) {
-  if (event.detail?.tourSource === route.fullPath) event.detail.bubbleReturn = bubbleReturn()
+  if (event.detail?.tourSource !== route.fullPath || algo.value?.learningMode === 'guided') return
+  const position = currentPosition()
+  // 只随本次引导的历史条目保存，退出后不改变普通课的持久化范围。
+  if (position) event.detail.lessonReturn = { reset: ui.lessonReset, position }
+}
+function tourPosition() {
+  if (
+    !ordinaryEntry() ||
+    algo.value?.learningMode === 'guided' ||
+    !['#try-bubble', '#try-again'].includes(route.hash)
+  )
+    return null
+  const state = window.history.state
+  if (!state?.tourSource || state.tourSource !== route.fullPath.split('#')[0]) return null
+  const snapshot = state.lessonReturn
+  if (route.params.slug === 'bubble-sort')
+    return readBubblePosition(snapshot ?? state.bubbleReturn, ui.lessonReset)
+  const p = snapshot?.position
+  if (
+    snapshot?.reset !== ui.lessonReset ||
+    !Number.isSafeInteger(p?.cursor) ||
+    p.cursor < 0 ||
+    !Array.isArray(p.values) ||
+    !p.values.every((v) => Number.isFinite(v) || typeof v === 'string') ||
+    !Array.isArray(p.choices) ||
+    !Object.hasOwn(rules, p.traversal) ||
+    typeof p.language !== 'string' ||
+    !Number.isFinite(p.share) ||
+    p.share < 35 ||
+    p.share > 65
+  )
+    return null
+  return p
 }
 function openExample() {
   player.pause()
@@ -911,14 +943,9 @@ onBeforeRouteUpdate((to, from) => {
 
 function initializeLesson() {
   comparisonOrigin = null
-  if (
-    ordinaryEntry() &&
-    route.params.slug === 'bubble-sort' &&
-    !ui.lessonPositions['bubble-sort'] &&
-    (route.hash === '#try-bubble' || route.hash === '#try-again')
-  ) {
-    const back = readBubblePosition(window.history.state?.bubbleReturn, ui.lessonReset)
-    if (back) ui.lessonPositions['bubble-sort'] = back
+  if (!ui.lessonPositions[route.params.slug]) {
+    const back = tourPosition()
+    if (back) ui.lessonPositions[route.params.slug] = back
   }
   const position =
     ordinaryEntry() && Object.hasOwn(ui.lessonPositions, route.params.slug)
