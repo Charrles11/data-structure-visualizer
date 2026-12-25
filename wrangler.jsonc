@@ -1,8 +1,9 @@
 {
   "name": "data-structure-visualizer",
   "compatibility_date": "2026-12-22",
+  "main": "./worker.mjs",
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "single-page-application",
+    "binding": "ASSETS",
   },
 }

@@ -6,3 +6,5 @@ shots/
 package-lock.json
 src/vendor/
 src/lib/reactbits/
+
+.wrangler/

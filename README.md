@@ -8,7 +8,7 @@
 
 ## 快速开始
 
-在仓库根目录使用 **Node.js 24 LTS** 和 npm。安装锁定依赖后启动开发服务，再打开终端打印的地址（默认 `http://localhost:5180`）。
+在仓库根目录使用 **Node.js 24 LTS** 和 npm。安装锁定依赖后启动开发服务，再打开终端打印的地址（默认 `http://127.0.0.1:5180`）。
 
 ```sh
 npm ci
@@ -34,7 +34,7 @@ npm run preview -- --host 127.0.0.1
 | --- | --- |
 | 应用与路由 | Vue 3 单文件组件和组合式 API，Vue Router 4 历史模式 |
 | 状态与持久化 | Pinia 管理通用播放器、界面与练习状态，浏览器 `localStorage` 保存学习数据 |
-| 构建与类型 | Vite 5、JavaScript、TypeScript、`vue-tsc` |
+| 构建与类型 | Vite 8、JavaScript、TypeScript、`vue-tsc` |
 | 画布与交互 | SVG 结构渲染、CSS 响应式布局、Web Animations API 与按需加载的主题开关 |
 | 工程验收 | Git、ESLint、Prettier、Node 校验脚本、Playwright、GitHub Actions |
 

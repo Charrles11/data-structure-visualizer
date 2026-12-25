@@ -10,3 +10,5 @@ tools/push-main.sh
 
 /test-results/
 /playwright-report/
+
+/.wrangler/

@@ -8,6 +8,7 @@ export default [
   {
     ignores: [
       'dist/**',
+      '.wrangler/**',
       'test-results/**',
       'playwright-report/**',
       'shots/**',

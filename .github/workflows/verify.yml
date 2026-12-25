@@ -35,6 +35,7 @@ jobs:
       - run: npm run verify:docs
       - run: npm run build
       - run: npm run verify:bundle
+      - run: npm run verify:release
       - name: Verify algorithms and business rules (including C++17)
         run: npm run verify
 
