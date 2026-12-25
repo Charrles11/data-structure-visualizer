@@ -1,7 +1,12 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
+import { useStepTransition } from '@/composables/useStepTransition'
 const props = defineProps({ state: { type: Object, required: true } })
 const frame = computed(() => props.state.expression)
+const spacing = computed(() => Math.min(32, 246 / Math.max(1, frame.value.input.length - 1)))
+const short = (v) =>
+  typeof v === 'number' && String(v).length > 6 ? '≈' + Number(v.toPrecision(3)) : v
+const action = computed(() => frame.value.action.replace(/-?\d+\.\d{5,}/g, (n) => short(Number(n))))
 const stacks = computed(() =>
   frame.value.brackets
     ? [{ label: '括号栈', values: frame.value.brackets }]
@@ -10,10 +15,24 @@ const stacks = computed(() =>
         { label: '运算符栈 OPTR', values: frame.value.operators },
       ],
 )
+const canvas = ref(null)
+useStepTransition(
+  () => frame.value,
+  (next, prev, move) => {
+    if (!prev || !next || !canvas.value) return
+    for (const [i, key] of ['operands', 'operators'].entries()) {
+      const delta = next[key]?.length - prev[key]?.length
+      if (!delta) continue
+      const top = canvas.value.querySelectorAll('.stack')[i]?.querySelector('.top .chip')
+      move(top, 0, delta > 0 ? -26 : 12)
+    }
+  },
+)
 </script>
 <template>
   <svg
     class="cv expression"
+    ref="canvas"
     viewBox="0 0 340 220"
     role="img"
     :aria-label="
@@ -22,15 +41,15 @@ const stacks = computed(() =>
       frame.action
     "
   >
-    <text x="170" y="21" class="action">{{ frame.action }}</text>
+    <text x="170" y="21" class="action">{{ action }}</text>
     <text x="34" y="52">i = {{ frame.pointer }}</text>
     <g
       v-for="(token, i) in frame.input"
       :key="i"
-      :transform="'translate(' + (80 + 32 * i) + ' 46)'"
+      :transform="'translate(' + (78 + spacing * i) + ' 46)'"
       :class="{ current: i === frame.pointer }"
     >
-      <rect x="-14" y="-14" width="28" height="28" rx="6" />
+      <rect :x="2 - spacing / 2" y="-14" :width="spacing - 4" height="28" rx="6" />
       <text y="6">{{ token }}</text>
       <path v-if="i === frame.pointer" d="M-5 24 L0 17 L5 24Z" fill="var(--cv-amber)" />
     </g>
@@ -41,17 +60,29 @@ const stacks = computed(() =>
       :transform="'translate(' + (stacks.length === 1 ? 170 : 85 + 170 * k) + ' 0)'"
     >
       <text y="91">{{ stack.label }}</text>
+      <text v-if="stack.values.length > 3" x="57" y="199" class="tag">
+        +{{ stack.values.length - 3 }}
+      </text>
       <path d="M-37 101V207H37V101" stroke="currentColor" fill="none" stroke-width="2" />
       <text v-if="!stack.values.length" y="187">空</text>
       <g
-        v-for="(v, j) in stack.values"
+        v-for="(v, j) in stack.values.slice(-3)"
         :key="j"
         :transform="'translate(0 ' + (188 - 35 * j) + ')'"
-        :class="{ top: j === stack.values.length - 1 }"
+        :class="{ top: j === Math.min(3, stack.values.length) - 1 }"
       >
-        <rect x="-32" y="-15" width="64" height="30" rx="5" />
-        <text class="entry" y="6">{{ v }}</text>
-        <text v-if="j === stack.values.length - 1" x="58" y="5" class="tag">栈顶</text>
+        <g class="chip">
+          <rect x="-32" y="-15" width="64" height="30" rx="5" />
+          <text
+            class="entry"
+            :aria-label="String(v)"
+            y="6"
+            :style="String(short(v)).length > 5 ? { fontSize: '13px' } : null"
+          >
+            {{ short(v) }}
+          </text>
+        </g>
+        <text v-if="j === Math.min(3, stack.values.length) - 1" x="58" y="5" class="tag">栈顶</text>
       </g>
     </g>
   </svg>

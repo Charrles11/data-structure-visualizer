@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ContextReplay from './ContextReplay.vue'
 import { computed, ref, watch } from 'vue'
 import ActionButton from './ActionButton.vue'
 import { Settings, StepBack, StepForward, Play, Pause, Repeat1, RefreshCw } from 'lucide-vue-next'
@@ -9,6 +10,7 @@ import FrameJumpInput from './FrameJumpInput.vue'
 import { useDismissableDetails } from '@/composables/useDismissableDetails'
 
 const props = defineProps<{
+  contextTrack?: unknown
   cursor: number
   last: number
   /** 检查点上限（含）。不传或等于 last 表示不限制。 */
@@ -32,6 +34,7 @@ const emit = defineEmits<{
   move: [direction: -1 | 1]
   toggle: []
   replay: []
+  context: [number | null]
   reduce: [enabled: boolean]
 }>()
 const speed = defineModel<number>('speed', { required: true })
@@ -204,9 +207,20 @@ function useShortcuts(event: KeyboardEvent) {
       <ActionButton
         :icon="Repeat1"
         label="重看本步"
-        caption="always"
+        :caption="contextTrack ? 'wide' : 'always'"
         :disabled="!canReplay"
         @click="emit('replay')"
+      />
+      <ContextReplay
+        v-if="contextTrack"
+        :track="contextTrack"
+        :cursor="cursor"
+        :last="max"
+        :offset="0"
+        :speed="speed"
+        :reduced="reducedMotion"
+        @pause="emit('pause')"
+        @context="emit('context', $event)"
       />
       <details ref="settings" class="player-settings">
         <summary aria-label="设置" title="设置">

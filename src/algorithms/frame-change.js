@@ -44,6 +44,9 @@ function linkedChange(before, after) {
     }),
   )
 
+  if (after.emptyLabel && !nextNodes.length) {
+    for (const name of oldPointers.keys()) pointers.push({ label: name, detail: name + ' → NULL' })
+  }
   if (!links.length && !pointers.length) return null
   return { links, pointers, text: [...links, ...pointers].map(({ detail }) => detail).join('；') }
 }

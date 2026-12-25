@@ -40,6 +40,15 @@ export function framePreview(frames, index) {
   return [change?.text || frame.desc || frame.state?.note, ...vars].filter(Boolean).join(' · ')
 }
 
+// 暂存时数组槽位会空出；归并复制、基数分配时原槽仍在，只标记本次写入。
+export function temporaryLocation(state, id) {
+  if (id == null || !state) return ''
+  if (state.held?.id === id) return '暂存中'
+  if (state.bucketWrite?.id === id) return '放入 ' + state.bucketWrite.digit + ' 号桶'
+  if (state.buffer?.[state.bufferSlot]?.origin === id) return '暂存到 B[' + state.bufferSlot + ']'
+  return ''
+}
+
 export function objectEvents(frames, target) {
   const result = []
   let last
@@ -47,6 +56,12 @@ export function objectEvents(frames, target) {
     if (!s) continue
     let signature
     if (target.array) {
+      // 暂存期间不在数组槽中。保留暂存、每次移位和停止判断，按身份区分等值元素。
+      if (temporaryLocation(s, target.id)) {
+        result.push(index)
+        last = undefined
+        continue
+      }
       const slot = s.elementIds?.indexOf(target.id) ?? target.index
       if (slot < 0 || !s.arr || slot >= s.arr.length) {
         last = undefined

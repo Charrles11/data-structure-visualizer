@@ -7,17 +7,21 @@
  *
  * 只用浏览器本地执行，代码不外传；步数封顶 900 步，死循环会自己停。
  */
-import { appStorage } from '../lib/appStorage.js'
+import { appStorage, browserStorage } from '../lib/appStorage.js'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Play, ChevronDown, Terminal, CircleAlert, Eraser } from 'lucide-vue-next'
 import VisualCanvas from '@/components/VisualCanvas.vue'
 import FrameVariables from '@/components/FrameVariables.vue'
+import WorkbenchSplit from '@/components/WorkbenchSplit.vue'
 import { nextMatch } from '@/workbench/inspection'
+import { loadTrackProgress, trackProgressKey } from '@/progress/trackProgress'
+import { readBubblePosition } from '@/workbench/bubblePosition'
 import PlayerControls from '@/components/PlayerControls.vue'
 import { runCode, MAX_STEPS } from '@/lib/jstrace/adapt'
 import { samples, defaultSample } from '@/data/editorSamples'
 import { useFramePreview } from '@/composables/useFramePreview'
 import { usePlayerStore } from '@/stores/player'
+import { useRouter } from 'vue-router'
 import { useUiStore } from '@/stores/ui'
 import {
   DRAFT_KEY,
@@ -31,6 +35,48 @@ import {
 const player = usePlayerStore()
 const { previewIndex, displayCursor, displayFrame, previewing } = useFramePreview(player)
 const ui = useUiStore()
+const router = useRouter()
+const source = window.history.state?.lessonSource
+const lesson =
+  typeof source === 'string' && source.startsWith('/algorithms/') ? router.resolve(source) : null
+// 带定位参数的来源按链接进入，不能展示该课程上次普通学习的帧号。
+const ordinarySource =
+  lesson && !['step', 'input', 'review', 'practice'].some((key) => Object.hasOwn(lesson.query, key))
+// 引导课按最新有效存档返回，基础课按本页断点返回。编辑器只读取帧号。
+const lomuto = ordinarySource && lesson.params.slug === 'quick-sort-lomuto'
+const savedCursor = ref(null)
+if (lomuto) {
+  const slug = lesson.params.slug
+  function refreshCursor() {
+    savedCursor.value = loadTrackProgress(slug)?.cursor ?? null
+  }
+  function syncStorage({ storageArea, key }) {
+    if (storageArea === browserStorage() && (key === null || key === trackProgressKey(slug)))
+      refreshCursor()
+  }
+  onMounted(() => {
+    refreshCursor()
+    window.addEventListener('storage', syncStorage)
+    window.addEventListener('pageshow', refreshCursor)
+  })
+  onBeforeUnmount(() => {
+    window.removeEventListener('storage', syncStorage)
+    window.removeEventListener('pageshow', refreshCursor)
+  })
+}
+const returnCursor = computed(() => {
+  if (!ordinarySource) return null
+  return lomuto ? savedCursor.value : ui.lessonPositions[lesson.params.slug]?.cursor
+})
+// 刷新编辑器会重建 Pinia。只有当前入口的基础课断点能回填，不能复活已清空的记录。
+if (
+  ordinarySource &&
+  lesson.path === '/algorithms/sort/bubble-sort' &&
+  returnCursor.value == null
+) {
+  const back = readBubblePosition(window.history.state?.bubbleReturn, ui.lessonReset)
+  if (back) ui.lessonPositions[lesson.params.slug] = back
+}
 const loadedDraft = loadEditorSource(DRAFT_KEY, appStorage)
 const loadedSuccess = loadEditorSource(LAST_SUCCESS_KEY, appStorage)
 const code = ref(loadedDraft.record?.code ?? defaultSample.code)
@@ -84,15 +130,123 @@ const layouts = [
 ]
 const codeShare = ref(layouts[0].code)
 const canvas = ref(null)
+const mainEl = ref(null)
+const animatingLayout = ref(false)
+const draggingSplit = ref(false)
+let layoutTimer = null
+let layoutRaf = 0
+let pendingRestore = null
+
+function clearLayoutSync() {
+  if (layoutTimer !== null) {
+    clearTimeout(layoutTimer)
+    layoutTimer = null
+  }
+  if (layoutRaf) {
+    cancelAnimationFrame(layoutRaf)
+    layoutRaf = 0
+  }
+}
+
+function finishLayoutSync() {
+  clearLayoutSync()
+  animatingLayout.value = false
+  const restore = pendingRestore
+  pendingRestore = null
+  restore?.()
+  syncScroll()
+}
+
+function cancelLayoutTransition() {
+  clearLayoutSync()
+  animatingLayout.value = false
+  draggingSplit.value = false
+  pendingRestore = null
+}
+
+function pumpLayoutRestore() {
+  if (!animatingLayout.value) {
+    layoutRaf = 0
+    return
+  }
+  pendingRestore?.()
+  syncScroll()
+  layoutRaf = requestAnimationFrame(pumpLayoutRestore)
+}
+
+function onMainTransitionEnd(event) {
+  if (
+    event.target === mainEl.value &&
+    event.propertyName === 'grid-template-columns' &&
+    animatingLayout.value
+  ) {
+    finishLayoutSync()
+  }
+}
 
 async function setLayout(share) {
   if (codeShare.value === share) return
-  const restoreView = canvas.value?.captureView()
+  pendingRestore ??= canvas.value?.captureView()
+  clearLayoutSync()
+  if (reducedMotion.value || narrow.value || draggingSplit.value) {
+    animatingLayout.value = false
+    codeShare.value = share
+    await nextTick()
+    finishLayoutSync()
+    return
+  }
+  animatingLayout.value = true
   codeShare.value = share
   await nextTick()
-  restoreView?.()
+  if (!animatingLayout.value) return
+  layoutRaf = requestAnimationFrame(pumpLayoutRestore)
+  layoutTimer = setTimeout(finishLayoutSync, 260)
+}
+
+function onSplitDragStart() {
+  const wasAnimating = animatingLayout.value
+  clearLayoutSync()
+  if (wasAnimating && mainEl.value) {
+    const panes = mainEl.value.querySelectorAll(':scope > .ed__pane')
+    if (panes.length === 2) {
+      const left = panes[0].getBoundingClientRect().width
+      const right = panes[1].getBoundingClientRect().width
+      if (left + right > 0) {
+        codeShare.value = Math.round(Math.max(28, Math.min(72, (100 * left) / (left + right))))
+      }
+    }
+  }
+  animatingLayout.value = false
+  draggingSplit.value = true
+  pendingRestore ??= canvas.value?.captureView()
+}
+
+async function onSplitChange() {
+  if (animatingLayout.value) {
+    clearLayoutSync()
+    animatingLayout.value = false
+  }
+  const restore = pendingRestore ?? canvas.value?.captureView()
+  // 键盘调整没有「拖动结束」来收尾，留下的旧位置会在下次切档时把画布拉回去。
+  if (!draggingSplit.value) pendingRestore = null
+  await nextTick()
+  restore?.()
   syncScroll()
 }
+
+async function onSplitDragEnd() {
+  draggingSplit.value = false
+  await nextTick()
+  finishLayoutSync()
+}
+
+watch(narrow, (isNarrow) => {
+  if (isNarrow) cancelLayoutTransition()
+})
+
+watch(reducedMotion, (reduced) => {
+  if (reduced && animatingLayout.value) finishLayoutSync()
+})
 
 let mq = null
 const onMq = () => {
@@ -437,7 +591,9 @@ function onGlobalKey(e) {
     e.altKey ||
     e.ctrlKey ||
     e.metaKey ||
-    e.target?.closest?.('input, textarea, select, button, a, summary, [contenteditable]')
+    e.target?.closest?.(
+      'input, textarea, select, button, a, summary, [contenteditable], [role="separator"]',
+    )
   )
     return
   if (e.key === 'ArrowRight') {
@@ -521,6 +677,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  cancelLayoutTransition()
   window.removeEventListener('keydown', onGlobalKey)
   window.removeEventListener('pagehide', flushDraft)
   flushDraft()
@@ -537,6 +694,14 @@ function showEditor() {
 
 <template>
   <div class="ed">
+    <div v-if="lesson" class="ed__origin">
+      <RouterLink :to="lesson.fullPath"
+        >← 返回课程<template v-if="returnCursor != null">
+          · 第 {{ returnCursor + 1 }} 帧</template
+        ></RouterLink
+      >
+      <span>JS 从头运行</span>
+    </div>
     <!-- 顶部工具条 -->
     <div class="ed__tools">
       <header class="ed__bar">
@@ -638,9 +803,14 @@ function showEditor() {
       </div>
     </div>
     <div
+      ref="mainEl"
       class="ed__main"
       :style="{ '--code-share': codeShare + 'fr', '--view-share': 100 - codeShare + 'fr' }"
-      :class="{ 'ed__main--diagnostic': diagnostic }"
+      :class="{
+        'ed__main--diagnostic': diagnostic,
+        'ed__main--animating': animatingLayout && !reducedMotion && !draggingSplit,
+      }"
+      @transitionend="onMainTransitionEnd"
     >
       <section
         v-if="diagnostic"
@@ -749,6 +919,20 @@ function showEditor() {
           <span>Ctrl / ⌘ + Enter 运行 · Esc 后按 Tab 离开编辑器</span>
         </div>
       </section>
+
+      <WorkbenchSplit
+        v-if="!narrow"
+        v-model="codeShare"
+        :min="28"
+        :max="72"
+        :reset-value="42"
+        label="调整代码和画布宽度"
+        value-label="代码"
+        preserve-focus
+        @drag-start="onSplitDragStart"
+        @drag-end="onSplitDragEnd"
+        @change="onSplitChange"
+      />
 
       <!-- 右：动画（视图卡 + 信息卡，两块，不是四个薄片） -->
       <section
@@ -971,6 +1155,23 @@ function showEditor() {
 /* ---------------- 顶部工具条 ---------------- */
 /* 页头是一条独立分带：顶栏 / 页头 / 主体，三段各有边界，
  * 不再让页面标题裸贴在品牌行下面（两层大标题垂直叠，压扁内容区） */
+.ed__origin {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+  padding: 6px 14px;
+  font-size: 13px;
+  color: var(--text2);
+  background: var(--primary-soft);
+}
+.ed__origin a {
+  color: var(--primary-deep);
+  font-weight: 600;
+}
+.ed__origin a:hover {
+  text-decoration: underline;
+}
 .ed__bar {
   flex: none;
   display: flex;
@@ -1108,13 +1309,30 @@ function showEditor() {
   min-height: 0;
   display: grid;
   grid-template-rows: minmax(0, 1fr);
-  grid-template-columns: minmax(0, var(--code-share)) minmax(0, var(--view-share));
-  gap: 14px;
+  grid-template-columns: minmax(0, var(--code-share)) 12px minmax(0, var(--view-share));
+  column-gap: 0;
+  row-gap: 14px;
   padding: 14px 26px 16px;
+}
+
+.ed__main--animating {
+  transition: grid-template-columns 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 全局减动规则仍留 0.01ms 过渡，会让分栏晚几帧到位，这里直接关掉 */
+@media (prefers-reduced-motion: reduce) {
+  .ed__main {
+    transition-property: none !important;
+  }
 }
 
 .ed__main--diagnostic {
   grid-template-rows: auto minmax(0, 1fr);
+}
+
+.ed__main--diagnostic > .ed__pane,
+.ed__main--diagnostic > .wb-split {
+  grid-row: 2;
 }
 .ed__pane--viz.is-reduced :deep(*) {
   transition: none !important;
@@ -1859,6 +2077,7 @@ function showEditor() {
   .ed__main {
     grid-template-columns: 1fr;
     grid-template-rows: none;
+    transition: none;
     align-content: start;
     overflow: auto;
     gap: 10px;

@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { usePlayerStore } from '@/stores/player'
 import { demoMeta } from '@/data/algo'
-import { objectEvents } from '@/workbench/inspection'
+import { objectEvents, temporaryLocation } from '@/workbench/inspection'
 
 const props = defineProps({
   cursor: { type: Number, required: true },
@@ -12,6 +12,21 @@ const emit = defineEmits(['close', 'edit', 'code'])
 const player = usePlayerStore()
 const showAll = ref(false)
 const allEvents = computed(() => objectEvents(player.frames, props.target))
+const title = computed(() => {
+  const { array, name, id } = props.target
+  if (!array || id == null) return name
+  const state = player.frames[props.cursor]?.state
+  const originalIndex = player.frames[0]?.state.elementIds?.indexOf(id) ?? -1
+  if (originalIndex >= 0) {
+    const location = temporaryLocation(state, id)
+    return name + ' · 原下标 ' + originalIndex + (location ? ' · ' + location : '')
+  }
+  const first = allEvents.value[0]
+  if (first == null) return name
+  const slot = state?.elementIds?.indexOf(id) ?? -1
+  if (props.cursor < first) return name + ' · 尚未插入'
+  return name + ' · 第 ' + (first + 1) + ' 帧插入' + (slot >= 0 ? ' · 当前下标 ' + slot : '')
+})
 const entries = computed(() =>
   showAll.value ? allEvents.value : allEvents.value.filter((i) => i <= props.target.origin),
 )
@@ -44,7 +59,7 @@ function apply() {
 </script>
 <template>
   <section class="history" aria-label="对象历史">
-    <b>{{ target.name }}</b>
+    <b>{{ title }}</b>
     <select
       aria-label="跳转到对象变化"
       :value="cursor"

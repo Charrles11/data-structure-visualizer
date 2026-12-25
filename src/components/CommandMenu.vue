@@ -39,6 +39,15 @@ watch(query, () => {
   active.value = 0
   modal.value?.querySelector('ul')?.scrollTo(0, 0)
 })
+function search() {
+  const input = document.getElementById('catalog-search')
+  if (input) {
+    input.scrollIntoView({ block: 'center' })
+    input.focus({ preventScroll: true })
+    return
+  }
+  open()
+}
 async function open() {
   if (document.querySelector('dialog[open]')) return
   opened.value = true
@@ -76,12 +85,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
 <template>
   <button
     type="button"
+    v-if="router.currentRoute.value.name !== 'home' || ui.searchOffscreen"
     class="trigger"
     title="搜索课程和操作 (Ctrl / ⌘ K)"
     aria-label="搜索课程和操作"
-    @click="open"
+    @click="search"
   >
-    <Search :size="17" /><kbd>Ctrl K</kbd>
+    <Search :size="19" />
   </button>
   <Teleport to="body">
     <dialog
@@ -136,14 +146,22 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
   gap: 8px;
 }
 .trigger {
-  min-width: 36px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
   justify-content: center;
-  padding: 0 9px;
-  border-radius: 16px;
-  border: 1px solid var(--border);
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
   color: var(--text2);
-  background: var(--bg2);
+  cursor: pointer;
+  transition:
+    background 0.16s,
+    color 0.16s;
+}
+.trigger:hover,
+.trigger:active {
+  color: var(--primary-deep);
+  background: var(--primary-soft);
 }
 .commands {
   width: min(92vw, 540px);
@@ -194,10 +212,5 @@ small {
   background: var(--primary-soft);
   outline: 1px solid var(--primary);
   outline-offset: -1px;
-}
-@media (max-width: 1100px) {
-  kbd {
-    display: none;
-  }
 }
 </style>

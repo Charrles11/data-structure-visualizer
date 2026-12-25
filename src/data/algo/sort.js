@@ -29,15 +29,49 @@ const insertCode = [
   '}',
 ]
 
+// 空位只参与定位，暂存元素的身份随 temp 保存，重复值不会被当成同一元素。
+function insertionTrack(arr) {
+  const ids = arr.map((_, i) => i)
+  const barMax = arrayMagnitude(arr)
+  let held = null
+  return {
+    hold(i) {
+      held = { id: ids[i], value: arr[i] }
+      ids[i] = null
+    },
+    shift(from, to) {
+      arr[to] = arr[from]
+      ids[to] = ids[from]
+      ids[from] = null
+    },
+    place(i) {
+      arr[i] = held.value
+      ids[i] = held.id
+      held = null
+    },
+    snapshot(note, extra) {
+      return bars(arr, note, {
+        elementIds: ids,
+        barMax,
+        held,
+        ghostText: held ? 'temp = ' + held.value : '',
+        empty: ids.flatMap((id, i) => (id === null ? [i] : [])),
+        ...extra,
+      })
+    },
+  }
+}
+
 function buildInsertSort(vals) {
   const arr = vals.slice()
+  const track = insertionTrack(arr)
   const n = arr.length
   const r = recorder()
 
   r.add(
     2,
     `待排序序列 ${arr.join(', ')}。直接插入排序把序列分成两段：左边已排好，右边还没处理。每轮从右边取一个，插进左边的正确位置。`,
-    bars(arr, '有序区：只有第 0 个', {
+    track.snapshot('有序区：只有第 0 个', {
       sorted: [0],
     }),
     [
@@ -55,7 +89,7 @@ function buildInsertSort(vals) {
       r.add(
         4,
         `A[${i}] = ${arr[i]} ≥ A[${i - 1}] = ${arr[i - 1]}，已经就位，不用动。这是插入排序在「近乎有序」时能接近 O(n) 的原因。`,
-        bars(arr, `第 ${i} 个不用动`, {
+        track.snapshot(`第 ${i} 个不用动`, {
           sorted: Array.from({ length: i + 1 }, (_, k) => k),
           highlight: [i],
         }),
@@ -68,10 +102,11 @@ function buildInsertSort(vals) {
     }
 
     const temp = arr[i]
+    track.hold(i)
     r.add(
       5,
       `A[${i}] = ${temp} < ${arr[i - 1]}，需要往前插。先把它暂存到 temp，${i} 这个位置就空出来了。`,
-      bars(arr, `temp = ${temp}`, {
+      track.snapshot(`temp = ${temp}`, {
         sorted: Array.from({ length: i }, (_, k) => k),
         highlight: [i],
       }),
@@ -82,29 +117,43 @@ function buildInsertSort(vals) {
     )
 
     let j = i - 1
-    while (j >= 0 && arr[j] > temp) {
-      arr[j + 1] = arr[j]
+    while (j >= 0) {
+      cmp += 1
+      if (arr[j] <= temp) {
+        r.add(
+          6,
+          `A[${j}] = ${arr[j]} ≤ ${temp}，A[j] > temp 不成立，停止后移。此次判断也计入比较次数。`,
+          track.snapshot('停止后移', { highlight: [j] }),
+          [
+            { k: 'j', v: String(j) },
+            { k: 'temp', v: String(temp) },
+            { k: '比较', v: String(cmp) },
+          ],
+        )
+        break
+      }
+      track.shift(j, j + 1)
       move += 1
       r.add(
         7,
         `A[${j}] = ${arr[j]} > ${temp}，往后挪一格到 A[${j + 1}]。`,
-        bars(arr, `${arr[j]} 后移`, {
+        track.snapshot(`${arr[j]} 后移`, {
           sorted: Array.from({ length: i }, (_, k) => k).filter((k) => k !== j),
           highlight: [j, j + 1],
         }),
         [
           { k: 'j', v: String(j) },
+          { k: '比较', v: String(cmp) },
           { k: '移动', v: String(move) },
         ],
       )
       j -= 1
-      cmp += 1
     }
-    arr[j + 1] = temp
+    track.place(j + 1)
     r.add(
       8,
       `${j + 1} 位置就是 ${temp} 该待的地方，插进去。左边 ${i + 1} 个元素现在有序。`,
-      bars(arr, `${temp} 插入到位置 ${j + 1}`, {
+      track.snapshot(`${temp} 插入到位置 ${j + 1}`, {
         sorted: Array.from({ length: i + 1 }, (_, k) => k),
         highlight: [j + 1],
       }),
@@ -118,7 +167,7 @@ function buildInsertSort(vals) {
   r.add(
     statementIndex(insertCode, 'return;'),
     `排序完成：${arr.join(', ')}。共比较 ${cmp} 次、移动 ${move} 次。最好情况（已有序）只比较 n−1 次，最坏 O(n²)。`,
-    bars(arr, '全部有序', {
+    track.snapshot('全部有序', {
       sorted: arr.map((_, k) => k),
     }),
     [
@@ -160,10 +209,11 @@ function directInsertComparisons(original) {
     if (a[i] >= a[i - 1]) continue // 已就位，只比一次
     const temp = a[i]
     let j = i - 1
-    while (j >= 0 && a[j] > temp) {
+    while (j >= 0) {
+      cmp += 1
+      if (a[j] <= temp) break
       a[j + 1] = a[j]
       j -= 1
-      cmp += 1
     }
     a[j + 1] = temp
   }
@@ -172,6 +222,7 @@ function directInsertComparisons(original) {
 
 function buildBinInsert(vals) {
   const arr = vals.slice()
+  const track = insertionTrack(arr)
   const n = arr.length
   const r = recorder()
   const directCmp = directInsertComparisons(vals)
@@ -180,7 +231,7 @@ function buildBinInsert(vals) {
   r.add(
     2,
     `序列 ${arr.join(', ')}。折半插入和直接插入的唯一区别：找插入位置时用折半查找，比较次数从 O(n) 降到 O(log n)。但移动次数一点没少。`,
-    bars(arr, '折半找位置，减少比较', {
+    track.snapshot('折半找位置，减少比较', {
       sorted: [0],
     }),
     [{ k: '比较', v: '0' }],
@@ -188,13 +239,14 @@ function buildBinInsert(vals) {
 
   for (let i = 1; i < n; i += 1) {
     const temp = arr[i]
+    track.hold(i)
     let low = 0
     let high = i - 1
 
     r.add(
       4,
       `处理 A[${i}] = ${temp}，在 [0, ${i - 1}] 里折半找它的位置。`,
-      bars(arr, `temp = ${temp}，区间 [0, ${i - 1}]`, {
+      track.snapshot(`temp = ${temp}，区间 [0, ${i - 1}]`, {
         sorted: Array.from({ length: i }, (_, k) => k),
         highlight: [i],
         markers: [
@@ -216,52 +268,72 @@ function buildBinInsert(vals) {
         r.add(
           7,
           `A[${mid}] = ${arr[mid]} > ${temp}，插入点在左半区，high = ${high}。`,
-          bars(arr, `mid = ${mid}：${arr[mid]} > ${temp}，往左`, {
+          track.snapshot(`mid = ${mid}：${arr[mid]} > ${temp}，往左`, {
             sorted: Array.from({ length: i }, (_, k) => k),
             highlight: [mid],
             markers: [
               { i: Math.max(low, 0), label: 'low', tone: 'pri' },
-              { i: Math.max(high, 0), label: 'high', tone: 'gold' },
+              ...(high < 0 ? [] : [{ i: high, label: 'high', tone: 'gold' }]),
             ],
           }),
-          [{ k: '比较', v: String(cmp) }],
+          [
+            { k: 'low', v: String(low) },
+            { k: 'high', v: String(high) },
+            { k: 'mid', v: String(mid) },
+            { k: '比较', v: String(cmp) },
+          ],
         )
       } else {
         low = mid + 1
         r.add(
           8,
           `A[${mid}] = ${arr[mid]} ≤ ${temp}，插入点在右半区，low = ${low}。注意用 ≤ 而不是 <，这样相同元素会被排在后面，保证稳定。`,
-          bars(arr, `mid = ${mid}：${arr[mid]} ≤ ${temp}，往右`, {
+          track.snapshot(`mid = ${mid}：${arr[mid]} ≤ ${temp}，往右`, {
             sorted: Array.from({ length: i }, (_, k) => k),
             highlight: [mid],
             markers: [
               { i: Math.min(low, n - 1), label: 'low', tone: 'pri' },
-              { i: Math.max(high, 0), label: 'high', tone: 'gold' },
+              ...(high < 0 ? [] : [{ i: high, label: 'high', tone: 'gold' }]),
             ],
           }),
-          [{ k: '比较', v: String(cmp) }],
+          [
+            { k: 'low', v: String(low) },
+            { k: 'high', v: String(high) },
+            { k: 'mid', v: String(mid) },
+            { k: '比较', v: String(cmp) },
+          ],
         )
       }
     }
 
     const moves = i - low // 需要后移的元素个数；low === i 时无需移动
     for (let j = i - 1; j >= low; j -= 1) {
-      arr[j + 1] = arr[j]
+      track.shift(j, j + 1)
+      r.add(
+        11,
+        '插入位置 low = ' + low + '，A[' + j + '] 向右移到 A[' + (j + 1) + ']。',
+        track.snapshot('右移 ' + arr[j], { highlight: [j + 1] }),
+        [
+          { k: 'j', v: String(j) },
+          { k: 'low', v: String(low) },
+          { k: 'temp', v: String(temp) },
+        ],
+      )
     }
-    arr[low] = temp
+    track.place(low)
     r.add(
       12,
       moves > 0
         ? `位置找到了：low = ${low}。把 [${low}, ${i - 1}] 这 ${moves} 个元素各右移 1 格（合计移动 ${moves} 次，不是整体移动 ${moves} 格），空出 ${low} 放进 ${temp}。移动次数和直接插入一样。`
         : `位置找到了：low = ${low}，正好就是 i，temp 本来就在末尾，一步都不用移——这里没有反向区间。`,
-      bars(arr, `${temp} → 位置 ${low}`, {
+      track.snapshot(`${temp} → 位置 ${low}`, {
         sorted: Array.from({ length: i + 1 }, (_, k) => k),
         highlight: [low],
       }),
       [
         { k: '比较', v: String(cmp) },
         { k: '移动', v: String(moves) },
-        { k: '结论', v: moves > 0 ? '只省比较，不省移动' : '本轮无需移动' },
+        { k: '结论', v: moves > 0 ? '完成右移与写回' : '本轮无需移动' },
       ],
     )
   }
@@ -275,7 +347,7 @@ function buildBinInsert(vals) {
   r.add(
     statementIndex(binInsertCode, 'return;'),
     `完成：${arr.join(', ')}。折半查找共比较 ${cmp} 次，${relation}——有序输入时折半反而更吃亏，结论按实测比较次数给，不能一概说「更少」。移动次数一点没少，总时间复杂度仍是 O(n²)。`,
-    bars(arr, '全部有序', {
+    track.snapshot('全部有序', {
       sorted: arr.map((_, k) => k),
     }),
     [
@@ -294,7 +366,7 @@ const shellCode = [
   'void ShellSort(int A[], int n) {',
   '    int d, i, j, temp;',
   '    for (d = n / 2; d >= 1; d = d / 2) {     // 增量序列',
-  '        for (i = d; i < n; i++) {',
+  '        for (int start = 0; start < d; ++start) for (i = start + d; i < n; i += d) {',
   '            if (A[i] < A[i - d]) {',
   '                temp = A[i];',
   '                for (j = i - d; j >= 0 && A[j] > temp; j -= d)',
@@ -309,6 +381,7 @@ const shellCode = [
 
 function buildShellSort(vals) {
   const arr = vals.slice()
+  const track = insertionTrack(arr)
   const n = arr.length
   const r = recorder()
 
@@ -325,7 +398,7 @@ function buildShellSort(vals) {
   r.add(
     2,
     `序列 ${arr.join(', ')}。希尔排序先按大步长分组，组内做插入排序，把小的快速挪到前面；再缩小步长，最后一步 d=1 时序列已经基本有序，插入排序几乎不用动。`,
-    bars(arr, '初始：还没分组', {}),
+    track.snapshot('初始：还没分组', {}),
     [{ k: '增量', v: String(Math.floor(n / 2)) }],
   )
 
@@ -334,7 +407,7 @@ function buildShellSort(vals) {
     r.add(
       3,
       `增量 d = ${d}：把下标相差 ${d} 的元素看成一组，一共 ${groups.size} 组。每组内部做插入排序。`,
-      bars(arr, `d = ${d}，分 ${groups.size} 组（同色为一组）`, {
+      track.snapshot(`d = ${d}，分 ${groups.size} 组（高亮第 1 组）`, {
         highlight: Array.from(groups.get(0) || []),
       }),
       [
@@ -348,10 +421,11 @@ function buildShellSort(vals) {
         const i = idxs[k]
         if (arr[i] >= arr[i - d]) continue
         const temp = arr[i]
+        track.hold(i)
         r.add(
           6,
           `组内插入：A[${i}] = ${temp} 比同组的 A[${i - d}] = ${arr[i - d]} 小，要往前放。`,
-          bars(arr, `d = ${d}，处理 A[${i}] = ${temp}`, {
+          track.snapshot(`d = ${d}，处理 A[${i}] = ${temp}`, {
             highlight: idxs.slice(0, k + 1),
           }),
           [
@@ -362,10 +436,28 @@ function buildShellSort(vals) {
 
         let j = i - d
         while (j >= 0 && arr[j] > temp) {
-          arr[j + d] = arr[j]
+          track.shift(j, j + d)
+          r.add(
+            8,
+            '同组后移：A[' +
+              j +
+              '] 的 ' +
+              arr[j] +
+              ' 移至 A[' +
+              (j + d) +
+              ']，空位回到 ' +
+              j +
+              '。',
+            track.snapshot('间隔 ' + d + ' · 后移', { highlight: [j + d] }),
+            [
+              { k: 'j', v: String(j) },
+              { k: 'd', v: String(d) },
+              { k: 'temp', v: String(temp) },
+            ],
+          )
           j -= d
         }
-        arr[j + d] = temp
+        track.place(j + d)
         const processed = idxs.slice(0, k + 1)
         const wholeGroup = processed.length === idxs.length
         r.add(
@@ -373,7 +465,7 @@ function buildShellSort(vals) {
           wholeGroup
             ? `插到 ${j + d}。这组 ${processed.length}/${idxs.length} 个全部处理完，${processed.map((x) => arr[x]).join(', ')} 整组有序。`
             : `插到 ${j + d}。这组已处理的前 ${processed.length}/${idxs.length} 个 ${processed.map((x) => arr[x]).join(', ')} 有序；后面的还没处理，先只标这一段，等整组做完再说整组有序。`,
-          bars(arr, `d = ${d}，${wholeGroup ? '整组有序' : '已处理前缀有序'}`, {
+          track.snapshot(`d = ${d}，${wholeGroup ? '整组有序' : '已处理前缀有序'}`, {
             highlight: processed,
           }),
           [
@@ -388,7 +480,7 @@ function buildShellSort(vals) {
     r.add(
       3,
       `d = ${d} 这轮做完，序列变成 ${arr.join(', ')}。整体更接近有序了——这就是希尔排序比插入排序快的原因：它先消除了「远距离的逆序对」。`,
-      bars(arr, `d = ${d} 完成`, {}),
+      track.snapshot(`d = ${d} 完成`, {}),
       [{ k: '当前', v: arr.join(',') }],
     )
   }
@@ -396,7 +488,7 @@ function buildShellSort(vals) {
   r.add(
     statementIndex(shellCode, 'return;'),
     `排序完成：${arr.join(', ')}。本例增量逐次折半，最坏时间复杂度为 O(n²)。它不稳定——相同元素可能被分到不同组，相对顺序会变。`,
-    bars(arr, '全部有序', {
+    track.snapshot('全部有序', {
       sorted: arr.map((_, k) => k),
     }),
     [
@@ -426,7 +518,7 @@ const bubbleCode = [
   '}',
 ]
 
-function buildBubbleSort(vals) {
+function buildBubbleSort(vals, detailed = false) {
   const arr = vals.slice()
   const elementIds = arr.map((_, index) => index)
   const barMax = arrayMagnitude(arr)
@@ -451,6 +543,32 @@ function buildBubbleSort(vals) {
     let flag = false
     for (let j = 0; j < n - 1 - i; j += 1) {
       cmp += 1
+      const left = arr[j],
+        right = arr[j + 1]
+      const markers = [
+        { i: j, label: 'j' },
+        { i: j + 1, label: 'j+1' },
+      ]
+      const vars = () => [
+        { k: 'j', v: String(j) },
+        { k: 'flag', v: String(flag) },
+        { k: '比较', v: String(cmp) },
+        { k: '交换', v: String(swp) },
+      ]
+      if (detailed) {
+        const result = left > right
+        r.add(
+          statementIndex(bubbleCode, 'if (A[j]'),
+          `j=${j}，${left} > ${right} 为 ${result}。${result ? '左大右小，下一步交换。' : left === right ? '相等时不交换，保持原有顺序。' : '已按升序排列，不交换。'}`,
+          snapshot(`比较 ${left} 与 ${right}`, {
+            compare: [j, j + 1],
+            markers,
+            sorted: Array.from({ length: i }, (_, k) => n - 1 - k),
+          }),
+          vars(),
+        )
+        r.frames.at(-1).milestone = { kind: '比较', label: `比较 · 第 ${i + 1} 趟 j=${j}` }
+      }
       if (arr[j] > arr[j + 1]) {
         swapArrayEntries(arr, elementIds, j, j + 1)
         swp += 1
@@ -461,12 +579,16 @@ function buildBubbleSort(vals) {
           snapshot(`交换 ${arr[j + 1]} ↔ ${arr[j]}`, {
             sorted: Array.from({ length: i }, (_, k) => n - 1 - k),
             highlight: [j, j + 1],
+            ...(detailed ? { markers } : {}),
           }),
-          [
-            { k: '比较', v: String(cmp) },
-            { k: '交换', v: String(swp) },
-          ],
+          detailed
+            ? vars()
+            : [
+                { k: '比较', v: String(cmp) },
+                { k: '交换', v: String(swp) },
+              ],
         )
+        r.frames.at(-1).milestone = { kind: '交换', label: `交换 · 第 ${i + 1} 趟 j=${j}` }
       }
     }
 
@@ -483,6 +605,8 @@ function buildBubbleSort(vals) {
       ],
     )
 
+    r.frames.at(-1).milestone = { kind: '归位', label: `归位 · 第 ${i + 1} 趟` }
+    if (detailed) r.frames.at(-1).vars.push({ k: 'flag', v: String(flag) })
     if (!flag) {
       early = true
       r.add(
@@ -636,6 +760,7 @@ export const sortDemos = {
     def: [49, 38, 65, 97, 76, 13, 27, 49],
     input: '49,38,65,97,76,13,27,49',
     ...withIntegerInput(buildBubbleSort, 10),
+    buildDetailed: withIntegerInput((values) => buildBubbleSort(values, true), 10).build,
   },
   'select-sort': {
     code: selectCode,

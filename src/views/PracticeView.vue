@@ -254,6 +254,7 @@ function submitClear(event) {
   if (event.submitter?.value !== 'clear') return
   answerStore.clear()
   store.clear()
+  ui.clearBasicLessons()
   resetPage()
 }
 
@@ -368,7 +369,7 @@ function recordLocation(record) {
         <p id="clear-records-description">
           将清空这台设备上的
           {{ allRecords.length }}
-          条演示和作答记录，并重置基础演示的学习状态。引导课续学位置会保留。清空后无法恢复。
+          条演示和作答记录，并重置基础演示的学习状态、输入和共享树草稿。引导课续学位置会保留。清空后无法恢复。
         </p>
         <div class="pv__confirm-actions">
           <button type="submit" value="cancel" autofocus>取消</button>

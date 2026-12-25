@@ -1,6 +1,7 @@
 /**
  * 树结构 · 5 个：二叉树链式存储 / 二叉排序树 / 哈夫曼树 / 线索二叉树 / AVL
  */
+import { treeLesson, fullTree, threadTree, parseTree } from './treeInput'
 import { withIntegerInput, recorder, statementIndex } from './_util'
 
 const mkTree = (nodes, root, extra = {}) => ({
@@ -20,7 +21,8 @@ const orders = {
   post: ['后序', 'PostOrder', ['left', 'right', 'visit']],
   level: ['层序', 'LevelOrder', []],
 }
-export function binaryTraversal(mode = 'in') {
+export function binaryTraversal(mode = 'in', { nodes, root } = parseTree(fullTree)) {
+  const byId = new Map(nodes.map((n) => [n.id, n]))
   const [name, fn, ops] = orders[mode]
   const labels = { left: '左子树', right: '右子树', visit: '根' }
   const rule = ops.length ? ops.map((op) => labels[op]).join(' → ') : '按层从左到右，先进先出'
@@ -39,7 +41,7 @@ export function binaryTraversal(mode = 'in') {
             : '    ' + fn + '(T->' + (op === 'left' ? 'l' : 'r') + 'child);',
         )
       : [
-          '    BiTree q[7]; // 本例共 7 个节点',
+          `    BiTree q[${nodes.length}]; // 本例共 ${nodes.length} 个节点`,
           '    int front = 0, rear = 0;',
           '    q[rear++] = T;',
           '    while (front < rear) {',
@@ -52,12 +54,6 @@ export function binaryTraversal(mode = 'in') {
     '    return;',
     '}',
   ]
-  const nodes = Array.from({ length: 7 }, (_, i) => ({
-    id: i + 1,
-    val: i + 1,
-    left: i < 3 ? 2 * i + 2 : null,
-    right: i < 3 ? 2 * i + 3 : null,
-  }))
   const visited = [],
     path = [],
     queue = []
@@ -70,14 +66,14 @@ export function binaryTraversal(mode = 'in') {
     r.add(
       line,
       desc,
-      mkTree(nodes, 1, {
+      mkTree(nodes, root, {
         active: id,
         visited: [...visited],
         path: [...path],
         traversal: mode,
         calls: ops.length ? calls : undefined,
         queue: [...queue],
-        level: mode === 'level' && id != null ? Math.floor(Math.log2(id)) + 1 : null,
+        level: mode === 'level' && id != null ? byId.get(id).level : null,
         note: name + ' · ' + seq,
         ...extra,
       }),
@@ -104,7 +100,7 @@ export function binaryTraversal(mode = 'in') {
     const call = { id: ++serial, node: id, callerLine }
     calls.push(call)
     path.push(id)
-    const n = nodes[id - 1]
+    const n = byId.get(id)
     ops.forEach((op, i) => {
       if (op === 'visit') return visit(id, 7 + i)
       const child = n[op]
@@ -133,16 +129,16 @@ export function binaryTraversal(mode = 'in') {
         },
       )
   }
-  if (ops.length) walk(1)
+  if (ops.length) walk(root)
   else {
-    queue.push(1)
-    add(9, '根节点 1 先入队。', 1)
+    queue.push(root)
+    add(9, '根节点 ' + root + ' 先入队。', root)
     while (queue.length) {
       const id = queue.shift()
       add(11, '从队首取出 ' + id + '。', id)
       visit(id, 12)
       for (const side of ['left', 'right']) {
-        const child = nodes[id - 1][side]
+        const child = byId.get(id)[side]
         if (child) {
           queue.push(child)
           add(
@@ -177,7 +173,18 @@ const bstCode = [
   '}',
 ]
 
-function buildBst(seq) {
+const bstSearchCode = [
+  ...bstCode,
+  'BiTree BST_Search(BiTree T, int key) {',
+  '    while (T != NULL) {',
+  '        if (key == T->data) return T;',
+  '        if (key < T->data) T = T->lchild;',
+  '        else T = T->rchild;',
+  '    }',
+  '    return NULL;',
+  '}',
+]
+function buildBst(seq, { target } = {}) {
   const r = recorder()
   const nodes = []
   let nextId = 1
@@ -200,7 +207,7 @@ function buildBst(seq) {
   seq.forEach((v) => {
     if (!nodes.length) {
       nodes.push({ id: nextId++, val: v, left: null, right: null })
-      r.add(3, `插入 ${v}：树是空的，直接当根节点。`, st(`插入 ${v} 作为根`, nodes[0].id), [
+      r.add(4, `插入 ${v}：树是空的，直接当根节点。`, st(`插入 ${v} 作为根`, nodes[0].id), [
         { k: '插入', v: String(v) },
         { k: '比较次数', v: '0' },
       ])
@@ -214,13 +221,31 @@ function buildBst(seq) {
       path.push(cur.id)
       cmp += 1
       if (v === cur.val) break
+      r.add(
+        v < cur.val ? 8 : 9,
+        '插入 ' +
+          v +
+          '：' +
+          v +
+          (v < cur.val ? ' < ' : ' > ') +
+          cur.val +
+          '，递归进入' +
+          (v < cur.val ? '左' : '右') +
+          '子树。',
+        st('比较 ' + v + ' 与 ' + cur.val, cur.id, path),
+        [
+          { k: 'k', v: String(v) },
+          { k: 'T->data', v: String(cur.val) },
+          { k: '比较次数', v: String(cmp) },
+        ],
+      )
       if (v < cur.val) {
         if (cur.left == null) {
           const id = nextId++
           nodes.push({ id, val: v, left: null, right: null })
           cur.left = id
           r.add(
-            8,
+            4,
             `插入 ${v}：${v} < ${cur.val} 往左走，左孩子是空的，插在这里。比了 ${cmp} 次。`,
             st(`${v} < ${cur.val} → 成为左孩子`, id, path),
             [
@@ -237,7 +262,7 @@ function buildBst(seq) {
           nodes.push({ id, val: v, left: null, right: null })
           cur.right = id
           r.add(
-            9,
+            4,
             `插入 ${v}：${v} > ${cur.val} 往右走，右孩子是空的，插在这里。比了 ${cmp} 次。`,
             st(`${v} > ${cur.val} → 成为右孩子`, id, path),
             [
@@ -262,7 +287,7 @@ function buildBst(seq) {
   }
   visit(nodes[0])
   r.add(
-    1,
+    5,
     `全部插入完成。中序遍历得到 ${inOrder.join('、')}，结果有序。`,
     st('中序遍历即有序序列', null),
     [
@@ -271,6 +296,41 @@ function buildBst(seq) {
     ],
   )
 
+  if (target !== undefined) {
+    let current = nodes[0]
+    const path = []
+    function searchFrame(anchor, desc) {
+      const note = '查找 ' + target + ' · ' + (current ? '当前 ' + current.val : '空指针')
+      r.add(statementIndex(bstSearchCode, anchor), desc, st(note, current?.id ?? null, path), [
+        { k: 'key', v: String(target) },
+        { k: 'T', v: current ? String(current.val) : 'NULL' },
+        { k: '访问数', v: String(path.length) },
+      ])
+    }
+    searchFrame('BiTree BST_Search', '从根节点开始查找 ' + target + '。')
+    while (current) {
+      path.push(current.id)
+      const value = current.val
+      if (value === target) {
+        searchFrame('if (key ==', '命中 ' + target + '，共访问 ' + path.length + ' 个节点。')
+        break
+      }
+      const left = target < value
+      current = byId.get(left ? current.left : current.right)
+      searchFrame(
+        left ? 'if (key <' : 'else T =',
+        target +
+          (left ? ' < ' : ' > ') +
+          value +
+          '，转向' +
+          (left ? '左' : '右') +
+          '孩子' +
+          (current ? ' ' + current.val : ' NULL') +
+          '。',
+      )
+    }
+    if (!current) searchFrame('return NULL', '到达空指针，未找到 ' + target + '。')
+  }
   return r.frames
 }
 
@@ -305,11 +365,11 @@ const huffCode = [
 ]
 const MAX_HUFFMAN_WEIGHTS = 8
 
-function buildHuffman(weights) {
+function buildHuffman(weights, { labels } = {}) {
   const r = recorder()
   const nodes = weights.map((w, i) => ({
     id: i + 1,
-    label: String.fromCharCode(97 + i),
+    label: labels?.[i] ?? String.fromCharCode(97 + i),
     w,
     parent: 0,
     left: 0,
@@ -408,16 +468,8 @@ const threadCode = [
   '}',
 ]
 
-function buildThread() {
+function buildThread({ nodes, root }) {
   const r = recorder()
-  const nodes = [
-    { id: 1, val: 1, left: 2, right: 3 },
-    { id: 2, val: 2, left: 4, right: 5 },
-    { id: 3, val: 3, left: null, right: 6 },
-    { id: 4, val: 4, left: null, right: null },
-    { id: 5, val: 5, left: null, right: null },
-    { id: 6, val: 6, left: null, right: null },
-  ]
   const empty = nodes.reduce(
     (sum, n) => sum + Number(n.left === null) + Number(n.right === null),
     0,
@@ -425,7 +477,7 @@ function buildThread() {
   const byId = new Map(nodes.map((n) => [n.id, n]))
   const visited = []
   let pre = null
-  const snapshot = (note, active) => mkTree(nodes, 1, { note, active, visited: visited.slice() })
+  const snapshot = (note, active) => mkTree(nodes, root, { note, active, visited: visited.slice() })
   r.add(
     1,
     `${nodes.length} 个节点有 ${2 * nodes.length} 个孩子指针，减去 ${nodes.length - 1} 条孩子边，剩余 ${empty} 个空指针。`,
@@ -440,11 +492,13 @@ function buildThread() {
     visited.push(id)
     const notes = []
     if (node.left === null) {
+      node.ltag = 1
       node.leftThread = pre?.id ?? null
       notes.push(`${id} 的左线索 → ${pre?.id ?? 'NULL'}`)
     }
     let line = node.left === null ? 5 : 8
     if (pre && pre.right === null) {
+      pre.rtag = 1
       pre.thread = id
       notes.push(`${pre.id} 的右线索 → ${id}`)
       line = 9
@@ -455,17 +509,22 @@ function buildThread() {
     r.add(line, `中序访问 ${id}。${note}。`, snapshot(note, id), [
       { k: 'p', v: String(id) },
       { k: 'pre', v: String(pre?.id ?? 'NULL') },
+      { k: 'p.ltag', v: String(node.ltag ?? 0) },
+      { k: 'pre.rtag', v: pre ? String(pre.rtag ?? 0) : '—' },
     ])
     pre = node
     visit(node.right)
   }
-  visit(1)
+  visit(root)
+  pre.rtag = 1
   pre.thread = null
   r.add(
     18,
     `末节点 ${pre.id} 的后继为空。遍历时结合孩子边和线索，中序为 ${visited.join(' → ')}。`,
     snapshot('首节点无前驱，末节点无后继', pre.id),
     [
+      { k: 'pre.rtag', v: '1' },
+      { k: '后继', v: 'NULL' },
       {
         k: '非空线索',
         v: String(
@@ -699,13 +758,11 @@ function buildAvl(vals) {
 export const treeDemos = {
   'tree-binary-link': {
     code: binaryTraversal().code,
-    def: [],
-    input: '',
-    noInput: true,
-    build: () => binaryTraversal().frames,
+    ...treeLesson(fullTree, (tree) => binaryTraversal('in', tree).frames),
   },
   'tree-bst': {
     code: bstCode,
+    extendedCode: bstSearchCode,
     def: [50, 30, 70, 20, 40, 60, 80],
     input: '50,30,70,20,40,60,80',
     ...withIntegerInput(buildBst, 8, { unique: true }),
@@ -722,10 +779,7 @@ export const treeDemos = {
   },
   'tree-threaded': {
     code: threadCode,
-    def: [],
-    input: '',
-    noInput: true,
-    build: () => buildThread(),
+    ...treeLesson(threadTree, buildThread),
   },
   'tree-avl': {
     code: avlCode,

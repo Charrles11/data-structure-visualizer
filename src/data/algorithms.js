@@ -12,12 +12,14 @@ export const categories = [
         slug: 'array',
         name: '顺序表-数组',
         ready: true,
+        shortDesc: '连续存储，按下标直接访问。',
         desc: '用一段连续内存存元素，随机访问 O(1)，中间插入要整体后移。',
       },
       {
         slug: 'link-no-head',
         name: '单链表-不带头节点',
         ready: true,
+        shortDesc: '观察首节点插入和删除时 head 的变化。',
         desc: 'head 直接指向首元节点，插入删除要单独处理首元节点这一特例。',
       },
       {
@@ -37,6 +39,7 @@ export const categories = [
         slug: 'link-double-no-head',
         name: '双链表-不带头结点',
         ready: true,
+        shortDesc: '借助 prior 指针向前查找。',
         desc: '每个节点多一个 prior 指针，可双向遍历，删除时不用再找前驱。',
       },
       {
@@ -92,24 +95,28 @@ export const categories = [
         slug: 'queue-array',
         name: '队列-顺序表',
         ready: true,
+        shortDesc: '观察队首、队尾移动带来的假溢出。',
         desc: 'front 与 rear 同步后移，会出现"假溢出"，引出循环队列。',
       },
       {
         slug: 'queue-link-head',
         name: '队列-链表-带头结点',
         ready: true,
+        shortDesc: '队尾入队，队首出队。',
         desc: '尾插头删，front 与 rear 两个指针分别管出队和入队。',
       },
       {
         slug: 'queue-link-no-head',
         name: '队列-链表-不带头结点',
         ready: true,
+        shortDesc: '首个节点入队时同步更新队首与队尾。',
         desc: '入队第一个元素时要同时改 front 和 rear 两个指针。',
       },
       {
         slug: 'queue-circular',
         name: '队列-顺序表-循环队列',
         ready: true,
+        shortDesc: '用取模实现首尾相接，留一格区分空满。',
         desc: '取模让 rear 绕回开头，用 (rear+1)%n==front 判满，牺牲一个单元。',
       },
       {
@@ -122,7 +129,7 @@ export const categories = [
         slug: 'stack-expression',
         name: '栈-表达式计算-顺序表',
         ready: true,
-        desc: '中缀转后缀再求值，运算符栈与操作数栈配合使用。',
+        desc: '用运算符栈与操作数栈直接计算中缀表达式，观察括号和优先级。',
       },
       {
         slug: 'queue-deque',
@@ -164,13 +171,13 @@ export const categories = [
         slug: 'matrix-tridiagonal',
         name: '压缩存储-三对角矩阵',
         ready: true,
-        desc: '只有三条对角线非零，按对角线顺序压成一维数组。',
+        desc: '按行存储三条对角带，带外元素恒为零。',
       },
       {
         slug: 'matrix-sparse',
         name: '稀疏矩阵-三元组',
         ready: true,
-        desc: '只存 (行, 列, 值)，转置时按列优先重排效果最好。',
+        desc: '点格改值，按行存三元组，转置时按列扫描并交换行列坐标。',
       },
     ],
   },
@@ -189,6 +196,7 @@ export const categories = [
         hasPrediction: true,
         name: 'KMP 算法',
         ready: true,
+        shortDesc: '失配时根据 next 数组移动模式串。',
         desc: 'next 数组让主串指针不回溯，把匹配复杂度压到 O(n+m)。',
       },
     ],
@@ -202,6 +210,7 @@ export const categories = [
         name: '二叉树-链式存储',
         keywords: ['先序', '前序', '中序', '后序', '层序', '二叉树遍历'],
         ready: true,
+        shortDesc: '对比四种遍历顺序下的节点访问路径。',
         desc: 'lchild 与 rchild 两个指针，先中后序与层序遍历都能在图上走一遍。',
       },
       {
@@ -227,6 +236,7 @@ export const categories = [
         hasPrediction: true,
         name: 'AVL 平衡二叉树',
         ready: true,
+        shortDesc: '比较四种旋转如何恢复树的平衡。',
         desc: '失衡就旋转，LL、RR、LR、RL 四种情形对应四种改指针方式。',
       },
     ],
@@ -293,7 +303,7 @@ export const categories = [
         keywords: ['最短路径', '最短路'],
         name: 'BellmanFord(贝尔曼福特)',
         ready: true,
-        desc: '对所有边做 n-1 轮松弛，能处理负权并检测负环。',
+        desc: '最多松弛 n−1 轮，可提前收敛，检测起点可达的负环。',
       },
       {
         slug: 'topological',
@@ -382,6 +392,7 @@ export const categories = [
         desc: '按增量分组做插入排序，增量缩到 1 时基本有序。',
       },
       {
+        shortDesc: '相邻比较，把较大的数向右移。',
         slug: 'bubble-sort',
         name: '冒泡排序',
         ready: true,
@@ -399,6 +410,7 @@ export const categories = [
         name: 'Lomuto 快排',
         ready: true,
         learningMode: 'guided',
+        shortDesc: '用末元素划分区间，观察基准归位。',
         desc: '以区间末元素为基准，归位后左侧小于等于基准，右侧严格大于基准。',
       },
       {
@@ -411,12 +423,14 @@ export const categories = [
         slug: 'heap-sort',
         name: '堆排序',
         ready: true,
+        shortDesc: '反复取出最大值，再向下调整堆。',
         desc: '建大根堆后反复取堆顶，取完再向下调整，O(n log n) 原地。',
       },
       {
         slug: 'merge-sort',
         name: '归并排序',
         ready: true,
+        shortDesc: '从单个元素开始，逐轮合并有序段。',
         desc: '从单元素段开始逐轮归并，稳定且最坏也是 O(n log n)。',
       },
       {
@@ -429,9 +443,37 @@ export const categories = [
   },
 ]
 
+// 目录保持轻量，不在首页加载算法生成器。验收时逐门对照工作台实际入口。
+const inputGroups = [
+  [
+    '操作序列',
+    'array link-no-head link-head-node link-double-no-head link-double-head link-circular link-circular-double link-static stack-array stack-link-head stack-link-no-head queue-array queue-link-head queue-link-no-head queue-circular queue-deque',
+  ],
+  ['链表间隙', 'linked-list-insert'],
+  [
+    '字段输入',
+    'stack-bracket stack-expression string-naive string-kmp search-unsorted search-sorted binary-search hash-chain hash-open',
+  ],
+  ['矩阵编辑', 'array-store matrix-symmetric matrix-triangle matrix-tridiagonal matrix-sparse'],
+  ['层序建树', 'queue-level-order tree-binary-link tree-threaded'],
+  ['树编辑', 'tree-bst tree-huffman tree-avl red-black-tree b-tree'],
+  [
+    '图编辑',
+    'graph-matrix graph-link bfs dfs prim kruskal dijkstra floyd bellman topological critical-path',
+  ],
+  [
+    '数组编辑',
+    'insert-sort binary-insert-sort shell-sort bubble-sort quick-sort quick-sort-lomuto select-sort heap-sort merge-sort radix-sort',
+  ],
+]
+const inputModes = Object.fromEntries(
+  inputGroups.flatMap(([label, slugs]) => slugs.split(' ').map((slug) => [slug, label])),
+)
+
 export const allAlgorithms = categories.flatMap((c) =>
   c.items.map((it) => ({
     ...it,
+    inputMode: inputModes[it.slug],
     category: c.id,
     categoryName: c.name,
     path: `/${c.id}/${it.slug}`,
@@ -459,6 +501,7 @@ export function matchesAlgorithm(algorithm, keyword, categoryName = algorithm.ca
       algorithm.slug,
       categoryName,
       algorithm.desc,
+      inputModes[algorithm.slug],
       ...(algorithm.keywords ?? []),
     ].join(' '),
   )
@@ -470,5 +513,11 @@ export function findAlgorithm(categoryId, slug) {
   if (!cat) return null
   const item = cat.items.find((i) => i.slug === slug)
   if (!item) return null
-  return { ...item, category: cat.id, categoryName: cat.name, path: `/${cat.id}/${item.slug}` }
+  return {
+    ...item,
+    inputMode: inputModes[item.slug],
+    category: cat.id,
+    categoryName: cat.name,
+    path: `/${cat.id}/${item.slug}`,
+  }
 }

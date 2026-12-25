@@ -3,95 +3,70 @@
  */
 import { recorder } from './_util'
 
-const TEXT = 'ABABABCABAB'
-const PAT = 'ABABC'
+import { stringFields } from './lessonFields'
 
-/* ==================== 朴素模式匹配 ==================== */
 const naiveCode = [
   '// 朴素匹配：失配时主串指针 i 回溯',
-  'int Index(char S[], char T[]) {',
+  'int Index(const char S[], int n, const char T[], int m) {',
   '    int i = 0, j = 0;',
-  '    while (i < S.length && j < T.length) {',
-  '        if (S[i] == T[j]) { i++; j++; }   // 相等，两个都后移',
+  '    while (i < n && j < m) {',
+  '        if (S[i] == T[j]) { i++; j++; }',
   '        else {',
-  '            i = i - j + 1;                // i 退回本轮起点的下一位',
-  '            j = 0;                        // j 从头再来',
+  '            i = i - j + 1; j = 0;  // 从下一个起点重试',
   '        }',
   '    }',
-  '    if (j >= T.length) return i - T.length;  // 匹配成功',
+  '    if (j == m) return i - m;',
   '    return -1;',
   '}',
 ]
 
-function buildNaive() {
+function buildNaive(text, pattern) {
   const r = recorder()
-  let i = 0
-  let j = 0
-  let compare = 0
-
-  const st = (extra = {}) => ({
-    kind: 'string',
-    text: TEXT,
-    pattern: PAT,
-    ti: i,
-    pi: j,
-    matched: Array.from({ length: j }, (_, k) => k),
-    ...extra,
-  })
-
-  r.add(
-    2,
-    `主串 ${TEXT}，模式串 ${PAT}。朴素匹配的思路最直白：从头开始一个一个比，对不上就整个窗口右移一位。`,
-    st(),
-    [
-      { k: 'i', v: '0' },
-      { k: 'j', v: '0' },
-      { k: '比较次数', v: '0' },
-    ],
-  )
-
-  let guard = 0
-  while (i < TEXT.length && j < PAT.length && guard++ < 60) {
-    if (TEXT[i] === PAT[j]) {
-      compare += 1
-      r.add(4, `S[${i}] = '${TEXT[i]}' 与 T[${j}] = '${PAT[j]}' 相等，i、j 同时后移。`, st(), [
+  let i = 0,
+    j = 0,
+    count = 0
+  const record = (line, desc, fail, result) =>
+    r.add(
+      line,
+      desc,
+      {
+        kind: 'string',
+        text,
+        pattern,
+        ti: i,
+        pi: j,
+        fail,
+        matched: Array.from({ length: j }, (_, k) => k),
+      },
+      [
         { k: 'i', v: String(i) },
         { k: 'j', v: String(j) },
-        { k: '比较次数', v: String(compare) },
-      ])
-      i += 1
-      j += 1
+        { k: '比较次数', v: String(count) },
+        ...(result === undefined ? [] : [{ k: '返回值', v: String(result) }]),
+      ],
+    )
+  record(2, `主串 ${text}，模式串 ${pattern}。从下标 0 开始，失配时窗口右移一位。`)
+  while (i < text.length && j < pattern.length) {
+    const ti = i,
+      pi = j
+    count++
+    if (text[i] === pattern[j]) {
+      i++
+      j++
+      record(4, `S[${ti}] 与 T[${pi}] 相等，都是 '${text[ti]}'。i 前进到 ${i}，j 前进到 ${j}。`)
     } else {
-      compare += 1
-      r.add(
-        7,
-        `S[${i}] = '${TEXT[i]}' ≠ T[${j}] = '${PAT[j]}'，失配。i 退回本轮起点 ${i - j} 的下一位 = ${i - j + 1}，j 归零。`,
-        st({
-          fail: { ti: i, pi: j },
-        }),
-        [
-          { k: 'i', v: `${i} → ${i - j + 1}` },
-          { k: 'j', v: `${j} → 0` },
-          { k: '比较次数', v: String(compare) },
-        ],
-      )
-      i = i - j + 1
+      i = ti - pi + 1
       j = 0
+      record(
+        6,
+        `S[${ti}] = '${text[ti]}' ≠ T[${pi}] = '${pattern[pi]}'，失配。起点从 ${ti - pi} 移到 ${i}，i = ${i}，j 归零。`,
+        { ti, pi },
+      )
     }
   }
-
-  r.add(
-    10,
-    `匹配成功，模式串起点是 ${i - PAT.length}。总共比了 ${compare} 次——注意开头那几次失配，主串指针被迫退回去重比，这就是朴素算法的浪费。`,
-    st({
-      matched: PAT.split('').map((_, k) => k),
-    }),
-    [
-      { k: '起点', v: String(i - PAT.length) },
-      { k: '比较次数', v: String(compare) },
-    ],
-  )
-
+  if (j === pattern.length)
+    record(9, `匹配成功，起点 i − m = ${i - j}，共比较 ${count} 次。`, undefined, i - j)
+  else record(10, `主串已扫描完，未匹配到完整模式串，共比较 ${count} 次，返回 -1。`, undefined, -1)
   return r.frames
 }
 
@@ -136,7 +111,7 @@ function calcNext(p) {
   return next
 }
 
-function buildKmp() {
+function buildKmp(TEXT, PAT) {
   const r = recorder()
   const next = calcNext(PAT)
   let i = 0
@@ -200,24 +175,34 @@ function buildKmp() {
       [...variables(), { k: '起点', v: String(start) }],
     )
   } else {
-    r.add(19, '主串已遍历完，未匹配到完整模式串。', snapshot('返回 -1'), variables())
+    r.add(19, '主串已遍历完，未匹配到完整模式串，返回 -1。', snapshot('返回 -1'), [
+      ...variables(),
+      { k: '返回值', v: '-1' },
+    ])
   }
   return r.frames
+}
+
+// 整条轨迹共用坐标系。模式串在主串末尾失配时也应完整显示。
+function aligned(build) {
+  return stringFields((text, pattern) => {
+    const frames = build(text, pattern)
+    const columns = Math.max(
+      text.length,
+      ...frames.map(({ state }) => state.ti - state.pi + pattern.length),
+    )
+    for (const { state } of frames) state.columns = columns
+    return frames
+  })
 }
 
 export const stringDemos = {
   'string-naive': {
     code: naiveCode,
-    def: [],
-    input: '',
-    noInput: true,
-    build: () => buildNaive(),
+    ...aligned(buildNaive),
   },
   'string-kmp': {
     code: kmpCode,
-    def: [],
-    input: '',
-    noInput: true,
-    build: () => buildKmp(),
+    ...aligned(buildKmp),
   },
 }

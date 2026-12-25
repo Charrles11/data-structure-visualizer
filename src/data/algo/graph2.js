@@ -1,3 +1,4 @@
+import { graphLesson, parseNetwork } from './graphInput'
 /**
  * 图结构 · 后 6 个：Prim / Kruskal / Dijkstra / Floyd / BellmanFord / 关键路径
  */
@@ -29,28 +30,29 @@ const EDGES = [
 const primCode = [
   '// Prim：从一点出发，每次并入最近的顶点',
   'void Prim(MGraph G, int u) {',
-  '    int lowcost[MaxVertexNum], closest[MaxVertexNum];',
+  '    int lowcost[MaxVertexNum], closest[MaxVertexNum]; // used 和 edgeRank 由辅助函数共享',
   '    for (int i = 0; i < G.vexnum; i++) {',
   '        lowcost[i] = G.edge[u][i];   // 初始：到起点的边权',
-  '        closest[i] = u;',
+  '        closest[i] = u; used[i] = false; edgeRank[i] = EdgeOrder(u,i);',
   '    }',
-  '    lowcost[u] = 0;                  // 起点并入集合 U',
+  '    used[u] = true; lowcost[u] = 0;                  // 起点并入集合 U',
   '    for (int i = 1; i < G.vexnum; i++) {',
-  '        int k = MinCost(lowcost);    // 选 U 到 V-U 的最小边',
-  '        lowcost[k] = 0;              // k 并入 U',
+  '        int k = MinCost(lowcost);    // 只在未选点中按权值、输入序号取最小',
+  '        if (k < 0 || lowcost[k] == INF) { ReportDisconnected(); return; }',
+  '        AddTreeEdge(closest[k], k, lowcost[k]); used[k] = true; lowcost[k] = 0;              // k 并入 U',
   '        for (int j = 0; j < G.vexnum; j++)',
-  '            if (lowcost[j] && G.edge[k][j] < lowcost[j]) {',
+  '            if (!used[j] && BetterEdge(k, j, lowcost[j], edgeRank[j])) {',
   '                lowcost[j] = G.edge[k][j];  // 用 k 的边更新',
-  '                closest[j] = k;',
+  '                closest[j] = k; edgeRank[j] = EdgeOrder(k,j); // 同权取更早输入的边',
   '            }',
   '    }',
   '    return;  // 最小生成树构造完成',
   '}',
 ]
 
-function buildPrim() {
+function buildPrim({ nodes, edges, start }) {
   const r = recorder()
-  const inTree = new Set(['A'])
+  const inTree = new Set([start])
   const treeEdges = []
   let total = 0
 
@@ -58,8 +60,8 @@ function buildPrim() {
     kind: 'graph',
     directed: false,
     layout: 'mst',
-    nodes: NODES.map((n) => ({ ...n })),
-    edges: EDGES.map(([u, v, w]) => ({
+    nodes: nodes.map((n) => ({ ...n })),
+    edges: edges.map(([u, v, w]) => ({
       u,
       v,
       w,
@@ -75,19 +77,30 @@ function buildPrim() {
   })
 
   r.add(
-    1,
-    '从 A 出发。Prim 的思路：已选集合 U 里的点看成一个整体，每次挑一条「U 内到 U 外」最短的边，把外面的点拉进来。',
-    st('U = {A}'),
+    7,
+    `从 ${start} 出发，每次选跨越 U 边界的最轻边。等权时按边的输入顺序，权值 0 也可选。`,
+    st('U = {' + start + '}'),
     [
-      { k: 'U', v: 'A' },
+      { k: 'U', v: start },
       { k: '总权值', v: '0' },
     ],
   )
 
-  let guard = 0
-  while (inTree.size < NODES.length && guard++ < 10) {
-    const cand = EDGES.filter(([u, v]) => inTree.has(u) !== inTree.has(v))
-    if (!cand.length) break
+  while (inTree.size < nodes.length) {
+    const cand = edges.filter(([u, v]) => inTree.has(u) !== inTree.has(v))
+    if (!cand.length) {
+      const missing = nodes.filter((n) => !inTree.has(n.id)).map((n) => n.id)
+      r.add(
+        10,
+        '没有跨集合的边，图不连通，不存在生成树。未到达 ' + missing.join('、') + '。',
+        st('图不连通 · 无生成树'),
+        [
+          { k: '未到达', v: missing.join(',') },
+          { k: '局部权值', v: String(total) },
+        ],
+      )
+      return r.frames
+    }
     const best = cand.reduce((a, b) => (a[2] <= b[2] ? a : b))
     const [u, v, w] = best
     const [from, out] = inTree.has(u) ? [u, v] : [v, u]
@@ -106,7 +119,7 @@ function buildPrim() {
     treeEdges.push([u, v])
     total += w
     r.add(
-      10,
+      11,
       `${out} 并入 U。现在 U = {${Array.from(inTree).join(',')}}，已选 ${treeEdges.length} 条边，总权值 ${total}。`,
       st(`U = {${Array.from(inTree).join(',')}}，累计 ${total}`),
       [
@@ -144,14 +157,16 @@ const kruskalCode = [
   '            if (count == n - 1) break;',
   '        }                               // 同一集合说明会成环，丢掉',
   '    }',
+  '    if (count < n - 1) { ReportForest(n - count, total); return; }',
+  '    return; // 生成树完成',
   '}',
 ]
 
-function buildKruskal() {
+function buildKruskal({ nodes, edges }) {
   const r = recorder()
-  const sorted = [...EDGES].sort((a, b) => a[2] - b[2])
+  const sorted = [...edges].sort((a, b) => a[2] - b[2])
   const parent = {}
-  NODES.forEach((n) => (parent[n.id] = n.id))
+  nodes.forEach((n) => (parent[n.id] = n.id))
   const find = (x) => (parent[x] === x ? x : (parent[x] = find(parent[x])))
   const chosen = []
   const dropped = []
@@ -160,9 +175,9 @@ function buildKruskal() {
   const st = (note, extra = {}) => ({
     kind: 'graph',
     layout: 'mst',
-    nodes: NODES.map((n) => ({ ...n })),
+    nodes: nodes.map((n) => ({ ...n })),
     directed: false,
-    edges: EDGES.map(([u, v, w]) => {
+    edges: edges.map(([u, v, w]) => {
       const isChosen = chosen.some(([a, b]) => (a === u && b === v) || (a === v && b === u))
       const isDrop = dropped.some(([a, b]) => (a === u && b === v) || (a === v && b === u))
       return {
@@ -184,16 +199,16 @@ function buildKruskal() {
 
   r.add(
     2,
-    `先把 ${EDGES.length} 条边按权值排好：${sorted.map(([, , w]) => w).join(' ≤ ')}。Kruskal 不关心顶点在不在树里，只关心「这条边会不会成环」。`,
+    `先把 ${edges.length} 条边按权值排好：${sorted.map(([a, b, w]) => a + '—' + b + '(' + w + ')').join(' ≤ ') || '无边'}。Kruskal 不关心顶点在不在树里，只关心「这条边会不会成环」。`,
     st('边已按权值排序'),
     [
-      { k: '边数', v: String(EDGES.length) },
-      { k: '目标', v: 'n−1 = 5 条' },
+      { k: '边数', v: String(edges.length) },
+      { k: '目标', v: 'n−1 = ' + (nodes.length - 1) + ' 条' },
     ],
   )
 
   for (const [u, v, w] of sorted) {
-    if (chosen.length >= NODES.length - 1) break
+    if (chosen.length >= nodes.length - 1) break
     const ru = find(u)
     const rv = find(v)
     const vars = () => [
@@ -201,6 +216,8 @@ function buildKruskal() {
       { k: 'rv', v: rv },
       { k: '已选', v: String(chosen.length) },
       { k: '总权', v: String(total) },
+      { k: '当前边', v: u + '—' + v + ' (' + w + ')' },
+      { k: '排序位置', v: String(chosen.length + dropped.length) },
     ]
     if (ru !== rv) {
       parent[ru] = rv
@@ -223,13 +240,17 @@ function buildKruskal() {
     }
   }
 
+  const components = nodes.length - chosen.length
   r.add(
-    10,
-    `选够 5 条就停，总权值 ${total}。Kruskal 适合稀疏图：边少，排序代价小；边多的话排序就成了瓶颈。`,
-    st(`MST 总权值 = ${total}`),
+    components > 1 ? 13 : 14,
+    components > 1
+      ? `图不连通，最小生成森林有 ${components} 个分量，总权值 ${total}。`
+      : `选够 ${chosen.length} 条，最小生成树总权值 ${total}。`,
+    st(components > 1 ? '最小生成森林 · ' + components + ' 个分量' : `MST 总权值 = ${total}`),
     [
       { k: '总权值', v: String(total) },
       { k: '丢掉', v: String(dropped.length) },
+      { k: '分量', v: String(components) },
     ],
   )
 
@@ -260,15 +281,25 @@ const dijCode = [
   '}',
 ]
 
-export function buildDijkstra(choices = []) {
+export function buildDijkstra(choices = [], values) {
+  const lesson = graphDemos2.dijkstra
+  const custom = values?.length && !lesson.def.every((v, i) => v === values[i])
+  const graph = custom
+    ? parseNetwork('dijkstra', values)
+    : { nodes: NODES, edges: EDGES, start: 'A' }
+  const frames = dijkstraFrames(graph, choices)
+  if (custom) for (const f of frames) f.state.customGraph = true
+  return frames
+}
+function dijkstraFrames({ nodes, edges, start }, choices = []) {
   const r = recorder()
-  const vs = NODES.map((n) => n.id)
+  const vs = nodes.map((n) => n.id)
   const weights = Object.fromEntries(vs.map((v) => [v, {}]))
-  for (const [u, v, weight] of EDGES) {
+  for (const [u, v, weight] of edges) {
     weights[u][v] = weights[v][u] = weight
   }
-  const dist = { ...weights.A, A: 0 }
-  const done = new Set(['A'])
+  const dist = { ...weights[start], [start]: 0 }
+  const done = new Set([start])
   const display = (v) => String(dist[v] ?? '∞')
   function record(line, desc, note, current, target, tied) {
     r.add(
@@ -277,13 +308,13 @@ export function buildDijkstra(choices = []) {
       {
         kind: 'graph',
         directed: false,
-        nodes: NODES,
+        nodes: nodes,
         layout: 'distance',
         current,
         ...(tied?.length > 1 ? { tied } : {}),
         visited: [...done],
         note,
-        edges: EDGES.map(([u, v, w]) => ({
+        edges: edges.map(([u, v, w]) => ({
           u,
           v,
           w,
@@ -297,13 +328,16 @@ export function buildDijkstra(choices = []) {
 
   record(
     6,
-    '从 A 出发，A 的距离为 0。其余顶点先取直达边权，没有直达边记为 ∞。',
+    `从 ${start} 出发，${start} 的距离为 0。其余顶点先取直达边权，没有直达边记为 ∞。`,
     '初始化直达距离',
-    'A',
+    start,
   )
   while (done.size < vs.length) {
     const candidates = vs.filter((v) => !done.has(v) && dist[v] !== undefined)
-    if (!candidates.length) break
+    if (!candidates.length) {
+      record(9, '剩余顶点不可达，距离保持 ∞，停止选择。', '剩余顶点不可达')
+      break
+    }
     const min = Math.min(...candidates.map((v) => dist[v]))
     const tied = candidates.filter((v) => dist[v] === min)
     const preferred = choices[done.size]
@@ -347,7 +381,7 @@ export function buildDijkstra(choices = []) {
   }
   record(
     18,
-    `从 A 出发的最短距离为 ${vs.map((v) => v + '=' + display(v)).join('，')}。`,
+    `从 ${start} 出发的最短距离为 ${vs.map((v) => v + '=' + display(v)).join('，')}。`,
     '单源最短路完成',
   )
   return r.frames
@@ -362,33 +396,39 @@ const floydCode = [
   '            for (int j = 0; j < n; j++)',
   '                if (A[i][k] != INF && A[k][j] != INF &&',
   '                    A[i][k] + A[k][j] < A[i][j])',
-  '                    A[i][j] = A[i][k] + A[k][j];  // 经过 k 更短',
+  '                    { A[i][j] = A[i][k] + A[k][j]; // 经过 k 更短',
+  '                      if (i == j && A[i][i] < 0) { NegativeCycle(); return; }',
+  '                    }',
   '    return;',
   '}',
 ]
 
-function buildFloyd() {
+const floydNodes = NODES.slice(0, 4)
+const floydEdges = [
+  ['A', 'B', 2],
+  ['A', 'C', 6],
+  ['B', 'C', 3],
+  ['B', 'D', 8],
+  ['C', 'D', 2],
+].flatMap(([a, b, w]) => [
+  [a, b, w],
+  [b, a, w],
+])
+function buildFloyd({ nodes, edges }) {
   const r = recorder()
-  const vs = ['A', 'B', 'C', 'D']
-  const INF = 999
+  const vs = nodes.map((n) => n.id)
+  const INF = Infinity
   const w = {}
-  const E4 = [
-    ['A', 'B', 2],
-    ['A', 'C', 6],
-    ['B', 'C', 3],
-    ['B', 'D', 8],
-    ['C', 'D', 2],
-  ]
   vs.forEach((a) => {
     w[a] = {}
     vs.forEach((b) => (w[a][b] = a === b ? 0 : INF))
   })
-  E4.forEach(([u, v, ww]) => {
+  edges.forEach(([u, v, ww]) => {
     w[u][v] = ww
-    w[v][u] = ww
   })
 
   const A = vs.map((a) => vs.map((b) => w[a][b]))
+  const paths = A.map((row, i) => row.map((v, j) => (v === INF ? [] : [vs[i], vs[j]])))
 
   const st = (note, hi = null) => ({
     kind: 'matrix',
@@ -415,10 +455,11 @@ function buildFloyd() {
 
   r.add(
     2,
-    '4 个顶点的图，初始距离矩阵：自己到自己 0，有直连边填权值，没有填 ∞。Floyd 要求的是「所有点对」的最短路径。',
+    vs.length +
+      ' 个顶点的有向图，初始距离矩阵：自己到自己 0，有直连边填权值，没有填 ∞。Floyd 要求的是「所有点对」的最短路径。',
     st('初始距离矩阵'),
     [
-      { k: '顶点数', v: '4' },
+      { k: '顶点数', v: String(vs.length) },
       { k: '复杂度', v: 'O(n³)' },
     ],
   )
@@ -434,7 +475,6 @@ function buildFloyd() {
     const shown = new Set()
     for (let i = 0; i < vs.length; i += 1) {
       for (let j = 0; j < vs.length; j += 1) {
-        if (i === j) continue
         const unreachable = A[i][k] === INF || A[k][j] === INF
         const via = unreachable ? Infinity : A[i][k] + A[k][j]
         if (via >= A[i][j] && i !== k && j !== k && !shown.has(unreachable)) {
@@ -452,8 +492,22 @@ function buildFloyd() {
             ],
           )
         }
+        if (i === j && via < 0) {
+          A[i][j] = via
+          r.add(
+            8,
+            `经 ${vs[k]} 回到 ${vs[i]} 的距离为 ${via}，对角线出现负数，存在负环，停止计算。`,
+            st('检测到负环', [i, j, k]),
+            [
+              { k: '中转', v: vs[k] },
+              { k: '对角值', v: String(via) },
+            ],
+          )
+          return r.frames
+        }
         if (via < A[i][j]) {
           const old = A[i][j]
+          paths[i][j] = [...paths[i][k], ...paths[k][j].slice(1)]
           A[i][j] = via
           r.add(
             7,
@@ -469,13 +523,24 @@ function buildFloyd() {
     }
   }
 
+  const route = paths[0].at(-1)
+  const terms = route.slice(1).map((id, i) => w[route[i]][id])
+  const example = route.length
+    ? route.join('→') +
+      '：' +
+      terms.map((t) => (t < 0 ? '(' + t + ')' : t)).join(' + ') +
+      ' = ' +
+      A[0].at(-1)
+    : vs[0] + ' 到 ' + vs.at(-1) + ' 不可达，距离为 ∞'
   r.add(
-    8,
-    '三重循环结束。矩阵中每个格子给出对应两点的最短距离，不可达时为 ∞。本例从 A 到 D 经 B、C，距离为 2 + 3 + 2 = 7。时间复杂度为 O(n³)。',
+    10,
+    '三重循环结束。' + example + '。矩阵给出所有点对的最短距离，时间复杂度为 O(n³)。',
     st('所有点对最短路完成'),
     [
-      { k: 'A→D', v: String(A[0][3]) },
-      { k: 'B→D', v: String(A[1][3]) },
+      ...vs.map((id, i) => ({
+        k: id + '→' + vs.at(-1),
+        v: A[i].at(-1) === INF ? '∞' : String(A[i].at(-1)),
+      })),
     ],
   )
 
@@ -519,24 +584,24 @@ const bellEdges = [
   ['B', 'E', 6],
 ]
 
-// 固定 A–E 布局，允许测试替换边集。课程仍使用默认样例。
-export function buildBellman(E = bellEdges) {
+const bellNodes = [
+  { id: 'A', x: 0.08, y: 0.5 },
+  { id: 'B', x: 0.3, y: 0.2 },
+  { id: 'C', x: 0.3, y: 0.8 },
+  { id: 'D', x: 0.62, y: 0.6 },
+  { id: 'E', x: 0.88, y: 0.35 },
+]
+export function buildBellman(E = bellEdges, nodes = bellNodes, start = 'A') {
   const r = recorder()
-  const vs = ['A', 'B', 'C', 'D', 'E']
+  const vs = nodes.map((n) => n.id)
   const INF = Infinity
   const dist = {}
-  vs.forEach((v) => (dist[v] = v === 'A' ? 0 : INF))
+  vs.forEach((v) => (dist[v] = v === start ? 0 : INF))
 
   const st = (note, hiArc = null) => ({
     kind: 'graph',
     directed: true,
-    nodes: [
-      { id: 'A', x: 0.08, y: 0.5 },
-      { id: 'B', x: 0.3, y: 0.2 },
-      { id: 'C', x: 0.3, y: 0.8 },
-      { id: 'D', x: 0.62, y: 0.6 },
-      { id: 'E', x: 0.88, y: 0.35 },
-    ],
+    nodes,
     edges: E.map(([u, v, w]) => ({ u, v, w, state: hiArc === `${u}-${v}` ? 'hot' : '' })),
     labels: vs.map((v) => ({ id: v, text: dist[v] >= INF ? '∞' : String(dist[v]), tone: 'cyan' })),
     note,
@@ -546,10 +611,10 @@ export function buildBellman(E = bellEdges) {
   const example = negative ? `${negative[0]}→${negative[1]} = ${negative[2]}` : '无'
   r.add(
     3,
-    `从 A 出发。负权边示例：${example}。每轮扫描全部边，跳过不可达的起点，最多松弛 n−1 轮。`,
-    st('dist 初始：A=0，其余 ∞'),
+    `从 ${start} 出发。负权边示例：${example}。每轮扫描全部边，跳过不可达的起点，最多松弛 n−1 轮。`,
+    st('dist 初始：' + start + '=0，其余 ∞'),
     [
-      { k: '最多轮数', v: 'n−1 = 4' },
+      { k: '最多轮数', v: 'n−1 = ' + (vs.length - 1) },
       { k: '负权边', v: example },
     ],
   )
@@ -612,13 +677,13 @@ export function buildBellman(E = bellEdges) {
 
 /* ==================== 关键路径 ==================== */
 const critCode = [
-  '// 已知拓扑序，源点为 0，汇点为 n-1',
+  '// 已知拓扑序，单源单汇，拓扑序末项为汇点',
   'int ve[N] = {}, vl[N];',
   'for (int v : topo) {',
   '    for (auto e : incoming[v])',
   '        ve[v] = max(ve[v], ve[e.from] + e.weight);',
   '}',
-  'int total = ve[n - 1];',
+  'int total = ve[topo[n - 1]];',
   'for (int v : topo) vl[v] = total;',
   'for (int v : reverseTopo) {',
   '    for (auto e : outgoing[v])',
@@ -630,28 +695,28 @@ const critCode = [
   '}',
 ]
 
-function buildCritical() {
-  const r = recorder()
-  const nodes = [
-    { id: 'v1', x: 0.06, y: 0.5 },
-    { id: 'v2', x: 0.28, y: 0.2 },
-    { id: 'v3', x: 0.28, y: 0.8 },
-    { id: 'v4', x: 0.54, y: 0.2 },
-    { id: 'v5', x: 0.54, y: 0.8 },
-    { id: 'v6', x: 0.8, y: 0.5 },
-  ]
-  const arcs = [
-    ['v1', 'v2', 3],
-    ['v1', 'v3', 2],
-    ['v2', 'v4', 2],
-    ['v2', 'v5', 3],
-    ['v3', 'v5', 4],
-    ['v4', 'v6', 3],
-    ['v5', 'v6', 2],
-  ]
+const critNodes = [
+  { id: 'v1', x: 0.06, y: 0.5 },
+  { id: 'v2', x: 0.28, y: 0.2 },
+  { id: 'v3', x: 0.28, y: 0.8 },
+  { id: 'v4', x: 0.54, y: 0.2 },
+  { id: 'v5', x: 0.54, y: 0.8 },
+  { id: 'v6', x: 0.8, y: 0.5 },
+]
+const critArcs = [
+  ['v1', 'v2', 3],
+  ['v1', 'v3', 2],
+  ['v2', 'v4', 2],
+  ['v2', 'v5', 3],
+  ['v3', 'v5', 4],
+  ['v4', 'v6', 3],
+  ['v5', 'v6', 2],
+]
 
-  const ve = { v1: 0, v2: 0, v3: 0, v4: 0, v5: 0, v6: 0 }
-  const vl = { v1: 0, v2: 0, v3: 0, v4: 0, v5: 0, v6: 0 }
+function buildCritical({ nodes, edges: arcs, topo }) {
+  const r = recorder()
+  const ve = Object.fromEntries(topo.map((id) => [id, 0]))
+  const vl = { ...ve }
 
   const st = (note, extra = {}) => ({
     kind: 'graph',
@@ -680,14 +745,14 @@ function buildCritical() {
   r.add(
     1,
     'AOE 网：顶点是事件，有向边是活动，边权是持续时间。关键路径就是「总工期最长的那条路」，它决定了整个工程最早什么时候完工。',
-    st('AOE 网：7 个活动，6 个事件', { phase: 've' }),
+    st(`AOE 网：${arcs.length} 个活动，${nodes.length} 个事件`, { phase: 've' }),
     [
-      { k: '事件', v: '6' },
-      { k: '活动', v: '7' },
+      { k: '事件', v: String(nodes.length) },
+      { k: '活动', v: String(arcs.length) },
+      { k: '拓扑序', v: topo.join('→') },
     ],
   )
 
-  const topo = nodes.map((n) => n.id)
   for (const v of topo) {
     const incoming = arcs.filter(([, to]) => to === v)
     for (const [from, , weight] of incoming) {
@@ -698,10 +763,10 @@ function buildCritical() {
     recordTime(incoming.length ? 4 : 1, 've', v, ve[v], rule, incoming)
   }
 
-  const total = ve.v6
+  const total = ve[topo.at(-1)]
   r.add(
     6,
-    `汇点 v6 的最早发生时间为 ${total}，即最短工期。`,
+    `汇点 ${topo.at(-1)} 的最早发生时间为 ${total}，即最短工期。`,
     st(`工期 = ${total}`, { phase: 've' }),
     [{ k: '总工期', v: String(total) }],
   )
@@ -742,16 +807,12 @@ function buildCritical() {
 }
 
 export const graphDemos2 = {
-  prim: { code: primCode, def: [], input: '', noInput: true, build: () => buildPrim() },
-  kruskal: { code: kruskalCode, def: [], input: '', noInput: true, build: () => buildKruskal() },
-  dijkstra: { code: dijCode, def: [], input: '', noInput: true, build: () => buildDijkstra() },
-  floyd: { code: floydCode, def: [], input: '', noInput: true, build: () => buildFloyd() },
-  bellman: { code: bellCode, def: [], input: '', noInput: true, build: () => buildBellman() },
-  'critical-path': {
-    code: critCode,
-    def: [],
-    input: '',
-    noInput: true,
-    build: () => buildCritical(),
-  },
+  prim: graphLesson('prim', primCode, NODES, EDGES, buildPrim),
+  kruskal: graphLesson('kruskal', kruskalCode, NODES, EDGES, buildKruskal),
+  dijkstra: graphLesson('dijkstra', dijCode, NODES, EDGES, dijkstraFrames),
+  floyd: graphLesson('floyd', floydCode, floydNodes, floydEdges, buildFloyd),
+  bellman: graphLesson('bellman', bellCode, bellNodes, bellEdges, (g) =>
+    buildBellman(g.edges, g.nodes, g.start),
+  ),
+  'critical-path': graphLesson('critical-path', critCode, critNodes, critArcs, buildCritical),
 }

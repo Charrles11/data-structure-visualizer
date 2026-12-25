@@ -26,6 +26,19 @@ const quickCode = [
   '    A[low] = p;                       // 枢轴归位',
   '    return low;',
   '}',
+  '// 课程输入 1–8 项，每个非空划分最多产生两个待处理区间。',
+  'void QuickSort(int A[], int n) {',
+  '    if (n < 2 || n > 8) return;',
+  '    int begin[8] = {0}, end[8] = {n - 1};',
+  '    int front = 0, rear = 1;',
+  '    while (front < rear) {',
+  '        int lo = begin[front], hi = end[front++];',
+  '        int k = Partition(A, lo, hi);',
+  '        if (lo < k-1) { begin[rear] = lo; end[rear++] = k-1; }',
+  '        if (k+1 < hi) { begin[rear] = k+1; end[rear++] = hi; }',
+  '    }',
+  '    return; // 所有子区间处理完毕',
+  '}',
 ]
 
 function buildQuickSort(vals) {
@@ -63,8 +76,8 @@ function buildQuickSort(vals) {
   }
 
   push(
-    1,
-    `序列 ${arr.join(', ')}。快排的核心是划分：选一个枢轴 p，让左边都不大于它、右边都不小于它，然后对两半递归。每帧都标出 low、high、p。`,
+    statementIndex(quickCode, 'void QuickSort'),
+    `序列 ${arr.join(', ')}。快排的核心是划分：选一个枢轴 p，让左边都不大于它、右边都不小于它，将左右两侧长度至少为 2 的区间依次入队，按先进先出继续划分。每帧都标出 low、high、p。`,
     {
       low: 0,
       high: n - 1,
@@ -84,7 +97,7 @@ function buildQuickSort(vals) {
     currentPivot = p
     const pivotId = elementIds[low]
     elementIds[low] = null
-    const pivot = { ghostText: `枢轴 p = ${p}` }
+    const pivot = { ghostText: `枢轴 p = ${p}`, held: { id: pivotId, value: p } }
     push(
       2,
       `取 A[${low}] = ${p} 作枢轴暂存到 p。此时 ${low} 这个位置是空的，等着被填。`,
@@ -216,17 +229,12 @@ function buildQuickSort(vals) {
     return low
   }
 
-  const stack = [[0, n - 1]]
-  let guard = 0
-  while (stack.length && guard++ < 12) {
-    const [lo, hi] = stack.shift()
-    if (hi - lo < 1) {
-      if (lo === hi) sorted.add(lo)
-      continue
-    }
+  const pending = n > 1 ? [[0, n - 1]] : []
+  while (pending.length) {
+    const [lo, hi] = pending.shift()
     const k = partition(lo, hi)
-    if (lo < k - 1) stack.push([lo, k - 1])
-    if (k + 1 < hi) stack.push([k + 1, hi])
+    if (lo < k - 1) pending.push([lo, k - 1])
+    if (k + 1 < hi) pending.push([k + 1, hi])
   }
 
   for (let i = 0; i < n; i += 1) sorted.add(i)
@@ -234,17 +242,17 @@ function buildQuickSort(vals) {
   // 这样 2,2 末帧 low=high=0，和上一帧归位位置一致，不会在 return low 处跳成 high=1。
   const meet = lastMeet ?? 0
   push(
-    10,
-    `全部子区间长度都 ≤ 1，递归结束。序列 ${arr.join(', ')} 有序（等值允许落在任意一侧）。快排平均 O(n log n)，但已经有序时每次划分都只砍掉一个元素，退化成 O(n²)。`,
+    statementIndex(quickCode, n === 1 ? 'if (n < 2' : 'return;'),
+    `待划分区间为空，排序结束。序列 ${arr.join(', ')} 有序（等值允许落在任意一侧）。快排平均 O(n log n)，但已经有序时每次划分都只砍掉一个元素，退化成 O(n²)。`,
     {
       low: meet,
       high: meet,
-      note: `排序完成（末次划分 low=high=${meet}）`,
+      note: n === 1 ? '单元素已有序，无需划分' : `排序完成（末次划分 low=high=${meet}）`,
     },
     [
       { k: 'low', v: String(meet) },
       { k: 'high', v: String(meet) },
-      { k: 'p', v: String(currentPivot ?? '已归位') },
+      { k: 'p', v: String(currentPivot ?? '未取枢轴') },
       { k: '平均', v: 'O(n log n)' },
       { k: '最坏', v: 'O(n²)' },
     ],
@@ -542,7 +550,8 @@ function buildRadixSort(vals) {
   const r = recorder()
   const maxDigit = Math.max(...arr.map((v) => String(v).length))
 
-  const st = (note, extra = {}) => bars(arr, note, extra)
+  let ids = arr.map((_, i) => i)
+  const st = (note, extra = {}) => bars(arr, note, { elementIds: ids, ...extra })
 
   r.add(
     statementIndex(radixCode, 'int max = MaxBit'),
@@ -564,11 +573,11 @@ function buildRadixSort(vals) {
     const buckets = Array.from({ length: 10 }, () => [])
     for (let i = 0; i < n; i += 1) {
       const digit = Math.floor(arr[i] / place) % 10
-      buckets[digit].push(arr[i])
+      buckets[digit].push(ids[i])
       r.add(
         statementIndex(radixCode, 'bucket[k]'),
         `${arr[i]} 的${digitName}是 ${digit}，放进 ${digit} 号桶。`,
-        st(`${arr[i]} → ${digit} 号桶`, { highlight: [i] }),
+        st(`${arr[i]} → ${digit} 号桶`, { highlight: [i], bucketWrite: { id: ids[i], digit } }),
         [
           { k: '数字', v: String(arr[i]) },
           { k: '位值', v: String(digit) },
@@ -576,7 +585,8 @@ function buildRadixSort(vals) {
       )
     }
 
-    const flat = buckets.flat()
+    ids = buckets.flat()
+    const flat = ids.map((id) => vals[id])
     for (let i = 0; i < n; i += 1) arr[i] = flat[i]
     r.add(
       statementIndex(radixCode, 'A[idx++]'),

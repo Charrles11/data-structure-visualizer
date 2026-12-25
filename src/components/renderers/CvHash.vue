@@ -12,15 +12,37 @@
  *   hashOf   : { key: h }                   关键字到哈希值
  *   note     : 顶部提示
  */
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
+import { useTeachingMotion } from '@/composables/useTeachingMotion'
 
 const props = defineProps({
   mobile: Boolean,
+  motion: Object,
+  change: Object,
   state: { type: Object, default: null },
   empty: { type: Boolean, default: false },
 })
 
-const VB_W = computed(() => (props.mobile ? (mode.value === 'chain' ? 580 : 620) : 1000))
+const svg = ref(null)
+useTeachingMotion(props, ({ hash }, animate) => {
+  if (!hash) return
+  const active = svg.value?.querySelector('[data-follow]')
+  animate(
+    active,
+    hash.inserted
+      ? [
+          { opacity: 0, transform: 'translateY(-18px)' },
+          { opacity: 1, transform: 'translateY(0)' },
+        ]
+      : [{ opacity: 0.3 }, { opacity: 1 }],
+  )
+})
+const VB_W = computed(() =>
+  Math.max(
+    props.mobile ? (mode.value === 'chain' ? 580 : 620) : 1000,
+    ...buckets.value.map((b) => 145 + b.chain.length * 74),
+  ),
+)
 const VB_H = 540
 
 const mode = computed(() => props.state?.mode || 'chain')
@@ -47,6 +69,8 @@ const rows = computed(() =>
 
 <template>
   <svg
+    ref="svg"
+    :style="mobile && mode === 'chain' ? { minWidth: Math.ceil(VB_W * 0.46) + 'px' } : undefined"
     v-if="buckets.length || slots.length"
     class="cv"
     :class="{ small: mobile, chain: mode === 'chain' }"
@@ -60,20 +84,22 @@ const rows = computed(() =>
     <!-- 拉链法 -->
     <template v-if="mode === 'chain'">
       <g v-for="b in rows" :key="'b' + b.idx">
-        <rect
-          x="60"
-          :y="b.y + 3"
-          width="58"
-          :height="ROW_H - 6"
-          rx="3"
-          class="cv__bucket"
-          :class="{ 'is-on': b.on }"
-        />
-        <text x="89" :y="b.y + ROW_H / 2 + 5" class="cv__bucketVal" :class="{ 'is-on': b.on }">
-          {{ b.idx }}
-        </text>
-        <text x="132" :y="b.y + ROW_H / 2 + 5" class="cv__arrow">→</text>
-        <g v-for="(v, k) in b.chain" :key="k">
+        <g :data-follow="b.on && state.active < 0 ? '' : null">
+          <rect
+            x="60"
+            :y="b.y + 3"
+            width="58"
+            :height="ROW_H - 6"
+            rx="3"
+            class="cv__bucket"
+            :class="{ 'is-on': b.on }"
+          />
+          <text x="89" :y="b.y + ROW_H / 2 + 5" class="cv__bucketVal" :class="{ 'is-on': b.on }">
+            {{ b.idx }}
+          </text>
+          <text x="132" :y="b.y + ROW_H / 2 + 5" class="cv__arrow">→</text>
+        </g>
+        <g v-for="(v, k) in b.chain" :key="v" :data-follow="b.on && state.active === k ? '' : null">
           <rect
             :x="160 + k * 74"
             :y="b.y + 4"
@@ -81,13 +107,15 @@ const rows = computed(() =>
             :height="ROW_H - 8"
             rx="3"
             class="cv__node"
-            :class="{ 'is-on': b.on }"
+            :class="{ 'is-on': b.on && state.active === k }"
           />
           <text
             :x="189 + k * 74"
             :y="b.y + ROW_H / 2 + 5"
             class="cv__nodeVal"
-            :class="{ 'is-on': b.on }"
+            :textLength="mobile && String(v).length > 2 ? 49 : undefined"
+            lengthAdjust="spacingAndGlyphs"
+            :class="{ 'is-on': b.on && state.active === k }"
           >
             {{ v }}
           </text>
@@ -106,7 +134,7 @@ const rows = computed(() =>
 
     <!-- 开放定址法 -->
     <template v-else>
-      <g v-for="(s, k) in slots" :key="'s' + k">
+      <g v-for="(s, k) in slots" :key="'s' + k" :data-follow="hi === k ? '' : null">
         <rect
           :x="60 + k * 74"
           y="160"
@@ -114,9 +142,17 @@ const rows = computed(() =>
           height="64"
           rx="4"
           class="cv__slot"
-          :class="`is-${probe.get(k) || s.st || 'plain'}`"
+          :class="`is-${hi === k ? 'hit' : probe.get(k) || s.st || 'plain'}`"
         />
-        <text :x="92 + k * 74" y="200" class="cv__slotVal">{{ s.v === '' ? '—' : s.v }}</text>
+        <text
+          :x="92 + k * 74"
+          y="200"
+          class="cv__slotVal"
+          :textLength="mobile && String(s.v).length > 2 ? 51 : undefined"
+          lengthAdjust="spacingAndGlyphs"
+        >
+          {{ s.v === '' ? '—' : s.v }}
+        </text>
         <text :x="92 + k * 74" y="246" class="cv__idx">{{ k }}</text>
       </g>
       <text :x="VB_W / 2 + (mobile ? 40 : 0)" y="300" class="cv__hint">

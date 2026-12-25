@@ -19,7 +19,7 @@ async function submit(page, mobile) {
 test('链表课内预测区分重复值，退出保留输入并可按原题回看和重做', async ({ page, isMobile }) => {
   await page.goto('/')
   const entry = page.locator('[data-lesson="linked-list-insert"]')
-  await expect(entry).toContainText('引导学习')
+  await expect(entry).toContainText('逐步讲解 · 可预测')
   await touch(entry, isMobile)
   await openData(page)
   const list = page.getByLabel('初始链表')

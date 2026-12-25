@@ -34,13 +34,19 @@ const ti = computed(() => props.state?.ti ?? 0)
 const pi = computed(() => props.state?.pi ?? 0)
 const offset = computed(() => ti.value - pi.value)
 
-const offsetX = (n) => Math.max(60, (VB_W - n * CW) / 2)
+const width = computed(() =>
+  Math.max(
+    naive.value ? 610 : props.mobile ? 700 : VB_W,
+    110 + (props.state.columns ?? text.value.length) * CW,
+  ),
+)
+const offsetX = () => 86 + (width.value - 110 - (props.state.columns ?? text.value.length) * CW) / 2
 
 const matched = computed(() => new Set(props.state?.matched || []))
 const fail = computed(() => props.state?.fail || null)
 
 const textCells = computed(() => {
-  const x0 = offsetX(text.value.length)
+  const x0 = offsetX()
   return text.value.map((ch, i) => ({
     i,
     ch,
@@ -52,12 +58,12 @@ const textCells = computed(() => {
 
 const patCells = computed(() => {
   const start = offset.value
-  const x0 = offsetX(text.value.length)
+  const x0 = offsetX()
   return pattern.value.map((ch, i) => ({
     i,
     ch,
     x: x0 + (start + i) * CW,
-    on: i === pi.value,
+    on: i === pi.value && ti.value < text.value.length,
     ok: matched.value.has(i),
     bad: fail.value?.pi === i && fail.value.ti === start + i,
   }))
@@ -79,13 +85,16 @@ useTeachingMotion(props, ({ shift }, animate) => {
     v-if="text.length"
     class="cv"
     :class="{ kmp: nextArr.length, naive }"
-    :viewBox="naive ? '166 132 610 296' : `0 0 ${VB_W} ${VB_H}`"
+    :viewBox="naive ? `0 132 ${width} 296` : mobile ? `0 26 ${width} 470` : `0 0 ${width} ${VB_H}`"
+    :style="mobile ? { minWidth: Math.ceil(width * 0.42) + 'px' } : undefined"
     preserveAspectRatio="xMidYMid meet"
   >
-    <text v-if="state?.note" :x="VB_W / 2" y="60" class="cv__note">{{ state.note }}</text>
+    <text v-if="state?.note && !naive" :x="width / 2" y="60" class="cv__note">
+      {{ state.note }}
+    </text>
 
     <!-- 主串 -->
-    <text :x="naive ? 181 : 24" y="196" class="cv__side">主串</text>
+    <text :x="12" y="196" class="cv__side">主串</text>
     <g v-for="c in textCells" :key="'t' + c.i">
       <rect
         :x="c.x + 1.5"
@@ -101,7 +110,7 @@ useTeachingMotion(props, ({ shift }, animate) => {
     </g>
 
     <!-- 模式串 -->
-    <text :x="naive ? 181 : 24" y="306" class="cv__side">模式</text>
+    <text :x="12" y="306" class="cv__side">模式</text>
     <g ref="patternLayer" class="pattern-window">
       <g v-for="c in patCells" :key="'p' + c.i">
         <rect
@@ -126,7 +135,7 @@ useTeachingMotion(props, ({ shift }, animate) => {
       <!-- 当前对齐框 -->
       <rect
         v-if="pattern.length"
-        :x="offsetX(text.length) + offset * CW + 0.5"
+        :x="offsetX() + offset * CW + 0.5"
         y="278"
         :width="pattern.length * CW - 1"
         height="48"
@@ -139,7 +148,7 @@ useTeachingMotion(props, ({ shift }, animate) => {
       <text x="24" y="20" class="cv__side">next</text>
       <g v-for="(v, k) in nextArr" :key="'n' + k">
         <rect
-          :x="offsetX(text.length) + k * CW + 1.5"
+          :x="offsetX() + k * CW + 1.5"
           y="0"
           :width="CW - 3"
           height="38"
@@ -148,7 +157,7 @@ useTeachingMotion(props, ({ shift }, animate) => {
           :class="{ 'is-on': state?.nextOn === k }"
         />
         <text
-          :x="offsetX(text.length) + k * CW + CW / 2"
+          :x="offsetX() + k * CW + CW / 2"
           y="25"
           class="cv__val"
           :class="{ 'is-on': state?.nextOn === k }"
@@ -160,7 +169,7 @@ useTeachingMotion(props, ({ shift }, animate) => {
 
     <!-- 失配说明 -->
     <g v-if="fail">
-      <text :x="VB_W / 2" :y="naive ? 398 : 472" class="cv__fail">
+      <text :x="width / 2" :y="naive ? 398 : 472" class="cv__fail">
         失配：S[{{ fail.ti }}] = '{{ text[fail.ti] }}' ≠ T[{{ fail.pi }}] = '{{ pattern[fail.pi] }}'
       </text>
     </g>
@@ -260,16 +269,20 @@ useTeachingMotion(props, ({ shift }, animate) => {
   color: var(--cv-ink-60);
 }
 @media (max-width: 900px) {
+  .kmp {
+    min-height: 198px;
+    flex-shrink: 0;
+  }
   .kmp .cv__val {
     font-size: 28px;
     transform: translateY(3px);
   }
   .kmp .cv__idx {
-    font-size: 21px;
+    font-size: 24px;
     transform: translateY(5px);
   }
   .kmp :is(.cv__side, .cv__fail, .cv__note) {
-    font-size: 23px;
+    font-size: 24px;
   }
 }
 .naive {

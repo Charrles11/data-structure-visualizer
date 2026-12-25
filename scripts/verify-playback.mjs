@@ -430,6 +430,18 @@ function validRecord(overrides = {}) {
   }
 }
 
+await test('进度：没有版本号的旧 BFS 记录仍校验输入与步号', () => {
+  const previous = validRecord()
+  delete previous.version
+  const result = progress.validateProgress(JSON.stringify(previous))
+  assert.equal(result.status, 'ok')
+  assert.deepEqual(result.record, validRecord())
+  assert.equal(
+    progress.validateProgress(JSON.stringify({ ...previous, step: 99999 })).reason,
+    'step',
+  )
+})
+
 await test('进度：合法记录读回原输入（含邻居顺序和边的书写顺序）与原步号', () => {
   const storage = memoryStorage()
   const input = {
@@ -470,6 +482,7 @@ await test('进度：预设记录保留 presetId；内容和预设不符时降�
 })
 
 for (const [name, raw, reason] of [
+  ['无效时间戳', JSON.stringify(validRecord({ updatedAt: 'invalid' })), 'shape'],
   ['版本不对', JSON.stringify(validRecord({ version: 2 })), 'version'],
   ['JSON 损坏', '{"version":1,', 'json'],
   ['形状不对（step 是字符串）', JSON.stringify(validRecord({ step: '4' })), 'shape'],

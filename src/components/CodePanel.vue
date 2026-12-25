@@ -19,7 +19,7 @@ const props = defineProps({
 
 const emit = defineEmits(['inspect', 'visit'])
 const languageLabels = { c: 'C', cpp: 'C++' }
-const selected = ref('c')
+const selected = defineModel('language', { type: String, default: 'c' })
 const body = ref(null)
 const listings = computed(() => makeCodeListings(props.lesson, props.lines))
 const languages = computed(() => Object.keys(listings.value))
@@ -120,6 +120,12 @@ const rows = computed(() => {
   }))
 })
 
+let savedScrollTop = 0
+
+function onBodyScroll() {
+  if (props.visible && body.value) savedScrollTop = body.value.scrollTop
+}
+
 function revealCurrentLine() {
   if (!props.visible || !body.value) return
   const line = body.value.querySelector('.cp__line.is-on')
@@ -129,7 +135,18 @@ function revealCurrentLine() {
   if (active.top < viewport.top || active.bottom > viewport.top + body.value.clientHeight) {
     body.value.scrollTop += active.top - viewport.top - body.value.clientHeight / 3
   }
+  savedScrollTop = body.value.scrollTop
 }
+
+watch(
+  () => props.visible,
+  (visible) => {
+    if (visible && body.value && savedScrollTop > 0) {
+      body.value.scrollTop = savedScrollTop
+    }
+  },
+  { flush: 'post' },
+)
 
 watch(
   [() => props.cursor, () => props.currentLine, () => props.visible, listing],
@@ -182,7 +199,7 @@ useStepTransition(
     </div>
 
     <div v-if="!listing" class="cp__placeholder" role="status">本课暂无教学片段。</div>
-    <div v-else ref="body" class="cp__body">
+    <div v-else ref="body" class="cp__body" @scroll.passive="onBodyScroll">
       <div class="cp__gutter">
         <span
           v-for="r in rows"

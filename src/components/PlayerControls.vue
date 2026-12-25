@@ -1,4 +1,5 @@
 <script setup>
+import ContextReplay from './ContextReplay.vue'
 /**
  * 画布内嵌播放条 —— 对齐图码 .player
  * 图码实测：绝对定位 bottom 5 / left 5 / right 73 / height 50
@@ -26,6 +27,7 @@ import { useDismissableDetails } from '@/composables/useDismissableDetails'
 
 const props = defineProps({
   docked: Boolean,
+  contextEnabled: Boolean,
   limited: Boolean,
   answerReady: Boolean,
   showReplay: Boolean,
@@ -33,7 +35,7 @@ const props = defineProps({
   reducedMotion: Boolean,
   systemReducedMotion: Boolean,
 })
-const emit = defineEmits(['reduce', 'answer', 'preview', 'commit', 'cancel'])
+const emit = defineEmits(['reduce', 'answer', 'preview', 'commit', 'cancel', 'context'])
 const player = usePlayerStore()
 // 工作台和编辑器共用。BFS 由 useStepPlayback 自行处理。
 function pauseWhenHidden() {
@@ -125,18 +127,22 @@ function onSeek(e) {
     @keydown="adjust"
   >
     <div v-if="docked" class="pl__timeline">
+      <slot name="navigation" />
       <TimelineAction :disabled="player.atStart && !player.playing" @reset="resetPosition" />
-      <StepSlider
-        label="播放进度"
-        :cursor="player.cursor"
-        :max="Math.max(0, player.total - 1)"
-        :offset="1"
-        :format="(i) => framePreview(player.frames, i)"
-        @pause="player.pause()"
-        @preview="onPreview"
-        @cancel="onCancel"
-        @commit="onCommit"
-      />
+      <div class="pl__track">
+        <StepSlider
+          label="播放进度"
+          :cursor="player.cursor"
+          :max="Math.max(0, player.total - 1)"
+          :offset="1"
+          :format="(i) => framePreview(player.frames, i)"
+          @pause="player.pause()"
+          @preview="onPreview"
+          @cancel="onCancel"
+          @commit="onCommit"
+        />
+        <slot name="marks" />
+      </div>
       <FrameJumpInput
         :cursor="displayCursor"
         :max="Math.max(0, player.total - 1)"
@@ -144,7 +150,7 @@ function onSeek(e) {
         @pause="player.pause()"
         @jump="player.seek"
       />
-      <TimelineAction :speed="player.speed" @speed="player.setSpeed" />
+      <TimelineAction :speed="player.speed" @speed="player.chooseSpeed" />
     </div>
     <div v-else class="pl__bar" @click="onSeek">
       <div class="pl__fill" :style="{ width: `${player.progress * 100}%` }" />
@@ -200,9 +206,20 @@ function onSeek(e) {
         class="pl__btn replay-step"
         :icon="Repeat1"
         label="重看本步"
-        caption="always"
+        :caption="contextEnabled ? 'wide' : 'always'"
         :disabled="!canReplay"
         @click="player.replayFrame()"
+      />
+      <ContextReplay
+        v-if="contextEnabled"
+        :track="player.frames"
+        :cursor="player.cursor"
+        :last="player.total - 1"
+        :offset="1"
+        :speed="player.speed"
+        :reduced="reducedMotion"
+        @pause="player.pause()"
+        @context="emit('context', $event)"
       />
       <details ref="settings" v-if="docked" class="pl__settings">
         <summary aria-label="设置" title="设置">
@@ -214,7 +231,7 @@ function onSeek(e) {
             <select
               :value="player.speed"
               aria-label="播放速度"
-              @change="player.setSpeed(Number($event.target.value))"
+              @change="player.chooseSpeed(Number($event.target.value))"
             >
               <option :value="0.5">0.5×</option>
               <option :value="1">1×</option>
@@ -242,7 +259,7 @@ function onSeek(e) {
         type="button"
         class="pl__btn pl__speed"
         title="切换速度"
-        @click="player.setSpeed(player.speed >= 2 ? 0.5 : player.speed * 2)"
+        @click="player.chooseSpeed(player.speed >= 2 ? 0.5 : player.speed * 2)"
       >
         {{ speedLabel }}
       </button>
@@ -552,6 +569,38 @@ function onSeek(e) {
   }
   .pl__settings summary span {
     display: none;
+  }
+}
+
+.pl__track {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  display: flex;
+}
+@media (min-width: 901px) {
+  .pl--docked {
+    padding: 4px 16px 9px;
+    gap: 2px 12px;
+  }
+  .pl--docked .pl__timeline {
+    flex-basis: 100%;
+  }
+  .pl--docked .pl__btns {
+    width: 100%;
+    justify-content: center;
+    gap: 10px;
+    position: relative;
+  }
+  .pl--docked .pl__settings {
+    position: absolute;
+    right: 0;
+  }
+  .pl--docked .pl__btn {
+    padding-inline: 14px;
+  }
+  .pl--docked .pl__btn--play {
+    min-width: 98px;
   }
 }
 </style>

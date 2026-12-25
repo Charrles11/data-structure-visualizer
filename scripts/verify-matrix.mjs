@@ -37,6 +37,13 @@ try {
         checks.push(`assert(${fn}(${i}, ${j}) == ${expected});`)
       }
     }
+    if (upper) {
+      for (let i = 1; i <= n; i++)
+        for (let j = 1; j <= n; j++) {
+          const expected = i >= j ? packed[(i * (i - 1)) / 2 + j - 1] : packed.at(-1)
+          checks.push(`assert(GetLower(${i},${j}) == ${expected});`)
+        }
+    }
     const program = [
       '#include <cassert>',
       '#include <vector>',
@@ -94,6 +101,60 @@ try {
       if (desc.includes('带外')) assert.match(code[line], /return 0/)
     }
     console.log(slug, frames.length, 'frames passed')
+  }
+  // 两种语言均直接编译代码面板内容，并逐键对照每一次插入后的存储。
+  const { searchDemos } = await server.ssrLoadModule('/src/data/algo/search.js')
+  for (const slug of ['hash-chain', 'hash-open']) {
+    const d = searchDemos[slug]
+    const keys =
+      slug === 'hash-chain'
+        ? [-1, 6, 13, 20, -1, 0, 99, -99]
+        : [7, 15, -1, 7, 2, 3, 4, 5, 6, 8, -1, 0]
+    const frames = d.build([keys.join(',')])
+    const checks = []
+    const starts = frames.flatMap((f, i) => (f.line === 5 ? [i] : []))
+    assert.equal(starts.length, keys.length)
+    for (const [i, key] of keys.entries()) {
+      const f = frames[(starts[i + 1] ?? frames.length - 1) - 1]
+      const vars = Object.fromEntries(f.vars.map((v) => [v.k, v.v]))
+      const chain = slug === 'hash-chain'
+      const result = chain ? Number(f.line === 11) : Number(vars.返回值 ?? vars.pos)
+      checks.push(`assert(Insert(${key}) == ${result}); assert(countKeys == ${vars.已存});`)
+      if (chain) {
+        for (const bucket of f.state.buckets) {
+          checks.push(`{ Node *p = HT[${bucket.idx}];`)
+          for (const value of bucket.chain)
+            checks.push(`assert(p && p->key == ${value}); p=p->next;`)
+          checks.push('assert(!p); }')
+        }
+      } else
+        for (const { i: slot, v } of f.state.slots) {
+          checks.push(
+            v === ''
+              ? `assert(!used[${slot}]);`
+              : `assert(used[${slot}] && table[${slot}] == ${v});`,
+          )
+        }
+    }
+    for (const [lang, { lines }] of Object.entries(makeCodeListings(slug, d.code))) {
+      const c = lang === 'c'
+      const source = join(temp, slug + '.' + lang)
+      const binary = join(temp, slug + '-' + lang + (process.platform === 'win32' ? '.exe' : ''))
+      writeFileSync(
+        source,
+        ['#include <assert.h>', ...lines, 'int main(void) {', ...checks, 'return 0; }'].join('\n'),
+      )
+      execFileSync(c ? process.env.CC || 'gcc' : process.env.CXX || 'g++', [
+        c ? '-std=c11' : '-std=c++17',
+        '-Wall',
+        '-Wextra',
+        source,
+        '-o',
+        binary,
+      ])
+      execFileSync(binary)
+      console.log(slug, lang, keys.length, 'insertions checked')
+    }
   }
 } finally {
   rmSync(temp, { recursive: true, force: true })

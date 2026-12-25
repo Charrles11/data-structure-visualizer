@@ -33,7 +33,7 @@ const props = defineProps({
 
 const emit = defineEmits(['inspect', 'select'])
 function pick(index, trigger) {
-  if (heap.value && props.state.elementIds[index] == null) return
+  if (props.state?.empty?.includes(index)) return
   emit('inspect')
   emit('select', index, trigger)
 }
@@ -87,7 +87,15 @@ const repeated = computed(() => {
 })
 function origin(c) {
   if (!repeated.value.has(c.v) || c.id == null) return ''
+  if (String(c.id).startsWith('new')) return '新' + c.id.slice(3)
   return '原' + String(c.id).replace(/^e/, '')
+}
+function originLabel(c) {
+  const label = origin(c)
+  if (!label) return ''
+  return label.startsWith('新')
+    ? '，第 ' + label.slice(1) + ' 次插入'
+    : '，原下标 ' + label.slice(1)
 }
 const bars = computed(() => Boolean(props.state?.bars))
 
@@ -262,6 +270,7 @@ const frame = computed(() => {
     class="cv"
     :class="{
       phoneBars,
+      'cv--adjacent': phoneBars && state.markers?.some((m) => m?.label === 'j+1'),
       readable,
       search,
       'cv--heap': heap,
@@ -361,7 +370,14 @@ const frame = computed(() => {
           class="cv__bar-slot"
         />
       </g>
-      <text v-for="c in cells" :key="'bx' + c.i" :x="c.cx" :y="c.baseY + 20" class="cv__idx">
+      <text
+        v-for="c in cells"
+        :key="'bx' + c.i"
+        :x="c.cx"
+        :y="c.baseY + 20"
+        class="cv__idx"
+        :class="{ 'is-hot': c.hot }"
+      >
         {{ c.i }}
       </text>
       <line :x1="60" :x2="VB_W - 60" :y1="layout.baseY" :y2="layout.baseY" class="cv__axis" />
@@ -459,7 +475,15 @@ const frame = computed(() => {
       v-if="state?.ghostText && !heap"
       :transform="phoneBars ? 'translate(-50 -95) scale(2)' : undefined"
     >
-      <rect x="60" y="80" width="150" height="34" rx="4" class="cv__ghostBox" />
+      <rect
+        x="60"
+        y="80"
+        width="150"
+        height="34"
+        rx="4"
+        class="cv__ghostBox"
+        :class="{ 'held-selected': state.held && selection === -1 }"
+      />
       <text v-if="state.held && repeated.has(state.held.value)" x="251" y="103" class="cv__origin">
         原{{ state.held.id }}
       </text>
@@ -479,17 +503,17 @@ const frame = computed(() => {
         v-for="c in cells"
         :key="c.i"
         :data-array-index="c.i"
-        :aria-disabled="(heap && c.blank) || undefined"
+        :aria-disabled="c.blank || undefined"
         role="button"
         tabindex="0"
         :aria-label="
-          heap && c.blank
+          c.blank
             ? '数组下标 ' + c.i + '，空位'
             : (prediction ? '预测基准归位到下标 ' : '查看数组下标 ') +
               c.i +
               '，值 ' +
               c.v +
-              (origin(c) ? '，原下标 ' + origin(c).slice(1) : '')
+              originLabel(c)
         "
         :aria-pressed="selection === c.i"
         @click="pick(c.i)"
@@ -600,6 +624,11 @@ g:has(> [data-travelling]) > [data-sort-item]:not([data-travelling]) {
 
 .cv__cell.is-hot + .cv__val {
   fill: var(--cv-amber-ink);
+}
+
+.cv__idx.is-hot {
+  fill: var(--cv-amber);
+  font-weight: 700;
 }
 
 .cv__idx {
@@ -723,6 +752,12 @@ g:has(> [data-travelling]) > [data-sort-item]:not([data-travelling]) {
   stroke-dasharray: 4 3;
 }
 
+.cv__ghostBox.held-selected {
+  stroke: var(--primary);
+  stroke-width: 3;
+  stroke-dasharray: none;
+}
+
 .cv__ghostText {
   fill: var(--cv-ink-90);
   font-family: var(--font-mono);
@@ -812,6 +847,18 @@ g:has(> [data-travelling]) > [data-sort-item]:not([data-travelling]) {
   .cv.cv--heap:not(.cv--long-value) .cv__barnum {
     font-size: 42px;
   }
+}
+/* 冒泡精讲的下标与 j、j+1 分行，整组移动保留箭头与文字的相对位置。 */
+.cv.cv--adjacent .cv__idx {
+  font-size: 34px;
+  transform: translateY(12px);
+}
+.cv.cv--adjacent :deep(.array-pointers) {
+  transform: translateY(36px);
+}
+.cv.cv--adjacent :deep(.cv__ptr) {
+  font-size: 34px;
+  transform: translateY(12px);
 }
 .cv.phoneBars .cv__ghostText {
   font-size: 17px;

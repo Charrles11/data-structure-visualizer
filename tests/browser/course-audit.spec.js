@@ -13,7 +13,24 @@ test('课程入口唯一，三门引导课保留独立路径', () => {
   ).toEqual(['bfs', 'linked-list-insert', 'quick-sort-lomuto'])
 })
 
-for (const { name, path, slug } of allAlgorithms) {
+test('目录按八种输入方式搜索，结果与逐门入口一致', async ({ page }) => {
+  await page.goto('/')
+  for (const mode of new Set(allAlgorithms.map((a) => a.inputMode))) {
+    await page.locator('#catalog-search').fill(mode)
+    const expected = allAlgorithms
+      .filter((a) => a.inputMode === mode)
+      .map((a) => a.slug)
+      .sort()
+    await expect
+      .poll(async () =>
+        page
+          .locator('.catalog__course')
+          .evaluateAll((items) => items.map((el) => el.dataset.lesson).sort()),
+      )
+      .toEqual(expected)
+  }
+})
+for (const { name, path, slug, inputMode } of allAlgorithms) {
   test(name + ' · ' + path + ' 末帧与回退重现', async ({ page, isMobile }) => {
     const errors = []
     page.on('pageerror', (e) => errors.push(e.message))
@@ -35,6 +52,20 @@ for (const { name, path, slug } of allAlgorithms) {
       await expect(slider).toHaveValue(String(index))
       await expect(output).toHaveText(index + offset + ' / ' + (last + offset))
     }
+    const trigger = page.getByRole('button', {
+      name: bfs ? '自定义输入' : '自定义数据',
+      exact: true,
+    })
+    await trigger.click()
+    const panel = page.locator(bfs ? '#bfs-input' : '#demo-inputs')
+    await expect(panel).toBeVisible()
+    if (['操作序列', '树编辑', '数组编辑'].includes(inputMode))
+      await expect(panel.getByRole('button', { name: inputMode, exact: true })).toBeEnabled()
+    else await expect(panel.locator('input,select,button').first()).toBeEnabled()
+    if (bfs) await panel.locator('input').first().press('Escape')
+    else await trigger.click()
+    await expect(panel).toBeHidden()
+    await frame(0)
     await slider.press('End')
     await frame(last)
     const caption = page.locator(bfs ? '.current-code' : '.wb__desc').first()

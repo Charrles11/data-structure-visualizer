@@ -1,12 +1,21 @@
 <script setup lang="ts">
+import { usePlayerStore } from '@/stores/player'
+import LessonIntro from './LessonIntro.vue'
 import { appStorage } from '../lib/appStorage.js'
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import type { RouteLocationRaw } from 'vue-router'
+import WorkbenchFullscreen from './WorkbenchFullscreen.vue'
 import ActionButton from './ActionButton.vue'
 import { Link2 } from 'lucide-vue-next'
 import { nextMatch } from '../workbench/inspection'
-import { adjacencyList, createBfsSteps, parseBfsInput } from '../algorithms/bfs'
+import {
+  appliedGraphs,
+  graphDraft,
+  parseGraphDraft,
+  rememberGraph,
+} from '../algorithms/graph-draft'
+import { adjacencyList, createBfsSteps } from '../algorithms/bfs'
 import type { BfsInput, BfsInputErrors, NeighborOrder, BfsStep } from '../algorithms/bfs'
 import { bfsLinkQuery, hasBfsLink, readBfsLink } from '../algorithms/bfs-link'
 import type { BfsPosition } from '../algorithms/bfs-link'
@@ -44,6 +53,7 @@ import BfsCodePanel from './BfsCodePanel.vue'
 import BfsOrderComparison from './BfsOrderComparison.vue'
 import '../styles/bfs-workbench.css'
 
+const bfsLesson = findAlgorithm('graph', 'bfs')
 const props = defineProps<{
   returnTo: RouteLocationRaw
   catalogRetry: boolean
@@ -91,15 +101,27 @@ const {
   jump,
   move,
   stop,
+  resume,
   toggle,
   replay,
   restore,
   onCommit,
 } = useStepPlayback(steps, bfsPacing, reducedMotion, { limit })
+const sharedPlayer = usePlayerStore()
+speed.value = sharedPlayer.speed
+watch(speed, (rate) => sharedPlayer.chooseSpeed(rate))
+const contextIndex = ref<number | null>(null)
 const previewIndex = ref<number | null>(null)
-const displayCursor = computed(() => previewIndex.value ?? cursor.value)
+const displayCursor = computed(() => previewIndex.value ?? contextIndex.value ?? cursor.value)
 const step = computed(() => steps.value[displayCursor.value])
 const previous = computed(() => steps.value[Math.max(0, displayCursor.value - 1)])
+const contextMotion = computed(() => {
+  const n = contextIndex.value
+  if (n === null) return motion.value
+  if (reducedMotion.value || n === 0 || n < cursor.value) return null
+  const duration = bfsPacing(step.value).motion
+  return duration > 0 ? { from: previous.value, to: step.value, duration, run: n } : null
+})
 watch([cursor, steps, limit], () => {
   previewIndex.value = null
 })
@@ -197,7 +219,7 @@ onCommit(({ index, reason }) => {
   if (index === last.value && (reason === 'step' || reason === 'finish')) {
     const { start, order, nodes, edges } = input.value
     recordLesson(
-      findAlgorithm('graph', 'bfs'),
+      bfsLesson,
       `从 ${start} 出发 · ${order === 'asc' ? '升序' : '降序'} · ${nodes.join(',')} · ${edges.map((edge) => edge.join('-')).join(',')}`,
     )
   }
@@ -554,18 +576,25 @@ function updateOrder(event: Event) {
     ...input.value,
     order: (event.target as HTMLSelectElement).value as NeighborOrder,
   }
+  if (!presetId.value) rememberGraph('bfs', input.value)
 }
 
+const draftOrder = ref<NeighborOrder>('asc')
+function fillGraph(g: BfsInput) {
+  const d = graphDraft(g)
+  draftNodes.value = d.nodes
+  draftEdges.value = d.edges
+  draftStart.value = d.start
+  draftOrder.value = d.order
+  errors.value = {}
+}
 async function openEditor() {
   if (editing.value) {
     closeEditor()
     return
   }
   stop()
-  draftNodes.value = input.value.nodes.join(' ')
-  draftEdges.value = input.value.edges.map((edge) => edge.join('-')).join(', ')
-  draftStart.value = input.value.start
-  errors.value = {}
+  fillGraph(input.value)
   editing.value = true
   await nextTick()
   nodesField.value?.focus()
@@ -578,10 +607,12 @@ async function closeEditor() {
 }
 
 async function submitInput() {
-  const result = parseBfsInput(
-    { nodes: draftNodes.value, edges: draftEdges.value, start: draftStart.value },
-    input.value.order,
-  )
+  const result = parseGraphDraft({
+    nodes: draftNodes.value,
+    edges: draftEdges.value,
+    start: draftStart.value,
+    order: draftOrder.value,
+  })
   if ('errors' in result) {
     errors.value = result.errors
     await nextTick()
@@ -592,6 +623,7 @@ async function submitInput() {
   resetPrediction()
   presetId.value = ''
   input.value = result.input
+  rememberGraph('bfs', result.input)
   await closeEditor()
   positionLesson()
 }
@@ -621,15 +653,26 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="bfs-lab" @keydown.esc="endTrail">
+  <div class="bfs-lab" data-workbench-stage @keydown.esc="endTrail">
     <div ref="labScroll" class="lab-scroll">
       <div class="lab-heading">
         <div>
           <RouterLink class="back-link" :to="backLocation">{{
             fromPractice && !catalogRetry ? '返回练习' : '返回目录'
           }}</RouterLink>
-          <h1>广度优先搜索 <span>BFS</span></h1>
-          <p>观察无向无权图的遍历顺序、最短边数和父节点。</p>
+          <h1>
+            广度优先搜索 <span>BFS</span
+            ><LessonIntro
+              v-if="bfsLesson && !fromPractice"
+              :lesson="bfsLesson"
+              input-label="自定义输入"
+              :playing="playing"
+              :track="steps"
+              @pause="stop"
+              @resume="resume"
+            />
+          </h1>
+          <p class="lab-heading__summary">观察无向无权图的遍历顺序、最短边数和父节点。</p>
         </div>
         <div class="lab-inputs">
           <label
@@ -666,6 +709,7 @@ onUnmounted(() => {
           >
             自定义输入
           </button>
+          <WorkbenchFullscreen v-if="!isNarrow" />
         </div>
       </div>
 
@@ -734,60 +778,68 @@ onUnmounted(() => {
       </div>
       <p v-if="linkError" role="status">此步骤链接无效，已打开默认示例。</p>
 
-      <form
-        v-if="editing"
-        id="bfs-input"
-        class="panel input-panel"
-        @submit.prevent="submitInput"
-        @keydown.esc.prevent="closeEditor"
+      <Transition name="wb-drawer" :css="!reducedMotion"
+        ><form
+          v-if="editing"
+          id="bfs-input"
+          class="panel input-panel"
+          @submit.prevent="submitInput"
+          @keydown.esc.prevent="closeEditor"
+        >
+          <h2>编辑图</h2>
+          <button v-if="appliedGraphs.dfs" type="button" @click="fillGraph(appliedGraphs.dfs)">
+            载入 DFS 图
+          </button>
+          <span v-if="draftOrder !== input.order"
+            >将按{{ draftOrder === 'asc' ? '升序' : '降序' }}访问</span
+          >
+          <div class="input-grid">
+            <label
+              >节点
+              <input
+                ref="nodesField"
+                v-model="draftNodes"
+                :aria-invalid="!!errors.nodes"
+                :aria-describedby="errors.nodes ? 'error-nodes' : undefined"
+                placeholder="A B C D"
+              />
+              <small v-if="errors.nodes" id="error-nodes" class="error">{{ errors.nodes }}</small>
+            </label>
+            <label
+              >无向边
+              <input
+                ref="edgesField"
+                v-model="draftEdges"
+                :aria-invalid="!!errors.edges"
+                :aria-describedby="errors.edges ? 'error-edges' : undefined"
+                placeholder="A-B, A-C"
+              />
+              <small v-if="errors.edges" id="error-edges" class="error">{{ errors.edges }}</small>
+            </label>
+            <label
+              >起点
+              <input
+                ref="startField"
+                v-model="draftStart"
+                :aria-invalid="!!errors.start"
+                :aria-describedby="errors.start ? 'error-start' : undefined"
+                placeholder="A"
+              />
+              <small v-if="errors.start" id="error-start" class="error">{{ errors.start }}</small>
+            </label>
+          </div>
+          <p>用空格或逗号分隔节点和边。边可以留空，节点名区分大小写。</p>
+          <BfsDraft
+            v-model:nodes="draftNodes"
+            v-model:edges="draftEdges"
+            v-model:start="draftStart"
+          />
+          <div class="form-buttons">
+            <button type="submit" class="primary">应用输入</button
+            ><button type="button" @click="closeEditor">取消</button>
+          </div>
+        </form></Transition
       >
-        <h2>编辑图</h2>
-        <div class="input-grid">
-          <label
-            >节点
-            <input
-              ref="nodesField"
-              v-model="draftNodes"
-              :aria-invalid="!!errors.nodes"
-              :aria-describedby="errors.nodes ? 'error-nodes' : undefined"
-              placeholder="A B C D"
-            />
-            <small v-if="errors.nodes" id="error-nodes" class="error">{{ errors.nodes }}</small>
-          </label>
-          <label
-            >无向边
-            <input
-              ref="edgesField"
-              v-model="draftEdges"
-              :aria-invalid="!!errors.edges"
-              :aria-describedby="errors.edges ? 'error-edges' : undefined"
-              placeholder="A-B, A-C"
-            />
-            <small v-if="errors.edges" id="error-edges" class="error">{{ errors.edges }}</small>
-          </label>
-          <label
-            >起点
-            <input
-              ref="startField"
-              v-model="draftStart"
-              :aria-invalid="!!errors.start"
-              :aria-describedby="errors.start ? 'error-start' : undefined"
-              placeholder="A"
-            />
-            <small v-if="errors.start" id="error-start" class="error">{{ errors.start }}</small>
-          </label>
-        </div>
-        <p>用空格或逗号分隔节点和边。边可以留空，节点名区分大小写。</p>
-        <BfsDraft
-          v-model:nodes="draftNodes"
-          v-model:edges="draftEdges"
-          v-model:start="draftStart"
-        />
-        <div class="form-buttons">
-          <button type="submit" class="primary">应用输入</button
-          ><button type="button" @click="closeEditor">取消</button>
-        </div>
-      </form>
 
       <div ref="labGrid" class="lab-grid" :class="isNarrow ? `is-pane-${pane}` : ''">
         <BfsQueueGraph
@@ -798,7 +850,7 @@ onUnmounted(() => {
           :input="input"
           :step="step"
           :diamond="presetId === 'diamond'"
-          :motion="previewIndex === null ? motion : null"
+          :motion="previewIndex === null ? contextMotion : null"
           :reduced-motion="reducedMotion || previewIndex !== null"
           :visible="showQueue && pane !== 'state'"
         >
@@ -830,7 +882,7 @@ onUnmounted(() => {
               为什么跳过 {{ skipped }}？查看首次入队
             </button>
             <LessonSummary
-              v-else-if="summary && previewIndex === null && showQueue"
+              v-else-if="summary && previewIndex === null && contextIndex === null && showQueue"
               slug="bfs"
               :result="summary"
               :can-predict="!!question"
@@ -880,15 +932,17 @@ onUnmounted(() => {
             :force-open="isNarrow && pane === 'code'"
             @inspect="stop"
           >
-            <p id="step-explanation" class="step-explanation">
-              <StepReason
-                v-if="!practicing"
-                :frame="step"
-                :committed-frame="committedStep"
-                :text="step.explanation"
-                :action="step.action.kind"
-              /><template v-else>{{ step.explanation }}</template>
-            </p>
+            <Teleport defer to="#bfs-detail" :disabled="isNarrow"
+              ><p id="step-explanation" class="step-explanation">
+                <StepReason
+                  v-if="!practicing"
+                  :frame="step"
+                  :committed-frame="committedStep"
+                  :text="step.explanation"
+                  :action="step.action.kind"
+                /><template v-else>{{ step.explanation }}</template>
+              </p>
+            </Teleport>
             <BfsNodeState v-if="!isNarrow" :step="step" :nodes="input.nodes" />
             <p v-if="!showQueue && (queueDiff || replaying)" class="queue-diff">
               <span v-if="replaying">重看本步 · </span
@@ -969,6 +1023,7 @@ onUnmounted(() => {
       </div>
     </div>
 
+    <div id="bfs-detail"></div>
     <BfsPlayer
       :cursor="cursor"
       :last="last"
@@ -976,6 +1031,8 @@ onUnmounted(() => {
       :format="previewLabel"
       :playing="playing"
       :can-replay="canReplay"
+      :context-track="!practicing && !trail && !editing && !fromPractice ? steps : undefined"
+      @context="contextIndex = $event"
       :reduced-motion="reducedMotion"
       :system-reduced-motion="systemReducedMotion"
       :answer-ready="!!choice"

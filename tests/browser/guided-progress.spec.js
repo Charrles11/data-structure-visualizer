@@ -194,3 +194,42 @@ test('快排课内预测只在继续演示后保存答案帧', async ({ page }) 
   await page.reload()
   await expect(step(page)).toHaveText(revealed)
 })
+
+test('无版本旧档正常续学，未知版本及临时链接不覆盖正式进度', async ({ page }) => {
+  const keys = [
+    'tuzhan.progress.v1',
+    'tuzhan.progress.v1.linked-list-insert',
+    'tuzhan.progress.v1.quick-sort-lomuto',
+  ]
+  for (const path of [bfs, list, sort]) {
+    await page.goto(path)
+    await next(page)
+  }
+  await page.evaluate((keys) => {
+    for (const key of keys) {
+      const item = JSON.parse(localStorage.getItem(key))
+      delete item.version
+      localStorage.setItem(key, JSON.stringify(item))
+    }
+  }, keys)
+  for (const path of [bfs, list, sort]) {
+    await page.goto(path)
+    await expect(page.locator(path === bfs ? '#step-cursor' : '.pl .slider input')).toHaveValue('1')
+  }
+  const saved = () => page.evaluate((keys) => keys.map((k) => localStorage.getItem(k)), keys)
+  const original = await saved()
+  for (const suffix of ['?step', '?input=invalid', '?step=2']) {
+    await page.goto(sort + suffix)
+    await next(page)
+    expect(await saved()).toEqual(original)
+  }
+  await page.evaluate((key) => {
+    const item = JSON.parse(localStorage.getItem(key))
+    localStorage.setItem(key, JSON.stringify({ ...item, version: 99 }))
+  }, keys[1])
+  await page.goto(list)
+  await expect(page.locator('.pl .slider input')).toHaveValue('0')
+  await page.goto(sort)
+  await expect(page.locator('.pl .slider input')).toHaveValue('1')
+  expect((await saved())[2]).toEqual(original[2])
+})

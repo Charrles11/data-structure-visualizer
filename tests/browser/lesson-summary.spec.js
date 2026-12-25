@@ -20,7 +20,7 @@ test('三课自然完成后按顺序推荐，进度按课程去重，刷新和�
   const overview = page.locator('.overview')
   await expect(overview).toContainText('已看完 0 / 60 门')
   await expect(overview).toContainText('已练习 0 门')
-  await page.locator('[data-lesson="continue-guided"]').click()
+  await page.locator('.catalog__course[data-lesson=bfs]').click()
   for (const [i, path] of courses.entries()) {
     await expect(page).toHaveURL('/algorithms/' + path)
     await finish(page)

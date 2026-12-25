@@ -16,9 +16,8 @@ const diamondLocations = [
   [0.88, 0.5],
 ]
 
-export function bfsGraphFrame(input: BfsInput, step: BfsStep, options: GraphOptions = {}) {
-  const { snapshot, action } = step
-  const nodes = input.nodes.map((id, index) => {
+export function graphNodes(input: BfsInput, options: GraphOptions = {}) {
+  return input.nodes.map((id, index) => {
     if (input.nodes.length === 1) return { id, x: 0.5, y: 0.5 }
     const angle = (2 * Math.PI * index) / input.nodes.length - Math.PI / 2
     const [x, y] =
@@ -27,6 +26,10 @@ export function bfsGraphFrame(input: BfsInput, step: BfsStep, options: GraphOpti
         : [0.5 + Math.cos(angle) * 0.43, 0.5 + Math.sin(angle) * 0.4]
     return { id, x, y }
   })
+}
+export function bfsGraphFrame(input: BfsInput, step: BfsStep, options: GraphOptions = {}) {
+  const { snapshot, action } = step
+  const nodes = graphNodes(input, options)
   const edges = input.edges.map(([u, v]) => {
     const active =
       'from' in action &&

@@ -15,6 +15,8 @@ for (const [name, path] of [
     await expect(slider).toBeVisible()
     const reset = button(page, '回到起点')
     if (await reset.isEnabled()) await reset.click()
+    await expect(speed).toHaveText('0.5×')
+    await speed.click()
     await expect(speed).toHaveText('1×')
     await speed.click()
     await expect(speed).toHaveText('1.5×')

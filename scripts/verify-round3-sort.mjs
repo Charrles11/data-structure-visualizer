@@ -17,6 +17,64 @@ const vite = await createServer({
 const { buildSteps } = await vite.ssrLoadModule('/src/data/algo/index.js')
 let passed = 0
 
+const { objectEvents } = await vite.ssrLoadModule('/src/workbench/inspection.js')
+for (const key of [
+  'insert-sort',
+  'binary-insert-sort',
+  'shell-sort',
+  'quick-sort',
+  'heap-sort',
+  'merge-sort',
+  'radix-sort',
+]) {
+  const { frames } = buildSteps(key, [2, 3, 2, 1])
+  const histories = frames[0].state.elementIds.map((id) =>
+    objectEvents(frames, { array: true, id }),
+  )
+  let count = 0
+  for (const [index, { state }] of frames.entries()) {
+    const id = state.held?.id ?? state.bucketWrite?.id ?? state.buffer?.[state.bufferSlot]?.origin
+    if (id == null) continue
+    count++
+    assert.ok(histories[id].includes(index), key + ' 暂存遗漏 ' + index)
+    if (state.held && !frames[index + 1]?.state.held) {
+      assert.ok(histories[id].includes(index + 1), key + ' 放回遗漏 ' + index)
+    }
+  }
+  assert.ok(count > 0, key + ' 未产生暂存步骤')
+}
+passed += 1
+
+// 独立按前缀中的逆序对计数。进入内层时，除后移比较外，若有前驱还要比较一次才停止。
+for (let size = 3; size <= 6; size++) {
+  for (let seed = 0; seed < 3 ** size; seed++) {
+    const input = Array.from({ length: size }, (_, i) => Math.floor(seed / 3 ** i) % 3)
+    let comparisons = size - 1
+    for (let i = 1; i < size; i++) {
+      const greater = input.slice(0, i).filter((value) => value > input[i]).length
+      if (greater) comparisons += greater + Number(greater < i)
+    }
+    const direct = buildSteps('insert-sort', input).frames.at(-1)
+    const binary = buildSteps('binary-insert-sort', input).frames.at(-1)
+    const metric = (frame, key) => Number(frame.vars.find((item) => item.k === key).v)
+    assert.equal(metric(direct, '比较'), comparisons, '51 ' + input)
+    assert.equal(metric(binary, '直接比较'), comparisons, '52 ' + input)
+    const diff = metric(binary, '折半比较') - comparisons
+    assert.ok(
+      binary.desc.includes(
+        '直接插入的 ' + comparisons + ' 次' + (diff < 0 ? '少' : diff > 0 ? '多' : '一样'),
+      ),
+    )
+  }
+}
+const stop = buildSteps('insert-sort', [1, 3, 2])
+const failed = stop.frames.find((f) => f.line === 6)
+assert.match(stop.code[failed.line], /A\[j\] > temp/)
+assert.match(failed.desc, /1 ≤ 2/)
+assert.equal(failed.vars.find((v) => v.k === '比较').v, '4')
+assert.match(buildSteps('binary-insert-sort', [1, 3, 2]).frames.at(-1).desc, /比直接插入的 4 次少/)
+passed += 1
+
 // ---- 52 折半插入 ----
 const bin = buildSteps('binary-insert-sort', [1, 2, 3, 4]).frames
 const binEnd = bin.at(-1)
@@ -33,7 +91,10 @@ for (const f of moveFrames) {
 const binDesc = buildSteps('binary-insert-sort', [4, 3, 2, 1]).frames.at(-1)
 assert.match(binDesc.desc, /折半查找共比较/, '52 结论随实测比较次数生成')
 // B 复核第 4 条：逆序 4,3,2,1 第 11 帧要说清「N 个元素各右移 1 格」，不能说「整体后移 N 格」
-const binMove11 = buildSteps('binary-insert-sort', [4, 3, 2, 1]).frames[10]
+// 新增逐次右移帧，按写回语句定位同一轮。
+const binMove11 = buildSteps('binary-insert-sort', [4, 3, 2, 1]).frames.filter(
+  (f) => f.line === 12,
+)[2]
 assert.match(binMove11.desc, /3 个元素各右移 1 格/, '52 应区分位移(1 格)与移动次数(3 次)')
 assert.match(binMove11.desc, /合计移动 3 次/, '52 应给出合计移动次数')
 assert(!/整体后移 3 格/.test(binMove11.desc), '52 不能再写「整体后移 3 格」')
@@ -42,7 +103,7 @@ console.log('ok - 52 折半 5 次 vs 直接 3 次结论按实测、无反向区�
 
 // ---- 53 希尔排序 ----
 const shell = buildSteps('shell-sort', [49, 38, 65, 97, 76, 13, 27, 49]).frames
-const frame12 = shell[11] // 原第 12 帧
+const frame12 = shell.filter((f) => f.line !== 8)[11] // 排除新增的组内后移帧，定位原第 12 帧
 assert.match(frame12.desc, /已处理的前 2\/4 个 27, 49 有序/, '53 第 12 帧只能声明已处理前缀有序')
 assert(!/27, 49, 76, 65.*有序/.test(frame12.desc), '53 第 12 帧不能宣称整组有序')
 // 组内插入帧：未到组内总数时限定「已处理前缀」；到总数时必须改口「整组有序」
@@ -86,7 +147,7 @@ const cases = [
   [[3, 1, 3, 2, 1], '重复值'],
 ]
 for (const [vals, label] of cases) {
-  const frames = buildSteps('quick-sort', vals).frames
+  const { frames, code } = buildSteps('quick-sort', vals)
   for (const f of frames) {
     assert(
       f.vars?.some((v) => v.k === 'low'),
@@ -103,7 +164,12 @@ for (const [vals, label] of cases) {
   }
   const end = frames.at(-1)
   assert.notEqual(end.line + 1, 3, `55 ${label} 结束帧不应高亮取枢轴行 L3`)
-  assert.equal(end.line + 1, 11, `55 ${label} 结束帧应高亮 return low 行 L11`)
+  assert.match(
+    code[end.line],
+    /return; .*所有子区间处理完毕/,
+    `55 ${label} 结束帧应高亮整次排序的返回行`,
+  )
+  assert.match(code[10], /return low;/)
   assert.deepEqual(
     end.state.arr,
     [...vals].sort((a, b) => a - b),
@@ -124,6 +190,19 @@ assert.equal(eq.at(-2).vars.find((v) => v.k === 'high').v, '0', '55 归位帧 hi
 passed += 1
 console.log('ok - 55 快排 low/high/p 每帧可见、末帧不取枢轴、有序/逆序/全等/重复值/等值')
 
+// 逐个对照实际写入与原地分支，期望语句独立于锚点映射。
+for (const input of [
+  [3, 1, 2],
+  [1, 2, 2],
+]) {
+  const { frames, code } = buildSteps('quick-sort-lomuto', input)
+  for (const { action, line } of frames) {
+    if (action.kind === 'swap')
+      assert.equal(code[line].trim(), action.inPlace ? 'if (i != j) {' : 'arr[j] = value;')
+    if (action.kind === 'placePivot')
+      assert.equal(code[line].trim(), action.moved ? 'arr[k] = pivot;' : 'if (k != high) {')
+  }
+}
 // Lomuto 课程不受影响
 const lomuto = buildSteps('quick-sort-lomuto', [7, 2, 6, 3, 5]).frames
 assert(lomuto.length > 0, 'Lomuto 课程应仍有帧')

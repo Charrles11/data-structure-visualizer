@@ -12,15 +12,22 @@ export function useStepTransition(source, render) {
       if (!request || request === previous) return
       const animations = []
       onCleanup(() => animations.forEach((a) => a.cancel()))
-      render(current, before, (el, x, y) => {
-        if (!el || (!x && !y) || !el.getClientRects().length) return
-        animations.push(
-          el.animate(
-            [{ transform: 'translate(' + x + 'px,' + y + 'px)' }, { transform: 'translate(0,0)' }],
-            { duration: request.duration, easing: 'ease-out' },
-          ),
-        )
-      })
+      function animate(el, keyframes) {
+        if (!el?.getClientRects().length) return
+        animations.push(el.animate(keyframes, { duration: request.duration, easing: 'ease-out' }))
+      }
+      render(
+        current,
+        before,
+        (el, x, y) => {
+          if (!x && !y) return
+          animate(el, [
+            { transform: 'translate(' + x + 'px,' + y + 'px)' },
+            { transform: 'translate(0,0)' },
+          ])
+        },
+        animate,
+      )
     },
     { flush: 'post' },
   )

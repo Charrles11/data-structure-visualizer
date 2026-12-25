@@ -196,7 +196,7 @@ const oldLinks = computed(() =>
 )
 
 function priorPath(from, to) {
-  if (circular.value && to.i > from.i) {
+  if (circular.value && to.i >= from.i) {
     const start = from.x + from.w * 0.25
     const end = to.x + to.w * 0.75
     const y = from.y + BOX_H
@@ -300,7 +300,7 @@ watch(
 
 <template>
   <svg
-    v-if="items.length || teaching || compact"
+    v-if="items.length || teaching || compact || state?.emptyLabel"
     ref="svg"
     class="cv"
     :viewBox="viewBox"
@@ -340,8 +340,14 @@ watch(
       {{ state.note }}
     </text>
 
-    <text v-if="compact && !items.length" x="500" y="220" class="cv__note">
-      {{ state.tailInsert ? 'L = NULL' : 'NULL' }}
+    <text
+      v-if="(compact || state?.emptyLabel) && !items.length"
+      :class="{ 'is-changed': state.emptyLabel && change?.pointers?.length }"
+      x="500"
+      y="220"
+      class="cv__note"
+    >
+      {{ state.emptyLabel || (state.tailInsert ? 'L = NULL' : 'NULL') }}
     </text>
     <!-- 连线 -->
     <g>
@@ -380,7 +386,8 @@ watch(
       :data-node-id="n.id"
       :class="{
         'is-removed': n.removed,
-        'is-changed': (editor && n.fresh) || (teaching && n.fresh && !motion?.stagedId),
+        'is-changed':
+          ((editor || state.emptyLabel) && n.fresh) || (teaching && n.fresh && !motion?.stagedId),
       }"
       :aria-label="
         editor
@@ -401,7 +408,9 @@ watch(
       :data-follow="n.on || n.fresh ? '' : null"
       v-bind="nodeInteraction(n)"
     >
-      <text v-if="editor" :x="n.x + n.w / 2" :y="n.y - 10" class="cv__identity">#{{ n.id }}</text>
+      <text v-if="editor || state.showIds" :x="n.x + n.w / 2" :y="n.y - 10" class="cv__identity">
+        #{{ n.id }}
+      </text>
       <text v-if="n.removed" :x="n.x + n.w / 2" :y="n.y + 72" class="cv__identity">已移出</text>
       <rect :x="n.x - 6" :y="n.y - 6" :width="n.w + 12" height="56" rx="7" class="selection-ring" />
       <rect
