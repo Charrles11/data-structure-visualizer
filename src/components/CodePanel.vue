@@ -1,5 +1,5 @@
 <script setup>
-import { useStepTransition } from '@/composables/useStepTransition'
+import { useCodeHighlight } from '@/composables/useCodeHighlight'
 /**
  * 代码面板 —— 对齐图码：顶部语言 tab + 行号 + hljs 风格高亮
  * 实测样式：atom-one-light 配色（浅色）/ atom-one-dark（深色）
@@ -15,6 +15,7 @@ const props = defineProps({
   cursor: { type: Number, default: 0 },
   currentLine: { type: Number, default: -1 },
   visible: { type: Boolean, default: true },
+  stepSpeed: { type: Number, default: 0 },
 })
 
 const emit = defineEmits(['inspect', 'visit'])
@@ -46,6 +47,15 @@ function tokenize(line) {
   const n = line.length
 
   while (i < n) {
+    // 仅压缩显示缩进及注释前的留白，保留可复制的原始文本。
+    if (/\s/.test(line[i])) {
+      let j = i + 1
+      while (j < n && /\s/.test(line[j])) j++
+      const c = i === 0 ? 'indent' : line.startsWith('//', j) ? 'gap' : ''
+      out.push({ t: line.slice(i, j), c })
+      i = j
+      continue
+    }
     // 行注释
     if (line[i] === '/' && line[i + 1] === '/') {
       out.push({ t: line.slice(i), c: 'cm' })
@@ -107,15 +117,17 @@ defineExpose({
     body.value?.querySelector('.cp__line.is-on')?.focus({ preventScroll: true })
   },
 })
+const highlighted = computed(() =>
+  props.currentLine >= 0 ? props.currentLine + (listing.value?.lineOffset ?? 0) : -1,
+)
 const rows = computed(() => {
   if (!listing.value) return []
   const { lines, lineOffset } = listing.value
-  const highlighted = props.currentLine >= 0 ? props.currentLine + lineOffset : -1
   return lines.map((text, i) => ({
     i,
     source: i - lineOffset,
     runnable: executed.value.has(i - lineOffset) && i >= lineOffset,
-    on: i === highlighted,
+    indent: text.length - text.trimStart().length,
     tokens: tokenize(text),
   }))
 })
@@ -124,18 +136,6 @@ let savedScrollTop = 0
 
 function onBodyScroll() {
   if (props.visible && body.value) savedScrollTop = body.value.scrollTop
-}
-
-function revealCurrentLine() {
-  if (!props.visible || !body.value) return
-  const line = body.value.querySelector('.cp__line.is-on')
-  if (!line) return
-  const viewport = body.value.getBoundingClientRect()
-  const active = line.getBoundingClientRect()
-  if (active.top < viewport.top || active.bottom > viewport.top + body.value.clientHeight) {
-    body.value.scrollTop += active.top - viewport.top - body.value.clientHeight / 3
-  }
-  savedScrollTop = body.value.scrollTop
 }
 
 watch(
@@ -148,33 +148,13 @@ watch(
   { flush: 'post' },
 )
 
-watch(
-  [() => props.cursor, () => props.currentLine, () => props.visible, listing],
-  revealCurrentLine,
-  { flush: 'post' },
-)
-// 手机从画布切到代码时，面板可能在更新后才获得实际高度。
-watch(
-  body,
-  (element, _, onCleanup) => {
-    if (!element) return
-    const observer = new ResizeObserver(revealCurrentLine)
-    observer.observe(element)
-    onCleanup(() => observer.disconnect())
-  },
-  { flush: 'post' },
-)
-useStepTransition(
-  () => [props.currentLine, props.visible, listing.value],
-  ([line, visible, list], [from, shown, oldList], move) => {
-    if (!visible || !shown || oldList !== list || from < 0 || from === line) return
-    const indicator = body.value?.querySelector('.cp__indicator')
-    if (!indicator) return
-    const rowHeight = parseFloat(getComputedStyle(indicator.parentElement).lineHeight)
-    const distance = (from - line) * rowHeight
-    if (Math.abs(distance) <= body.value.clientHeight) move(indicator, 0, distance)
-  },
-)
+const revealCurrentLine = useCodeHighlight(body, () => ({
+  cursor: props.cursor,
+  listing: listing.value,
+  first: highlighted.value,
+  visible: props.visible,
+  stepSpeed: props.stepSpeed,
+}))
 </script>
 
 <template>
@@ -200,12 +180,13 @@ useStepTransition(
 
     <div v-if="!listing" class="cp__placeholder" role="status">本课暂无教学片段。</div>
     <div v-else ref="body" class="cp__body" @scroll.passive="onBodyScroll">
-      <div class="cp__gutter">
+      <div class="cp__gutter" aria-hidden="true">
         <span
           v-for="r in rows"
           :key="r.i"
           class="cp__num"
-          :class="{ 'is-on': r.on, 'has-step': r.runnable }"
+          :style="{ gridRow: r.i + 1 }"
+          :class="{ 'is-on': r.i === highlighted, 'has-step': r.runnable }"
           >{{ r.i + 1 }}</span
         >
       </div>
@@ -215,9 +196,9 @@ useStepTransition(
         :role="r.runnable ? 'button' : undefined" :tabindex="r.runnable ? 0 : undefined"
         :title="r.runnable ? '点击定位 · 共 '+executed.get(r.source)+' 帧' : undefined"
         @click="visit(r)" @keydown.enter.prevent="visit(r)" @keydown.space.stop.prevent="visit(r)"
-        class="cp__line" :aria-current="r.on ? 'step' : undefined"
-        :class="{ 'is-on': r.on }"
-      ><span v-if="r.on" aria-hidden="true" class="cp__indicator"></span><span v-for="(tk, j) in r.tokens" :key="j" :class="tk.c ? `tk-${tk.c}` : ''">{{ tk.t }}</span>{{ k < rows.length - 1 ? '\n' : '' }}</span></code></pre>
+        class="cp__line" :data-code-line="r.i" :style="{ '--indent': r.indent }" :aria-current="r.i === highlighted ? 'step' : undefined"
+        :class="{ 'is-on': r.i === highlighted }"
+      ><span v-if="r.i === highlighted" aria-hidden="true" class="cp__indicator code-indicator"></span><span v-for="(tk, j) in r.tokens" :key="j" :class="tk.c ? `tk-${tk.c}` : ''">{{ tk.t }}</span>{{ k < rows.length - 1 ? '\n' : '' }}</span></code></pre>
     </div>
   </div>
 </template>
@@ -266,7 +247,7 @@ useStepTransition(
   cursor: pointer;
 }
 
-:global([data-theme='dark']) .cp__lang {
+[data-theme='dark'] .cp__lang {
   color-scheme: dark;
 }
 
@@ -276,45 +257,52 @@ useStepTransition(
 }
 
 .cp__body {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-auto-rows: max-content;
+  align-content: start;
   flex: 1;
   min-height: 0;
+  padding: 10px 10px 10px 12px;
   overflow: auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+  scrollbar-width: thin;
+}
+
+/* 行号与代码共享每一行的实际高度。保留独立源码区，复制时不夹带行号。 */
+.cp__gutter,
+.cp__code,
+.cp__code > code {
+  display: contents;
 }
 
 .cp__gutter {
-  display: flex;
-  flex-direction: column;
-  flex: none;
-  padding: 10px 8px 10px 12px;
   text-align: right;
   user-select: none;
 }
 
 .cp__num {
-  font-family: var(--font-mono);
-  font-size: 12.5px;
+  grid-column: 1;
+  padding-right: 10px;
+  font-family: 'SFMono-Regular', Menlo, var(--font-mono);
+  font-size: 13px;
   line-height: 21px;
-  color: var(--text3);
-  opacity: 0.55;
+  color: color-mix(in srgb, var(--text2) 55%, var(--text3));
+  font-variant-numeric: tabular-nums;
 }
 
 .cp__num.has-step {
-  box-shadow: inset 3px 0 var(--primary);
+  color: var(--text2);
 }
 .cp__num.is-on {
-  color: var(--primary);
-  opacity: 1;
+  color: var(--primary-deep);
   font-weight: 700;
 }
 
 .cp__code {
-  flex: 1;
-  margin: 0;
-  padding: 10px 14px 10px 4px;
-  overflow: visible;
-  font-family: var(--font-mono);
-  font-size: 12.5px;
+  font-family: 'SFMono-Regular', Menlo, var(--font-mono);
+  font-size: 13px;
   line-height: 21px;
   color: var(--code-text);
   tab-size: 4;
@@ -326,9 +314,15 @@ useStepTransition(
 }
 
 .cp__line {
-  display: inline;
+  display: block;
+  grid-column: 2;
+  min-width: 0;
+  min-height: 1lh;
   position: relative;
-  border-radius: 2px;
+  border-radius: 4px;
+  padding-inline: calc(6px + min(24%, var(--indent) * 0.55ch)) 6px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .cp__tip {
@@ -339,51 +333,70 @@ useStepTransition(
 .cp__line[role='button'] {
   cursor: pointer;
 }
-.cp__line[role='button']:hover {
-  background: var(--primary-soft);
-  text-decoration: underline;
+@media (hover: hover) {
+  .cp__line[role='button']:hover {
+    background: var(--primary-soft);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+.cp__line:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
 }
 .cp__line.is-on {
-  isolation: isolate;
-  background: var(--code-selected-bg);
+  background: var(--primary-soft);
 }
 .cp__indicator {
   position: absolute;
-  inset: 0;
+  top: 0;
+  left: -2px;
+  width: 3px;
+  height: 100%;
+  border-radius: 2px;
   pointer-events: none;
-  z-index: -1;
-  border-radius: inherit;
-  box-shadow: -3px 0 0 var(--code-selected-border);
+  background: var(--primary);
 }
 
+.tk-indent,
+.tk-gap {
+  font-size: 0;
+  line-height: 0;
+}
+.tk-gap {
+  margin-inline-end: 10px;
+}
 .tk-cm {
-  color: #a0a1a7;
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
+  color: #62677e;
   font-style: italic;
 }
 
 .tk-kw {
-  color: #a626a4;
+  color: #902787;
   font-weight: 600;
 }
 
 .tk-st {
-  color: #50a14f;
+  color: #176956;
 }
 
 .tk-nu {
-  color: #986801;
+  color: #85590a;
 }
 
 .tk-fn {
-  color: #4078f2;
+  color: #295eb4;
 }
 
 .tk-ty {
-  color: #c18401;
+  color: #815509;
 }
 
 [data-theme='dark'] .tk-cm {
-  color: #5c6370;
+  color: #97a0b8;
 }
 
 [data-theme='dark'] .tk-kw {

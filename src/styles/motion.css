@@ -60,8 +60,8 @@
   transform: translateY(8px);
   pointer-events: none;
 }
-/* BFS 倍速菜单展开即能接收焦点，只有收起时才延后隐藏内容。 */
-.wb .player-settings[open]::details-content {
+/* 两种播放器的倍速菜单展开时立即接收焦点，仅在收起时延后隐藏。 */
+.wb :is(.player-settings, .pl__settings)[open]::details-content {
   transition-property: opacity, transform;
 }
 .wb .values {

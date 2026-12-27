@@ -192,7 +192,10 @@ function updatePaneScroll() {
   canScrollMore.value = el.scrollHeight - el.clientHeight - el.scrollTop > 12
 }
 
+let pendingDataReveal = false
 function resetPaneScroll() {
+  // 应用数据或切步后，抽屉尚未结束的入场动画不能再把画布滚走。
+  pendingDataReveal = false
   const el = canvasPane.value
   if (!el || !narrow.value || practicing.value) return
   if (el.scrollTop > 0) el.scrollTop = 0
@@ -859,10 +862,12 @@ const palettes = [
 const palette = ref(appStorage.getItem('wb-palette-v3') || 'auto')
 const dataOpen = ref(false)
 function revealData() {
-  if (dataOpen.value) document.getElementById('demo-inputs')?.scrollIntoView({ block: 'nearest' })
+  if (pendingDataReveal && dataOpen.value)
+    document.getElementById('demo-inputs')?.scrollIntoView({ block: 'nearest' })
 }
 async function toggleData() {
   dataOpen.value = !dataOpen.value
+  pendingDataReveal = dataOpen.value
   if (!dataOpen.value) return
   player.pause()
   pane.value = 'canvas'
@@ -1274,7 +1279,19 @@ const showReplay = computed(
 )
 // Only a deliberate step back retraces a move. Seeking and previews stay static.
 const reverseRequest = shallowRef(null)
+const steppingBack = ref(false)
+const codeStepSpeed = computed(() => {
+  if (reducedMotion.value || previewing.value || contextIndex.value !== null) return 0
+  const request = player.motionRequest
+  return steppingBack.value || (request && !request.replay) ? player.speed : 0
+})
 player.$onAction(({ name }) => {
+  // 只有明确的上一步才能撤销一次写入。相邻的拖动定位与恢复也是跳转。
+  if (name === 'stepBack') steppingBack.value = !player.atStart
+  else if (
+    ['stepForward', 'seek', 'load', 'loadFrames', 'play', 'replayFrame', 'release'].includes(name)
+  )
+    steppingBack.value = false
   // 正式播放、单步或跳转接管当前位置。代码反查会在 seek 返回时恢复原点。
   if (
     !target.value &&
@@ -1694,7 +1711,9 @@ onBeforeUnmount(() => {
               :cursor="displayCursor"
               v-if="supported && (!practicing || !choosing)"
               :narrow="narrow"
-              :reduced="reducedMotion || previewing"
+              :reduced="reducedMotion || previewing || !visibleCanvas"
+              :stepping-back="steppingBack"
+              :previewing="previewing || contextIndex !== null"
             >
               <template v-if="(bubble || linked) && narrow && bubbleStatement" #preview>
                 <button
@@ -1901,6 +1920,7 @@ onBeforeUnmount(() => {
               v-show="!comparingFrames && (!narrow || visibleCode)"
               class="wb__code"
               :visible="visibleCode"
+              :step-speed="codeStepSpeed"
               :lesson="String(route.params.slug)"
               :lines="player.codeLines"
               :current-line="supported ? (displayFrame?.line ?? -1) : -1"

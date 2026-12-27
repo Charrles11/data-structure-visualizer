@@ -335,35 +335,53 @@
   font-weight: 650;
   font-size: 0.9rem;
 }
-/* 行高约 20px，容器高度不是行高的整数倍时，底部总会露出半行像被切断。
- * 高度放宽到 15rem 让 12 行伪代码在 1366 下完整显示；超出时用底部渐隐
- * 提示「下面还有」，而不是硬切。 */
+/* 三位行号预留完整宽度。折行和短视口下，末条高亮也应完整显示。 */
 :where(.bfs-lab) .code-list {
-  font-size: 0.84rem;
+  font-family: 'SFMono-Regular', Menlo, var(--font-mono);
+  font-size: 13px;
+  line-height: 1.5;
   max-height: 15rem;
   overflow: auto;
+  overflow-anchor: none;
+  scrollbar-width: thin;
   margin: 0;
-  padding: 0.3rem 0.4rem calc(0.3rem + 6px) 2rem;
+  padding: 0.35rem 0.4rem 0.35rem 4ch;
   background: var(--code-bg);
   border: 1px solid var(--bfs-line);
   border-radius: 8px;
-  -webkit-mask-image: linear-gradient(180deg, #000 0, #000 92%, transparent 100%);
-  mask-image: linear-gradient(180deg, #000 0, #000 92%, transparent 100%);
+}
+:where(.bfs-lab) .cpp-list {
+  padding-inline-start: 5.6ch;
 }
 :where(.bfs-lab) .code-list li {
-  padding: 0.16rem 0.35rem;
-  border-inline-start: 3px solid transparent;
+  position: relative;
+  padding-block: 1px;
+  padding-inline: calc(6px + min(22%, var(--indent) * 0.5ch)) 6px;
+  min-height: 1lh;
+}
+:where(.bfs-lab) .code-list li::marker {
+  color: var(--text2);
 }
 :where(.bfs-lab) .code-list .is-current {
-  background: var(--code-selected-bg);
-  border-inline-start-color: var(--code-selected-border);
+  background: var(--primary-soft);
+}
+:where(.bfs-lab) .code-list .is-current::marker {
+  color: var(--primary-deep);
+  font-weight: 700;
+}
+:where(.bfs-lab) .code-indicator {
+  position: absolute;
+  pointer-events: none;
+  width: 3px;
+  inset: 0 auto 0 0;
+  background: var(--primary);
+  border-radius: 2px;
+  transition: none !important;
 }
 :where(.bfs-lab) .code-list code {
   color: var(--code-text);
   white-space: pre-wrap;
-}
-:where(.bfs-lab) .cpp-list code {
-  white-space: pre;
+  overflow-wrap: anywhere;
 }
 :where(.bfs-lab) .cpp-controls {
   margin-top: 0.5rem;
@@ -613,6 +631,24 @@
   }
   :where(.bfs-lab) .lab-grid.is-pane-graph > .explanation {
     display: none;
+  }
+  /* 代码页直接读源码，解释与队列保留在下方，不让重复摘要挤走执行行。 */
+  .bfs-lab .is-pane-code .explanation {
+    display: flex;
+    flex-direction: column;
+  }
+  .bfs-lab .is-pane-code .code-detail > summary {
+    display: none;
+  }
+  .bfs-lab .is-pane-code .code-detail {
+    min-width: 0;
+  }
+  .bfs-lab .is-pane-code .code-list {
+    max-height: clamp(154px, 100dvh - 468px, 300px);
+  }
+  .bfs-lab .is-pane-code :is(#step-explanation, .queue-diff) {
+    order: 1;
+    margin-top: 6px;
   }
   :where(.bfs-lab) .graph-surface {
     height: clamp(134px, 26vh, 200px);

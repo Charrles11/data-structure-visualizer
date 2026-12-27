@@ -932,6 +932,10 @@ onUnmounted(() => {
             :available="anchors"
             @visit="visitAnchor"
             :anchors="step.codeAnchors"
+            :cursor="displayCursor"
+            :step-speed="
+              motion && previewIndex === null && contextIndex === null && !reducedMotion ? speed : 0
+            "
             :input="input"
             :force-open="isNarrow && pane === 'code'"
             @inspect="stop"
