@@ -26,6 +26,7 @@ const props = defineProps({
   empty: { type: Boolean, default: false },
   change: { type: Object, default: null },
   motion: { type: Object, default: null },
+  studio: Boolean,
 })
 
 const VB_W = 1000
@@ -287,7 +288,17 @@ watch(
               { strokeDasharray: '1 1', strokeDashoffset: '0', opacity: 1 },
             ]
           : [{ opacity: 0.35 }, { opacity: 1 }]
-      return [element.animate(frames, { duration: motion.duration, easing: 'ease-out' })]
+      const delay = element.classList.contains('cv__pointer')
+        ? Math.min(110, motion.duration * 0.25)
+        : 0
+      return [
+        element.animate(frames, {
+          duration: motion.duration,
+          delay,
+          fill: 'both',
+          easing: 'ease-out',
+        }),
+      ]
     })
     onCleanup(() => {
       if (ticket !== undefined) cancelAnimationFrame(ticket)
@@ -304,7 +315,13 @@ watch(
     ref="svg"
     class="cv"
     :viewBox="viewBox"
-    :class="{ compact, readable, 'cv--wide': wide, 'cv--editor': editor }"
+    :class="{
+      compact,
+      readable,
+      'cv--wide': wide,
+      'cv--editor': editor,
+      'cv--linked-studio': studio,
+    }"
     :style="
       compact
         ? { minWidth: compactWidth * 0.51 + 'px', minHeight: circular ? '163px' : '139px' }

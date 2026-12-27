@@ -103,7 +103,10 @@ const { previewIndex, displayCursor, displayFrame, previewing } = useFramePrevie
 )
 const ui = useUiStore()
 
-const defaultShare = computed(() => (route.params.slug === 'bubble-sort' ? 62 : 55))
+const linked = computed(() => player.algoKey === 'linked-list-insert' && !trackPractice.value)
+const defaultShare = computed(() =>
+  ['bubble-sort', 'linked-list-insert'].includes(route.params.slug) ? 62 : 55,
+)
 const canvasShare = ref(defaultShare.value)
 const isBfs = computed(() => route.params.category === 'graph' && route.params.slug === 'bfs')
 
@@ -493,6 +496,24 @@ const bubbleStatement = computed(() => {
   const text = player.codeLines[source]?.split('//')[0].trim()
   return text ? { text, line: source + (listing.value?.lineOffset ?? 0) + 1 } : null
 })
+const linkedPhase = computed(() => {
+  const action = displayFrame.value?.action?.kind
+  return (
+    {
+      init: '读取初始链表',
+      startSearch: '找到前驱起点',
+      advanceSearch: '沿 next 查找前驱',
+      allocate: '新节点就位',
+      writeNext: '写入 next 引用',
+      writeHead: '更新 head',
+    }[action] ?? '链表状态'
+  )
+})
+const linkedWrites = computed(() => {
+  const item = displayFrame.value?.vars?.find((entry) => entry.k === '引用写入次数')
+  return item?.v ?? '0'
+})
+
 const bubbleReason = computed(() => {
   const frame = displayFrame.value
   const { arr, highlight, sorted } = frame.state
@@ -1360,6 +1381,7 @@ onBeforeUnmount(() => {
     class="wb"
     :class="{
       'wb--bubble': bubble && !isBfs,
+      'wb--linked': linked && !isBfs,
       'wb--still': reducedMotion,
       'wb--bfs': isBfs,
       'wb--practice': practicing,
@@ -1576,6 +1598,10 @@ onBeforeUnmount(() => {
                 {{ displayState.sorted.length }} 项</span
               >
             </div>
+            <div v-if="linked && displayState" class="linked-legend">
+              <strong>{{ linkedPhase }}</strong>
+              <span>引用写入 {{ linkedWrites }} 次</span>
+            </div>
             <div
               class="wb__canvas"
               :class="[
@@ -1597,7 +1623,7 @@ onBeforeUnmount(() => {
                   {{ canvasState.note }}
                 </div>
                 <VisualCanvas
-                  :studio="bubble"
+                  :studio="bubble || linked"
                   :previewing="previewing"
                   zoomable
                   :key="player.algoKey"
@@ -1634,7 +1660,7 @@ onBeforeUnmount(() => {
               :narrow="narrow"
               :reduced="reducedMotion || previewing"
             >
-              <template v-if="bubble && narrow && bubbleStatement" #preview>
+              <template v-if="(bubble || linked) && narrow && bubbleStatement" #preview>
                 <button
                   class="studio-line"
                   type="button"
@@ -1663,7 +1689,7 @@ onBeforeUnmount(() => {
                 tabindex="-1"
                 :aria-live="player.playing || previewing ? 'off' : 'polite'"
               >
-                <span v-if="!narrow && !bubble" class="wb__action-label">当前操作</span>
+                <span v-if="!narrow && !bubble && !linked" class="wb__action-label">当前操作</span>
                 <p class="wb__desc">
                   <strong v-if="contextIndex !== null" class="wb__event"
                     >{{
@@ -3027,3 +3053,5 @@ onBeforeUnmount(() => {
 }
 </style>
 <style src="../styles/bubble-studio.css"></style>
+
+<style src="../styles/linked-studio.css"></style>

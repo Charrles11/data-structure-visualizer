@@ -55,7 +55,9 @@ const effects = computed(() =>
     ? { motion: props.motion, change: props.change, visiting: props.visiting }
     : comp.value === CvArray || comp.value === CvLinked
       ? {
-          ...(comp.value === CvArray && props.studio ? { studio: true } : {}),
+          ...((comp.value === CvArray || comp.value === CvLinked) && props.studio
+            ? { studio: true }
+            : {}),
           change: props.change,
           motion: props.motion,
           interactive: props.interactive,
