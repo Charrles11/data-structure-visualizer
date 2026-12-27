@@ -60,6 +60,10 @@
   transform: translateY(8px);
   pointer-events: none;
 }
+/* BFS 倍速菜单展开即能接收焦点，只有收起时才延后隐藏内容。 */
+.wb .player-settings[open]::details-content {
+  transition-property: opacity, transform;
+}
 .wb .values {
   transition: max-height 180ms ease;
 }

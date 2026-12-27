@@ -1,8 +1,14 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
 import type { BfsStep } from '../algorithms/bfs'
+import type { StepMotion } from '../composables/useStepPlayback'
+import { bfsArrival } from '../algorithms/bfs-presentation'
 
-const props = defineProps<{ nodes: readonly string[]; step: BfsStep }>()
+const props = defineProps<{
+  nodes: readonly string[]
+  step: BfsStep
+  motion?: StepMotion<BfsStep> | null
+}>()
 const rows = computed(() => {
   const { snapshot, action } = props.step
   return props.nodes.map((node) => {
@@ -43,6 +49,24 @@ function followActiveRow() {
   else if (rect.top < top) box.scrollTop -= Math.ceil(top - rect.top)
 }
 watch(() => props.step, followActiveRow, { flush: 'post' })
+// DOM 始终是当前快照，只在首次发现时让新值和图上的距离一起显现。
+watch(
+  () => props.motion,
+  (motion, _, onCleanup) => {
+    if (!motion || motion.to.action.kind !== 'discover') return
+    const cells = viewport.value?.querySelectorAll('tr[aria-current] td')
+    if (!cells) return
+    const animations = [...cells].map((cell) =>
+      cell.animate?.([{ opacity: 0 }, { opacity: 1 }], {
+        delay: motion.duration * bfsArrival,
+        duration: motion.duration * 0.18,
+        fill: 'backwards',
+      }),
+    )
+    onCleanup(() => animations.forEach((animation) => animation?.cancel()))
+  },
+  { flush: 'post' },
+)
 let observer: ResizeObserver | undefined
 onMounted(() => {
   observer = new ResizeObserver(followActiveRow)
