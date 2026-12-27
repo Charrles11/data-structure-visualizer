@@ -22,7 +22,7 @@ function syncLayout() {
 }
 function toggleSidebar() {
   if (mobile.value) ui.sidebarOpen = !ui.sidebarOpen
-  else ui.toggleDesktopSidebar()
+  else ui.toggleDesktopSidebar(route.params.slug)
 }
 onMounted(() => mobileLayout.addEventListener('change', syncLayout))
 onBeforeUnmount(() => mobileLayout.removeEventListener('change', syncLayout))
@@ -53,7 +53,7 @@ const isOn = ({ routeName }) =>
           caption="never"
           id="workbench-sidebar-toggle"
           aria-controls="workbench-course-sidebar"
-          :aria-expanded="mobile ? ui.sidebarOpen : ui.desktopSidebarOpen"
+          :aria-expanded="mobile ? ui.sidebarOpen : ui.desktopSidebarVisible(route.params.slug)"
           @click="toggleSidebar"
         />
 

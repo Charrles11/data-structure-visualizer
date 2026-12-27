@@ -1,4 +1,5 @@
 <script setup>
+import BubbleCompare from '@/components/BubbleCompare.vue'
 import GraphInput from '@/components/GraphInput.vue'
 import TreeInput from '@/components/TreeInput.vue'
 import { parseTree, fullTree } from '@/data/algo/treeInput'
@@ -8,7 +9,11 @@ import LessonFields from '@/components/LessonFields.vue'
 import LessonIntro from '@/components/LessonIntro.vue'
 import ActionButton from '@/components/ActionButton.vue'
 import { demoMeta } from '@/data/algo'
-import { readBubblePosition } from '@/workbench/bubblePosition'
+import {
+  readBubblePosition,
+  loadBubblePosition,
+  saveBubblePosition,
+} from '@/workbench/bubblePosition'
 import { buildDijkstra } from '@/data/algo/graph2'
 import { binaryTraversal } from '@/data/algo/tree'
 import StepReason from '@/components/StepReason.vue'
@@ -37,6 +42,9 @@ import {
   onBeforeRouteUpdate,
 } from 'vue-router'
 import {
+  ArrowLeftRight,
+  Code2,
+  Check,
   Maximize2,
   Minimize2,
   ChevronDown,
@@ -95,7 +103,8 @@ const { previewIndex, displayCursor, displayFrame, previewing } = useFramePrevie
 )
 const ui = useUiStore()
 
-const canvasShare = ref(55)
+const defaultShare = computed(() => (route.params.slug === 'bubble-sort' ? 62 : 55))
+const canvasShare = ref(defaultShare.value)
 const isBfs = computed(() => route.params.category === 'graph' && route.params.slug === 'bfs')
 
 const algo = computed(() => findAlgorithm(route.params.category, route.params.slug))
@@ -108,6 +117,12 @@ const milestones = computed(() =>
   player.frames
     .map((frame, index) => ({ index, label: frame.milestone?.label, kind: frame.milestone?.kind }))
     .filter((item) => item.label),
+)
+// 默认时间轴只标出趟末，筛选后再显示所选事件的全部位置。
+const timelineMarks = computed(() =>
+  bubble.value && !eventFilter.value
+    ? milestones.value.filter((m) => m.kind === '归位')
+    : filteredMarks.value,
 )
 const filteredMarks = computed(() =>
   milestones.value.filter((m) => !eventFilter.value || m.kind === eventFilter.value),
@@ -465,6 +480,41 @@ const nextQuiz = computed(() => {
 })
 
 const displayState = computed(() => displayFrame.value?.state)
+const bubblePhase = computed(() => {
+  const frame = displayFrame.value
+  if (!frame.milestone) return displayCursor.value ? frame.state.note : '初始数组'
+  const kind = frame.milestone.kind
+  const pass = frame.state.sorted.length + (kind === '归位' ? 0 : 1)
+  return '第 ' + pass + ' 趟 · ' + (kind === '交换' ? '交换后' : kind)
+})
+// 窄屏只展示当前一句，完整内容与执行记录仍由代码面板负责。
+const bubbleStatement = computed(() => {
+  const source = displayFrame.value?.line
+  const text = player.codeLines[source]?.split('//')[0].trim()
+  return text ? { text, line: source + (listing.value?.lineOffset ?? 0) + 1 } : null
+})
+const bubbleReason = computed(() => {
+  const frame = displayFrame.value
+  const { arr, highlight, sorted } = frame.state
+  if (!displayCursor.value)
+    return arr.length < 2
+      ? '只有一个元素，已经有序。'
+      : '从左向右比较相邻的两个数，每一趟把最大的数移到右端。'
+  if (frame.milestone?.kind === '交换') {
+    const [j, next] = highlight
+    return `交换前 A[${j}] = ${arr[next]} > A[${next}] = ${arr[j]}，${arr[next]} 向右移动一格。`
+  }
+  if (frame.milestone?.kind === '归位') {
+    const index = arr.length - sorted.length
+    if (index === 1) return `${arr[index]} 已归位，左侧只剩一个数，排序完成。`
+    return `${arr[index]} 已归位，下一趟无需再比较右侧 ${sorted.length} 个数。`
+  }
+  if (sorted.length === arr.length) {
+    const count = (key) => frame.vars?.find((item) => item.k === key)?.v
+    return `排序完成 · 比较 ${count('比较') ?? '—'} 次 · 交换 ${count('交换') ?? '—'} 次。`
+  }
+  return frame.desc
+})
 const kind = computed(() => displayState.value?.kind || 'array')
 
 const target = shallowRef(null)
@@ -889,6 +939,7 @@ watch(
     lastFrames = frames
     lastCursor = cursor
     if (algo.value?.learningMode !== 'guided') {
+      if (player.algoKey === 'bubble-sort') saveBubblePosition(currentPosition(), ui.lessonReset)
       if (cursor > 0 && algo.value && !isBfs.value) markStarted(algo.value.slug)
       return
     }
@@ -933,7 +984,9 @@ function currentPosition() {
 }
 function rememberLesson() {
   const position = currentPosition()
-  if (position) ui.lessonPositions[player.algoKey] = position
+  if (!position) return
+  ui.lessonPositions[player.algoKey] = position
+  if (player.algoKey === 'bubble-sort') saveBubblePosition(position, ui.lessonReset)
 }
 onBeforeRouteLeave(rememberLesson)
 onBeforeRouteUpdate((to, from) => {
@@ -944,7 +997,11 @@ onBeforeRouteUpdate((to, from) => {
 function initializeLesson() {
   comparisonOrigin = null
   if (!ui.lessonPositions[route.params.slug]) {
-    const back = tourPosition()
+    const back =
+      tourPosition() ??
+      (ordinaryEntry() && route.params.slug === 'bubble-sort'
+        ? loadBubblePosition(ui.lessonReset)
+        : null)
     if (back) ui.lessonPositions[route.params.slug] = back
   }
   const position =
@@ -953,7 +1010,7 @@ function initializeLesson() {
       : null
   language.value = position?.language ?? 'c'
   pane.value = narrow.value && position?.pane === 'code' ? 'code' : 'canvas'
-  canvasShare.value = position?.share ?? 55
+  canvasShare.value = position?.share ?? defaultShare.value
   traversal.value = 'in'
   walkCursor.value = null
   courseSession.value = null
@@ -1055,6 +1112,7 @@ function onKey(e) {
     )
   )
     return
+  if (bubble.value && target?.closest('.comparison-scroll')) return
   const spaceOwned = target?.closest('button, a, [role="button"]')
 
   if (
@@ -1091,11 +1149,18 @@ function onKey(e) {
 const narrow = ref(false)
 const inputLabel = computed(() => (narrow.value ? '数据' : '自定义数据'))
 const pane = ref('canvas')
+const comparingFrames = computed(() => bubble.value && pane.value === 'compare')
+function showComparison() {
+  player.pause()
+  zoomed.value = false
+  dataOpen.value = false
+  pane.value = 'compare'
+}
 const mq = typeof window !== 'undefined' ? window.matchMedia('(max-width: 900px)') : null
 const syncNarrow = () => {
   narrow.value = !!mq?.matches
   if (narrow.value) zoomed.value = false
-  else pane.value = 'canvas'
+  else if (!comparingFrames.value) pane.value = 'canvas'
 }
 syncNarrow()
 watch(
@@ -1137,7 +1202,9 @@ watch(
   },
 )
 const visibleCanvas = computed(() => !isBfs.value && (!narrow.value || pane.value === 'canvas'))
-const visibleCode = computed(() => !zoomed.value && (!narrow.value || pane.value === 'code'))
+const visibleCode = computed(
+  () => !zoomed.value && !comparingFrames.value && (!narrow.value || pane.value === 'code'),
+)
 const change = computed(() => {
   const before = player.frames[displayCursor.value - 1]?.state
   return (
@@ -1212,7 +1279,9 @@ watch(
       (player.canvasState?.rotation
         ? 610
         : transition.moves
-          ? 560
+          ? bubble.value
+            ? 700
+            : 560
           : motionLessons.has(player.algoKey)
             ? 480
             : 340) / Math.max(1, player.speed)
@@ -1290,6 +1359,7 @@ onBeforeUnmount(() => {
   <div
     class="wb"
     :class="{
+      'wb--bubble': bubble && !isBfs,
       'wb--still': reducedMotion,
       'wb--bfs': isBfs,
       'wb--practice': practicing,
@@ -1381,6 +1451,16 @@ onBeforeUnmount(() => {
               @click="showCode"
             >
               代码
+            </button>
+            <button
+              v-if="bubble"
+              type="button"
+              aria-label="前后对照"
+              :aria-pressed="comparingFrames"
+              :class="{ 'is-on': comparingFrames }"
+              @click="showComparison"
+            >
+              对照
             </button>
           </div>
 
@@ -1486,6 +1566,16 @@ onBeforeUnmount(() => {
               <span v-else>{{ rules[traversal] }}</span>
               <strong v-if="walkCursor !== null" role="status">{{ walkFeedback }}</strong>
             </div>
+            <div v-if="bubble && displayState" class="studio-legend">
+              <strong
+                >{{ bubblePhase
+                }}<small v-if="displayState.arr.some((v) => v < 0)"> · 柱高按绝对值</small></strong
+              >
+              <span v-if="displayState.sorted.length"
+                ><Check :size="15" aria-hidden="true" />已归位
+                {{ displayState.sorted.length }} 项</span
+              >
+            </div>
             <div
               class="wb__canvas"
               :class="[
@@ -1507,6 +1597,7 @@ onBeforeUnmount(() => {
                   {{ canvasState.note }}
                 </div>
                 <VisualCanvas
+                  :studio="bubble"
                   :previewing="previewing"
                   zoomable
                   :key="player.algoKey"
@@ -1542,7 +1633,18 @@ onBeforeUnmount(() => {
               v-if="supported && (!practicing || !choosing)"
               :narrow="narrow"
               :reduced="reducedMotion || previewing"
-            />
+            >
+              <template v-if="bubble && narrow && bubbleStatement" #preview>
+                <button
+                  class="studio-line"
+                  type="button"
+                  @click="showCode"
+                  :aria-label="'查看代码第 ' + bubbleStatement.line + ' 行 ' + bubbleStatement.text"
+                >
+                  <Code2 :size="15" aria-hidden="true" /><code>{{ bubbleStatement.text }}</code>
+                </button>
+              </template>
+            </FrameVariables>
             <div v-if="choosing && !presetPractice" class="wb__prompt" role="status">
               <template v-if="kind === 'linked'">
                 选择 next 指向的节点，虚线显示你的预测。
@@ -1561,7 +1663,7 @@ onBeforeUnmount(() => {
                 tabindex="-1"
                 :aria-live="player.playing || previewing ? 'off' : 'polite'"
               >
-                <span v-if="!narrow" class="wb__action-label">当前操作</span>
+                <span v-if="!narrow && !bubble" class="wb__action-label">当前操作</span>
                 <p class="wb__desc">
                   <strong v-if="contextIndex !== null" class="wb__event"
                     >{{
@@ -1587,8 +1689,10 @@ onBeforeUnmount(() => {
                       </option>
                     </select>
                   </label>
-                  <span v-else class="wb__desc-idx">{{ displayCursor + 1 }}</span>
-                  <strong v-if="!narrow && !practicing && displayFrame.milestone" class="wb__event"
+                  <span v-else-if="!bubble" class="wb__desc-idx">{{ displayCursor + 1 }}</span>
+                  <strong
+                    v-if="!bubble && !narrow && !practicing && displayFrame.milestone"
+                    class="wb__event"
                     >{{ displayFrame.milestone.label }} ·
                   </strong>
                   <StepReason
@@ -1605,7 +1709,7 @@ onBeforeUnmount(() => {
                     :frame="displayFrame"
                     :committed-frame="player.frame"
                   />
-                  <template v-else>{{ displayFrame.desc }}</template>
+                  <template v-else>{{ bubble ? bubbleReason : displayFrame.desc }}</template>
                   <template v-if="displayState?.tied">
                     <button
                       v-for="v in displayState.tied.filter((v) => v !== displayState.current)"
@@ -1618,7 +1722,17 @@ onBeforeUnmount(() => {
                     </button>
                   </template>
                 </p>
-                <p v-if="change?.text" class="wb__diff">
+                <button
+                  v-if="bubble && !narrow"
+                  type="button"
+                  class="studio-compare"
+                  @click="comparingFrames && !zoomed ? showCode() : showComparison()"
+                >
+                  <Code2 v-if="comparingFrames && !zoomed" :size="16" aria-hidden="true" />
+                  <ArrowLeftRight v-else :size="16" aria-hidden="true" />
+                  {{ comparingFrames && !zoomed ? '返回代码' : '前后对照' }}
+                </button>
+                <p v-if="!bubble && change?.text" class="wb__diff">
                   <span v-if="!previewing && player.motionRequest?.replay">重看本步 · </span
                   >{{ change.text
                   }}<span v-if="change.links?.some((link) => link.from != null)">
@@ -1702,13 +1816,19 @@ onBeforeUnmount(() => {
             </template>
           </div>
 
-          <WorkbenchSplit v-if="!narrow" :inert="zoomed" v-model="canvasShare" />
+          <WorkbenchSplit
+            v-if="!narrow"
+            :reset-value="defaultShare"
+            :inert="zoomed"
+            v-model="canvasShare"
+          />
           <div
-            v-show="!narrow || visibleCode"
+            v-show="!narrow || visibleCode || comparingFrames"
             :inert="zoomed"
             class="wb__listing"
             data-workbench-region="code"
           >
+            <BubbleCompare v-if="comparingFrames" :frames="player.frames" :cursor="displayCursor" />
             <CodePanel
               v-model:language="language"
               ref="listing"
@@ -1716,7 +1836,7 @@ onBeforeUnmount(() => {
               :frames="player.frames"
               @visit="visitLine"
               @inspect="player.pause()"
-              v-show="!narrow || visibleCode"
+              v-show="!comparingFrames && (!narrow || visibleCode)"
               class="wb__code"
               :visible="visibleCode"
               :lesson="String(route.params.slug)"
@@ -1728,7 +1848,7 @@ onBeforeUnmount(() => {
               </button>
             </CodePanel>
             <nav
-              v-if="!narrow && !practicing && occurrences.length && !target"
+              v-if="!comparingFrames && !narrow && !practicing && occurrences.length && !target"
               class="wb__visits"
               aria-label="当前行执行记录"
             >
@@ -1740,7 +1860,11 @@ onBeforeUnmount(() => {
                 <ChevronLeft :size="15" />上次执行
               </button>
               <span aria-live="off" title="当前行第几次执行"
-                >本行 {{ occurrence + 1 }} / {{ occurrences.length }}</span
+                ><template v-if="bubble"
+                  >本行第 {{ occurrence + 1 }} 次，共 {{ occurrences.length }} 次</template
+                ><template v-else
+                  >本行 {{ occurrence + 1 }} / {{ occurrences.length }}</template
+                ></span
               >
               <button
                 v-if="lineEnd && occurrences.length > 1"
@@ -1809,7 +1933,7 @@ onBeforeUnmount(() => {
         <template #marks v-if="!narrow && !practicing && milestones.length">
           <span class="wb__marks" aria-hidden="true">
             <i
-              v-for="m in filteredMarks"
+              v-for="m in timelineMarks"
               :key="m.index"
               :class="{ past: m.index <= displayCursor }"
               :style="{ left: (100 * m.index) / Math.max(1, player.total - 1) + '%' }"
@@ -2902,3 +3026,4 @@ onBeforeUnmount(() => {
   }
 }
 </style>
+<style src="../styles/bubble-studio.css"></style>

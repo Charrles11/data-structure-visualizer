@@ -16,6 +16,20 @@ import { useUiStore } from '@/stores/ui'
 const route = useRoute()
 const ui = useUiStore()
 
+const menu = ref(null)
+watch(
+  () => route.params.slug === 'bubble-sort' && (ui.sidebarOpen || ui.bubbleSidebarOpen),
+  (open) => {
+    if (!open || !menu.value) return
+    const item = menu.value.querySelector('.nav2.on')
+    if (item)
+      menu.value.scrollTop +=
+        item.getBoundingClientRect().top -
+        menu.value.getBoundingClientRect().top -
+        menu.value.clientHeight / 3
+  },
+  { flush: 'post' },
+)
 const keyword = ref('')
 const collapsed = ref(new Set())
 const searchCollapsed = ref(new Set())
@@ -66,7 +80,10 @@ function closeOnMobile(event) {
   <aside
     id="workbench-course-sidebar"
     class="side"
-    :class="{ 'side--open': ui.sidebarOpen, 'side--collapsed': !ui.desktopSidebarOpen }"
+    :class="{
+      'side--open': ui.sidebarOpen,
+      'side--collapsed': !ui.desktopSidebarVisible(route.params.slug),
+    }"
     @keydown.esc="closeOnMobile"
   >
     <div class="side__top">
@@ -94,7 +111,7 @@ function closeOnMobile(event) {
       </button>
     </div>
 
-    <nav class="side__body" aria-label="算法目录">
+    <nav ref="menu" class="side__body" aria-label="算法目录">
       <div v-for="cat in filtered" :key="cat.id" class="nav1">
         <h2 class="nav1__head">
           <button

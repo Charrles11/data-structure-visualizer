@@ -241,7 +241,7 @@ test('短桌面窗口中浅深主题均能看全引导和反馈，连续开关�
         }
       })
   }
-  await expect(page.locator('.side')).toBeVisible()
+  await expect(page.locator('.side')).toBeHidden()
   await expect(button(page, '扩大画布')).toBeVisible()
   await expect(page.locator('.pl__settings')).not.toHaveAttribute('open', '')
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')

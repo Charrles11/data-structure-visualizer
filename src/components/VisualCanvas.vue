@@ -18,6 +18,7 @@ import CvString from './renderers/CvString.vue'
 import CvHash from './renderers/CvHash.vue'
 
 const props = defineProps({
+  studio: Boolean,
   previewing: Boolean,
   zoomable: Boolean,
   desktopZoom: Boolean,
@@ -54,6 +55,7 @@ const effects = computed(() =>
     ? { motion: props.motion, change: props.change, visiting: props.visiting }
     : comp.value === CvArray || comp.value === CvLinked
       ? {
+          ...(comp.value === CvArray && props.studio ? { studio: true } : {}),
           change: props.change,
           motion: props.motion,
           interactive: props.interactive,
@@ -108,6 +110,16 @@ function captureView() {
   }
 }
 defineExpose({ captureView })
+
+// 画布本身获得焦点时，滚动键交给浏览器，不触发工作台的换帧快捷键。
+function scrollKey(event) {
+  if (
+    props.studio &&
+    overflow.value &&
+    ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)
+  )
+    event.stopPropagation()
+}
 
 function follow(keepPosition = false) {
   if (!keepPosition) savedCenter = undefined
@@ -183,6 +195,7 @@ watch(
     :tabindex="overflow ? 0 : undefined"
     :role="overflow ? 'region' : undefined"
     :aria-label="overflow ? '可滚动画布，左右滑动查看完整数据' : undefined"
+    @keydown.self="scrollKey"
   >
     <component
       :is="comp"

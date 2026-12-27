@@ -268,7 +268,9 @@ watch(
         </div>
       </Transition>
     </template>
-    <span v-else class="caption preview" :title="preview">{{ preview }}</span>
+    <slot v-else name="preview"
+      ><span class="caption preview" :title="preview">{{ preview }}</span></slot
+    >
   </section>
 </template>
 <style scoped>
