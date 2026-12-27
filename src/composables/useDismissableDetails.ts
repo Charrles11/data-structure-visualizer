@@ -109,12 +109,15 @@ export function useDismissableDetails(detailsRef: Ref<HTMLDetailsElement | null 
         return
       }
       el.addEventListener('toggle', onToggle)
+      // 原生 toggle 会延后派发，面板里的控件可能已先获得焦点。
+      el.addEventListener('focusin', onToggle)
       el.addEventListener('click', onPanelClick)
       el.addEventListener('change', onPanelChange)
       el.addEventListener('focusout', onPanelFocusOut)
       if (el.open) attachGlobal()
       onCleanup(() => {
         el.removeEventListener('toggle', onToggle)
+        el.removeEventListener('focusin', onToggle)
         el.removeEventListener('click', onPanelClick)
         el.removeEventListener('change', onPanelChange)
         el.removeEventListener('focusout', onPanelFocusOut)

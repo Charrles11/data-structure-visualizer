@@ -202,3 +202,31 @@ test('BFS 入队中途缩放或旋转，取消旧坐标上的飞片并保留队�
     await expect(visit(page)).toHaveAttribute('data-to', 'D')
   }
 })
+
+test('BFS 播放器设置刚展开即可聚焦倍速并用两次 Escape 返回', async ({ page }) => {
+  await page.goto(url + 11)
+  const result = await page.locator('.player-settings').evaluate((el) => {
+    const summary = el.querySelector('summary')
+    const speed = el.querySelector('[aria-label="播放速度"]')
+    // 同一轮交互中，原生 toggle 事件尚未到达。
+    summary.click()
+    speed.focus()
+    const focused = speed === el.ownerDocument.activeElement
+    speed.dispatchEvent(new globalThis.PointerEvent('pointerdown', { bubbles: true }))
+    const escape = () =>
+      speed.dispatchEvent(
+        new globalThis.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      )
+    escape()
+    const afterSelect = el.open
+    escape()
+    return {
+      focused,
+      afterSelect,
+      open: el.open,
+      returned: summary === el.ownerDocument.activeElement,
+    }
+  })
+  expect(result).toEqual({ focused: true, afterSelect: true, open: false, returned: true })
+  await expect(page.getByRole('slider').first()).toHaveValue('11')
+})
