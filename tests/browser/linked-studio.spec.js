@@ -44,8 +44,10 @@ test.describe('链表插入样板', () => {
 
   test('窄屏端关键帧保持节点可读且没有横向溢出', async ({ page, isMobile }) => {
     test.skip(!isMobile, '移动端边界检查')
-    await page.goto('/algorithms/list/linked-list-insert')
+    await page.goto('/algorithms/list/linked-list-insert?step=1')
     await reset(page).click()
+    await expect(reset(page)).toBeDisabled()
+    await expect(page.locator('.linked-legend')).toContainText('读取初始链表')
     await advance(page, 3)
     await expect(page.locator('.linked-legend')).toContainText('新节点就位')
     await advance(page, 1)

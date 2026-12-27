@@ -159,6 +159,9 @@
   }
 }
 @media (max-width: 900px) and (max-height: 460px) {
+  .wb--linked .wb__bar {
+    padding-block: 2px;
+  }
   .wb--linked .linked-legend {
     min-height: 26px;
   }
