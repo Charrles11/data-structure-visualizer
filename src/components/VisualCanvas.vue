@@ -19,6 +19,7 @@ import CvHash from './renderers/CvHash.vue'
 
 const props = defineProps({
   studio: Boolean,
+  pointerRows: { type: Number, default: 0 },
   previewing: Boolean,
   zoomable: Boolean,
   desktopZoom: Boolean,
@@ -55,9 +56,8 @@ const effects = computed(() =>
     ? { motion: props.motion, change: props.change, visiting: props.visiting }
     : comp.value === CvArray || comp.value === CvLinked
       ? {
-          ...((comp.value === CvArray || comp.value === CvLinked) && props.studio
-            ? { studio: true }
-            : {}),
+          studio: props.studio,
+          ...(comp.value === CvArray ? { pointerRows: props.pointerRows } : {}),
           change: props.change,
           motion: props.motion,
           interactive: props.interactive,
@@ -113,14 +113,16 @@ function captureView() {
 }
 defineExpose({ captureView })
 
-// 画布本身获得焦点时，滚动键交给浏览器，不触发工作台的换帧快捷键。
+// 聚焦可滚动画布时不换帧。浏览器默认的 Home/End 只处理纵向滚动。
 function scrollKey(event) {
-  if (
-    props.studio &&
-    overflow.value &&
-    ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)
-  )
-    event.stopPropagation()
+  if ((!props.studio && !props.pointerRows) || !overflow.value) return
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+  event.stopPropagation()
+  if (horizontal.value && (event.key === 'Home' || event.key === 'End')) {
+    event.preventDefault()
+    const el = event.currentTarget
+    el.scrollLeft = event.key === 'Home' ? 0 : el.scrollWidth
+  }
 }
 
 function follow(keepPosition = false) {
@@ -152,6 +154,9 @@ let observer
 onMounted(() => {
   observer = new ResizeObserver(() => follow(props.desktopZoom && !!savedCenter))
   observer.observe(viewport.value)
+  // 标签排版可能在容器调整后的下一次绘制才完成，此时重新判断横向滚动提示。
+  const chart = viewport.value.querySelector('.cv--pointers')
+  if (chart) observer.observe(chart)
 })
 onBeforeUnmount(() => observer?.disconnect())
 watch(

@@ -681,6 +681,24 @@ const fixedExample = computed(() => {
 })
 const dataBar = ref(null)
 const listing = ref(null)
+// 以整条轨迹预留指针行，避免标签相遇时柱子、坐标轴一起跳动。
+const pointerRows = computed(() => {
+  if (trackPractice.value) return 0
+  switch (player.algoKey) {
+    case 'quick-sort':
+      return 3
+    case 'quick-sort-lomuto':
+    case 'binary-insert-sort':
+    case 'binary-search':
+      return 2
+    case 'search-sorted':
+    case 'search-unsorted':
+    case 'select-sort':
+      return 1
+    default:
+      return 0
+  }
+})
 const canvasState = computed(() => {
   const state = displayState.value
   const event = state?.callEvent
@@ -1290,25 +1308,38 @@ watch(
     const skipMotion = now < motionEndsAt || now - lastRequestAt < 180
     motion.value = null
     motionEndsAt = 0
-    if (previewing.value || !request || request === previous) return
+    if (previewing.value || !request || request === previous) {
+      lastRequestAt = -Infinity
+      return
+    }
     // 同一轮渲染可能合并多次点击，跨帧时直接呈现最终快照。
     if (!request.replay && Math.abs(cursor - previousCursor) !== 1) return
     lastRequestAt = now
     const transition = request.reverse ?? change.value
     if (!visible || reduced || !transition || (skipMotion && !request.replay)) return
-    const duration =
-      (player.canvasState?.rotation
-        ? 610
-        : transition.moves
-          ? bubble.value
-            ? 700
-            : 560
-          : motionLessons.has(player.algoKey)
-            ? 480
-            : 340) / Math.max(1, player.speed)
+    // 仅移动指针时，节流窗口与标签同步。交换、区间收缩仍按各自的节奏播放。
+    const pointerDuration = Math.max(140, 200 / Math.max(1, player.speed))
+    const pointerOnly =
+      player.canvasState?.kind === 'array' &&
+      transition.pointers?.length &&
+      !transition.range &&
+      !transition.stackQueue &&
+      !transition.moves
+    const duration = pointerOnly
+      ? pointerDuration
+      : (player.canvasState?.rotation
+          ? 610
+          : transition.moves
+            ? bubble.value
+              ? 700
+              : 560
+            : motionLessons.has(player.algoKey)
+              ? 480
+              : 340) / Math.max(1, player.speed)
     motionEndsAt = now + duration
     motion.value = {
       duration,
+      pointerDuration,
       reverse: !!request.reverse,
       moves: transition.moves,
       stagedId:
@@ -1381,6 +1412,7 @@ onBeforeUnmount(() => {
     class="wb"
     :class="{
       'wb--bubble': bubble && !isBfs,
+      'wb--compact-nav': (bubble || pointerRows > 0) && !isBfs,
       'wb--linked': linked && !isBfs,
       'wb--still': reducedMotion,
       'wb--bfs': isBfs,
@@ -1561,6 +1593,7 @@ onBeforeUnmount(() => {
             :class="{
               'wb__pane--network': canvasMeta?.canvas === 'network' && dataOpen && !courseSession,
               'wb__pane--guided': algo?.learningMode === 'guided' && !practicing && !target,
+              'wb__pane--pointers': pointerRows > 0 && !practicing && !target,
             }"
             @scroll.passive="updatePaneScroll"
           >
@@ -1609,6 +1642,8 @@ onBeforeUnmount(() => {
                 {
                   'is-reduced': reducedMotion,
                   'wb__canvas--sort': kind === 'array',
+                  'wb__canvas--pointers': pointerRows > 0,
+                  'wb__canvas--three-rows': pointerRows === 3,
                   'wb__canvas--heap': player.algoKey === 'heap-sort',
                   'wb__canvas--detail':
                     displayState?.layout === 'mst' || displayState?.avl || displayState?.traversal,
@@ -1624,6 +1659,7 @@ onBeforeUnmount(() => {
                 </div>
                 <VisualCanvas
                   :studio="bubble || linked"
+                  :pointer-rows="pointerRows"
                   :previewing="previewing"
                   zoomable
                   :key="player.algoKey"
@@ -1910,7 +1946,10 @@ onBeforeUnmount(() => {
             </nav>
           </div>
         </div>
-        <div id="workbench-detail"></div>
+        <div
+          id="workbench-detail"
+          :class="{ 'wb__detail--sort': pointerRows > 0 && canvasState?.elementIds }"
+        ></div>
         <PracticeQuiz
           v-model:selected="choice"
           :outcome="outcome"
@@ -2300,6 +2339,10 @@ onBeforeUnmount(() => {
   transition: background-color 0.3s ease;
 }
 
+.wb__canvas.wb__canvas--pointers.is-auto {
+  background: var(--bg2);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
 .wb__canvas.is-plum {
   background-color: #241a45;
 }
@@ -2727,24 +2770,30 @@ onBeforeUnmount(() => {
   }
 }
 @media (min-width: 511px) and (max-width: 900px) and (max-height: 500px) {
-  .wb__pane--guided {
+  :is(.wb__pane--guided, .wb__pane--pointers) {
     display: grid;
     grid-template-columns: minmax(0, 0.97fr) minmax(0, 1.03fr);
     align-content: start;
     grid-template-rows: auto auto;
   }
-  .wb__pane--guided > * {
+  .wb__pane--pointers {
+    grid-template-columns: minmax(0, 59fr) minmax(0, 41fr);
+  }
+  :is(.wb__pane--guided, .wb__pane--pointers) > * {
     grid-column: 1 / -1;
     min-width: 0;
   }
-  .wb__pane--guided .wb__canvas {
+  :is(.wb__pane--guided, .wb__pane--pointers) .wb__canvas {
     grid-column: 1;
     grid-row: 1 / 3;
     height: clamp(92px, calc(100dvh - 217px), 210px);
     min-height: 0;
     margin-right: 0;
   }
-  .wb__pane--guided > :deep(.values) {
+  .wb__pane--pointers .wb__canvas {
+    height: clamp(166px, calc(100dvh - 146px), 280px);
+  }
+  :is(.wb__pane--guided, .wb__pane--pointers) > :deep(.values) {
     grid-column: 2;
     grid-row: 2;
   }
@@ -2759,16 +2808,25 @@ onBeforeUnmount(() => {
     grid-column: 2;
     grid-row: 2;
   }
-  .wb__pane--guided .wb__step {
+  :is(.wb__pane--guided, .wb__pane--pointers) .wb__step {
     grid-column: 2;
     grid-row: 1;
     padding-block: 2px;
   }
-  .wb__pane--guided .wb__desc {
+  :is(.wb__pane--guided, .wb__pane--pointers) .wb__desc {
     line-height: 1.35;
   }
-  .wb__pane--guided .wb__diff {
+  :is(.wb__pane--guided, .wb__pane--pointers) .wb__diff {
     padding-block: 2px;
+  }
+}
+/* 横屏需要同时容纳柱顶数值、下标和指针。折半查找还保留独立的区间说明。 */
+@media (max-width: 900px) {
+  .wb__pane .wb__canvas--pointers {
+    min-height: 150px;
+  }
+  .wb__pane .wb__canvas--three-rows {
+    min-height: clamp(166px, calc(100dvh - 400px), 186px);
   }
 }
 .wb__search-note {
@@ -2992,6 +3050,13 @@ onBeforeUnmount(() => {
     max-height: 16dvh;
     overflow: auto;
     scrollbar-width: thin;
+  }
+  /* 排序的交换说明只在写入帧出现。固定两行正文和一行变化所需空间，避免挤动画布。 */
+  #workbench-detail.wb__detail--sort {
+    height: 90px;
+  }
+  .wb__detail--sort .wb__step {
+    padding-block: 7px;
   }
   .wb__step {
     display: grid;
