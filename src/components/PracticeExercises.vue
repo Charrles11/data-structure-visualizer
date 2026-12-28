@@ -1,4 +1,5 @@
 <script>
+import { isDemo, answerLocation, graphPreset } from '@/practice/quizSummary'
 import { bfsExerciseLocation } from '@/practice/bfsQuiz'
 import { presetQuizzes, trackQuizLocation, trackQuizzes } from '@/practice/trackQuiz'
 
@@ -42,29 +43,100 @@ for (const question of [...trackQuizzes, ...presetQuizzes]) {
   if (!courses.has(question.slug)) courses.set(question.slug, { name: course, tasks: [] })
   courses.get(question.slug).tasks.push({
     id: question.id,
+    step: question.revealAt,
     name: name || question.title,
     prompt: prompts[question.id] || question.description,
     to: trackQuizLocation(question),
   })
 }
-export const exerciseCount = [...courses.values()].reduce(
-  (count, course) => count + course.tasks.length,
-  0,
-)
+const tasks = [...courses.values()].flatMap((course) => course.tasks)
+export const exerciseOrder = tasks.map((item) => item.id)
+const exerciseCount = exerciseOrder.length
+
+function matchTask(record) {
+  if (record.kind === 'bfs-answer') {
+    if (record.input?.order !== 'asc' || !answerLocation(record, true)) return null
+    const preset = graphPreset(record.input)
+    return courses.get('bfs').tasks.find((item) => item.id === preset?.id)?.id
+  }
+  const task = tasks.find((item) => item.id === record.questionId)
+  if (!task || task.step == null || task.step !== record.step) return null
+  return (record.questionInput ?? undefined) === task.to.query.input ? task.id : null
+}
 </script>
 <script setup>
-import { ChevronRight } from 'lucide-vue-next'
+import { ArrowRight, ChevronRight, ListFilter, Check } from 'lucide-vue-next'
+import { computed, watchEffect } from 'vue'
 import { RouterLink } from 'vue-router'
 import PracticeGlyph from './PracticeGlyph.vue'
+
+const props = defineProps({
+  answers: { type: Array, required: true },
+  filtered: Boolean,
+})
+const emit = defineEmits(['update:filtered'])
+const results = computed(() => {
+  const latest = new Map()
+  for (const record of props.answers) {
+    if (isDemo(record)) continue
+    const id = matchTask(record)
+    if (id && !latest.has(id)) latest.set(id, record.correct)
+    if (latest.size === exerciseCount) break
+  }
+  return latest
+})
+const solved = computed(() => [...results.value.values()].filter(Boolean).length)
+const canFilter = computed(() => solved.value > 0 && solved.value < exerciseCount)
+watchEffect(() => {
+  if (props.filtered && !canFilter.value) emit('update:filtered', false)
+})
+const visible = computed(() => {
+  if (!props.filtered || !canFilter.value) return courses
+  const groups = new Map()
+  for (const [slug, course] of courses) {
+    const remaining = course.tasks.filter((item) => !results.value.get(item.id))
+    if (remaining.length) groups.set(slug, { ...course, tasks: remaining })
+  }
+  return groups
+})
+const nextTask = computed(() => {
+  const recent = results.value.keys().next().value
+  const start = tasks.findIndex((item) => item.id === recent) + 1
+  return [...tasks.slice(start), ...tasks.slice(0, start)].find(
+    (item) => !results.value.get(item.id),
+  )
+})
+function location(item) {
+  return {
+    ...item.to,
+    state: { practiceReturn: { section: 'exercises', task: item.id, filtered: props.filtered } },
+  }
+}
 </script>
 
 <template>
-  <div v-for="[slug, course] in courses" :key="slug" class="pv__course">
+  <div v-if="solved" class="exercise-progress">
+    <span role="status">{{
+      solved === exerciseCount ? '全部答对' : '已答对 ' + solved + ' 题'
+    }}</span>
+    <button
+      v-if="canFilter"
+      type="button"
+      :aria-pressed="filtered"
+      @click="emit('update:filtered', !filtered)"
+    >
+      <component :is="filtered ? Check : ListFilter" :size="16" aria-hidden="true" />只看未答对
+    </button>
+    <RouterLink v-if="nextTask" :to="location(nextTask)" :title="nextTask.prompt"
+      >下一题<ArrowRight :size="16" aria-hidden="true"
+    /></RouterLink>
+  </div>
+  <div v-for="[slug, course] in visible" :key="slug" class="pv__course">
     <h3><PracticeGlyph :slug="slug" />{{ course.name }}</h3>
     <RouterLink
       v-for="item in course.tasks"
       :key="item.id"
-      :to="item.to"
+      :to="location(item)"
       class="pv__exercise"
       :data-task="item.id"
     >
@@ -72,6 +144,12 @@ import PracticeGlyph from './PracticeGlyph.vue'
         <strong
           ><span class="course-context">{{ course.name }}{{ slug === 'bfs' ? ' ' : ' · ' }}</span
           >{{ item.name }}</strong
+        >
+        <span
+          v-if="results.has(item.id)"
+          class="task-state"
+          :class="{ solved: results.get(item.id) }"
+          >{{ results.get(item.id) ? '已答对' : '待回练' }}</span
         >
         <small>{{ item.prompt }}</small>
       </span>
@@ -81,6 +159,54 @@ import PracticeGlyph from './PracticeGlyph.vue'
 </template>
 
 <style scoped>
+.exercise-progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 clamp(12px, 2vw, 24px);
+  color: var(--quiet);
+  font-size: 0.88rem;
+  min-height: 44px;
+}
+.exercise-progress > span {
+  margin-right: auto;
+}
+.exercise-progress :is(button, a) {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  color: inherit;
+  padding: 0;
+  min-height: 44px;
+  touch-action: manipulation;
+  white-space: nowrap;
+  scroll-margin-top: var(--jump);
+  transition: color var(--fast);
+}
+.exercise-progress :is(button[aria-pressed='true'], a) {
+  color: var(--accent);
+  font-weight: 600;
+}
+.exercise-progress :is(button, a):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .exercise-progress :is(button, a):hover {
+    color: var(--primary);
+  }
+}
+.task-state {
+  display: inline-block;
+  margin-inline-start: 10px;
+  color: var(--negative);
+  font-size: 0.8rem;
+  font-weight: 550;
+}
+.task-state.solved {
+  color: var(--positive);
+}
 .pv__course {
   display: grid;
   grid-template-columns: minmax(176px, 0.66fr) repeat(2, minmax(0, 1fr));
@@ -200,6 +326,24 @@ import PracticeGlyph from './PracticeGlyph.vue'
 @media (max-width: 375px) {
   .pv__exercise {
     padding-left: 6px;
+  }
+}
+/* 小横屏预留底部导航高度，保留完整题面和至少 44px 点击范围。 */
+@media (min-width: 481px) and (max-height: 360px) {
+  .exercise-progress ~ .pv__course {
+    padding-block: 3px;
+  }
+  .pv__exercise {
+    min-height: 44px;
+    padding-block: 0;
+  }
+  .pv__exercise,
+  .pv__exercise strong,
+  .pv__exercise small {
+    line-height: 1.2;
+  }
+  .pv__exercise small {
+    margin-top: 2px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

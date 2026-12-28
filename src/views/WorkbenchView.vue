@@ -1381,8 +1381,10 @@ watch(
     narrow,
     practicing,
   ],
-  ([cursor], [prevCursor]) => {
-    if (cursor !== prevCursor) resetPaneScroll()
+  ([cursor, frames, key], [prevCursor, prevFrames]) => {
+    // Lomuto 在首帧重新创建时游标仍为 0。撤销数据抽屉的滚动，露出柱顶的原下标。
+    const createdLomuto = key === 'quick-sort-lomuto' && dataOpen.value && frames !== prevFrames
+    if (cursor !== prevCursor || createdLomuto) resetPaneScroll()
     schedulePaneScroll()
   },
   { flush: 'post' },

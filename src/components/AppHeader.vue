@@ -27,7 +27,7 @@ function toggleSidebar() {
 onMounted(() => mobileLayout.addEventListener('change', syncLayout))
 onBeforeUnmount(() => mobileLayout.removeEventListener('change', syncLayout))
 
-const directoryPage = computed(() => route.name === 'home' || route.name === 'practice')
+const directoryPage = computed(() => ['home', 'practice', 'editor'].includes(String(route.name)))
 const isWorkbench = computed(() => route.meta.chrome === 'full')
 const homeTarget = computed(() => (isWorkbench.value ? ui.catalogLocation : { name: 'home' }))
 
@@ -43,7 +43,10 @@ const isOn = ({ routeName }) =>
 </script>
 
 <template>
-  <header class="hd" :class="{ 'hd--catalog': directoryPage }">
+  <header
+    class="hd"
+    :class="{ 'hd--catalog': directoryPage, 'hd--editor': route.name === 'editor' }"
+  >
     <div class="hd__bar">
       <div class="hd__left">
         <ActionButton
@@ -372,6 +375,9 @@ const isOn = ({ routeName }) =>
   max-width: var(--directory-width);
   margin: auto;
   padding-inline: var(--directory-edge);
+}
+.hd--editor .hd__bar {
+  max-width: none;
 }
 .hd--catalog .logo__mark {
   box-shadow: none;

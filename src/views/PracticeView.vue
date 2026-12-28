@@ -1,5 +1,5 @@
 <script setup>
-import PracticeExercises, { exerciseCount } from '@/components/PracticeExercises.vue'
+import PracticeExercises, { exerciseOrder } from '@/components/PracticeExercises.vue'
 import { browserStorage } from '../lib/appStorage.js'
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
@@ -29,7 +29,7 @@ import { useUiStore } from '@/stores/ui'
 import { isLessonStorageKey, useRecordsStore } from '@/stores/records'
 
 import { isAnswerStorageKey, isPracticeAnswer, useAnswerStore } from '@/practice/answerRecords'
-import { answerLocation, isDemo, summarizeAnswers } from '@/practice/quizSummary'
+import { answerLocation, graphContext, isDemo, summarizeAnswers } from '@/practice/quizSummary'
 
 const router = useRouter()
 const store = useRecordsStore()
@@ -83,6 +83,7 @@ function reconcileFilters() {
 
 const nav = ref(null)
 const start = ref(null)
+const onlyUnsolved = ref(false)
 const details = ref(null)
 const statsHeading = ref(null)
 const showEmpty = ref(false)
@@ -145,6 +146,17 @@ function recordTarget(record) {
   }
   return { ...target, state: { practiceReturn } }
 }
+async function restoreExercise(saved) {
+  onlyUnsolved.value = saved.filtered === true
+  await nextTick()
+  const links = [...(start.value?.querySelectorAll('[data-task]') ?? [])]
+  // 答对的题会从筛选结果消失，继续选中原题之后的第一道可见题。
+  const index = exerciseOrder.indexOf(saved.task)
+  const target = links.find((link) => exerciseOrder.indexOf(link.dataset.task) >= index) || links[0]
+  if (!target) return
+  target.focus({ preventScroll: true })
+  target.scrollIntoView({ block: 'center', behavior: 'instant' })
+}
 async function restoreRecord(saved) {
   catFilter.value = saved.category
   statusFilter.value = saved.status
@@ -169,6 +181,7 @@ async function syncRecords(event) {
   const focused = document.activeElement
   const inReview = focused?.closest('.pv__review, .pv__continue')
   const inRow = rows.value?.contains(focused)
+  const inExercises = start.value?.contains(focused)
   if (isAnswerStorageKey(event.key)) answerStore.load()
   if (isLessonStorageKey(event.key)) store.load()
   reconcileFilters()
@@ -176,6 +189,7 @@ async function syncRecords(event) {
   if (focused?.isConnected || document.activeElement !== document.body) return
   if (inReview) jump('retry')
   else if (inRow) jump('records')
+  else if (inExercises) jump('start')
 }
 
 onMounted(() => {
@@ -192,6 +206,7 @@ onMounted(() => {
     history.replace(router.currentRoute.value.fullPath, { practiceSection: null })
     jump('records')
   } else if (saved?.section === 'retry') jump('retry')
+  else if (saved?.section === 'exercises') restoreExercise(saved)
   else if (saved) restoreRecord(saved)
 })
 onUnmounted(() => {
@@ -422,7 +437,7 @@ function recordLocation(record) {
 
     <nav class="pv__nav" ref="nav" aria-label="练习页导航">
       <button :aria-current="section === 'start' ? 'location' : undefined" @click="jump('start')">
-        选题 <span>{{ exerciseCount }}</span>
+        选题 <span>{{ exerciseOrder.length }}</span>
       </button>
       <button :aria-current="section === 'retry' ? 'location' : undefined" @click="jump('retry')">
         错题 <span>{{ pendingRetries.length }}</span>
@@ -439,7 +454,7 @@ function recordLocation(record) {
     </nav>
     <section ref="start" tabindex="-1" aria-labelledby="practice-start" class="pv__start">
       <h2 id="practice-start" class="pv__sr">开始练习</h2>
-      <PracticeExercises />
+      <PracticeExercises v-model:filtered="onlyUnsolved" :answers="answerStore.records" />
     </section>
 
     <section
@@ -471,7 +486,11 @@ function recordLocation(record) {
         <li v-for="(record, index) in group" :key="record.id">
           <div class="pv__retry-title" :id="'retry-' + slug + '-' + index">
             <strong>{{ record.algoName }}</strong>
-            <small>{{ record.values }}</small>
+            <small
+              ><template v-if="record.kind === 'bfs-answer'"
+                >{{ graphContext(record.input) }} · </template
+              >{{ record.values }}</small
+            >
             <small
               >你的选择 <b>{{ record.selected }}</b> · 正确答案 <b>{{ record.answer }}</b></small
             >
@@ -581,7 +600,7 @@ function recordLocation(record) {
           <div class="row__algo">
             <strong :id="'lesson-' + index">{{ r.algoName }}</strong>
             <span
-              >{{ r.categoryName }} ·
+              >{{ to && r.kind === 'bfs-answer' ? graphContext(r.input) : r.categoryName }} ·
               <template v-if="isDemo(r)">示例</template>
               <template v-else-if="isPracticeAnswer(r)"
                 >作答<template v-if="to"> · {{ answerPosition(r) }}</template></template

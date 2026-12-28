@@ -1,3 +1,4 @@
+import { bfsPresets } from '../algorithms/bfs-presets'
 import { trackAnswerLocation } from './trackQuiz'
 import { bfsAnswerLocation } from './bfsQuiz'
 
@@ -13,13 +14,26 @@ export function answerLocation(record, retry = false) {
 function exerciseKey(record) {
   if (record.kind === 'track-answer')
     return JSON.stringify([record.questionId, record.questionInput ?? null])
-  const { order, start, nodes, edges } = record.input
+  return JSON.stringify([record.input.order, graphKey(record.input)])
+}
+
+// 同一张无向图的边顺序和端点方向不影响识别，遍历顺序由题目单独区分。
+function graphKey({ start, nodes, edges }) {
   return JSON.stringify([
-    order,
     start,
     [...nodes].sort(),
     edges.map((edge) => [...edge].sort().join('-')).sort(),
   ])
+}
+
+const presets = new Map(bfsPresets.map((graph) => [graphKey(graph), graph]))
+export function graphPreset(input) {
+  return presets.get(graphKey(input))
+}
+
+export function graphContext(input) {
+  const title = graphPreset(input)?.title || '自定义图'
+  return title + (input.order === 'desc' ? ' · 降序' : ' · 升序')
 }
 
 // 作答按时间倒序。每题第一次提交决定首次正确率，最近一次提交决定是否回练。

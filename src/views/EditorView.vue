@@ -9,9 +9,19 @@
  */
 import { appStorage, browserStorage } from '../lib/appStorage.js'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Play, ChevronDown, Terminal, CircleAlert, Eraser } from 'lucide-vue-next'
+import {
+  Play,
+  ChevronDown,
+  Terminal,
+  CircleAlert,
+  Eraser,
+  FileCode2,
+  Minus,
+  Plus,
+} from 'lucide-vue-next'
 import VisualCanvas from '@/components/VisualCanvas.vue'
 import FrameVariables from '@/components/FrameVariables.vue'
+import { EDITOR_SPLIT as split, useEditorSplitPreference } from '@/editor/editorSplitPreference'
 import WorkbenchSplit from '@/components/WorkbenchSplit.vue'
 import { nextMatch } from '@/workbench/inspection'
 import { loadTrackProgress, trackProgressKey } from '@/progress/trackProgress'
@@ -124,15 +134,14 @@ const gutterEl = ref(null)
 const narrow = ref(false)
 const pane = ref('code')
 const layouts = [
-  { label: '并排', code: 42 },
+  { label: '并排', code: split.initial },
   { label: '代码优先', code: 70 },
   { label: '画布优先', code: 30 },
 ]
-const codeShare = ref(layouts[0].code)
+const { codeShare, draggingSplit, saveSplit, cancelSplit, endSplit } = useEditorSplitPreference()
 const canvas = ref(null)
 const mainEl = ref(null)
 const animatingLayout = ref(false)
-const draggingSplit = ref(false)
 let layoutTimer = null
 let layoutRaf = 0
 let pendingRestore = null
@@ -160,7 +169,7 @@ function finishLayoutSync() {
 function cancelLayoutTransition() {
   clearLayoutSync()
   animatingLayout.value = false
-  draggingSplit.value = false
+  cancelSplit()
   pendingRestore = null
 }
 
@@ -185,6 +194,7 @@ function onMainTransitionEnd(event) {
 }
 
 async function setLayout(share) {
+  saveSplit(share)
   if (codeShare.value === share) return
   pendingRestore ??= canvas.value?.captureView()
   clearLayoutSync()
@@ -212,7 +222,9 @@ function onSplitDragStart() {
       const left = panes[0].getBoundingClientRect().width
       const right = panes[1].getBoundingClientRect().width
       if (left + right > 0) {
-        codeShare.value = Math.round(Math.max(28, Math.min(72, (100 * left) / (left + right))))
+        codeShare.value = Math.round(
+          Math.max(split.min, Math.min(split.max, (100 * left) / (left + right))),
+        )
       }
     }
   }
@@ -222,6 +234,7 @@ function onSplitDragStart() {
 }
 
 async function onSplitChange() {
+  if (!draggingSplit.value) saveSplit()
   if (animatingLayout.value) {
     clearLayoutSync()
     animatingLayout.value = false
@@ -235,7 +248,7 @@ async function onSplitChange() {
 }
 
 async function onSplitDragEnd() {
-  draggingSplit.value = false
+  endSplit()
   await nextTick()
   finishLayoutSync()
 }
@@ -259,6 +272,9 @@ const curLine = computed(() =>
   !dirty.value && player.frames.length ? (displayFrame.value?.line ?? -1) : -1,
 )
 const logs = computed(() => displayFrame.value?.output || [])
+// 预览只更新输出内容，不在拖动过程中开合面板。手动开合优先，下一次运行重新判断。
+const consoleChoice = ref(null)
+const consoleOpen = computed(() => consoleChoice.value ?? Boolean(player.frame?.output?.length))
 const chosenName = ref('')
 const fieldsOnly = ref(false)
 function observeArray(event) {
@@ -425,6 +441,7 @@ function openSupport() {
 
 function run() {
   player.pause()
+  consoleChoice.value = null
   const source = { code: code.value, sampleId: sampleId.value }
   const res = runCode(source.code, { maxSteps: MAX_STEPS })
 
@@ -523,6 +540,7 @@ async function locateDiagnostic() {
   const end = offset + sourceLines[index].length
   const position = column ? Math.min(offset + column - 1, end) : offset
   field.focus({ preventScroll: true })
+  if (narrow.value) field.scrollIntoView({ block: 'nearest' })
   field.setSelectionRange(position, column ? position : end)
   revealPosition(field, position)
   syncScroll()
@@ -592,7 +610,7 @@ function onGlobalKey(e) {
     e.ctrlKey ||
     e.metaKey ||
     e.target?.closest?.(
-      'input, textarea, select, button, a, summary, [contenteditable], [role="separator"]',
+      'input, textarea, select, button, a, summary, [contenteditable], [role="separator"], #ed-output',
     )
   )
     return
@@ -693,7 +711,7 @@ function showEditor() {
 </script>
 
 <template>
-  <div class="ed">
+  <div class="ed" :class="{ 'ed--reduced': reducedMotion }">
     <div v-if="lesson" class="ed__origin">
       <RouterLink :to="lesson.fullPath"
         >← 返回课程<template v-if="returnCursor != null">
@@ -705,75 +723,23 @@ function showEditor() {
     <!-- 顶部工具条 -->
     <div class="ed__tools">
       <header class="ed__bar">
-        <div class="ed__title">
-          <div>
-            <h1>自定义代码转动画</h1>
-          </div>
+        <h1 class="ed__title">代码实验室</h1>
+        <div class="ed__picker">
+          <select :value="selectedSample" aria-label="选择示例" @change="pickSample">
+            <option value="" disabled>当前草稿</option>
+            <option v-for="s in samples" :key="s.id" :value="s.id">{{ s.name }}</option>
+          </select>
+          <ChevronDown :size="14" class="ed__picker-ico" />
         </div>
 
-        <div class="ed__actions">
-          <div class="ed__picker">
-            <select :value="selectedSample" aria-label="选择示例" @change="pickSample">
-              <option value="" disabled>当前草稿</option>
-              <option v-for="s in samples" :key="s.id" :value="s.id">{{ s.name }}</option>
-            </select>
-            <ChevronDown :size="14" class="ed__picker-ico" />
-          </div>
-
-          <button
-            class="ed__btn ed__btn--ghost"
-            type="button"
-            :disabled="!code"
-            @click="requestReplacement({ code: '', sampleId })"
-          >
-            <Eraser :size="15" />
-            <span>清空</span>
-          </button>
-
-          <button class="ed__btn ed__btn--run" type="button" @click="run">
-            <Play :size="15" fill="currentColor" />
-            <span>运行代码</span>
-          </button>
-        </div>
-      </header>
-
-      <div class="ed__status">
-        <div v-if="narrow" class="ed__tabs" role="group" aria-label="代码实验视图">
-          <button type="button" :aria-pressed="pane === 'code'" @click="showEditor">代码</button>
-          <button type="button" :aria-pressed="pane === 'result'" @click="pane = 'result'">
-            结果
-          </button>
-        </div>
-        <span role="status">{{
-          dirty
-            ? '代码已改，重新运行后更新结果'
-            : player.total
-              ? `已生成 ${player.total} 帧`
-              : diagnostic?.error
-                ? '本次运行未生成可播放的步骤'
-                : '运行代码，查看动画'
-        }}</span>
-        <button v-if="undoDraft" type="button" class="ed__text-action" @click="restoreDraft">
-          撤销替换
-        </button>
-        <button
-          v-if="canRestoreSuccess"
-          type="button"
-          class="ed__text-action"
-          @click="restoreSuccess"
-        >
-          回到上次能运行的代码
-        </button>
-        <span v-if="storageMessage" class="ed__storage-message" role="status">{{
-          storageMessage
-        }}</span>
-        <div v-if="!narrow" class="ed__tabs ed__layouts" role="group" aria-label="编辑器布局">
+        <div v-if="!narrow" class="ed__layouts" role="group" aria-label="编辑器布局">
           <button
             v-for="mode in layouts"
             :key="mode.code"
             type="button"
             :aria-pressed="codeShare === mode.code"
-            :title="`代码 ${mode.code}% · 画布 ${100 - mode.code}%`"
+            :aria-label="mode.label"
+            :title="`${mode.label} · 代码 ${mode.code}% · 画布 ${100 - mode.code}%`"
             @mousedown.prevent
             @click="setLayout(mode.code)"
           >
@@ -797,9 +763,80 @@ function showEditor() {
                 fill="currentColor"
               />
             </svg>
-            {{ mode.label }}
+            <span>{{ mode.label }}</span>
+          </button>
+          <div class="ed__sizing">
+            <button
+              type="button"
+              aria-label="减少代码宽度"
+              title="减少代码宽度"
+              :disabled="codeShare <= split.min"
+              @mousedown.prevent
+              @click="setLayout(Math.max(split.min, codeShare - split.step))"
+            >
+              <Minus :size="15" />
+            </button>
+            <span title="代码宽度">代码 {{ codeShare }}%</span>
+            <button
+              type="button"
+              aria-label="增加代码宽度"
+              title="增加代码宽度"
+              :disabled="codeShare >= split.max"
+              @mousedown.prevent
+              @click="setLayout(Math.min(split.max, codeShare + split.step))"
+            >
+              <Plus :size="15" />
+            </button>
+          </div>
+        </div>
+        <button
+          class="ed__btn ed__btn--ghost"
+          aria-label="清空"
+          title="清空代码"
+          type="button"
+          :disabled="!code"
+          @click="requestReplacement({ code: '', sampleId })"
+        >
+          <Eraser :size="15" />
+          <span>清空</span>
+        </button>
+
+        <button
+          class="ed__btn ed__btn--run"
+          type="button"
+          title="运行代码 (Ctrl / ⌘ + Enter)"
+          @click="run"
+        >
+          <Play :size="15" fill="currentColor" />
+          <span>运行代码</span>
+        </button>
+      </header>
+
+      <div
+        v-if="narrow || dirty || undoDraft || canRestoreSuccess || storageMessage"
+        class="ed__status"
+      >
+        <div v-if="narrow" class="ed__tabs" role="group" aria-label="代码实验视图">
+          <button type="button" :aria-pressed="pane === 'code'" @click="showEditor">代码</button>
+          <button type="button" :aria-pressed="pane === 'result'" @click="pane = 'result'">
+            结果
           </button>
         </div>
+        <span v-if="dirty" class="ed__stale" role="status">代码已改，重新运行后更新结果</span>
+        <button v-if="undoDraft" type="button" class="ed__text-action" @click="restoreDraft">
+          撤销替换
+        </button>
+        <button
+          v-if="canRestoreSuccess"
+          type="button"
+          class="ed__text-action"
+          @click="restoreSuccess"
+        >
+          回到上次能运行的代码
+        </button>
+        <span v-if="storageMessage" class="ed__storage-message" role="status">{{
+          storageMessage
+        }}</span>
       </div>
     </div>
     <div
@@ -849,7 +886,7 @@ function showEditor() {
       <!-- 左：编辑器 -->
       <section v-show="!narrow || pane === 'code'" class="ed__pane ed__pane--code">
         <div class="ed__file">
-          <span class="ed__dot" />
+          <FileCode2 class="ed__dot" :size="16" aria-hidden="true" />
           <strong>main.js</strong>
           <select
             v-if="tracedLines.size"
@@ -908,6 +945,7 @@ function showEditor() {
               :wrap="narrow ? 'soft' : 'off'"
               aria-label="代码编辑器"
               aria-describedby="ed-keys"
+              aria-keyshortcuts="Control+Enter Meta+Enter"
               :aria-invalid="diagnostic?.error || undefined"
               @scroll="syncScroll"
               @keydown="onKey"
@@ -915,7 +953,7 @@ function showEditor() {
           </div>
         </div>
 
-        <div id="ed-keys" class="ed__foot">
+        <div id="ed-keys" class="ed__sr">
           <span>Ctrl / ⌘ + Enter 运行 · Esc 后按 Tab 离开编辑器</span>
         </div>
       </section>
@@ -923,18 +961,20 @@ function showEditor() {
       <WorkbenchSplit
         v-if="!narrow"
         v-model="codeShare"
-        :min="28"
-        :max="72"
-        :reset-value="42"
+        :min="split.min"
+        :max="split.max"
+        :reset-value="split.initial"
+        :step="split.step"
         label="调整代码和画布宽度"
         value-label="代码"
         preserve-focus
+        @pointercancel.capture="cancelSplit"
         @drag-start="onSplitDragStart"
         @drag-end="onSplitDragEnd"
         @change="onSplitChange"
       />
 
-      <!-- 右：动画（视图卡 + 信息卡，两块，不是四个薄片） -->
+      <!-- 结果面板在窄屏切换时保持挂载，保留缩放和滚动位置。 -->
       <section
         v-show="!narrow || pane === 'result'"
         class="ed__pane ed__pane--viz"
@@ -980,7 +1020,10 @@ function showEditor() {
             </template>
             <span v-if="callPath" class="ed__stack" :title="callPath">调用栈 · {{ callPath }}</span>
           </div>
-          <div class="ed__canvas" :class="{ 'ed__canvas--linked': showList }">
+          <div
+            class="ed__canvas"
+            :class="{ 'ed__canvas--linked': showList, 'ed__canvas--idle': !player.total }"
+          >
             <template v-if="showList">
               <div class="ed__diagram" v-if="linked.state.nodes.length">
                 <VisualCanvas
@@ -1018,9 +1061,31 @@ function showEditor() {
             </p>
 
             <div v-if="!player.frames.length" class="ed__blank">
-              <p>
-                {{ diagnostic?.error ? '请修正错误后重新运行' : '等待运行' }}
-              </p>
+              <template v-if="diagnostic?.error">修正代码后再运行</template>
+              <template v-else>
+                <svg
+                  viewBox="0 0 120 68"
+                  width="120"
+                  height="68"
+                  aria-hidden="true"
+                  fill="currentColor"
+                >
+                  <rect x="3" y="38" width="18" height="26" rx="3" opacity=".24" />
+                  <rect x="27" y="24" width="18" height="40" rx="3" />
+                  <rect x="51" y="46" width="18" height="18" rx="3" opacity=".6" />
+                  <rect x="75" y="15" width="18" height="49" rx="3" opacity=".24" />
+                  <rect x="99" y="31" width="18" height="33" rx="3" opacity=".24" />
+                  <path
+                    d="M36 15a12 12 0 0 1 24 0v11m-5-5 5 5 5-5"
+                    stroke="currentColor"
+                    fill="none"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+                <p>运行后在这里查看数据变化</p>
+              </template>
             </div>
             <div
               v-else-if="!showList && displayFrame?.objects?.length"
@@ -1052,21 +1117,33 @@ function showEditor() {
           />
 
           <div class="ed__console">
-            <header>
-              <Terminal :size="14" />
-              <span>console 输出</span>
-              <em>{{ logs.length }}</em>
-            </header>
-            <div class="ed__log">
-              <div v-if="diagnostic?.error && !player.total" class="ed__log-empty">
-                本次运行没有输出
-              </div>
-              <div v-else-if="!logs.length" class="ed__log-empty">
-                <span class="ed__log-kicker">console 还没有输出</span>
-                <p>执行到 <code>console.log(...)</code> 时，结果会显示在这里。</p>
-                <p class="ed__log-tip">
-                  当前共 {{ player.frames.length }} 帧 · {{ player.code.length }} 行代码
-                </p>
+            <button
+              class="ed__toggle"
+              type="button"
+              aria-label="输出"
+              aria-controls="ed-output"
+              :aria-expanded="consoleOpen"
+              @click="consoleChoice = !consoleOpen"
+            >
+              <Terminal :size="16" aria-hidden="true" />
+              输出
+              <span v-if="logs.length">{{ logs.length }}</span>
+              <ChevronDown :size="16" aria-hidden="true" />
+            </button>
+            <div
+              v-show="consoleOpen"
+              id="ed-output"
+              class="ed__log"
+              tabindex="0"
+              role="region"
+              aria-label="执行输出"
+            >
+              <div v-if="!logs.length" class="ed__log-empty">
+                {{
+                  diagnostic?.error || (player.atEnd && player.total)
+                    ? '本次运行没有输出'
+                    : '执行到 console.log 时显示输出'
+                }}
               </div>
               <p v-for="(l, i) in logs" :key="i" class="ed__log-line">
                 <span class="ed__log-i">{{ i + 1 }}</span>{{ l }}
@@ -1092,6 +1169,7 @@ function showEditor() {
     <dialog ref="supportDialog" aria-labelledby="support-title" class="ed__confirm">
       <h2 id="support-title">JavaScript 教学子集</h2>
       <p>代码仅在当前浏览器运行，不会上传。</p>
+      <p>按 Ctrl / ⌘ + Enter 运行。先按 Esc，再按 Tab，可移出编辑器。</p>
       <p>
         可使用变量、条件、循环、同步函数与普通对象。数组支持展开、Array.from、fill 和排序。用 push
         入队、shift 出队，用 pop 出栈。
@@ -1148,13 +1226,15 @@ function showEditor() {
   height: 100%;
   display: flex;
   flex-direction: column;
-  background: var(--bg1);
+  background: var(--directory-bg);
+  --border: var(--directory-line);
+  --border-soft: var(--directory-line);
+  --text3: var(--directory-sub);
+  --code-bg: var(--directory-bg);
   min-height: 0;
 }
 
 /* ---------------- 顶部工具条 ---------------- */
-/* 页头是一条独立分带：顶栏 / 页头 / 主体，三段各有边界，
- * 不再让页面标题裸贴在品牌行下面（两层大标题垂直叠，压扁内容区） */
 .ed__origin {
   display: flex;
   flex-wrap: wrap;
@@ -1176,63 +1256,22 @@ function showEditor() {
   flex: none;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-  padding: 10px 26px;
-  border-bottom: 1px solid var(--border-soft);
-  background: var(--bg1);
+  gap: 10px;
+  padding: 14px var(--directory-edge);
 }
-
 .ed__title {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  min-width: 0;
-}
-
-.ed__title > div {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  min-width: 0;
-}
-
-.ed__badge {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  flex: none;
-  border-radius: 11px;
-  color: var(--primary);
-  background: var(--primary-soft);
-}
-
-.ed__title h1 {
-  margin: 0;
-  font-size: 16.5px;
+  margin: 0 10px 0 0;
+  font-size: 19px;
   font-weight: 680;
-  letter-spacing: 0.1px;
   color: var(--text1);
-  white-space: nowrap;
 }
-
-.ed__title p {
-  margin: 0;
-  font-size: 12.5px;
-  color: var(--text3);
+.ed__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  clip-path: inset(50%);
 }
-
-.ed__actions {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  flex: none;
-}
-
 .ed__picker {
   position: relative;
   display: flex;
@@ -1241,11 +1280,11 @@ function showEditor() {
 
 .ed__picker select {
   appearance: none;
-  height: 34px;
-  padding: 0 30px 0 13px;
+  height: 38px;
+  padding: 0 32px 0 13px;
   border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--bg2);
+  border-radius: 8px;
+  background: var(--directory-bg);
   color: var(--text1);
   font-size: 13px;
   font-family: inherit;
@@ -1267,9 +1306,9 @@ function showEditor() {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 34px;
+  height: 38px;
   padding: 0 14px;
-  border-radius: 10px;
+  border-radius: 8px;
   font-size: 13px;
   font-weight: 500;
   transition:
@@ -1283,24 +1322,79 @@ function showEditor() {
 }
 
 .ed__btn--ghost {
-  border: 1px solid var(--border);
-  background: var(--bg2);
-  color: var(--text2);
+  padding: 0 10px;
+  color: var(--directory-sub);
 }
-
-.ed__btn--ghost:hover {
-  border-color: var(--primary-line);
-  color: var(--primary);
+.ed__btn--ghost:hover,
+.ed__toggle:hover {
+  background: var(--directory-field);
+  color: var(--text1);
 }
-
 .ed__btn--run {
-  background: var(--primary);
+  background: #594be7;
   color: #fff;
-  box-shadow: 0 6px 16px rgba(var(--primary-rgb), 0.24);
+  font-weight: 600;
 }
-
 .ed__btn--run:hover {
-  background: var(--primary-deep);
+  background: #493acd;
+}
+.ed__layouts,
+.ed__sizing,
+.ed__layouts button {
+  display: flex;
+  align-items: center;
+}
+.ed__layouts {
+  margin: 0 auto;
+  gap: 3px;
+  color: var(--directory-sub);
+  font-size: 13px;
+}
+.ed__layouts button {
+  justify-content: center;
+  gap: 6px;
+  min-width: 38px;
+  min-height: 38px;
+  border-radius: 7px;
+  padding: 0 10px;
+  transition:
+    background-color 140ms,
+    color 140ms;
+}
+.ed__layouts button:enabled:hover {
+  background: var(--directory-field);
+  color: var(--text1);
+}
+.ed__layouts [aria-pressed='true'] {
+  color: var(--primary-deep);
+  background: var(--primary-soft);
+}
+.ed__sizing {
+  position: relative;
+  margin-left: 8px;
+  padding-left: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.ed__sizing::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  height: 18px;
+  border-left: 1px solid var(--border);
+}
+.ed__sizing button:disabled {
+  opacity: 0.4;
+}
+@media (max-width: 1120px) {
+  .ed__layouts button span {
+    display: none;
+  }
+}
+@media (pointer: coarse) {
+  .ed__layouts button {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 
 /* ---------------- 主体两栏 ---------------- */
@@ -1311,8 +1405,8 @@ function showEditor() {
   grid-template-rows: minmax(0, 1fr);
   grid-template-columns: minmax(0, var(--code-share)) 12px minmax(0, var(--view-share));
   column-gap: 0;
-  row-gap: 14px;
-  padding: 14px 26px 16px;
+  row-gap: 10px;
+  padding: 0 var(--directory-edge) 14px;
 }
 
 .ed__main--animating {
@@ -1342,9 +1436,12 @@ function showEditor() {
   align-items: center;
   flex-wrap: wrap;
   gap: 6px 14px;
-  padding: 6px 26px 0;
+  padding: 0 var(--directory-edge) 8px;
   color: var(--text2);
   font-size: 0.83rem;
+}
+.ed__stale {
+  color: var(--text1);
 }
 .ed__tabs {
   display: flex;
@@ -1366,6 +1463,8 @@ function showEditor() {
 .ed__text-action {
   min-height: 32px;
   color: var(--primary-deep);
+}
+.ed__text-action:hover {
   text-decoration: underline;
 }
 .ed__diagnostic {
@@ -1442,7 +1541,7 @@ function showEditor() {
   flex-direction: column;
   background: var(--bg2);
   border: 1px solid var(--border);
-  border-radius: 18px;
+  border-radius: 12px;
   overflow: hidden;
 }
 
@@ -1460,13 +1559,8 @@ function showEditor() {
 }
 
 .ed__dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--primary);
-  box-shadow: 0 0 0 3px var(--primary-soft);
+  color: var(--primary-deep);
 }
-
 .ed__file strong {
   font-family: var(--font-mono);
   font-weight: 600;
@@ -1524,7 +1618,6 @@ function showEditor() {
   font-family: var(--font-mono);
   font-size: 11.5px;
   color: var(--text3);
-  opacity: 0.65;
 }
 
 .ed__gutter-inner span.is-on {
@@ -1547,7 +1640,7 @@ function showEditor() {
   padding: 12px 16px;
   border: 0;
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 22px;
   tab-size: 2;
   white-space: pre;
@@ -1606,7 +1699,7 @@ function showEditor() {
   color: var(--tok-nu);
 }
 .t-cm {
-  color: var(--tok-cm);
+  color: var(--directory-sub);
   font-style: italic;
 }
 .t-fn {
@@ -1619,52 +1712,20 @@ function showEditor() {
   color: var(--tok-pu);
 }
 
-.ed__foot {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 34px;
-  padding: 6px 14px;
-  border-top: 1px solid var(--border-soft);
-  background: var(--card-2);
-  font-size: 11.5px;
-  color: var(--text3);
-}
-
-/* ---------------- 动画区 ---------------- */
-/* 右栏不再是一整张卡切四刀：视图卡（画布+播放条）+ 信息卡（变量+输出） */
+/* 画布使用剩余空间，输出和变量按实际内容占用高度。 */
 .ed__pane--viz {
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-  gap: 12px;
-  overflow: visible;
+  overflow-y: auto;
 }
-
 .ed__view {
-  flex: none;
+  flex: 1;
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--border);
-  border-radius: 18px;
-  background: var(--bg2);
-  overflow: hidden;
+  min-height: 180px;
 }
-
 .ed__info {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--border);
-  border-radius: 18px;
-  background: var(--bg2);
-  overflow: hidden;
+  flex: none;
+  border-top: 1px solid var(--border);
 }
-
-/* 画布按 1000×540 定比例，不再铺满整栏高度。
- * 之前 flex:1 会把它拉到 700+ 高，6 个格子挤在中间，上下各空 200px */
 .ed__fields {
   flex: none;
   border-radius: 7px;
@@ -1706,12 +1767,6 @@ function showEditor() {
 .ed__diagram :deep(.pan-hint) {
   bottom: 0;
   right: 0;
-}
-@media (max-width: 900px) and (min-height: 451px) {
-  .ed__canvas--linked {
-    aspect-ratio: auto;
-    height: clamp(176px, 31dvh, 250px);
-  }
 }
 .ed__objects {
   position: absolute;
@@ -1768,34 +1823,23 @@ function showEditor() {
 }
 .ed__canvas {
   position: relative;
-  flex: none;
-  aspect-ratio: 1000 / 540;
-  max-height: 46vh;
-  border-radius: 0;
-  border-radius: 14px;
+  flex: 1;
   overflow: hidden;
-  background-color: var(--am-bg);
-  background-image:
-    radial-gradient(120% 90% at 50% 0%, rgba(91, 77, 240, 0.28), transparent 70%),
-    linear-gradient(var(--am-grid) 1px, transparent 1px),
-    linear-gradient(90deg, var(--am-grid) 1px, transparent 1px);
-  background-size:
-    100% 100%,
-    21px 21px,
-    21px 21px;
+  background-color: color-mix(in srgb, var(--am-bg) 48%, var(--directory-bg));
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--directory-sub) 15%, transparent) 0.8px,
+    transparent 1px
+  );
+  background-size: 20px 20px;
+  background-position: center;
 }
-
-:root[data-theme='light'] .ed__canvas {
-  background-image:
-    radial-gradient(110% 80% at 50% 0%, rgba(91, 77, 240, 0.08), transparent 68%),
-    linear-gradient(var(--am-grid) 1px, transparent 1px),
-    linear-gradient(90deg, var(--am-grid) 1px, transparent 1px);
-  background-size:
-    100% 100%,
-    21px 21px,
-    21px 21px;
+.ed__canvas :deep(.cv__idx) {
+  fill: var(--cv-ink-82);
 }
-
+.ed__canvas--idle {
+  background-color: var(--directory-bg);
+}
 .line-picker {
   color: var(--text1);
   background: var(--bg2);
@@ -1842,109 +1886,74 @@ function showEditor() {
 .ed__blank,
 .ed__noarr {
   position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  z-index: 2;
-  padding: 9px 16px;
-  border-radius: 10px;
-  font-size: 12.5px;
-  color: var(--cv-ink-70);
-  background: var(--cv-pl-bg);
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 16px;
+  padding: 0 12px;
   text-align: center;
+  color: var(--directory-sub);
+  font-size: 14px;
 }
-
-.ed__noarr {
-  top: 57%;
-  width: 90%;
-  overflow-wrap: anywhere;
-  font-size: 13px;
-  color: var(--cv-ink);
-  background: transparent;
-}
-
-/* 控制台 */
-.ed__console {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.ed__console header {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 11px;
-  border-bottom: 1px solid var(--border-soft);
-  font-size: 11.5px;
-  color: var(--text3);
-}
-
-.ed__console header em {
-  margin-left: auto;
-  font-style: normal;
-  font-size: 11px;
-  padding: 0 6px;
-  border-radius: 6px;
-  background: var(--primary-soft);
+.ed__blank svg {
   color: var(--primary);
 }
-
+.ed__blank p {
+  margin: 0;
+}
+.ed__noarr {
+  top: 18%;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  color: var(--cv-ink);
+}
+.ed__toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 14px;
+  color: var(--directory-sub);
+  font-size: 13px;
+  font-weight: 550;
+  transition: background-color 140ms ease;
+}
+.ed__toggle span {
+  font-variant-numeric: tabular-nums;
+  color: var(--primary-deep);
+}
+.ed__toggle svg:last-child {
+  margin-left: auto;
+  transition: transform 160ms ease-out;
+}
+.ed__toggle[aria-expanded='true'] svg:last-child {
+  transform: rotate(180deg);
+}
 .ed__log {
-  flex: 1;
-  min-height: 0;
+  max-height: clamp(58px, 12dvh, 140px);
   overflow: auto;
-  padding: 7px 11px;
-  font-family: var(--font-mono);
-  font-size: 11.5px;
-  line-height: 1.75;
+  padding: 4px 14px 10px;
+  font: 13px/20px var(--font-mono);
   color: var(--code-text);
 }
-
 .ed__log-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  min-height: 100%;
-  padding: 4px 10px;
-  text-align: center;
+  font: 13px/20px var(--font-sans);
+  color: var(--directory-sub);
 }
-
-.ed__log-kicker {
-  font-size: 11.5px;
-  color: var(--text3);
-  letter-spacing: 0.3px;
+.ed:not(.ed--reduced) .ed__log {
+  animation: console-reveal 150ms ease-out;
 }
-
-.ed__log-empty p {
-  margin: 0;
-  font-size: 11.5px;
-  line-height: 1.7;
-  color: var(--text3);
+@keyframes console-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
 }
-
-.ed__log-empty code {
-  padding: 1px 5px;
-  border-radius: 5px;
-  background: var(--tag1);
-  color: var(--primary);
-  font-family: var(--font-mono);
-  font-size: 11px;
+.ed--reduced :is(.ed__toggle, .ed__toggle svg, .ed__btn, .ed__layouts button, .ed__gutter-inner) {
+  transition: none;
 }
-
-.ed__log-tip {
-  font-family: var(--font-mono);
-  opacity: 0.72;
-  color: var(--text3);
-  font-family: inherit;
-}
-
 .ed__log-line {
   margin: 0;
   white-space: pre-wrap;
@@ -1956,32 +1965,16 @@ function showEditor() {
   min-width: 18px;
   margin-right: 6px;
   color: var(--text3);
-  opacity: 0.7;
 }
 
 /* ---------------- 编辑器布局 ---------------- */
-.ed__layouts {
-  margin-left: auto;
-  font-size: 13px;
-}
-.ed__layouts button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 30px;
-  font-weight: 600;
-}
-.ed__layouts button[aria-pressed='false']:hover {
-  color: var(--primary-deep);
-  background: var(--card);
-}
 @media (min-width: 901px) {
   .ed__pane--code,
   .ed__pane--viz {
     container-type: inline-size;
   }
-  .ed__canvas {
-    min-height: min(220px, 34vh);
+  .ed__view {
+    min-height: min(230px, 34vh);
   }
   .ed__canvas:not(.ed__canvas--linked) .ed__desc {
     right: 40px;
@@ -2019,9 +2012,6 @@ function showEditor() {
     .ed__trace span {
       flex: none;
     }
-    .ed__blank {
-      width: 90%;
-    }
   }
   @container (max-width: 260px) {
     .ed__file:has(.line-picker) strong {
@@ -2031,75 +2021,139 @@ function showEditor() {
 }
 
 @media (max-width: 900px) {
-  .ed__status {
-    padding: 6px 12px 0;
+  .ed__title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
-
   .ed__bar {
-    flex-wrap: wrap;
-    gap: 8px;
-    padding: 9px 12px;
+    gap: 6px;
+    padding: 8px 12px 2px;
+    min-width: 0;
   }
-
-  .ed__title h1 {
-    font-size: 15px;
-  }
-
-  .ed__title p {
-    display: none;
-  }
-
-  /* 工具条在手机上占满一行：示例下拉吃掉剩余宽度，两个按钮并排 */
-  .ed__actions {
-    width: 100%;
-    gap: 7px;
-  }
-
   .ed__picker {
     flex: 1;
     min-width: 0;
   }
-
   .ed__picker select {
     width: 100%;
-    height: 36px;
+    height: 42px;
   }
-
   .ed__btn {
-    height: 36px;
+    flex: none;
+    height: 42px;
     padding: 0 12px;
   }
-
-  .ed__btn--run {
+  .ed__btn--ghost span {
+    display: none;
+  }
+  .ed__status {
+    padding: 4px 12px 8px;
+    gap: 2px 10px;
+    font-size: 13px;
+  }
+  .ed__tabs {
+    flex: none;
+    gap: 0;
+    padding: 0;
+    background: none;
+  }
+  .ed:not(.ed--reduced) .ed__pane {
+    animation: pane-enter 140ms ease-out;
+  }
+  @keyframes pane-enter {
+    from {
+      opacity: 0.5;
+    }
+  }
+  .ed:not(.ed--reduced) .ed__tabs button {
+    transition:
+      color 140ms ease,
+      border-color 140ms ease;
+  }
+  .ed__tabs button {
+    min-height: 40px;
+    padding-inline: 12px;
+    border-radius: 0;
+    border-bottom: 2px solid transparent;
+  }
+  .ed__tabs [aria-pressed='true'] {
+    color: var(--primary-deep);
+    border-color: currentColor;
+    background: none;
+  }
+  .ed__main {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    transition: none;
+    overflow: auto;
+    gap: 8px;
+    padding: 0 12px 8px;
+  }
+  .ed__main--diagnostic {
+    grid-template-rows: max-content minmax(200px, 1fr);
+  }
+  .ed__diagnostic {
+    max-height: none;
+    padding: 8px 10px;
+  }
+  .ed__diagnostic h2 {
+    flex-wrap: wrap;
+    font-size: 14px;
+  }
+  .ed__diagnostic .ed__text-action {
+    margin-right: 8px;
+    min-height: 38px;
+  }
+  .ed__diagnostic summary {
+    min-height: 32px;
+  }
+  .ed__pane--code {
+    min-height: 168px;
+  }
+  .ed__view {
+    min-height: 152px;
+  }
+  .ed__view:has(.ed__canvas--linked) {
+    min-height: 220px;
+  }
+  .ed__trace {
+    overflow-x: auto;
+  }
+  .ed__trace span {
     flex: none;
   }
-
-  .ed__main {
-    grid-template-columns: 1fr;
-    grid-template-rows: none;
-    transition: none;
-    align-content: start;
+  .ed__canvas:not(.ed__canvas--linked) .ed__desc {
+    max-height: 28%;
     overflow: auto;
-    gap: 10px;
-    padding: 10px 12px 16px;
+    overflow-wrap: anywhere;
+    top: 4px;
+    left: 4px;
+    right: 4px;
+    padding: 4px 8px;
   }
-
-  .ed__pane--code {
-    height: 330px;
-    border-radius: 16px;
+  .ed__canvas :deep(.cv:not(.cv--wide, .cv--editor) .cv__val) {
+    font-size: 40px;
   }
-
-  .ed__pane--viz {
-    height: 470px;
-    border-radius: 16px;
+  .ed__canvas :deep(.cv:not(.cv--wide, .cv--editor) .cv__idx) {
+    font-size: 32px;
+    transform: translateY(12px);
   }
-
-  /* 390 宽下 13px 等宽字体一行只放 26 个字，冒泡示例会横着被切一半 */
+  .ed__canvas :deep(.cv:not(.cv--wide, .cv--editor) .cv__ptrArrow) {
+    transform: translateY(50px);
+  }
+  .ed__canvas :deep(.cv:not(.cv--wide, .cv--editor) .cv__ptr) {
+    font-size: 32px;
+    transform: translateY(66px);
+  }
+  /* 窄屏文本域按实际宽度折行，定位错误时同步计算换行高度。 */
   .ed__pre,
   .ed__ta {
     padding: 10px 12px;
-    font-size: 12px;
-    line-height: 21px;
+    font-size: 14px;
+    line-height: 22px;
   }
 
   .ed__ta.is-plain {
@@ -2138,6 +2192,15 @@ function showEditor() {
 
 /* 横屏把运行操作和视图切换放在一行，保留数组和下标的可视空间。 */
 @media (min-width: 540px) and (max-width: 900px) and (max-height: 450px) {
+  .ed__diagnostic {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0 14px;
+  }
+  .ed__diagnostic p {
+    flex: 1 1 236px;
+  }
   .ed__tools {
     display: flex;
     flex: none;
@@ -2145,29 +2208,36 @@ function showEditor() {
     padding: 4px 10px;
     gap: 10px;
   }
-  .ed__title {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
   .ed__bar {
-    flex: 1 1 55%;
-    min-width: 0;
+    flex: 1;
     padding: 0;
-    border: 0;
   }
   .ed__status {
-    flex: 1 1 45%;
+    flex: 0 1 auto;
+    max-width: 47%;
     padding: 0;
     min-width: 0;
     overflow-x: auto;
     flex-wrap: nowrap;
     white-space: nowrap;
   }
-  .ed__main {
-    padding-top: 2px;
+  .ed__pane--viz {
+    display: grid;
+    grid-template-rows: minmax(112px, 1fr);
+    grid-template-columns: minmax(0, 1fr) clamp(170px, 30%, 280px);
+  }
+  .ed__info {
+    min-width: 0;
+    border-top: 0;
+    border-left: 1px solid var(--border);
+    overflow: auto;
+  }
+  .ed__view,
+  .ed__view:has(.ed__canvas--linked) {
+    min-height: 112px;
+  }
+  .ed__canvas:not(.ed__canvas--linked) .ed__desc {
+    right: 43%;
   }
   .ed__view {
     position: relative;
@@ -2182,26 +2252,32 @@ function showEditor() {
     border-bottom-left-radius: 10px;
     padding: 1px 6px;
   }
+  /* 三个普通节点至少占 249px。说明列给剩余空间，长链仍可横向滚动。 */
+  .ed__pane--viz:has(.ed__canvas--linked) {
+    grid-template-columns: minmax(0, 1fr) clamp(136px, 25%, 240px);
+    --caption-width: clamp(120px, 100% - 252px, 41%);
+  }
   .ed__view:has(.ed__canvas--linked) .ed__trace {
-    max-width: 44%;
+    max-width: var(--caption-width);
     left: 0;
     right: auto;
     border-radius: 0 0 10px 0;
   }
   .ed__canvas--linked .ed__diagram {
-    inset: 0 3px 0 45%;
+    inset: 0 0 0 var(--caption-width);
   }
   .ed__trace + .ed__canvas--linked.ed__canvas .ed__desc {
-    top: 37px;
-    right: 56%;
+    top: 36px;
+    right: calc(100% - var(--caption-width));
     left: 4px;
-    max-height: 44px;
+    padding: 2px 4px;
+    line-height: 16px;
+    max-height: min(38px, 100% - 72px);
   }
   .ed__canvas--linked .ed__delta {
-    right: 56%;
+    right: calc(100% - var(--caption-width));
     left: 8px;
     text-align: left;
-    max-height: 40px;
   }
   .ed__trace .ed__legend {
     display: none;
@@ -2213,19 +2289,56 @@ function showEditor() {
     min-height: 30px;
     max-width: 100%;
   }
-  .ed__canvas {
-    aspect-ratio: auto;
-    height: clamp(128px, calc(100dvh - 220px), 184px);
-  }
   .ed__canvas :deep(.cvw) {
-    align-items: center;
-    overflow-y: hidden;
+    align-items: safe center;
   }
   .ed__desc {
     top: 2px;
     padding-block: 2px;
     max-height: 36px;
     overflow: auto;
+  }
+}
+
+/* 小屏同时展示变量和输出时，将第一条日志放在开关旁。 */
+@media (max-width: 539px) and (max-height: 610px),
+  (min-width: 540px) and (max-width: 720px) and (max-height: 360px) {
+  .ed__console:has([aria-expanded='true']) {
+    display: flex;
+    align-items: start;
+  }
+  .ed__toggle[aria-expanded='true'] {
+    width: auto;
+    flex: none;
+    padding-inline: 8px;
+    gap: 4px;
+  }
+  .ed__toggle[aria-expanded='true'] span {
+    display: none;
+  }
+  .ed__log {
+    flex: 1;
+    min-width: 0;
+    padding: 10px 6px;
+  }
+  .ed__log-i {
+    min-width: 10px;
+  }
+  .ed__canvas :deep(.cv:not(.cv--wide, .cv--editor) .cv__val) {
+    font-size: 54px;
+    transform: translateY(9px);
+  }
+  .ed__canvas :deep(.cv:not(.cv--wide, .cv--editor) .cv__idx) {
+    font-size: 40px;
+    transform: translateY(16px);
+  }
+}
+@media (min-width: 540px) and (max-width: 720px) and (max-height: 360px) {
+  .ed__tools {
+    padding-block: 2px;
+  }
+  .ed__main {
+    padding-bottom: 2px;
   }
 }
 </style>

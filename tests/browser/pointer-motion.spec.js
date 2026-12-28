@@ -472,3 +472,22 @@ test('变量变化只标真变化项，回退显示反向变化，拖动预览�
       .evaluateAll((els) => els.flatMap((el) => el.getAnimations()).length),
   ).toBe(0)
 })
+
+test('Lomuto 首帧连续创建时回到画布，数据抽屉不会盖住重复值原下标', async ({ page, isMobile }) => {
+  test.skip(!isMobile, '仅窄屏共享滚动区域')
+  await page.setViewportSize({ width: 360, height: 640 })
+  await page.goto('/algorithms/sort/quick-sort-lomuto')
+  await openData(page)
+  const panel = page.locator('.wb__pane--pointers')
+  for (const input of ['2,2,2', '7,7,7']) {
+    await page.getByLabel('输入演示数据').fill(input)
+    await button(page, '创建').tap()
+    await button(page, '暂停').tap()
+    await expect(slider(page)).toHaveValue('0')
+    await expect(page.locator('.cv__origin')).toHaveText(['原0', '原1', '原2'])
+    await expect.poll(() => panel.evaluate((el) => el.scrollTop)).toBe(0)
+    for (const label of await page.locator('.cv__origin').all())
+      await expect(label).toBeInViewport({ ratio: 1 })
+    await expect(button(page, '自定义数据')).toHaveAttribute('aria-expanded', 'true')
+  }
+})
