@@ -32,6 +32,11 @@
   .cv__val {
     transition: none !important;
   }
+
+  /* 外框高度跟随视口。通配规则的 0.01ms 会让它晚一帧，播放栏和「还有变量」先停在旧位置。 */
+  .app {
+    transition: none !important;
+  }
 }
 
 /* 面板使用独立的界面节奏，不跟随算法倍速。 */
