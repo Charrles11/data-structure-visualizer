@@ -140,9 +140,18 @@ function syncSpace() {
   }
   // 代码页会隐藏画布，不能按隐藏后的零尺寸折叠变量区。
   if (!el.clientHeight) return
+  // 提示也占一格。先让它退出排版，避免它自己挤出新的一行，导致放宽后仍显示。
+  const cue = el.querySelector('.values__more')
+  const top = el.scrollTop
+  if (cue) cue.style.position = 'absolute'
   const overflow = el.scrollHeight - el.clientHeight
+  if (cue) {
+    cue.style.position = ''
+    // 临时减少行数可能让浏览器收紧滚动范围，恢复用户原来的阅读位置。
+    if (top > 0 && overflow > 2) el.scrollTop = top
+  }
   hasMore.value = overflow > 2
-  atBottom.value = overflow - el.scrollTop <= 2
+  atBottom.value = !hasMore.value || el.scrollHeight - el.clientHeight - el.scrollTop <= 2
   // 切帧时父组件会把画布滚回顶部。等它复位并渲染溢出提示后再校正，
   // 视口变化也走同一路径。手动滚动和临时预览不触发跟随。
   // 内部是否溢出、是否已读到底，与外层面板是否被裁切无关。
@@ -409,7 +418,11 @@ watch(
     min-height: 32px;
     padding: 3px 8px;
   }
-  .values button[aria-pressed] {
+  /* 表达式的栈值沿用标准内边距和等宽字体，保证读数及归约前后值可区分。 */
+  .values--expression button > span {
+    font-family: var(--font-mono);
+  }
+  .values:not(.values--expression) button[aria-pressed] {
     padding-inline: 6px;
   }
   .values .values__more {
