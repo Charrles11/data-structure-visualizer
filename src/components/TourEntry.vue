@@ -1,7 +1,7 @@
 <script setup>
 import { ref, shallowRef, watch, onBeforeUnmount, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { CircleHelp, ArrowRight } from 'lucide-vue-next'
+import { CircleHelp, CirclePlay } from 'lucide-vue-next'
 import { appStorage } from '@/lib/appStorage'
 const props = defineProps({ home: Boolean })
 const Tour = shallowRef()
@@ -80,7 +80,7 @@ onBeforeUnmount(() => clearTimeout(timer))
     :aria-label="home ? '第一次用？跟我操作' : '新手操作引导'"
     @click="start"
   >
-    <template v-if="home">第一次用？跟我操作 <ArrowRight :size="15" /></template>
+    <template v-if="home"><CirclePlay :size="17" aria-hidden="true" /> 新手引导</template>
     <template v-else><CircleHelp :size="19" /><span v-if="hint">用 1 分钟试试操作</span></template>
   </button>
   <Teleport to="body">
@@ -116,9 +116,16 @@ button {
   background: none;
   border: 0;
 }
-.try:hover {
-  text-decoration: underline;
+.try {
+  min-height: 44px;
+  padding-inline: 8px;
+  gap: 6px;
+  color: var(--directory-sub);
 }
+.try:is(:hover, :focus-visible, :active) {
+  color: var(--primary-deep);
+}
+
 .help {
   width: 40px;
   border-radius: 50%;

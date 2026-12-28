@@ -63,7 +63,10 @@ onUnmounted(() => {
         </transition>
       </router-view>
     </main>
-    <footer v-if="failedNavigation || !route.meta.chrome" class="app__footer">
+    <footer
+      v-if="failedNavigation || (!route.meta.chrome && route.name !== 'home')"
+      class="app__footer"
+    >
       <div class="container app__footer-inner">
         <span>图栈 · 数据结构与算法可视化平台</span>
         <span class="muted">前端开发实训 · 期末大作业 · 目录与可视化工作台</span>

@@ -264,3 +264,19 @@ select {
 :root[data-theme='dark'] :where(a, button, [tabindex], summary):focus-visible {
   outline-color: #a99dff;
 }
+
+/* 目录使用中性阅读底色，算法画布和代码区仍沿用原有的语义色。 */
+:root {
+  --directory-width: 1184px;
+  --directory-edge: clamp(16px, 4vw, 32px);
+  --directory-bg: #fdfdfe;
+  --directory-line: #e6e7ed;
+  --directory-sub: #5d6172;
+  --directory-field: #f3f4f7;
+}
+[data-theme='dark'] {
+  --directory-bg: #131419;
+  --directory-line: #2b2d35;
+  --directory-sub: #abb0bf;
+  --directory-field: #202128;
+}

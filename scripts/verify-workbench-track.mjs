@@ -2964,10 +2964,14 @@ try {
         renderToString(createSSRApp(component).use(createPinia()).use(router))
       const storage = memoryStorage()
       const priorWindow = globalThis.window
-      globalThis.window = { localStorage: storage }
+      globalThis.window = { localStorage: storage, matchMedia: () => ({ matches: false }) }
       try {
+        // 引导移到首页顶栏后，联合检查两个区域，避免遗漏或重复放置入口。
+        const { default: Header } = await vite.ssrLoadModule('/src/components/AppHeader.vue')
+        const header = await render(Header)
         const home = await render(RouterView)
-        assert.match(home, /第一次用？跟我操作/)
+        assert.match(header, /aria-label="第一次用？跟我操作"/)
+        assert.equal((header + home).match(/aria-label="第一次用？跟我操作"/g)?.length, 1)
         assert(!home.includes('data-lesson="continue-guided"'))
         const sidebar = await render(Sidebar)
         for (const markup of [home, sidebar]) {
