@@ -1,3 +1,7 @@
+import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { isAssetPath } from './worker.mjs'
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
@@ -11,6 +15,34 @@ const port = Number(process.env.PORT) || 5180
 export default defineConfig({
   plugins: [
     vue(),
+    {
+      name: 'production-integrity',
+      apply: 'build',
+      writeBundle({ dir }) {
+        // 使用实际输出的字节，避免跨操作系统重构建产生的换行和文件名差异。
+        let commit = process.env.WORKERS_CI_COMMIT_SHA
+        if (!commit) {
+          try {
+            commit = execFileSync('git', ['rev-parse', 'HEAD'], {
+              encoding: 'utf8',
+              stdio: ['ignore', 'pipe', 'ignore'],
+            }).trim()
+          } catch {
+            commit = 'local'
+          }
+        }
+        const digest = (path) =>
+          createHash('sha256')
+            .update(readFileSync(join(dir, path)))
+            .digest('hex')
+        const files = readdirSync(join(dir, 'assets')).map((name) => 'assets/' + name)
+        const assets = Object.fromEntries(files.map((path) => [path, digest(path)]))
+        writeFileSync(
+          join(dir, 'release.json'),
+          JSON.stringify({ commit, index: digest('index.html'), assets }),
+        )
+      },
+    },
     {
       name: 'preview-release-headers',
       configurePreviewServer(server) {

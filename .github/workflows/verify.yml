@@ -64,3 +64,24 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run verify:browser -- --project=${{ matrix.project }} --workers=2 --shard=${{ matrix.shard }}
+
+  production:
+    name: Cloudflare production acceptance
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    concurrency:
+      group: production-acceptance
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Wait for the exact deployment and require two clean rounds
+        run: npm run verify:production -- "$GITHUB_SHA"

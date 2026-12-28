@@ -1,4 +1,4 @@
-import { createApp } from 'vue'
+import { createApp, nextTick } from 'vue'
 import { createPinia } from 'pinia'
 import App from './App.vue'
 import router from './router'
@@ -12,6 +12,17 @@ const app = createApp(App)
 app.use(createPinia())
 app.use(router)
 app.mount('#app')
-// 首个异步路由也可能延迟加载。路由报错时由 App 的恢复界面接管。
-const finishBoot = () => window.dispatchEvent(new Event('tuzhan:mounted'))
-router.isReady().then(finishBoot, finishBoot)
+// 仅首次路由的资源故障走启动恢复。正常导航失败时保留原组件和编辑器草稿。
+let preloadFailed = false
+const markFailure = () => {
+  preloadFailed = true
+}
+window.addEventListener('vite:preloadError', markFailure)
+function finishBoot(ok) {
+  window.removeEventListener('vite:preloadError', markFailure)
+  window.dispatchEvent(new CustomEvent('tuzhan:mounted', { detail: { ok, preloadFailed } }))
+}
+router.isReady().then(
+  () => finishBoot(true),
+  () => nextTick(() => finishBoot(false)),
+)

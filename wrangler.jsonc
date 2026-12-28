@@ -1,6 +1,7 @@
 {
   "name": "data-structure-visualizer",
   "compatibility_date": "2026-12-22",
+  "version_metadata": { "binding": "CF_VERSION_METADATA" },
   "main": "./worker.mjs",
   "assets": {
     "directory": "./dist",

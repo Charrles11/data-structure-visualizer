@@ -1,0 +1,82 @@
+import { test, expect } from '@playwright/test'
+
+const path = '/algorithms/graph/bfs?step=7#resume'
+const key = 'tuzhan.boot.retry.v1'
+const entry = /\/assets\/index-[^/]+\.js$/
+const missing = (r) => r.fulfill({ status: 404, contentType: 'text/plain', body: 'Not Found' })
+for (const [label, pattern] of [
+  ['入口', entry],
+  ['入口样式', /\/assets\/index-[^/]+\.css$/],
+  ['工作台', /\/assets\/WorkbenchView-[^/]+\.js$/],
+  ['共享依赖', /\/assets\/StepSlider-[^/]+\.js$/],
+]) {
+  test(label + ' 暂时 404，无需操作恢复同一帧并清除计数', async ({ page }) => {
+    let loads = 0
+    page.on('request', (r) => {
+      if (r.isNavigationRequest()) loads++
+    })
+    await page.route(pattern, (r) => (loads === 1 ? missing(r) : r.continue()))
+    await page.goto(path)
+    await expect(page.getByText(/将自动重试/)).toBeVisible()
+    await expect.poll(() => loads, { timeout: 10000 }).toBe(2)
+    await expect(page.locator('#step-cursor')).toHaveValue('7', { timeout: 10000 })
+    await expect(page).toHaveURL(path)
+    expect(loads).toBe(2)
+    expect(await page.evaluate((k) => sessionStorage.getItem(k), key)).toBeNull()
+  })
+}
+test('持续缺失最多重试两次，保留手动入口', async ({ page }) => {
+  let loads = 0
+  page.on('request', (r) => {
+    if (r.isNavigationRequest()) loads++
+  })
+  await page.route(entry, missing)
+  await page.goto(path)
+  await expect.poll(() => loads, { timeout: 15000 }).toBe(3)
+  await expect(page.locator('#boot-fallback')).toBeVisible()
+  await expect(page.locator('#boot-fallback')).not.toContainText('将自动重试')
+  await page.unroute(entry)
+  await page.locator('#boot-fallback button').click()
+  await expect(page.locator('#step-cursor')).toHaveValue('7')
+  expect(loads).toBe(4)
+})
+test('禁用会话存储时不自动刷新', async ({ page }) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(globalThis, 'sessionStorage', {
+      get() {
+        throw new Error('denied')
+      },
+    }),
+  )
+  await page.route(entry, missing)
+  await page.goto(path)
+  await expect(page.locator('#boot-fallback')).toBeVisible()
+  await expect(page.locator('#boot-fallback')).not.toContainText('将自动重试')
+})
+test('切页资源失败不会强刷新，仍可返回未保存的编辑器', async ({ page }) => {
+  let loads = 0
+  page.on('request', (r) => {
+    if (r.isNavigationRequest()) loads++
+  })
+  await page.goto('/editor')
+  const code = page.getByRole('textbox', { name: '代码编辑器' })
+  await code.fill('let untouched = 123')
+  await page.route(/\/assets\/AboutView-[^/]+\.js$/, missing)
+  await page.locator('a[href="/about"]:visible').first().click()
+  await expect(page.getByRole('heading', { name: '页面加载失败' })).toBeVisible()
+  await expect(page.locator('[data-route-error]')).not.toContainText('将自动重试')
+  await page.getByRole('button', { name: '返回之前页面' }).click()
+  await expect(code).toHaveValue('let untouched = 123')
+  expect(loads).toBe(1)
+})
+
+test('刷新探测断网时不离开恢复界面', async ({ page }) => {
+  await page.route(entry, missing)
+  await page.route('**/algorithms/graph/bfs*', (r) =>
+    r.request().isNavigationRequest() ? r.continue() : r.abort(),
+  )
+  await page.goto(path)
+  await expect(page.locator('#boot-fallback')).toContainText('暂时无法连接', { timeout: 8000 })
+  await expect(page.locator('#boot-fallback button')).toBeVisible()
+  await expect(page).toHaveURL(path)
+})

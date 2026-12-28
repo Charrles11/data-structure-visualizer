@@ -29,7 +29,11 @@ watch(() => [route.fullPath, props.reason], focusHeading, { flush: 'post' })
 </script>
 
 <template>
-  <section class="missing" :aria-labelledby="headingId">
+  <section
+    :data-route-error="reason === 'load-error' ? '' : null"
+    class="missing"
+    :aria-labelledby="headingId"
+  >
     <h1 :id="headingId" ref="heading" tabindex="-1">{{ content[0] }}</h1>
     <p>{{ content[1] }}</p>
     <div class="missing__actions">

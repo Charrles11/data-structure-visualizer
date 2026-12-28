@@ -36,6 +36,7 @@ test('入口延迟可提示，恢复时撤销超时提示', async ({ page }) => 
   })
   try {
     await page.goto('/', { waitUntil: 'commit' })
+    await expect(page.locator('#boot-status')).toBeVisible()
     await expect(page.locator('#boot-fallback')).toBeVisible({ timeout: 16000 })
   } finally {
     release()
