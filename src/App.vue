@@ -116,6 +116,7 @@ onUnmounted(() => {
 
 /* 短横屏仍保留导航和 44px 点按区，给编辑器中的下标与指针让出空间。 */
 @media (min-width: 540px) and (max-width: 720px) and (max-height: 360px) {
+  .app--full:has(.expression),
   .app--fixed {
     --header-h: 44px;
   }

@@ -1,3 +1,4 @@
+import { forgetLesson } from '@/workbench/lessonSession'
 import { clearBubblePosition } from '@/workbench/bubbleSession'
 import { appStorage } from '../lib/appStorage.js'
 import { allAlgorithms } from '../data/algorithms.js'
@@ -51,7 +52,10 @@ export const useUiStore = defineStore('ui', {
       const reset = appStorage.getItem(LESSON_RESET_KEY)
       if (reset === this.lessonReset) return
       for (const lesson of allAlgorithms) {
-        if (lesson.learningMode !== 'guided') delete this.lessonPositions[lesson.slug]
+        if (lesson.learningMode !== 'guided') {
+          delete this.lessonPositions[lesson.slug]
+          forgetLesson(lesson.slug)
+        }
       }
       clearBubblePosition()
       this.binaryDraft = null

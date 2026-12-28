@@ -35,7 +35,7 @@ for (const [path, index] of [
   ['graph/bfs', 21],
   ['list/linked-list-insert', 4],
   ['sort/quick-sort-lomuto', 18],
-  ['editor', 80],
+  ['editor', 101],
 ]) {
   test('拖动中各面板同步，取消还原，回到起点松手结束预览 ' + path, async ({ page }) => {
     const editor = path === 'editor'

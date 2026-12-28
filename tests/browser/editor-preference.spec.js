@@ -155,5 +155,5 @@ test('编辑器无法访问浏览器存储时仍能调整栏宽与运行代码',
   await split.press('ArrowRight')
   await expect(split).toHaveAttribute('aria-valuenow', '44')
   await page.getByRole('button', { name: '运行代码' }).click()
-  await expect(page.locator('.pl output')).toHaveText('1 / 81')
+  await expect(page.locator('.pl output')).toHaveText('1 / 102')
 })

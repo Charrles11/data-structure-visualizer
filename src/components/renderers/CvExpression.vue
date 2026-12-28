@@ -23,7 +23,7 @@ useStepTransition(
     for (const [i, key] of ['operands', 'operators'].entries()) {
       const delta = next[key]?.length - prev[key]?.length
       if (!delta) continue
-      const top = canvas.value.querySelectorAll('.stack')[i]?.querySelector('.top .chip')
+      const top = canvas.value.querySelectorAll('.stack')[i]?.querySelector('.top .stack-entry')
       move(top, 0, delta > 0 ? -26 : 12)
     }
   },
@@ -71,7 +71,7 @@ useStepTransition(
         :transform="'translate(0 ' + (188 - 35 * j) + ')'"
         :class="{ top: j === Math.min(3, stack.values.length) - 1 }"
       >
-        <g class="chip">
+        <g class="stack-entry">
           <rect x="-32" y="-15" width="64" height="30" rx="5" />
           <text
             class="entry"
@@ -116,5 +116,12 @@ rect {
 }
 .tag {
   font-size: 14px;
+}
+/* 双栏短横屏按实际缩放后的可读字号设置栈顶和读数。 */
+@media (min-width: 511px) and (max-width: 720px) and (max-height: 390px) {
+  .expression,
+  .tag {
+    font-size: 18px;
+  }
 }
 </style>

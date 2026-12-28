@@ -1,4 +1,5 @@
 <script setup>
+import { saveLesson, loadLesson, forgetLesson } from '@/workbench/lessonSession'
 import BubbleCompare from '@/components/BubbleCompare.vue'
 import GraphInput from '@/components/GraphInput.vue'
 import TreeInput from '@/components/TreeInput.vue'
@@ -113,6 +114,7 @@ const isBfs = computed(() => route.params.category === 'graph' && route.params.s
 const algo = computed(() => findAlgorithm(route.params.category, route.params.slug))
 const supported = computed(() => hasDemo(route.params.slug))
 const language = ref('c')
+const pane = ref('canvas')
 const bubble = computed(() => player.algoKey === 'bubble-sort' && !trackPractice.value)
 const eventFilter = ref('')
 const eventKinds = ['比较', '交换', '归位']
@@ -530,8 +532,10 @@ const bubbleReason = computed(() => {
   }
   if (frame.milestone?.kind === '归位') {
     const index = arr.length - sorted.length
+    if (frame.vars.some((v) => v.k === 'flag' && v.v === 'false'))
+      return '本趟没有交换，flag 为 false，满足提前结束条件。'
     if (index === 1) return `${arr[index]} 已归位，左侧只剩一个数，排序完成。`
-    return `${arr[index]} 已归位，下一趟无需再比较右侧 ${sorted.length} 个数。`
+    return `${arr[index]} 已归位，本趟有交换，下一趟跳过右侧 ${sorted.length} 个数。`
   }
   // 提前结束时数组已经全部有序，仍要留一帧解释原因，再显示统计。
   if (displayCursor.value === player.frames.length - 1) {
@@ -687,7 +691,7 @@ const dataBar = ref(null)
 const listing = ref(null)
 // 以整条轨迹预留指针行，避免标签相遇时柱子、坐标轴一起跳动。
 const pointerRows = computed(() => {
-  if (trackPractice.value) return 0
+  if (trackPractice.value) return player.algoKey === 'binary-search' ? 2 : 0
   switch (player.algoKey) {
     case 'quick-sort':
       return 3
@@ -787,13 +791,14 @@ const canInspect = computed(() => !practicing.value && !target.value && !preview
 const lineHits = computed(() => {
   const hits = new Map()
   player.frames.forEach((f, i) => {
+    if (f.explanationOnly) return
     if (!hits.has(f.line)) hits.set(f.line, [])
     hits.get(f.line).push(i)
   })
   return hits
 })
 const occurrences = computed(() => lineHits.value.get(displayFrame.value?.line) ?? [])
-const occurrence = computed(() => occurrences.value.indexOf(displayCursor.value))
+const occurrence = computed(() => occurrences.value.findLastIndex((i) => i <= displayCursor.value))
 watch(
   () => player.frames,
   () => {
@@ -984,7 +989,7 @@ watch(
     lastFrames = frames
     lastCursor = cursor
     if (algo.value?.learningMode !== 'guided') {
-      if (player.algoKey === 'bubble-sort') saveBubblePosition(currentPosition(), ui.lessonReset)
+      persistPosition(currentPosition())
       if (cursor > 0 && algo.value && !isBfs.value) markStarted(algo.value.slug)
       return
     }
@@ -1027,11 +1032,32 @@ function currentPosition() {
     share: canvasShare.value,
   }
 }
+function persistPosition(position) {
+  if (player.algoKey === 'bubble-sort') saveBubblePosition(position, ui.lessonReset)
+  else if (algo.value?.learningMode !== 'guided')
+    saveLesson(player.algoKey, position, ui.lessonReset)
+}
+// 同一帧切换代码、画布或语言时只更新会话视图，不写入学习统计。
+watch(
+  [pane, language],
+  () => {
+    if (
+      ordinaryEntry() &&
+      !trackPractice.value &&
+      !target.value &&
+      lineOrigin.value === null &&
+      player.cursor > 0 &&
+      pane.value !== 'compare'
+    )
+      persistPosition(currentPosition())
+  },
+  { flush: 'post' },
+)
 function rememberLesson() {
   const position = currentPosition()
   if (!position) return
   ui.lessonPositions[player.algoKey] = position
-  if (player.algoKey === 'bubble-sort') saveBubblePosition(position, ui.lessonReset)
+  persistPosition(position)
 }
 onBeforeRouteLeave(rememberLesson)
 onBeforeRouteUpdate((to, from) => {
@@ -1044,8 +1070,10 @@ function initializeLesson() {
   if (!ui.lessonPositions[route.params.slug]) {
     const back =
       tourPosition() ??
-      (ordinaryEntry() && route.params.slug === 'bubble-sort'
-        ? loadBubblePosition(ui.lessonReset)
+      (ordinaryEntry() && algo.value?.learningMode !== 'guided'
+        ? route.params.slug === 'bubble-sort'
+          ? loadBubblePosition(ui.lessonReset)
+          : loadLesson(route.params.slug, ui.lessonReset)
         : null)
     if (back) ui.lessonPositions[route.params.slug] = back
   }
@@ -1083,16 +1111,26 @@ function initializeLesson() {
     return
   }
   if (position && algo.value?.learningMode !== 'guided') {
-    if (slug === 'tree-binary-link') changeTraversal(position.traversal, position.values)
-    else if (slug === 'dijkstra')
-      player.loadFrames(
-        buildDijkstra(position.choices, position.values),
-        demoMeta(slug).code,
-        slug,
-        position.values,
-      )
-    else if (!player.load(slug, position.values, position.detailed)) player.load(slug, [], false)
-    player.seek(position.cursor)
+    try {
+      if (slug === 'tree-binary-link') changeTraversal(position.traversal, position.values)
+      else if (slug === 'dijkstra')
+        player.loadFrames(
+          buildDijkstra(position.choices, position.values),
+          demoMeta(slug).code,
+          slug,
+          position.values,
+        )
+      else if (!player.load(slug, position.values, position.detailed))
+        throw new RangeError('输入失效')
+      if (position.cursor >= player.total) throw new RangeError('步骤失效')
+      player.seek(position.cursor)
+    } catch {
+      forgetLesson(slug)
+      delete ui.lessonPositions[slug]
+      traversal.value = 'in'
+      pane.value = 'canvas'
+      player.load(slug, [], false)
+    }
     return
   }
   player.load(slug, [], false)
@@ -1193,7 +1231,6 @@ function onKey(e) {
  */
 const narrow = ref(false)
 const inputLabel = computed(() => (narrow.value ? '数据' : '自定义数据'))
-const pane = ref('canvas')
 const comparingFrames = computed(() => bubble.value && pane.value === 'compare')
 function showComparison() {
   player.pause()
@@ -1613,7 +1650,8 @@ onBeforeUnmount(() => {
             :class="{
               'wb__pane--network': canvasMeta?.canvas === 'network' && dataOpen && !courseSession,
               'wb__pane--guided': algo?.learningMode === 'guided' && !practicing && !target,
-              'wb__pane--pointers': pointerRows > 0 && !practicing && !target,
+              'wb__pane--pointers':
+                (pointerRows > 0 || canvasState?.expression) && !practicing && !target,
             }"
             @scroll.passive="updatePaneScroll"
           >
@@ -1935,20 +1973,20 @@ onBeforeUnmount(() => {
             <nav
               v-if="!comparingFrames && !narrow && !practicing && occurrences.length && !target"
               class="wb__visits"
-              aria-label="当前行执行记录"
+              :aria-label="bubble ? '当前行执行记录' : '当前行关联帧'"
             >
               <button
                 type="button"
                 :disabled="previewing || occurrence <= 0"
                 @click="locate(occurrences[occurrence - 1])"
               >
-                <ChevronLeft :size="15" />上次执行
+                <ChevronLeft :size="15" /> {{ bubble ? '上次执行' : '上一关联帧' }}
               </button>
-              <span aria-live="off" title="当前行第几次执行"
+              <span aria-live="off" :title="bubble ? '当前行第几次执行' : '当前行对应的教学帧'"
                 ><template v-if="bubble"
                   >本行第 {{ occurrence + 1 }} 次，共 {{ occurrences.length }} 次</template
                 ><template v-else
-                  >本行 {{ occurrence + 1 }} / {{ occurrences.length }}</template
+                  >关联帧 {{ occurrence + 1 }} / {{ occurrences.length }}</template
                 ></span
               >
               <button
@@ -1964,7 +2002,7 @@ onBeforeUnmount(() => {
                 :disabled="previewing || occurrence >= occurrences.length - 1"
                 @click="locate(occurrences[occurrence + 1])"
               >
-                下次执行<ChevronRight :size="15" />
+                {{ bubble ? '下次执行' : '下一关联帧' }}<ChevronRight :size="15" />
               </button>
             </nav>
           </div>
@@ -2037,7 +2075,9 @@ onBeforeUnmount(() => {
           >
             <Undo2 :size="15" />返回第 {{ lineOrigin + 1 }} 帧
           </button>
-          <span v-if="lineEnd && !target" role="status" class="wb__end">已到本行最后一次执行</span>
+          <span v-if="lineEnd && !target" role="status" class="wb__end">{{
+            bubble ? '已到本行最后一次执行' : '已到本行最后一个关联帧'
+          }}</span>
           <div
             v-if="bubble && milestones.length"
             class="wb__filters"
@@ -2842,10 +2882,31 @@ onBeforeUnmount(() => {
     padding-block: 2px;
   }
 }
+/* 横屏的底部导航和播放栏高度随宽度变化，按剩余空间排版。 */
+@media (min-width: 511px) and (max-width: 900px) and (max-height: 500px) {
+  .wb__pane--pointers:has(.expression) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto minmax(40px, 1fr);
+  }
+  .wb__pane--pointers:has(.expression) .wb__canvas {
+    height: auto;
+    min-height: 0;
+    margin-block: 0;
+  }
+  .wb__pane--pointers:has(.expression) > :deep(.values) {
+    min-height: 0;
+    align-self: start;
+    max-height: 100%;
+  }
+}
 /* 横屏需要同时容纳柱顶数值、下标和指针。折半查找还保留独立的区间说明。 */
 @media (max-width: 900px) {
   .wb__pane .wb__canvas--pointers {
     min-height: 150px;
+  }
+  .wb--preset .wb__pane .wb__canvas--pointers {
+    min-height: 136px;
+    height: 136px;
   }
   .wb__pane .wb__canvas--three-rows {
     min-height: clamp(166px, calc(100dvh - 400px), 186px);

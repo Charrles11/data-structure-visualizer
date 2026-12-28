@@ -606,7 +606,7 @@ function buildBubbleSort(vals, detailed = false) {
     )
 
     r.frames.at(-1).milestone = { kind: '归位', label: `归位 · 第 ${i + 1} 趟` }
-    if (detailed) r.frames.at(-1).vars.push({ k: 'flag', v: String(flag) })
+    r.frames.at(-1).vars.push({ k: 'flag', v: String(flag) })
     if (!flag) {
       early = true
       r.add(
@@ -621,6 +621,8 @@ function buildBubbleSort(vals, detailed = false) {
           { k: '交换', v: String(swp) },
         ],
       )
+      // 早停说明和完成总结沿用最后一趟判断，不产生新的语句执行。
+      r.frames.at(-1).explanationOnly = true
       break
     }
   }
@@ -637,6 +639,7 @@ function buildBubbleSort(vals, detailed = false) {
     ],
   )
 
+  if (early) r.frames.at(-1).explanationOnly = true
   return r.frames
 }
 

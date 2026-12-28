@@ -54,6 +54,7 @@ export const categories = [
       {
         slug: 'link-circular',
         name: '循环单链表',
+        keywords: ['循环链表'],
         ready: true,
         shortDesc: '尾节点指回头结点，整条链围成环。',
         desc: '尾节点指回 head，从任意节点出发都能遍历全表。',
@@ -61,6 +62,7 @@ export const categories = [
       {
         slug: 'link-circular-double',
         name: '循环双链表',
+        keywords: ['循环链表'],
         ready: true,
         shortDesc: '插入和删除后，两个方向都保持成环。',
         desc: '首尾互指的双链表，判断表尾要看指针是否回到头结点。',
@@ -82,6 +84,7 @@ export const categories = [
         slug: 'stack-array',
         hasPrediction: true,
         name: '栈-顺序表',
+        keywords: ['顺序栈', 'LIFO', '后进先出', '先进后出'],
         ready: true,
         shortDesc: '栈顶下标随入栈加一，随出栈减一。',
         desc: 'top 指针跟着压栈出栈移动，溢出与空栈判断是考点。',
@@ -89,6 +92,7 @@ export const categories = [
       {
         slug: 'stack-link-head',
         name: '栈-链表-带头结点',
+        keywords: ['链栈', 'LIFO', '后进先出', '先进后出'],
         ready: true,
         shortDesc: '在头结点后插入或删除栈顶节点。',
         desc: '头插头删即压栈出栈，带头结点后空栈判断更统一。',
@@ -96,6 +100,7 @@ export const categories = [
       {
         slug: 'stack-link-no-head',
         name: '栈-链表-不带头结点',
+        keywords: ['链栈', 'LIFO', '后进先出', '先进后出'],
         ready: true,
         shortDesc: '栈顶指向首节点，出栈后移向下一项。',
         desc: '栈顶就是首元节点，出栈到空时要重置 top。',
@@ -103,6 +108,7 @@ export const categories = [
       {
         slug: 'queue-array',
         name: '队列-顺序表',
+        keywords: ['顺序队列', 'FIFO', '先进先出'],
         ready: true,
         shortDesc: '队尾到达数组末端，前面却还有空位。',
         desc: 'front 与 rear 同步后移，会出现"假溢出"，引出循环队列。',
@@ -110,6 +116,7 @@ export const categories = [
       {
         slug: 'queue-link-head',
         name: '队列-链表-带头结点',
+        keywords: ['链式队列', '链队列', 'FIFO', '先进先出'],
         ready: true,
         shortDesc: '队尾接入新节点，队首保留头结点。',
         desc: '尾插头删，front 与 rear 两个指针分别管出队和入队。',
@@ -117,6 +124,7 @@ export const categories = [
       {
         slug: 'queue-link-no-head',
         name: '队列-链表-不带头结点',
+        keywords: ['链式队列', '链队列', 'FIFO', '先进先出'],
         ready: true,
         shortDesc: '首个节点入队时，队首和队尾指向它。',
         desc: '入队第一个元素时要同时改 front 和 rear 两个指针。',
@@ -124,6 +132,7 @@ export const categories = [
       {
         slug: 'queue-circular',
         name: '队列-顺序表-循环队列',
+        keywords: ['FIFO', '先进先出'],
         ready: true,
         shortDesc: '队尾绕回开头，留一格区分空队和满队。',
         desc: '取模让 rear 绕回开头，用 (rear+1)%n==front 判满，牺牲一个单元。',
@@ -138,6 +147,7 @@ export const categories = [
       {
         slug: 'stack-expression',
         name: '栈-表达式计算-顺序表',
+        keywords: ['表达式求值', '中缀表达式求值'],
         ready: true,
         shortDesc: '用两个栈按运算符优先级求值。',
         desc: '用运算符栈与操作数栈直接计算中缀表达式，观察括号和优先级。',
@@ -145,6 +155,7 @@ export const categories = [
       {
         slug: 'queue-deque',
         name: '队列-双端队列',
+        keywords: ['deque'],
         ready: true,
         shortDesc: '从队首或队尾插入、取出元素。',
         desc: '两端都能进出，可以退化成栈或普通队列。',
@@ -152,6 +163,7 @@ export const categories = [
       {
         slug: 'queue-level-order',
         name: '队列-层次遍历',
+        keywords: ['FIFO', '先进先出'],
         ready: true,
         shortDesc: '先访问同层节点，再处理下一层。',
         desc: '配合树或图使用，一层一层扩展，是 BFS 的骨架。',
@@ -206,6 +218,7 @@ export const categories = [
       {
         slug: 'string-naive',
         name: '朴素模式匹配',
+        keywords: ['朴素匹配', '暴力匹配', 'BF算法'],
         ready: true,
         shortDesc: '匹配失败后，从下一个起点重新比对。',
         desc: '主串指针回溯，最坏 O(nm)，是所有改进算法的对照组。',
@@ -227,7 +240,19 @@ export const categories = [
       {
         slug: 'tree-binary-link',
         name: '二叉树-链式存储',
-        keywords: ['先序', '前序', '中序', '后序', '层序', '二叉树遍历'],
+        keywords: [
+          '先序',
+          '前序',
+          '中序',
+          '后序',
+          '层序',
+          '前序遍历',
+          '先序遍历',
+          '中序遍历',
+          '后序遍历',
+          '层序遍历',
+          '二叉树遍历',
+        ],
         ready: true,
         shortDesc: '对比四种遍历顺序下的节点访问路径。',
         desc: 'lchild 与 rchild 两个指针，先中后序与层序遍历都能在图上走一遍。',
@@ -235,6 +260,7 @@ export const categories = [
       {
         slug: 'tree-bst',
         name: '二叉排序树-链式存储',
+        keywords: ['二叉搜索树', '二叉查找树', 'BST'],
         ready: true,
         shortDesc: '按大小向左或向右查找插入位置。',
         desc: '左小右大，插入时逐层比较，中序遍历即可得到有序序列。',
@@ -242,6 +268,7 @@ export const categories = [
       {
         slug: 'tree-huffman',
         name: '哈夫曼树-顺序存储',
+        keywords: ['哈夫曼编码', '赫夫曼树', 'Huffman', 'WPL'],
         ready: true,
         shortDesc: '每次合并权值最小的两棵树。',
         desc: '每次取两个最小权值合并，编码长度加权后最短。',
@@ -284,7 +311,7 @@ export const categories = [
       {
         slug: 'bfs',
         name: '广度优先搜索-BFS',
-        keywords: ['广搜'],
+        keywords: ['广搜', '广度优先遍历', '宽度优先搜索'],
         ready: true,
         learningMode: 'guided',
         shortDesc: '在无权图中逐层求最短距离。',
@@ -293,7 +320,7 @@ export const categories = [
       {
         slug: 'dfs',
         name: '深度优先搜索-DFS',
-        keywords: ['深搜'],
+        keywords: ['深搜', '深度优先遍历'],
         ready: true,
         shortDesc: '沿一条路径深入，回溯后再走其他分支。',
         desc: '递归或显式栈，一条路走到黑，回溯时换分支。',
@@ -301,6 +328,7 @@ export const categories = [
       {
         slug: 'prim',
         name: 'Prim(普里姆)算法',
+        keywords: ['MST'],
         ready: true,
         shortDesc: '选取连接树内外顶点的最小权边。',
         desc: '从一点出发不断并入最近顶点，适合稠密图的最小生成树。',
@@ -308,6 +336,7 @@ export const categories = [
       {
         slug: 'kruskal',
         name: 'Kruskal(克鲁斯卡尔)算法',
+        keywords: ['MST', '最小生成树'],
         ready: true,
         shortDesc: '按边权从小到大选边，跳过成环的边。',
         desc: '按边权排序加边，用并查集判环，适合稀疏图。',
@@ -359,6 +388,7 @@ export const categories = [
       {
         slug: 'search-unsorted',
         name: '顺序查找-乱序表',
+        keywords: ['线性查找'],
         ready: true,
         shortDesc: '从头逐项比对，直到命中或查完整张表。',
         desc: '从头到尾逐个比对，无序表唯一选择，平均 O(n)。',
@@ -366,6 +396,7 @@ export const categories = [
       {
         slug: 'search-sorted',
         name: '顺序查找-有序表',
+        keywords: ['线性查找'],
         ready: true,
         shortDesc: '遇到比目标值大的元素即可停止。',
         desc: '遇到比目标大的元素即可提前结束，失败更快。',
@@ -389,6 +420,7 @@ export const categories = [
       {
         slug: 'b-tree',
         name: 'B 树',
+        keywords: ['B树'],
         ready: true,
         shortDesc: '节点分裂时，中间关键字上移一层。',
         desc: '多路平衡查找树，节点存多个关键字，适合磁盘索引。',
@@ -396,6 +428,7 @@ export const categories = [
       {
         slug: 'hash-chain',
         name: '哈希表-拉链法',
+        keywords: ['散列表', '链地址法'],
         ready: true,
         shortDesc: '把落在同一个桶里的元素串成链表。',
         desc: '冲突元素挂成链表，装填因子决定平均查找长度。',
@@ -403,6 +436,7 @@ export const categories = [
       {
         slug: 'hash-open',
         name: '哈希表-开放定址法',
+        keywords: ['散列表'],
         ready: true,
         shortDesc: '遇到冲突就向后探测，表尾绕回表头。',
         desc: '冲突就往后找空位，线性探测会产生堆积。',
@@ -452,6 +486,7 @@ export const categories = [
       {
         slug: 'quick-sort-lomuto',
         name: 'Lomuto 快排',
+        keywords: ['快速排序', 'quicksort'],
         ready: true,
         learningMode: 'guided',
         shortDesc: '以末尾元素为基准划分区间。',

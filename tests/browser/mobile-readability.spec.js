@@ -76,6 +76,10 @@ for (const [group, slugs] of Object.entries(groups)) {
       await page.setViewportSize({ width: 640, height: 360 })
       await expect(slider).toHaveValue(last)
       await checkFrames(page)
+      if (slug === 'stack-expression' || slug === 'stack-bracket') {
+        await page.setViewportSize({ width: 568, height: 320 })
+        await checkFrames(page)
+      }
       if (slug === 'hash-open') {
         expect(
           await page.locator('.cvw').evaluate((el) => el.scrollHeight - el.clientHeight),

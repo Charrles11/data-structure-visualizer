@@ -104,7 +104,9 @@ function tokenize(line) {
 
 const executed = computed(() => {
   const hits = new Map()
-  for (const { line } of props.frames) hits.set(line, (hits.get(line) ?? 0) + 1)
+  for (const { line, explanationOnly } of props.frames) {
+    if (!explanationOnly) hits.set(line, (hits.get(line) ?? 0) + 1)
+  }
   return hits
 })
 function visit(row) {
@@ -194,7 +196,7 @@ const revealCurrentLine = useCodeHighlight(body, () => ({
         v-for="(r, k) in rows"
         :key="r.i"
         :role="r.runnable ? 'button' : undefined" :tabindex="r.runnable ? 0 : undefined"
-        :title="r.runnable ? '点击定位 · 共 '+executed.get(r.source)+' 帧' : undefined"
+        :title="r.runnable ? '点击定位 · 共 '+executed.get(r.source)+(lesson==='bubble-sort'?' 次':' 帧') : undefined"
         @click="visit(r)" @keydown.enter.prevent="visit(r)" @keydown.space.stop.prevent="visit(r)"
         class="cp__line" :data-code-line="r.i" :style="{ '--indent': r.indent }" :aria-current="r.i === highlighted ? 'step' : undefined"
         :class="{ 'is-on': r.i === highlighted }"
