@@ -533,9 +533,10 @@ const bubbleReason = computed(() => {
     if (index === 1) return `${arr[index]} 已归位，左侧只剩一个数，排序完成。`
     return `${arr[index]} 已归位，下一趟无需再比较右侧 ${sorted.length} 个数。`
   }
-  if (sorted.length === arr.length) {
+  // 提前结束时数组已经全部有序，仍要留一帧解释原因，再显示统计。
+  if (displayCursor.value === player.frames.length - 1) {
     const count = (key) => frame.vars?.find((item) => item.k === key)?.v
-    return `排序完成 · 比较 ${count('比较') ?? '—'} 次 · 交换 ${count('交换') ?? '—'} 次。`
+    return `排序完成，共比较 ${count('比较') ?? '—'} 次、交换 ${count('交换') ?? '—'} 次。`
   }
   return frame.desc
 })
