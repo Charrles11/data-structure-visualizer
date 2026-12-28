@@ -133,3 +133,32 @@ test('表达式横屏展开变量、连续切步和反复缩放保留算式、�
     }
   }
 })
+
+test('基数排序安全整数在切换步骤后刷新，保留输入、分栏与当前位', async ({ page, isMobile }) => {
+  await page.goto('/algorithms/sort/radix-sort')
+  await openData(page)
+  await page.getByLabel('输入演示数据').fill('9007199254740991,7,0')
+  await button(page, '创建').click()
+  await button(page, '暂停').click()
+  await seek(page, 3)
+  const desc = page.locator('.wb__desc')
+  await expect(desc).toContainText('9007199254740991')
+  const split = page.getByRole('separator', { name: '调整画布和代码宽度' })
+  if (!isMobile) await split.press('End')
+  await page.reload()
+  await expect(slider(page)).toHaveValue('2')
+  await expect(desc).toContainText('9007199254740991')
+  if (!isMobile) {
+    await expect(split).toHaveAttribute('aria-valuenow', '65')
+    const box = await split.boundingBox()
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(box.x - 100, box.y + box.height / 2)
+    await page.mouse.up()
+    const adjusted = await split.getAttribute('aria-valuenow')
+    expect(Number(adjusted)).toBeLessThan(65)
+    await page.reload()
+    await expect(split).toHaveAttribute('aria-valuenow', adjusted)
+    await expect(slider(page)).toHaveValue('2')
+  }
+})

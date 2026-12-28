@@ -1037,6 +1037,21 @@ function persistPosition(position) {
   else if (algo.value?.learningMode !== 'guided')
     saveLesson(player.algoKey, position, ui.lessonReset)
 }
+// 拖动时避免逐像素写入会话存储，键盘调整和拖动结束立即保存。
+let resizingSplit = false
+function saveSplit() {
+  if (
+    !trackPractice.value &&
+    !target.value &&
+    lineOrigin.value === null &&
+    pane.value !== 'compare'
+  )
+    persistPosition(currentPosition())
+}
+function finishSplit() {
+  resizingSplit = false
+  saveSplit()
+}
 // 同一帧切换代码、画布或语言时只更新会话视图，不写入学习统计。
 watch(
   [pane, language],
@@ -1241,8 +1256,10 @@ function showComparison() {
 const mq = typeof window !== 'undefined' ? window.matchMedia('(max-width: 900px)') : null
 const syncNarrow = () => {
   narrow.value = !!mq?.matches
-  if (narrow.value) zoomed.value = false
-  else if (!comparingFrames.value) pane.value = 'canvas'
+  if (narrow.value) {
+    resizingSplit = false
+    zoomed.value = false
+  } else if (!comparingFrames.value) pane.value = 'canvas'
 }
 syncNarrow()
 watch(
@@ -1943,6 +1960,9 @@ onBeforeUnmount(() => {
             :reset-value="defaultShare"
             :inert="zoomed"
             v-model="canvasShare"
+            @drag-start="resizingSplit = true"
+            @change="!resizingSplit && saveSplit()"
+            @drag-end="finishSplit"
           />
           <div
             v-show="!narrow || visibleCode || comparingFrames"
