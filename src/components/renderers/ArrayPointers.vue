@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { indexMarkers } from '@/algorithms/frame-change.js'
 import { useTeachingMotion } from '@/composables/useTeachingMotion'
 
 const props = defineProps({
@@ -15,36 +16,25 @@ const props = defineProps({
 
 const layer = ref(null)
 
-const rowStep = computed(() => (props.readable ? 38 : props.wide ? 34 : 28))
+const rowStep = computed(() => props.layout.rowStep ?? (props.readable ? 38 : props.wide ? 34 : 28))
 
 const basePointerY = computed(() => {
   const { baseY, boxH } = props.layout
+  if (props.layout.pointerY != null) return props.layout.pointerY
   if (props.readable) return baseY + (props.bars ? 77 : boxH / 2 + 78)
   if (props.bars) return baseY + (props.wide ? 58 : 42)
   return baseY + boxH / 2 + (props.wide ? 56 : 46)
 })
 
 const items = computed(() => {
-  const list = props.state?.markers || []
-  const stacks = new Map()
-  const seenLabels = new Map()
   const out = []
-  for (const m of list) {
-    if (!m || !Number.isInteger(m.i)) continue
-    const cell = props.cells[m.i]
+  for (const marker of indexMarkers(props.state ?? {}).values()) {
+    const cell = props.cells[marker.i]
     if (!cell) continue
-    const base = String(m.label ?? '')
-    const count = (seenLabels.get(base) ?? 0) + 1
-    seenLabels.set(base, count)
-    const id = count === 1 ? base : `${base}#${count}`
-    const rank = stacks.get(m.i) ?? 0
-    stacks.set(m.i, rank + 1)
     out.push({
-      ...m,
-      id,
-      rank,
+      ...marker,
       x: cell.cx,
-      y: basePointerY.value + rank * rowStep.value,
+      y: basePointerY.value + marker.rank * rowStep.value,
     })
   }
   return out
@@ -64,20 +54,32 @@ useTeachingMotion(props, ({ pointers }, animate) => {
   const root = layer.value
   if (!pointers?.length || !root || props.motion?.reverse) return
   const slot = props.layout.slot
-  const stepY = rowStep.value
   const byId = new Map(
     [...root.querySelectorAll('[data-pointer]')].map((el) => [el.dataset.pointer, el]),
   )
   for (const move of pointers) {
     const el = byId.get(move.id)
     if (!el) continue
-    const dx = (move.from - move.to) * slot
-    const dy = (move.fromRank - move.toRank) * stepY
-    if (!dx && !dy) continue
-    animate(el, [
-      { transform: `translate(${dx}px, ${dy}px)` },
-      { transform: 'translate(0px, 0px)' },
-    ])
+    // 只沿同一行移动到相邻槽。远跳会越过未访问的元素，换行会短暂盖住同槽标签。
+    const distance = move.from - move.to
+    if (Math.abs(distance) !== 1 || move.fromRank !== move.toRank) continue
+    // 同槽分开时，另一标签可能已经补到起点。只有一起平移时才能共用这条路径。
+    const occupant = items.value.find((m) => m.i === move.from && m.rank === move.fromRank)
+    if (
+      occupant &&
+      !pointers.some(
+        (other) =>
+          other.id === occupant.id &&
+          other.fromRank === move.fromRank &&
+          other.from - other.to === distance,
+      )
+    )
+      continue
+    animate(
+      el,
+      [{ transform: `translateX(${distance * slot}px)` }, { transform: 'translateX(0)' }],
+      { duration: props.motion.pointerDuration ?? 200, easing: 'cubic-bezier(.22,.72,.3,1)' },
+    )
   }
 })
 </script>
@@ -92,7 +94,12 @@ useTeachingMotion(props, ({ pointers }, animate) => {
       :data-pointer-index="m.i"
     >
       <path
-        :d="`M${m.x - 5},${m.y - 7} L${m.x + 5},${m.y - 7} L${m.x},${m.y} Z`"
+        v-if="m.rank === 0"
+        :d="
+          layout.pointerY != null
+            ? `M${m.x - 4},${m.y} l4,-4 4,4 Z`
+            : `M${m.x - 5},${m.y - 7} L${m.x + 5},${m.y - 7} L${m.x},${m.y} Z`
+        "
         class="cv__ptrArrow"
         :class="`tone-${m.tone || 'pri'}`"
       />

@@ -194,7 +194,7 @@ useTeachingMotion(props, ({ shift }, animate) => {
 }
 
 .cv__side {
-  fill: var(--cv-ink-60);
+  fill: var(--cv-ink-70);
   font-size: 13px;
 }
 
@@ -241,7 +241,7 @@ useTeachingMotion(props, ({ shift }, animate) => {
 }
 
 .cv__idx {
-  fill: var(--cv-ink-45);
+  fill: var(--cv-ink-70);
   font-family: var(--font-mono);
   font-size: 11px;
   text-anchor: middle;

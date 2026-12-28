@@ -230,7 +230,7 @@ const rows = computed(() =>
 }
 
 .cv__nil {
-  fill: var(--cv-ink-40);
+  fill: var(--cv-ink-70);
   font-family: var(--font-mono);
   font-size: 12px;
 }
@@ -265,14 +265,14 @@ const rows = computed(() =>
 }
 
 .cv__idx {
-  fill: var(--cv-ink-45);
+  fill: var(--cv-ink-70);
   font-family: var(--font-mono);
   font-size: 11px;
   text-anchor: middle;
 }
 
 .cv__hint {
-  fill: var(--cv-ink-55);
+  fill: var(--cv-ink-70);
   font-size: 13px;
   text-anchor: middle;
 }
@@ -307,6 +307,6 @@ const rows = computed(() =>
   fill: var(--cv-ink-75);
 }
 .small .cv__hint {
-  fill: var(--cv-ink-82);
+  fill: var(--cv-ink-70);
 }
 </style>

@@ -65,6 +65,10 @@
   transform: translateY(8px);
   pointer-events: none;
 }
+/* 两种播放器的倍速菜单展开时立即接收焦点，仅在收起时延后隐藏。 */
+.wb :is(.player-settings, .pl__settings)[open]::details-content {
+  transition-property: opacity, transform;
+}
 .wb .values {
   transition: max-height 180ms ease;
 }

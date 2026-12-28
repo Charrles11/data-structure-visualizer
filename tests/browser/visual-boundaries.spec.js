@@ -49,10 +49,13 @@ for (const [id, url, index, selector] of [
         await btn(page, '还原图形').tap()
       } else {
         const side = page.locator('#workbench-sidebar-toggle')
+        const sidebar = page.locator('.side')
+        const open = url !== bubble
+        await expect(sidebar).toBeVisible({ visible: open })
         await side.click()
-        await expect(page.locator('.side')).toBeHidden()
+        await expect(sidebar).toBeVisible({ visible: !open })
         await side.click()
-        await expect(page.locator('.side')).toBeVisible()
+        await expect(sidebar).toBeVisible({ visible: open })
         if (url !== bfs) {
           const split = page.locator('.wb-split')
           await split.press('Home')

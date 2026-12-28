@@ -6,63 +6,29 @@ const props = defineProps({
   cursor: { type: Number, required: true },
   narrow: Boolean,
   reduced: Boolean,
+  previewing: Boolean,
+  steppingBack: Boolean,
 })
 const player = usePlayerStore()
-// 只有正式的「上一步」显示反向变化；离开正式帧后由下方监听清除。
-const committedDirection = ref('forward')
-const direction = computed(() =>
-  props.cursor === player.cursor ? committedDirection.value : 'forward',
-)
-const revertedFrom = ref(null)
+// 只用正式单步的来源帧做反向对照。跳转、拖动和回看始终展示目标帧自身的变化。
+const backward = ref(false)
+const direction = computed(() => (backward.value ? 'backward' : 'forward'))
 const animateDelta = ref(false)
-const deltaDuration = computed(() => `${Math.min(480, Math.round(480 / (player.speed || 1)))}ms`)
-
-const list = computed(() => {
-  if (direction.value === 'backward' && revertedFrom.value) {
-    const left = new Map(revertedFrom.value.map((v) => [v.k, v.v]))
-    return (player.frames[props.cursor]?.vars ?? []).map(({ k, v }) => ({
-      k,
-      v,
-      before: left.get(k),
-      changed: left.has(k) && !Object.is(v, left.get(k)),
-    }))
-  }
-  return variableChanges(player.frames, props.cursor)
-})
-
-watch(
-  () => player.cursor,
-  (next, prev) => {
-    if (next === prev || prev == null) return
-    if (next < prev && prev - next === 1) {
-      committedDirection.value = 'backward'
-      revertedFrom.value = player.frames[prev]?.vars ?? null
-    } else {
-      committedDirection.value = 'forward'
-      revertedFrom.value = null
-    }
-  },
-)
-
-// 拖动时已展示目标值，松手提交同一帧无需再次播放动画；
-// 临时回放或拖动预览离开正式帧后，清除反向回退标记，避免被误认作正式回退。
-watch(
-  () => props.cursor,
-  (cursor) => {
-    if (cursor !== player.cursor) {
-      committedDirection.value = 'forward'
-      revertedFrom.value = null
-    }
-    animateDelta.value = !props.reduced
-  },
+const deltaDuration = computed(() => Math.max(160, 220 / Math.max(1, player.speed)) + 'ms')
+const list = computed(() =>
+  variableChanges(player.frames, props.cursor, props.cursor + (backward.value ? 1 : -1)),
 )
 
 watch(
-  () => props.reduced,
-  (reduced) => {
-    if (reduced) animateDelta.value = false
+  [() => player.cursor, () => props.previewing, () => player.frames],
+  ([cursor, preview, frames], [prev, wasPreview, previousFrames]) => {
+    const step = !preview && !wasPreview && frames === previousFrames
+    backward.value = step && props.steppingBack && cursor === prev - 1
+    const forward = step && cursor === prev + 1 && player.motionRequest?.replay === false
+    animateDelta.value = !props.reduced && (backward.value || forward)
   },
 )
+
 const key = ref('')
 const expanded = ref(false)
 // 归约与返回值只出现一帧，优先于常驻栈内容。
@@ -78,7 +44,17 @@ const preview = computed(() => highlights.value.map((v) => v.k + '=' + v.v).join
 const root = ref(null)
 const hasMore = ref(false)
 const atBottom = ref(false)
-const change = computed(() => (key.value ? lastChange(player.frames, props.cursor, key.value) : -1))
+const undo = computed(
+  () => backward.value && list.value.some((v) => v.k === key.value && v.changed),
+)
+const change = computed(() => {
+  if (!key.value) return -1
+  return undo.value ? props.cursor + 1 : lastChange(player.frames, props.cursor, key.value)
+})
+// 展开已有快照或退出减动时，避免补播上次写入。
+watch([expanded, () => props.reduced, () => props.narrow], () => {
+  animateDelta.value = false
+})
 watch(
   () => player.frames,
   () => {
@@ -86,14 +62,18 @@ watch(
     expanded.value = false
     hasMore.value = false
     atBottom.value = false
-    committedDirection.value = 'forward'
-    revertedFrom.value = null
-    animateDelta.value = false
   },
 )
-function inspect(name) {
+async function inspect(name) {
   player.pause()
   key.value = key.value === name ? '' : name
+  if (!key.value) return
+  // 详情出现在最后一行。只在主动查看时露出整行，不干扰切帧后的手动滚动。
+  await nextTick()
+  const el = root.value
+  if (!el || !key.value) return
+  el.scrollTop = el.scrollHeight
+  revealExpanded(el)
 }
 function onScroll() {
   const el = root.value
@@ -130,7 +110,13 @@ async function toggleList() {
   el.style.transition = ''
   if (!el.isConnected) return
   revealExpanded(el)
-  if (props.reduced || Math.abs(to - from) < 1) return
+  // 系统减动偏好刚切换时，change 事件可能还未将新值传到工作台。
+  if (
+    props.reduced ||
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+    Math.abs(to - from) < 1
+  )
+    return
   const size = (px) => ({ height: px + 'px', maxHeight: px + 'px', overflow: 'hidden' })
   const motion = el.animate([size(from), size(to)], {
     duration: 140,
@@ -177,7 +163,7 @@ function scrollMore() {
   onScroll()
 }
 watch(
-  [list, expanded, key, () => props.narrow, () => props.cursor],
+  [list, expanded, key, () => props.narrow, () => props.cursor, () => props.reduced],
   () => {
     // 内容一变，正在过渡的目标高度就过期了，直接到位再判断溢出。
     resizing?.cancel()
@@ -194,8 +180,11 @@ watch(
     observer.observe(el)
     const pane = el.closest('.wb__pane')
     if (pane) observer.observe(pane)
+    // 短时间内旋转再转回时，最终尺寸与起点一致，ResizeObserver 可能收不到变化。
+    window.addEventListener('resize', syncSpace)
     syncSpace()
     onCleanup(() => {
+      window.removeEventListener('resize', syncSpace)
       observer.disconnect()
       resizing?.cancel()
       resizing = null
@@ -246,29 +235,52 @@ watch(
         :key="v.k"
         type="button"
         :aria-pressed="key === v.k"
+        :aria-label="
+          v.changed ? v.k + ' 从 ' + v.before + (backward ? ' 恢复为 ' : ' 变为 ') + v.v : undefined
+        "
         @click="inspect(v.k)"
       >
         {{ v.k }}
         <span
-          :key="v.changed ? `${props.cursor}:${direction}` : 'steady'"
-          :class="{ delta: v.changed, 'delta--reverse': v.changed && direction === 'backward' }"
-          :data-direction="v.changed ? direction : undefined"
-          ><template v-if="v.changed && direction === 'forward'"
-            >{{ v.before }} → {{ v.v }}</template
-          ><template v-else-if="v.changed">{{ v.v }} ← {{ v.before }}</template
-          ><template v-else>{{ v.v }}</template></span
+          v-if="v.changed"
+          :key="props.cursor + direction"
+          class="delta"
+          :class="{
+            'delta--reverse': backward,
+            'delta--counter': /^-?\d+$/.test(v.before) && /^-?\d+$/.test(v.v),
+          }"
+          :data-direction="direction"
+          ><template v-if="backward"
+            ><strong class="delta__current">{{ v.v }}</strong> ← {{ v.before }}</template
+          ><template v-else
+            >{{ v.before }} → <strong class="delta__current">{{ v.v }}</strong></template
+          ></span
         >
+        <span v-else>{{ v.v }}</span>
       </button>
       <Transition name="var-detail" :css="!props.reduced">
         <div v-if="key" class="history">
-          <button v-if="change > 0" type="button" @click="player.seek(change - 1)">
-            {{ key }} 在第 {{ change + 1 }} 帧变化 · 看变化前
+          <button v-if="change > 0" type="button" @click="player.seek(undo ? change : change - 1)">
+            {{ key }} 在第 {{ change + 1 }} 帧变化 · {{ undo ? '看变化后' : '看变化前' }}
           </button>
           <span v-else>{{ key }} 暂无连续的值变化记录</span>
         </div>
       </Transition>
     </template>
-    <span v-else class="caption preview" :title="preview">{{ preview }}</span>
+    <slot v-else name="preview"
+      ><span class="caption preview" :title="preview">
+        <template v-for="(v, i) in highlights" :key="v.k"
+          >{{ i ? ' · ' : '' }}{{ v.k }}=<strong
+            v-if="v.changed"
+            :key="props.cursor + direction"
+            class="delta delta__current"
+            :data-direction="direction"
+            :class="{ 'delta--reverse': backward }"
+            >{{ v.v }}</strong
+          ><template v-else>{{ v.v }}</template></template
+        >
+      </span></slot
+    >
   </section>
 </template>
 <style scoped>
@@ -304,33 +316,59 @@ watch(
   color: inherit;
   overflow-wrap: anywhere;
 }
+.values button[aria-pressed='false'] {
+  background: transparent;
+  color: var(--text2);
+}
+@media (hover: hover) {
+  .values button[aria-pressed='false']:hover {
+    background: var(--primary-soft);
+  }
+}
 .values button[aria-pressed='true'] {
   box-shadow: inset 0 0 0 1px var(--primary);
 }
-.values button span {
+.values button > span {
   margin-left: 3px;
-  font-family: var(--font-mono);
+  font-family: 'JetBrains Mono', Menlo, Consolas, var(--font-sans);
+  font-variant-numeric: tabular-nums;
 }
-.delta {
-  font-weight: bold;
+.values button > .delta {
+  color: var(--text2);
+  border-radius: 4px;
 }
-.delta--reverse {
-  color: var(--cv-amber, var(--primary-deep));
+/* 给两侧的个位数预留第二位，避免 9 → 10 时挤动同排变量。 */
+.delta--counter {
+  display: inline-block;
+  min-width: 7ch;
+  text-align: start;
+}
+.delta__current {
+  color: var(--primary-deep);
+  font-weight: 700;
+}
+.delta--reverse .delta__current,
+.delta__current.delta--reverse {
+  color: var(--studio-warm, #8c480b);
+}
+[data-theme='dark'] .delta--reverse .delta__current,
+[data-theme='dark'] .delta__current.delta--reverse {
+  color: var(--studio-warm, #ffc36f);
 }
 .values:not(.still) .delta {
-  animation: accent var(--delta-duration, 480ms) ease-out;
+  animation: accent var(--delta-duration) ease-out;
 }
 .values:not(.still) .delta.delta--reverse {
-  animation: accent-reverse var(--delta-duration, 480ms) ease-out;
+  animation-name: accent-reverse;
 }
 @keyframes accent {
   from {
-    background: var(--primary-line);
+    background-color: var(--primary-line);
   }
 }
 @keyframes accent-reverse {
   from {
-    background: color-mix(in srgb, var(--cv-amber, #f59e0b) 35%, transparent);
+    background-color: color-mix(in srgb, var(--warning) 20%, transparent);
   }
 }
 .history {
@@ -370,6 +408,9 @@ watch(
   .values button {
     min-height: 32px;
     padding: 3px 8px;
+  }
+  .values button[aria-pressed] {
+    padding-inline: 6px;
   }
   .values .values__more {
     border: 1px solid var(--primary-line);

@@ -20,9 +20,12 @@ function position() {
   }
   const below = window.innerHeight - box.bottom - 12
   const above = box.top - 12
-  const up = below < 252 && above > below
+  // 短横屏用两列容纳全部选项，优先让下方的课程名称保持可见。
+  const wide = window.matchMedia('(min-width: 901px) and (max-height: 500px)').matches
+  const up = wide ? above >= 132 || above > below : below < 276 && above > below
+  const width = wide ? 224 : 154
   Object.assign(menu.value.style, {
-    left: Math.max(6, Math.min(box.right - 154, window.innerWidth - 160)) + 'px',
+    left: Math.max(6, Math.min(box.right - width, window.innerWidth - width - 6)) + 'px',
     top: up ? 'auto' : box.bottom + 6 + 'px',
     bottom: up ? window.innerHeight - box.top + 6 + 'px' : 'auto',
     maxHeight: Math.max(0, up ? above : below) + 'px',
@@ -41,6 +44,7 @@ watch(opened, (v) => {
   if (!v) return detach()
   active.value = keys.value.indexOf(value.value)
   position()
+  nextTick(() => menu.value?.children[active.value]?.scrollIntoView({ block: 'nearest' }))
   window.addEventListener('pointerdown', outside, true)
   window.addEventListener('focusin', outside, true)
   window.addEventListener('resize', position)
@@ -59,6 +63,7 @@ function keysDown(e) {
   }
   if (e.key === 'Escape' && opened.value) {
     e.preventDefault()
+    e.stopPropagation()
     opened.value = false
     return
   }
@@ -167,5 +172,26 @@ li {
 .current {
   color: var(--primary-deep);
   background: var(--primary-soft);
+}
+@media (min-width: 901px) and (max-height: 500px) {
+  ul {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 224px;
+  }
+}
+@media (pointer: coarse) and (min-height: 501px) {
+  li {
+    min-height: 44px;
+  }
+}
+.picker svg {
+  transition: transform 150ms ease-out;
+}
+@media (hover: none) {
+  button.picker.picker:hover:not([aria-expanded='true']) {
+    background: transparent;
+    color: var(--text1);
+  }
 }
 </style>

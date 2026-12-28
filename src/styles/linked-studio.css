@@ -1,0 +1,180 @@
+/* 链表插入样板。强调“先保留后继，再改前驱”，让每一次引用写入都有落点。 */
+.wb--linked {
+  --linked-warm: #a45c16;
+  --linked-warm-soft: #fff1df;
+  --linked-cyan: #087f79;
+  --linked-cyan-soft: #e1f4f1;
+}
+[data-theme='dark'] .wb--linked {
+  --linked-warm: #ffc36f;
+  --linked-warm-soft: #3c2d1d;
+  --linked-cyan: #69d9ce;
+  --linked-cyan-soft: #1b3838;
+}
+.wb--linked .wb__stage {
+  --rail: clamp(12px, 2.25vw, 42px);
+  background: var(--bg1);
+}
+.wb--linked .wb__title {
+  font-weight: 680;
+  letter-spacing: 0;
+}
+.wb--linked .wb__canvas {
+  background: var(--bg2);
+  background-image: none;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.wb--linked .wb__canvas-inner {
+  background: var(--bg2);
+}
+.wb--linked .wb__canvas-inner .cv--linked-studio {
+  --cv-amber: var(--linked-warm);
+  --cv-cyan: var(--linked-cyan);
+  --cv-emph: color-mix(in srgb, var(--linked-cyan) 15%, var(--bg2));
+  --cv-emph-ink: var(--text1);
+}
+.wb--linked .wb__canvas-inner .cv--linked-studio .cv__val {
+  font-size: 18px;
+  font-weight: 680;
+}
+.wb--linked .wb__canvas-inner .cv--linked-studio .cv__ptr {
+  font-size: 14px;
+  font-weight: 650;
+}
+.wb--linked .wb__canvas-inner .cv--linked-studio .cv__link {
+  stroke-width: 2;
+}
+.wb--linked .wb__canvas-inner .cv--linked-studio .cv__link.is-changed {
+  stroke: var(--linked-warm);
+  stroke-width: 3;
+}
+.wb--linked .wb__canvas-inner .cv--linked-studio .cv__old-link {
+  stroke: var(--text3);
+  stroke-dasharray: 6 5;
+  opacity: 0.72;
+}
+.wb--linked .wb__canvas-inner .cv--linked-studio .cv__box.is-fresh {
+  fill: var(--linked-warm-soft);
+  stroke: var(--linked-warm);
+}
+.wb--linked .wb__canvas-inner .cv--linked-studio .cv__pointer.is-changed .cv__ptr,
+.wb--linked .wb__canvas-inner .cv--linked-studio .cv__pointer.is-changed .cv__ptrArrow {
+  fill: var(--linked-warm);
+}
+.wb--linked .wb__canvas-inner .cv--linked-studio .cv__detached {
+  font-weight: 700;
+}
+.linked-legend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex: none;
+  min-height: 42px;
+  padding: 0 22px;
+  color: var(--text2);
+  background: var(--bg2);
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+}
+.linked-legend strong {
+  color: var(--text1);
+  font-weight: 680;
+}
+.linked-legend span {
+  color: var(--linked-cyan);
+  font-variant-numeric: tabular-nums;
+}
+.wb--linked .wb__desc {
+  color: var(--text1);
+  line-height: 1.6;
+}
+.wb--linked .wb__diff {
+  color: var(--text2);
+  border-left-color: var(--linked-warm);
+}
+.wb--linked .wb__pane > .values {
+  background: var(--bg2);
+}
+.wb--linked .wb__pane > .values button:not([aria-pressed='true']):hover {
+  background: var(--linked-cyan-soft);
+  color: var(--linked-cyan);
+}
+.wb--linked .cp__line.is-on {
+  background: color-mix(in srgb, var(--linked-cyan) 14%, transparent);
+}
+.wb--linked .cp__num.is-on {
+  color: var(--linked-cyan);
+}
+@media (min-width: 901px) {
+  .wb--linked .wb__bar {
+    padding-block: 12px;
+  }
+  .wb--linked .wb__workspace,
+  .wb--linked #workbench-detail {
+    margin-inline: var(--rail);
+    background: var(--bg2);
+    border-color: var(--border);
+  }
+  .wb--linked .wb__workspace {
+    border-radius: 14px 14px 0 0;
+    overflow: hidden;
+  }
+  .wb--linked #workbench-detail {
+    border-radius: 0 0 14px 14px;
+  }
+  .wb--linked .wb__workspace :is(.wb__pane, .wb__listing) {
+    border: 0;
+    border-radius: 0;
+  }
+  .wb--linked .wb__step {
+    padding: 8px 16px 8px 22px;
+  }
+  .wb--linked .wb__desc {
+    font-size: 15px;
+  }
+}
+@media (max-width: 900px) {
+  .wb--linked .wb__bar {
+    border-bottom: 1px solid var(--border);
+    padding: 5px 10px;
+  }
+  .wb--linked .wb__title {
+    font-size: 17px;
+  }
+  .wb--linked .linked-legend {
+    min-height: 32px;
+    padding: 0 14px;
+    font-size: 13px;
+  }
+  .wb--linked .linked-legend span {
+    font-size: 12px;
+  }
+  .wb--linked .wb__canvas {
+    margin-inline: 10px;
+    border-radius: 8px;
+  }
+  .wb--linked .wb__desc {
+    font-size: 14px;
+  }
+}
+@media (max-width: 900px) and (max-height: 460px) {
+  .wb--linked .wb__bar {
+    padding-block: 2px;
+  }
+  .wb--linked .linked-legend {
+    min-height: 26px;
+  }
+}
+
+/* 短竖屏给两行变量和改线说明留空间。末帧已有独立的总结布局。 */
+@media (max-width: 510px) and (max-height: 720px) {
+  .wb--linked .wb__pane--guided:not(:has(.lesson-summary)) .wb__canvas {
+    min-height: 110px;
+    max-height: calc(100% - 170px);
+  }
+  /* 展开后变量已包含写入次数，腾出重复标题的位置。 */
+  .wb--linked .wb__pane--guided:has(> .values--roomy) .linked-legend {
+    display: none;
+  }
+}

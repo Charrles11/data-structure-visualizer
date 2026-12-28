@@ -433,6 +433,10 @@ const codePanel = ref<InstanceType<typeof BfsCodePanel>>()
 const graphPaneButton = ref<HTMLButtonElement>()
 const stepHeading = ref<HTMLHeadingElement>()
 const actionLabel = computed(() => bfsActionLabel(step.value.action))
+const stepTitle = computed(() => {
+  const action = step.value.action
+  return action.kind === 'discover' ? `从 ${action.from} 发现 ${action.node}` : actionLabel.value
+})
 const queueDiff = computed(() => {
   const after = step.value.snapshot.queue
   if (previousQueue.value.join(',') === after.join(',')) return ''
@@ -920,7 +924,7 @@ onUnmounted(() => {
           <p class="eyebrow">本步变化</p>
           <div :aria-live="playing || previewIndex !== null ? 'off' : 'polite'" aria-atomic="true">
             <h2 id="step-title" ref="stepHeading" tabindex="-1" aria-describedby="step-explanation">
-              {{ actionLabel }}
+              {{ stepTitle }}
             </h2>
           </div>
           <BfsCodePanel
@@ -928,6 +932,10 @@ onUnmounted(() => {
             :available="anchors"
             @visit="visitAnchor"
             :anchors="step.codeAnchors"
+            :cursor="displayCursor"
+            :step-speed="
+              motion && previewIndex === null && contextIndex === null && !reducedMotion ? speed : 0
+            "
             :input="input"
             :force-open="isNarrow && pane === 'code'"
             @inspect="stop"
@@ -943,7 +951,12 @@ onUnmounted(() => {
                 /><template v-else>{{ step.explanation }}</template>
               </p>
             </Teleport>
-            <BfsNodeState v-if="!isNarrow" :step="step" :nodes="input.nodes" />
+            <BfsNodeState
+              v-if="!isNarrow"
+              :step="step"
+              :nodes="input.nodes"
+              :motion="previewIndex === null ? contextMotion : null"
+            />
             <p v-if="!showQueue && (queueDiff || replaying)" class="queue-diff">
               <span v-if="replaying">重看本步 · </span
               ><span v-if="queueDiff" class="mono">{{ queueDiff }}</span>

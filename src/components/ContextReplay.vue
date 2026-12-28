@@ -109,16 +109,11 @@ button.context-replay {
   white-space: nowrap;
   padding: 0 9px;
   font-size: 13px;
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
   border-radius: var(--radius-xs);
-  background: var(--bg2);
-  color: var(--text1);
+  background: transparent;
+  color: var(--text2);
   cursor: pointer;
-}
-button.context-replay:is(.running, :hover) {
-  background: var(--primary-soft);
-  color: var(--primary-deep);
-  border-color: var(--primary-line);
 }
 button.context-replay:disabled {
   opacity: 0.5;

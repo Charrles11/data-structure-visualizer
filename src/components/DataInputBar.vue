@@ -259,7 +259,10 @@ function onKey(e) {
   font-size: 13px;
   color: var(--text1);
   white-space: nowrap;
-  transition: all 0.2s ease;
+  transition:
+    color 120ms ease-out,
+    background-color 120ms ease-out,
+    border-color 120ms ease-out;
 }
 
 .di__btn:hover {
@@ -270,12 +273,12 @@ function onKey(e) {
 .di__btn--main {
   border-color: var(--primary);
   background: var(--primary);
-  color: #fff;
+  color: var(--on-primary);
 }
 
 .di__btn--main:hover {
-  opacity: 0.9;
-  color: #fff;
+  background: var(--primary-deep);
+  color: var(--on-primary);
 }
 
 @media (max-width: 900px) {

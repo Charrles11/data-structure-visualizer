@@ -51,7 +51,9 @@ test('目录按原题去重，跨标签同步，直接重做答对后移除提�
   await touch(button(page, '待复习 1 题'), isMobile)
   await expect(page).toHaveURL(/\/\?status=retry$/)
   await expect(page.getByLabel('搜索算法')).toHaveValue('')
+  if (isMobile) await button(page, '展开分类，当前全部').tap()
   await expect(button(page, '全部')).toHaveAttribute('aria-pressed', 'true')
+  if (isMobile) await button(page, '收起分类，当前全部').tap()
   await expect(cards(page)).toHaveCount(1)
   await expect(cards(page)).toContainText('BFS')
   await expect(cards(page)).toContainText('已练习')
@@ -116,7 +118,11 @@ test('从未开始筛选返回时聚焦相邻课程，保留分类和状态', as
   await touch(button(page, '下一步'), isMobile)
   await page.goBack()
   await expect(filter(page)).toHaveText('未开始')
-  await expect(button(page, '线性表')).toHaveAttribute('aria-pressed', 'true')
+  // 分类收起也要能看见当前值，检查选中项时不打断原有课程焦点。
+  if (isMobile) await expect(button(page, '展开分类，当前线性表')).toBeVisible()
+  await expect(
+    page.locator('#category-options').getByText('线性表', { exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true')
   await expect(first).toHaveAttribute('data-lesson', nextSlug)
   await expect(first).toBeFocused()
   await expect(first).toBeInViewport()

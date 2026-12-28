@@ -158,7 +158,7 @@ function onSeek(e) {
       <span class="pl__count">{{ displayCursor + 1 }} / {{ player.total }}</span>
     </div>
 
-    <div class="pl__btns">
+    <div class="pl__btns" :class="{ 'playback-actions': docked }">
       <ActionButton
         v-if="!docked"
         class="pl__btn"
@@ -346,7 +346,7 @@ function onSeek(e) {
     opacity 0.18s ease;
 }
 
-.pl__btn:hover:not(:disabled) {
+.pl:not(.pl--docked) .pl__btn:hover:not(:disabled) {
   background: var(--cv-pl-hover);
 }
 
@@ -365,7 +365,7 @@ function onSeek(e) {
   color: var(--cv-pl-btn-ink);
 }
 
-.pl__btn--play:hover {
+.pl:not(.pl--docked) .pl__btn--play:hover {
   background: var(--cv-pl-btn-hover);
 }
 
@@ -441,10 +441,8 @@ function onSeek(e) {
   width: auto;
   min-height: 42px;
   padding: 0 8px;
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
   border-radius: var(--radius-xs);
-  background: var(--bg2);
-  color: var(--text1);
   font-size: 13px;
   white-space: nowrap;
 }
@@ -452,18 +450,6 @@ function onSeek(e) {
 .pl--docked :is(button, summary, input, select):focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
-}
-
-.pl--docked .pl__btn:hover:not(:disabled),
-.pl__settings summary:hover {
-  background: var(--hover);
-}
-
-.pl--docked .pl__btn--play,
-.pl--docked .pl__btn--play:hover:not(:disabled) {
-  background: var(--tab-on-bg);
-  border-color: var(--tab-on-line);
-  color: var(--tab-on-fg);
 }
 
 .pl__settings {

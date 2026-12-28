@@ -1,3 +1,4 @@
+import { clearBubblePosition } from '@/workbench/bubbleSession'
 import { appStorage } from '../lib/appStorage.js'
 import { allAlgorithms } from '../data/algorithms.js'
 import { defineStore } from 'pinia'
@@ -15,13 +16,14 @@ export const useUiStore = defineStore('ui', {
     theme: 'dark',
     sidebarOpen: false,
     desktopSidebarOpen: true,
+    bubbleSidebarOpen: false,
     catalogReturn: null,
     editorExample: null,
     lessonPositions: {},
     lessonReset: appStorage.getItem(LESSON_RESET_KEY),
     binaryDraft: null,
     searchOffscreen: false,
-    returnToRetries: false,
+    practiceReturn: null,
     detailedSteps: false,
     reduceMotion: false,
   }),
@@ -51,11 +53,19 @@ export const useUiStore = defineStore('ui', {
       for (const lesson of allAlgorithms) {
         if (lesson.learningMode !== 'guided') delete this.lessonPositions[lesson.slug]
       }
+      clearBubblePosition()
       this.binaryDraft = null
       this.lessonReset = reset
     },
 
-    toggleDesktopSidebar() {
+    desktopSidebarVisible(slug) {
+      return slug === 'bubble-sort' ? this.bubbleSidebarOpen : this.desktopSidebarOpen
+    },
+    toggleDesktopSidebar(slug) {
+      if (slug === 'bubble-sort') {
+        this.bubbleSidebarOpen = !this.bubbleSidebarOpen
+        return
+      }
       this.desktopSidebarOpen = !this.desktopSidebarOpen
       appStorage.setItem(SIDEBAR_KEY, String(this.desktopSidebarOpen))
     },
@@ -84,6 +94,8 @@ export const useUiStore = defineStore('ui', {
       document.documentElement.setAttribute('data-theme', this.theme)
       // 让滚动条、原生控件（select / option）跟着深色走，否则会闪白块
       document.documentElement.style.colorScheme = this.theme
+      const chrome = document.querySelector('meta[name="theme-color"]')
+      if (chrome) chrome.content = this.theme === 'light' ? '#fdfdfe' : '#131419'
     },
   },
 })
