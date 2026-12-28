@@ -30,9 +30,7 @@
           const el = event.target
           if (
             (el instanceof HTMLScriptElement && el.type === 'module') ||
-            (el instanceof HTMLLinkElement &&
-              el.rel === 'stylesheet' &&
-              /\/assets\/index-/.test(new URL(el.href).pathname))
+            (el instanceof HTMLLinkElement && el.hasAttribute('data-boot-css'))
           ) {
             window.__bootAssetFailed = true
             window.dispatchEvent(new Event('tuzhan:asset-error'))
@@ -57,6 +55,9 @@
         display: grid;
         place-items: center;
         font: 16px system-ui;
+        color: CanvasText;
+        background: Canvas;
+        z-index: 2147483646;
         pointer-events: none;
       "
     >

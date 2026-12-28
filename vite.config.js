@@ -18,6 +18,18 @@ export default defineConfig({
     {
       name: 'production-integrity',
       apply: 'build',
+      // Keep the inline boot UI paintable while the entry stylesheet is in flight.
+      transformIndexHtml: {
+        order: 'post',
+        handler(html) {
+          const result = html.replace(
+            /<link rel="stylesheet"(?=[^>]*href="\/assets\/index-[^"]+\.css")/g,
+            '<link rel="stylesheet" media="not all" data-boot-css fetchpriority="high"',
+          )
+          if (result === html) throw new Error('Missing non-blocking entry CSS')
+          return result
+        },
+      },
       writeBundle({ dir }) {
         // 使用实际输出的字节，避免跨操作系统重构建产生的换行和文件名差异。
         let commit = process.env.WORKERS_CI_COMMIT_SHA

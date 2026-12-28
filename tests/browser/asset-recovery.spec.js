@@ -80,3 +80,61 @@ test('刷新探测断网时不离开恢复界面', async ({ page }) => {
   await expect(page.locator('#boot-fallback button')).toBeVisible()
   await expect(page).toHaveURL(path)
 })
+
+for (const jsMissing of [false, true]) {
+  test(
+    '入口 CSS 挂起时仍有首屏绘制并可恢复' + (jsMissing ? '（同时 JS 404）' : ''),
+    async ({ page }) => {
+      let release
+      const hold = new Promise((resolve) => {
+        release = resolve
+      })
+      const style = /\/assets\/index-[^/]+\.css$/
+      let finish
+      const handled = new Promise((resolve) => {
+        finish = resolve
+      })
+      let blocked = false
+      let failed = false
+      // 两种故障共用持久拦截器，避免一次性路由注销时浏览器自动放行仍在等待的 CSS。
+      await page.route(/\/assets\/index-[^/]+\.(js|css)$/, async (r) => {
+        const url = r.request().url()
+        if (jsMissing && !failed && entry.test(url)) {
+          failed = true
+          return missing(r)
+        }
+        if (!blocked && style.test(url)) {
+          blocked = true
+          await hold
+          await r.continue()
+          finish()
+          return
+        }
+        await r.continue()
+      })
+      try {
+        await page.goto(path, { waitUntil: 'commit' })
+        await page.waitForFunction(
+          () => performance.getEntriesByName('first-contentful-paint').length > 0,
+          null,
+          { timeout: 5000 },
+        )
+        if (!jsMissing) await expect(page.locator('#boot-status')).toBeVisible()
+        await expect(page.locator('#boot-fallback button')).toBeVisible({
+          timeout: jsMissing ? 4000 : 16000,
+        })
+        expect(blocked).toBe(true)
+        if (jsMissing) {
+          expect(failed).toBe(true)
+          release()
+          await handled
+          await page.locator('#boot-fallback button').click()
+        }
+      } finally {
+        release()
+      }
+      await expect(page.locator('#step-cursor')).toHaveValue('7')
+      await expect(page.locator('#boot-status, #boot-fallback')).toHaveCount(0)
+    },
+  )
+}
