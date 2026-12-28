@@ -1,13 +1,7 @@
 <script setup>
-/**
- * 算法目录侧栏 —— 对齐图码 .c-algorithms-aside
- * 实测值：宽 250（min）~300（max）/ 一级 16px·700·padding 20px 0 6px
- * 二级课程名称 14px，课型 12px，长名称可换行。
- * 选中：背景 rgba(primary,.1) + 左侧 5px 蓝条（右圆角 5px）
- */
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
-import { ChevronDown, Search, X } from 'lucide-vue-next'
+import { ChevronDown, CircleX, Search, X } from 'lucide-vue-next'
 import { catIcon } from '@/lib/catIcons'
 import { algorithmModeLabel, categories, matchesAlgorithm } from '@/data/algorithms'
 import { workbenchLocation } from '@/router/locations'
@@ -16,20 +10,9 @@ import { useUiStore } from '@/stores/ui'
 const route = useRoute()
 const ui = useUiStore()
 
+const panel = ref(null)
 const menu = ref(null)
-watch(
-  () => route.params.slug === 'bubble-sort' && (ui.sidebarOpen || ui.bubbleSidebarOpen),
-  (open) => {
-    if (!open || !menu.value) return
-    const item = menu.value.querySelector('.nav2.on')
-    if (item)
-      menu.value.scrollTop +=
-        item.getBoundingClientRect().top -
-        menu.value.getBoundingClientRect().top -
-        menu.value.clientHeight / 3
-  },
-  { flush: 'post' },
-)
+const searchInput = ref(null)
 const keyword = ref('')
 const collapsed = ref(new Set())
 const searchCollapsed = ref(new Set())
@@ -37,13 +20,80 @@ const closeButton = ref(null)
 const searching = computed(() => Boolean(keyword.value.trim()))
 const currentCollapsed = computed(() => (searching.value ? searchCollapsed.value : collapsed.value))
 const isExpanded = (catId) => !currentCollapsed.value.has(catId)
-const isMobile = () => window.matchMedia('(max-width: 900px)').matches
+const media = globalThis.matchMedia?.('(max-width: 900px)')
+const mobile = ref(media?.matches ?? false)
+const visible = computed(() =>
+  mobile.value ? ui.sidebarOpen : ui.desktopSidebarVisible(route.params.slug),
+)
+
+function syncLayout() {
+  mobile.value = media.matches
+}
+
+// 只滚动目录。当前行已可见时保留位置，主动收起分组后则定位到分组名。
+function revealCurrent() {
+  const list = menu.value
+  if (!visible.value || !list || searching.value) return
+  const row = list.querySelector('.nav2.on')
+  const heading = row?.closest('.nav1')?.querySelector('button')
+  const target = row?.offsetHeight ? row : heading
+  if (!target) return
+  const frame = list.getBoundingClientRect()
+  const item = target.getBoundingClientRect()
+  if (item.top >= frame.top && item.bottom <= frame.bottom) return
+  const groupTop = heading.getBoundingClientRect().top
+  // 高度足够时同时露出分类标题，横屏只保留当前行及相邻课程。
+  const start =
+    item.bottom - groupTop <= frame.height
+      ? groupTop
+      : item.top - Math.max(0, (frame.height - item.height) / 2)
+  list.scrollTop += start - frame.top
+  // 滚到末组会被浏览器限制在列表末端，向上补齐被截断的首行。
+  const first = document
+    .elementFromPoint(frame.left + frame.width / 2, frame.top + 1)
+    ?.closest('.nav2__link, .nav1__toggle')
+  if (first && list.contains(first)) {
+    const clipped = frame.top - first.getBoundingClientRect().top
+    if (clipped > 0 && target.getBoundingClientRect().bottom + clipped <= frame.bottom) {
+      list.scrollTop -= clipped
+    }
+  }
+}
+
+let sizes
+onMounted(() => {
+  sizes = new ResizeObserver(revealCurrent)
+  media?.addEventListener('change', syncLayout)
+  sizes.observe(menu.value)
+})
+onBeforeUnmount(() => {
+  sizes?.disconnect()
+  media?.removeEventListener('change', syncLayout)
+})
 
 watch(keyword, () => searchCollapsed.value.clear())
 watch(
-  () => ui.sidebarOpen,
+  keyword,
+  () => {
+    if (searching.value) menu.value.scrollTop = 0
+    else revealCurrent()
+  },
+  { flush: 'post' },
+)
+watch(() => route.params.slug, revealCurrent, { flush: 'post' })
+watch(visible, (open) => {
+  if (!open && panel.value?.contains(document.activeElement)) {
+    document.getElementById('workbench-sidebar-toggle')?.focus({ preventScroll: true })
+  }
+})
+watch(
+  visible,
   (open) => {
-    if (open && isMobile()) closeButton.value?.focus()
+    if (!open) return
+    revealCurrent()
+    if (mobile.value) closeButton.value?.focus({ preventScroll: true })
+    else if (document.activeElement?.matches('#workbench-sidebar-toggle:focus-visible'))
+      searchInput.value?.focus({ preventScroll: true })
   },
   { flush: 'post' },
 )
@@ -64,50 +114,73 @@ function isOn(catId, slug) {
 
 function toggle(catId) {
   const state = currentCollapsed.value
-  if (state.has(catId)) state.delete(catId)
-  else state.add(catId)
+  if (state.has(catId)) {
+    state.delete(catId)
+    if (catId === route.params.category) nextTick(revealCurrent)
+  } else state.add(catId)
 }
 
-function closeOnMobile(event) {
-  if (!isMobile()) return
-  if (event?.type === 'keydown') event.stopPropagation()
-  ui.closeSidebar()
-  document.getElementById('workbench-sidebar-toggle')?.focus()
+function clearSearch() {
+  keyword.value = ''
+  searchInput.value?.focus()
+}
+
+function dismiss(event) {
+  if (event.isComposing) return
+  event.stopPropagation()
+  if (mobile.value) ui.closeSidebar()
+  else ui.toggleDesktopSidebar(route.params.slug)
 }
 </script>
 
 <template>
+  <div
+    class="side-shade"
+    :class="{ 'side-shade--open': ui.sidebarOpen }"
+    aria-hidden="true"
+    @pointerdown.prevent
+    @click="ui.closeSidebar"
+  />
   <aside
+    ref="panel"
     id="workbench-course-sidebar"
     class="side"
+    :inert="!visible"
     :class="{
       'side--open': ui.sidebarOpen,
       'side--collapsed': !ui.desktopSidebarVisible(route.params.slug),
     }"
-    @keydown.esc="closeOnMobile"
+    @keydown.esc="dismiss"
   >
     <div class="side__top">
-      <label class="side__search">
-        <Search :size="13" class="side__search-icon" />
+      <div class="side__search">
+        <Search :size="16" class="side__search-icon" aria-hidden="true" />
         <input
+          ref="searchInput"
           v-model="keyword"
           class="side__search-input"
           type="text"
           placeholder="搜索算法"
           aria-label="搜索算法"
         />
-        <button v-if="keyword" class="side__clear" @click="keyword = ''" aria-label="清空">
-          <X :size="12" />
+        <button
+          v-if="keyword"
+          type="button"
+          class="side__clear"
+          @click="clearSearch"
+          aria-label="清空"
+        >
+          <CircleX :size="16" aria-hidden="true" />
         </button>
-      </label>
+      </div>
       <button
         ref="closeButton"
         type="button"
         class="side__close"
-        @click="closeOnMobile"
+        @click="ui.closeSidebar"
         aria-label="关闭目录"
       >
-        <X :size="16" />
+        <X :size="18" aria-hidden="true" />
       </button>
     </div>
 
@@ -123,14 +196,14 @@ function closeOnMobile(event) {
           >
             <component
               :is="catIcon(cat.id)"
-              :size="14"
+              :size="16"
               :stroke-width="1.9"
               class="nav1__icon"
               aria-hidden="true"
             />
             <span>{{ cat.name }}</span>
             <ChevronDown
-              :size="13"
+              :size="16"
               class="nav1__chev"
               :class="{ 'is-closed': !isExpanded(cat.id) }"
               aria-hidden="true"
@@ -148,53 +221,50 @@ function closeOnMobile(event) {
             <h3 class="nav2__title">
               <RouterLink
                 class="nav2__link"
-                :title="item.desc"
+                :title="`${algorithmModeLabel(item)} · ${item.desc}`"
+                :aria-label="`${item.name} · ${algorithmModeLabel(item)}${item.learningMode === 'guided' ? ' · 可预测' : ''}`"
                 :to="workbenchLocation(cat.id, item.slug)"
-                @click="closeOnMobile"
+                @click="ui.closeSidebar"
               >
                 <span class="nav2__name">{{ item.name }}</span>
-                <span
-                  class="nav2__mode"
-                  :class="{ 'nav2__mode--guided': item.learningMode === 'guided' }"
-                >
-                  {{ algorithmModeLabel(item) }}
-                </span>
+                <span v-if="item.learningMode === 'guided'" class="nav2__mode">可预测</span>
               </RouterLink>
             </h3>
           </li>
         </ul>
       </div>
 
-      <p v-if="!filtered.length" class="side__empty">没有匹配的算法</p>
+      <p v-if="!filtered.length" class="side__empty" role="status">没有匹配的算法</p>
 
       <p class="side__help">
-        没有找到想要的算法？
-        <RouterLink :to="{ name: 'editor' }" class="side__help-link"
-          >使用自定义代码转动画</RouterLink
-        >
+        <RouterLink :to="{ name: 'editor' }" class="side__help-link">用自定义代码演示</RouterLink>
       </p>
     </nav>
   </aside>
 </template>
 
 <style scoped>
+.side-shade {
+  display: none;
+}
 .side {
+  --target: 36px;
   display: flex;
   flex-direction: column;
   width: var(--aside-w);
   flex: none;
   height: 100%;
-  background: var(--bg1);
-  border-right: 1px solid var(--border);
   min-height: 0;
+  background: var(--directory-bg);
+  border-right: 1px solid var(--directory-line);
 }
 
 .side__top {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 10px 12px 6px 20px;
-  flex: none;
+  gap: 4px;
+  padding: 12px;
+  border-bottom: 1px solid var(--directory-line);
 }
 
 .side__search {
@@ -207,200 +277,159 @@ function closeOnMobile(event) {
 
 .side__search-icon {
   position: absolute;
-  left: 9px;
-  color: var(--text3);
+  left: 12px;
+  color: var(--directory-sub);
   pointer-events: none;
 }
 
 .side__search-input {
   width: 100%;
-  height: 30px;
-  padding: 0 24px 0 28px;
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  background: var(--bg2);
-  font-size: 13px;
-  outline: none;
-  transition:
-    border-color 0.2s ease,
-    background-color 0.2s ease;
+  height: var(--target);
+  padding: 0 var(--target) 0 36px;
+  border: none;
+  border-radius: var(--radius-xs);
+  background: var(--directory-field);
+  font-size: 14px;
+  color: var(--text1);
 }
-
 .side__search-input::placeholder {
-  color: var(--text3);
+  color: var(--directory-sub);
 }
-
 .side__search-input:focus {
-  background: var(--bg1);
-  border-color: var(--primary);
+  outline: 2px solid var(--primary-deep);
+  outline-offset: 1px;
 }
-
-.side__clear {
-  position: absolute;
-  right: 6px;
+.side__clear,
+.side__close {
+  flex: none;
   display: grid;
   place-items: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  color: var(--text3);
-  background: var(--border);
+  width: var(--target);
+  height: var(--target);
+  border-radius: var(--radius-xs);
+  color: var(--directory-sub);
 }
-
+.side__clear {
+  position: absolute;
+  right: 0;
+}
 .side__close {
   display: none;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 5px;
-  color: var(--text3);
 }
 
 .side__body {
   flex: 1;
   overflow-y: auto;
-  padding: 0 10px 30px 20px;
+  overscroll-behavior: contain;
+  padding: 8px 8px 20px;
+  scroll-padding-block: 4px;
 }
-
-.nav1__icon {
-  flex: none;
-  color: var(--primary);
-  opacity: 0.72;
+.nav1 + .nav1 {
+  margin-top: 12px;
 }
-
-.nav1__head {
+.nav1__head,
+.nav2__title,
+.nav1__list {
+  list-style: none;
+  padding: 0;
   margin: 0;
+}
+
+.nav1__toggle,
+.nav2__link,
+.side__help-link {
+  display: flex;
+  width: 100%;
+  min-height: var(--target);
+  align-items: center;
+  border-radius: var(--radius-xs);
+  gap: 8px;
+  padding: 8px 10px;
+  text-align: left;
+  font-size: 14px;
+  line-height: 20px;
 }
 
 .nav1__toggle {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 5px;
-  margin: 0;
-  padding: 20px 0 6px;
-  font-size: 16px;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--text1);
-  cursor: pointer;
-  user-select: none;
 }
-
-.nav1__toggle:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: -2px;
-  border-radius: var(--radius-xs);
-}
-
+.nav1__icon,
 .nav1__chev {
-  color: var(--text3);
-  transition: transform 0.25s ease;
+  flex: none;
+  color: var(--directory-sub);
 }
-
+.nav1__chev {
+  margin-left: auto;
+  transition: transform 160ms ease-out;
+}
 .nav1__chev.is-closed {
   transform: rotate(-90deg);
 }
 
-.nav1__list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.nav2 {
-  position: relative;
-  padding-left: 10px;
-  transition: background-color 0.3s ease-in-out;
-}
-
-.nav2:hover,
-.nav2.on {
-  background-color: rgba(var(--primary-rgb), 0.1);
-}
-
-/* 选中：左 5px 蓝条，右圆角 —— 图码用 h3:after 定位 left:-30px */
-.nav2.on::after {
-  content: '';
-  position: absolute;
-  left: -30px;
-  top: 0;
-  width: 5px;
-  height: 100%;
-  background: var(--primary);
-  border-top-right-radius: 5px;
-  border-bottom-right-radius: 5px;
-}
-
-.nav2__title {
-  margin: 0;
-  padding: 0;
-  font-size: 14px;
-  font-weight: 400;
-  line-height: 20px;
-}
-
 .nav2__link {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  width: 100%;
-  padding: 8px 6px 8px 0;
-  font-size: 14px;
+  position: relative;
+  padding-left: 34px;
   font-weight: 400;
-  line-height: 20px;
   color: var(--text2);
-  text-align: left;
   text-decoration: none;
-  transition:
-    color 0.25s ease,
-    font-weight 0.2s ease;
 }
-
 .nav2__name {
   overflow-wrap: anywhere;
 }
-
 .nav2__mode {
   flex: none;
+  margin-left: auto;
   font-size: 12px;
-  font-weight: 400;
-  color: var(--text2);
+  font-weight: 500;
+  color: var(--primary-deep);
 }
 
-.nav2__mode--guided {
+.side :is(button, a) {
+  transition:
+    background-color 140ms ease-out,
+    color 140ms ease-out;
+}
+.side :is(button, a):focus-visible {
+  outline: 2px solid var(--primary-deep);
+  outline-offset: -2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .side :is(button, a):hover {
+    color: var(--text1);
+    background-color: var(--directory-field);
+  }
+  .side .side__clear:hover {
+    background-color: var(--directory-line);
+  }
+}
+.side .nav2.on .nav2__link {
   color: var(--primary-deep);
+  background-color: color-mix(in srgb, var(--primary-deep) 10%, var(--directory-bg));
   font-weight: 600;
 }
-
-.nav2:hover .nav2__link,
-.nav2.on .nav2__link {
-  color: var(--text1);
-  font-weight: 700;
-}
-
-.nav2__link:hover .nav2__name {
-  text-decoration: underline;
+.nav2.on .nav2__link::before {
+  content: '';
+  position: absolute;
+  left: 16px;
+  width: 3px;
+  height: 16px;
+  border-radius: 2px;
+  background: currentColor;
 }
 
 .side__empty {
-  padding: 20px 0;
-  font-size: 13px;
-  color: var(--text3);
+  padding: 20px 10px;
+  font-size: 14px;
+  color: var(--directory-sub);
 }
-
 .side__help {
-  margin: 26px 0 0;
-  padding-top: 14px;
-  border-top: 1px solid var(--border);
-  font-size: 12px;
-  line-height: 20px;
-  color: var(--text3);
+  margin: 16px 0 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--directory-line);
 }
-
 .side__help-link {
-  color: var(--primary);
+  color: var(--primary-deep);
 }
 
 @media not all and (max-width: 900px) {
@@ -417,41 +446,61 @@ function closeOnMobile(event) {
   }
 }
 @media (max-width: 900px) {
+  .side-shade {
+    display: block;
+    position: fixed;
+    inset: var(--header-h) 0 0;
+    z-index: 24;
+    background: rgb(10 12 20 / 32%);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 180ms ease-out;
+  }
+  .side-shade--open {
+    opacity: 1;
+    pointer-events: auto;
+  }
   .side {
+    --target: 44px;
     position: fixed;
     top: var(--header-h);
     left: 0;
     bottom: 0;
+    width: min(86vw, 304px);
     height: auto;
     z-index: 25;
     transform: translateX(-100%);
     visibility: hidden;
     pointer-events: none;
     transition:
-      transform 0.28s ease,
-      visibility 0s linear 0.28s;
-    box-shadow: 4px 0 24px rgba(0, 0, 0, 0.12);
+      transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      visibility 0s linear 220ms;
+    box-shadow: 4px 0 24px rgb(0 0 0 / 12%);
   }
-
   .side--open {
     transform: translateX(0);
     visibility: visible;
     pointer-events: auto;
     transition-delay: 0s;
   }
-
+  .side__top {
+    padding: 8px 8px 8px 12px;
+  }
   .side__close {
     display: grid;
   }
-
-  .nav2.on::after {
-    left: -20px;
+  .side__search-input {
+    font-size: 16px;
   }
 }
-
 @media (max-width: 720px) {
+  .side-shade,
   .side {
     bottom: calc(64px + env(safe-area-inset-bottom));
   }
+}
+.wb--still .side-shade,
+.wb--still .side :is(button, a, .nav1__chev) {
+  transition: none;
 }
 </style>

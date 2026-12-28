@@ -1471,11 +1471,7 @@ function recordLocation(record) {
   width: 26px;
   max-width: 72%;
   border-radius: 5px 5px 2px 2px;
-  background: linear-gradient(
-    180deg,
-    rgba(var(--primary-rgb), 0.42),
-    rgba(var(--primary-rgb), 0.62)
-  );
+  background: color-mix(in srgb, var(--primary) 56%, var(--directory-bg));
   transition: height var(--fast);
 }
 
@@ -1486,16 +1482,17 @@ function recordLocation(record) {
 }
 
 .bars__col.is-today .bars__fill {
-  background: linear-gradient(180deg, #8877ff, var(--primary));
-  box-shadow: 0 6px 16px -10px var(--primary-glow);
+  background: var(--primary);
 }
 
 .bars__col.is-today .bars__fill.is-empty {
   background: rgba(var(--primary-rgb), 0.28);
 }
 
-.bars__col:hover .bars__fill {
-  background: linear-gradient(180deg, #8877ff, var(--primary));
+@media (hover: hover) and (pointer: fine) {
+  .bars__col:hover .bars__fill:not(.is-empty) {
+    background: var(--primary-deep);
+  }
 }
 
 .bars__day {
@@ -1577,7 +1574,7 @@ function recordLocation(record) {
   display: block;
   height: 100%;
   border-radius: 99px;
-  background: linear-gradient(90deg, rgba(var(--primary-rgb), 0.6), var(--primary));
+  background: var(--primary);
 }
 
 .dist__empty {

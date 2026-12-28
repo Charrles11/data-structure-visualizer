@@ -619,7 +619,7 @@ const bar = computed(() => {
 }
 
 .cv__barEmpty {
-  fill: var(--cv-ink-45);
+  fill: var(--cv-ink-70);
   font-size: 12px;
 }
 

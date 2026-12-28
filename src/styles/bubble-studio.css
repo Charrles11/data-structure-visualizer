@@ -1,40 +1,11 @@
 /* 只为冒泡课程试用。画布、代码与步骤共用一个表面，颜色标识操作和归位。 */
 .app:has(.wb--bubble) {
-  --header-h: 54px;
-  --bg1: #f5f6f9;
-  --bg2: #fff;
-  --border: #dce0e9;
-  --text1: #192234;
-  --text2: #45516a;
-  --text3: #606d84;
-  --primary: #5846d3;
-  --primary-deep: #4937bf;
-  --primary-soft: #eeebff;
-  --studio-button: #fff;
   --studio-warm: #975007;
   --studio-highlight: #e7a042;
   --studio-done: #096d60;
   --studio-bar: #8e9eb9;
   --studio-axis: #b8c0cf;
-  --studio-function: #1c6390;
-  --studio-keyword: #85318d;
-  --studio-number: #965409;
   background: var(--bg1);
-}
-[data-theme='dark'] .app:has(.wb--bubble) {
-  --bg1: #12151c;
-  --bg2: #1a1e28;
-  --border: #343b4b;
-  --text1: #f2f4fa;
-  --text2: #c0c9da;
-  --text3: #99a7be;
-  --primary: #aba1ff;
-  --primary-deep: #b9b1ff;
-  --primary-soft: #322e50;
-  --studio-button: #17152c;
-  --studio-function: #80c9ff;
-  --studio-keyword: #da9ce7;
-  --studio-number: #ffbf85;
 }
 [data-theme='dark'] .wb--bubble,
 .wb--bubble .wb__canvas:is(.is-plum, .is-slate) {
@@ -53,20 +24,6 @@
   --code-selected-border: var(--primary);
   --code-selected-bg: var(--primary-soft);
   background: var(--bg1);
-}
-.app:has(.wb--bubble) .hd {
-  background: var(--bg2);
-  border-bottom-color: var(--border);
-}
-.app:has(.wb--bubble) .hd__nav,
-.app:has(.wb--bubble) .hd__tab.is-on,
-.app:has(.wb--bubble) .hd__theme:not(:hover) {
-  background: transparent;
-  border-color: transparent;
-  box-shadow: none;
-}
-.app:has(.wb--bubble) .hd__tab.is-on {
-  color: var(--primary-deep);
 }
 .app:has(.wb--bubble) .hd .help span {
   display: none;
@@ -196,19 +153,6 @@
   display: block;
   min-height: 22px;
 }
-.wb--bubble .cp__line .tk-cm {
-  color: var(--text3);
-  font-style: normal;
-}
-.wb--bubble .cp__line .tk-kw {
-  color: var(--studio-keyword);
-}
-.wb--bubble .cp__line .tk-fn {
-  color: var(--studio-function);
-}
-.wb--bubble .cp__line .tk-nu {
-  color: var(--studio-number);
-}
 .wb--bubble .wb__code .cp__line.is-on {
   background: var(--primary-soft);
 }
@@ -221,35 +165,6 @@
 .wb--bubble .pl.pl--docked {
   background: var(--bg1);
   border: none;
-}
-.wb--bubble .pl.pl--docked :is(.context-replay, .pl__btn, .pl__settings summary) {
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text2);
-  transition:
-    background-color 140ms,
-    color 140ms,
-    transform 100ms;
-}
-.wb--bubble
-  .pl.pl--docked
-  :is(.context-replay, .pl__btn, .pl__settings summary):hover:not(:disabled),
-.wb--bubble .pl.pl--docked .context-replay.running {
-  background: var(--primary-soft);
-  color: var(--primary-deep);
-}
-.wb--bubble .pl.pl--docked .pl__btn.pl__btn--play {
-  background: var(--primary);
-  color: var(--studio-button);
-  font-weight: 650;
-}
-.wb--bubble .pl.pl--docked .pl__btn.pl__btn--play:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--primary) 88%, var(--text1));
-  color: var(--studio-button);
-}
-.wb--bubble:not(.wb--still) .pl__btn:active:not(:disabled) {
-  transform: scale(0.98);
 }
 .wb--bubble .pl .replay-step span,
 .wb--bubble .pl .timeline-action span {

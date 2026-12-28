@@ -133,7 +133,7 @@ p {
 }
 .summary-actions a:first-child {
   background: var(--primary);
-  color: white;
+  color: var(--on-primary);
 }
 @media (min-width: 511px) and (max-width: 900px) and (max-height: 500px) {
   .summary-body {

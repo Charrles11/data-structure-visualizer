@@ -326,11 +326,11 @@ useTeachingMotion(props, ({ transfers }, animate) => {
 }
 
 .cv__val.is-dim {
-  fill: var(--cv-ink-40);
+  fill: var(--cv-ink-70);
 }
 
 .cv__axisLabel {
-  fill: var(--cv-ink-60);
+  fill: var(--cv-ink-70);
   font-family: var(--font-mono);
   font-size: 12px;
   text-anchor: middle;

@@ -94,6 +94,8 @@ export const useUiStore = defineStore('ui', {
       document.documentElement.setAttribute('data-theme', this.theme)
       // 让滚动条、原生控件（select / option）跟着深色走，否则会闪白块
       document.documentElement.style.colorScheme = this.theme
+      const chrome = document.querySelector('meta[name="theme-color"]')
+      if (chrome) chrome.content = this.theme === 'light' ? '#fdfdfe' : '#131419'
     },
   },
 })

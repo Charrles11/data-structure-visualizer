@@ -2359,10 +2359,9 @@ onBeforeUnmount(() => {
     linear-gradient(var(--quiet-grid) 1px, transparent 1px),
     linear-gradient(90deg, var(--quiet-grid) 1px, transparent 1px);
   background-size: 32px 32px;
-  transition: background-color 0.3s ease;
 }
 
-.wb__canvas.wb__canvas--pointers.is-auto {
+.wb__canvas.is-auto {
   background: var(--bg2);
   box-shadow: inset 0 0 0 1px var(--border);
 }

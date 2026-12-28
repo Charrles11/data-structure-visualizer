@@ -176,7 +176,7 @@ function useShortcuts(event: KeyboardEvent) {
           : `练习中：最多可前进到第 ${max} 步。`
       }}
     </p>
-    <div class="player-controls">
+    <div class="player-controls playback-actions">
       <ActionButton
         :icon="StepBack"
         label="上一步"

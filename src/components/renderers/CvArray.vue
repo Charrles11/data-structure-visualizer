@@ -855,7 +855,7 @@ g:has(> [data-travelling]) > [data-sort-item]:not([data-travelling]) {
 }
 
 .cv__idx {
-  fill: var(--cv-ink-55);
+  fill: var(--cv-ink-70);
   font-family: var(--font-mono);
   font-size: 15px;
   text-anchor: middle;

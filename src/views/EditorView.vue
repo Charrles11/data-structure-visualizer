@@ -1331,12 +1331,12 @@ function showEditor() {
   color: var(--text1);
 }
 .ed__btn--run {
-  background: #594be7;
-  color: #fff;
+  background: var(--primary);
+  color: var(--on-primary);
   font-weight: 600;
 }
 .ed__btn--run:hover {
-  background: #493acd;
+  background: var(--primary-deep);
 }
 .ed__layouts,
 .ed__sizing,
@@ -1699,8 +1699,7 @@ function showEditor() {
   color: var(--tok-nu);
 }
 .t-cm {
-  color: var(--directory-sub);
-  font-style: italic;
+  color: var(--tok-cm);
 }
 .t-fn {
   color: var(--tok-fn);

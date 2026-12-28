@@ -370,53 +370,29 @@ const revealCurrentLine = useCodeHighlight(body, () => ({
   display: inline-block;
   max-width: 100%;
   vertical-align: top;
-  color: #62677e;
-  font-style: italic;
+  color: var(--tok-cm);
+  font-style: normal;
 }
 
 .tk-kw {
-  color: #902787;
+  color: var(--tok-kw);
   font-weight: 600;
 }
 
 .tk-st {
-  color: #176956;
+  color: var(--tok-st);
 }
 
 .tk-nu {
-  color: #85590a;
+  color: var(--tok-nu);
 }
 
 .tk-fn {
-  color: #295eb4;
+  color: var(--tok-fn);
 }
 
 .tk-ty {
-  color: #815509;
-}
-
-[data-theme='dark'] .tk-cm {
-  color: #97a0b8;
-}
-
-[data-theme='dark'] .tk-kw {
-  color: #c678dd;
-}
-
-[data-theme='dark'] .tk-st {
-  color: #98c379;
-}
-
-[data-theme='dark'] .tk-nu {
-  color: #d19a66;
-}
-
-[data-theme='dark'] .tk-fn {
-  color: #61afef;
-}
-
-[data-theme='dark'] .tk-ty {
-  color: #e5c07b;
+  color: var(--tok-bi);
 }
 
 .cp__placeholder {

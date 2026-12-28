@@ -69,7 +69,7 @@
   font: inherit;
   font-size: 0.875rem;
 }
-:where(.bfs-lab) button:hover:not(:disabled) {
+:where(.bfs-lab) button:where(:not(.primary)):hover:not(:disabled) {
   background: var(--hover);
 }
 :where(.bfs-lab) button:disabled {
@@ -81,7 +81,7 @@
   border-color: var(--tab-on-bg);
 }
 :where(.bfs-lab) button.primary:hover {
-  filter: brightness(1.1);
+  background: var(--primary-deep);
 }
 :where(.bfs-lab) input[type='range'],
 :where(.bfs-lab) input[type='checkbox'] {
@@ -213,7 +213,7 @@
   height: clamp(210px, 32vh, 340px);
   overflow: hidden;
   border-radius: var(--radius-xs);
-  background: radial-gradient(var(--am-grid) 1px, transparent 1px) 0 0 / 15px 15px var(--am-bg);
+  background: var(--am-bg);
 }
 :where(.bfs-lab) .reduce-graph-motion * {
   transition: none !important;

@@ -144,7 +144,7 @@ function changeMode(event) {
 .gaps button[aria-pressed='true'] {
   background: var(--primary);
   border-style: solid;
-  color: white;
+  color: var(--on-primary);
 }
 .gaps button:hover {
   border-color: var(--primary);

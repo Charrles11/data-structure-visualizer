@@ -31,7 +31,7 @@
 
 .btn--primary {
   background: var(--primary);
-  color: #fff;
+  color: var(--on-primary);
 }
 
 .btn--primary:hover {
@@ -96,7 +96,9 @@
   font-size: 13px;
   color: var(--text3);
   background: transparent;
-  transition: all 0.2s ease;
+  transition:
+    color 120ms ease-out,
+    background-color 120ms ease-out;
 }
 
 .chip:hover {
@@ -134,12 +136,48 @@
   font-family: var(--font-mono);
 }
 
-.fade-enter-active,
+.fade-enter-active {
+  transition: opacity 140ms ease-out;
+}
 .fade-leave-active {
-  transition: opacity 0.25s ease;
+  pointer-events: none;
+  transition: opacity 90ms ease-in;
 }
 
 .fade-enter-from,
 .fade-leave-to {
   opacity: 0;
+}
+
+/* 常规课程、BFS 和编辑器共用播放操作的反馈，保留各自的轨道尺寸。 */
+:is(.pl--docked, .player) .playback-actions > button,
+:is(.pl--docked, .player) .playback-actions > details > summary {
+  border-color: transparent;
+  border-radius: var(--radius-xs);
+  color: var(--text2);
+  background: transparent;
+}
+:is(.pl--docked, .player) .playback-actions > button:is(.play-button, .pl__btn--play) {
+  color: var(--on-primary);
+  background: var(--primary);
+  font-weight: 650;
+}
+:is(.pl--docked, .player) .playback-actions > button.running,
+.playback-actions > details[open] > summary {
+  color: var(--primary-deep);
+  background: var(--primary-soft);
+}
+@media (hover: hover) and (pointer: fine) {
+  .playback-actions > button:enabled:not(.play-button, .pl__btn--play):hover,
+  .playback-actions > details > summary:hover {
+    color: var(--primary-deep);
+    background: var(--primary-soft);
+  }
+  .playback-actions > button:is(.play-button, .pl__btn--play):enabled:hover {
+    background: var(--primary-deep);
+  }
+}
+.playback-actions > button:enabled:active,
+.playback-actions > details > summary:active {
+  opacity: 0.74;
 }

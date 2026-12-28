@@ -1,592 +1,368 @@
 <script setup>
 import { RouterLink } from 'vue-router'
-import { bfsWorkbench } from '@/router/locations'
 import {
   ArrowLeft,
-  Boxes,
-  GitBranch,
-  Layers,
-  Radar,
-  Atom,
-  Route,
-  Database,
-  Zap,
-  Shapes,
-  PenTool,
   ArrowRight,
+  ChevronDown,
+  ListOrdered,
+  NotebookPen,
+  SquareCode,
+  Waypoints,
 } from 'lucide-vue-next'
 import { totalCount, categories, allAlgorithms } from '@/data/algorithms'
+import { bfsWorkbench } from '@/router/locations'
+import { useUiStore } from '@/stores/ui'
 
+const ui = useUiStore()
 const guided = allAlgorithms.filter((lesson) => lesson.learningMode === 'guided')
-const stack = [
-  { k: 'Vue 3', icon: Atom, v: '组合式 API + <script setup>，全站 SFC' },
-  { k: 'Vue Router 4', icon: Route, v: '历史模式支持直接访问课程与指定步骤。' },
+const numbers = [
+  { value: totalCount, label: '门课程' },
+  { value: categories.length, label: '个分类' },
+  { value: guided.length, label: '门引导课' },
+  { value: totalCount - guided.length, label: '门基础演示' },
+]
+
+const examples = [
   {
-    k: 'Pinia',
-    icon: Database,
-    v: '管理通用工作台与练习的状态。BFS 播放器为各次演示维护独立游标。',
+    label: '打开 BFS',
+    hint: '观察队列，预测下一个出队的节点。',
+    icon: Waypoints,
+    to: bfsWorkbench,
   },
-  { k: 'Vite 5', icon: Zap, v: '构建与开发，产物按需分包' },
-  { k: 'lucide-vue-next', icon: Shapes, v: '图标库，全部离线内联，无外部请求' },
-  { k: '原生 SVG', icon: PenTool, v: '共享渲染器用于数组、链表、树、图、字符串、矩阵与哈希表。' },
+  {
+    label: '打开第 7 步',
+    hint: '从 BFS 中途开始，刷新后仍停在这一步。',
+    icon: ListOrdered,
+    to: { ...bfsWorkbench, query: { preset: 'diamond', step: '7' } },
+  },
+  {
+    label: '打开编辑器',
+    hint: '运行 JavaScript，查看变量和输出。',
+    icon: SquareCode,
+    to: { name: 'editor' },
+  },
+  {
+    label: '查看练习记录',
+    hint: '对照答案和解释，用原来的输入重做错题。',
+    icon: NotebookPen,
+    to: { name: 'practice' },
+  },
+]
+
+const tips = [
+  ['搜索与续学', '按课名或别名搜索，返回目录会保留筛选条件。首页可继续上次的引导课。'],
+  ['课内预测', guided.map((lesson) => lesson.name).join('、') + '支持预测和回放。'],
+  ['回看节点', '选中 BFS 节点，回看它被发现、入队和出队的时刻，再返回原来的步骤。'],
+  ['定位代码', '点击执行过的代码行定位步骤。BFS 另有可编译的 C++17 示例。'],
 ]
 
 const layers = [
-  {
-    n: '01',
-    t: '数据层',
-    d: '基础演示使用代码片段和帧生成器。BFS 使用同步图、队列、代码高亮与预测答案的统一轨迹。',
-    tags: [`${totalCount} 门课程`, '内置示例', '逐步快照'],
-  },
-  {
-    n: '02',
-    t: '渲染层',
-    d: '工作台根据每一步的数据类型选择画布。BFS 同时显示图、队列和访问状态。',
-    tags: ['SVG 手写', '令牌化配色'],
-  },
-  {
-    n: '03',
-    t: '状态层',
-    d: '播放器使用当前步同步画布和代码。学习进度与作答记录保存在本机浏览器。',
-    tags: ['单游标', '可深链'],
-  },
-  {
-    n: '04',
-    t: '视图层',
-    d: '首页、工作台、自定义代码、练习与记录、关于共用导航和主题。',
-    tags: ['统一导航', '深浅主题'],
-  },
+  ['数据层', '基础演示按内置示例生成逐步快照。BFS 用同一条轨迹记录图、队列、代码高亮和预测答案。'],
+  ['渲染层', '工作台根据数据类型选择画布。BFS 同步显示图、队列和节点的访问状态。'],
+  ['状态层', '播放器用当前步同步画布和代码。算法在浏览器中运行，进度和作答记录保存在本机。'],
+  ['视图层', '目录、工作台、自定义代码、练习与记录和关于页共用导航，支持浅色与深色主题。'],
 ]
-
-const interactions = [
-  {
-    n: '01',
-    w: '搜索与续学',
-    d: '用课程名或别名搜索。返回目录时保留筛选条件，首页可继续最近一次引导课。',
-  },
-  { n: '02', w: '对象历史', d: '在 BFS 中选中节点，回看它被发现、入队和出队的步骤，再返回原处。' },
-  {
-    n: '03',
-    w: '代码与画布',
-    d: '点击执行过的代码行定位对应步骤。通用课程提供教学片段，BFS 另有可编译的 C++17 示例。',
-  },
-  {
-    n: '04',
-    w: '预测与回练',
-    d: '在检查点预测下一步，提交后对照实际变化。练习页可按原输入重做错题。',
-  },
-]
-
-const checks = [
-  {
-    text: 'BFS 逐步观察队列，预测下一次出队，提交后查看对应代码和解释。',
-    to: bfsWorkbench,
-    label: '打开 BFS',
-  },
-  {
-    text: '访问 BFS 的第 7 步深链接，刷新后核对课程和步号。',
-    to: { ...bfsWorkbench, query: { preset: 'diamond', step: '7' } },
-    label: '打开第 7 步',
-  },
-  {
-    text: '运行 JavaScript 示例，点击「下一步」观察数组和变量，再检查输出。',
-    to: { name: 'editor' },
-    label: '打开编辑器',
-  },
-  {
-    text: '进入练习记录，刷新后查找本机已保存的作答。',
-    to: { name: 'practice' },
-    label: '查看练习记录',
-  },
-]
-
-const numbers = [
-  { v: totalCount, l: '门课程' },
-  { v: categories.length, l: '个分类' },
-  { v: guided.length, l: '门引导课' },
-  { v: totalCount - guided.length, l: '门基础演示' },
+const stack = [
+  ['Vue 3', '用组合式 API 和 <script setup> 编写单文件组件。'],
+  ['Vue Router 4', '通过浏览器历史模式直接访问课程和指定步骤。'],
+  ['Pinia', '管理工作台和练习状态，BFS 的每次演示有独立的播放位置。'],
+  ['原生 SVG', '数组、链表、树、图、字符串、矩阵与哈希表共用一套渲染器和配色。'],
+  ['Lucide', '图标通过 lucide-vue-next 内联，无需远程加载。'],
+  ['Vite 8', '提供开发服务，构建时按需分包。'],
 ]
 </script>
 
 <template>
-  <div class="about">
-    <div class="wrap">
-      <RouterLink class="back" :to="{ name: 'home' }">
-        <ArrowLeft :size="14" />
-        返回首页
-      </RouterLink>
-
-      <header class="head">
-        <span class="head__eyebrow">前端开发实训 · 期末大作业</span>
-        <h1>图栈 · 数据结构与算法可视化平台</h1>
-        <p class="head__lead">
-          在画布上逐步观察算法。{{ guided.map((lesson) => lesson.name).join('、') }}
-          支持课内预测、回放和续学。
-        </p>
-        <div class="head__meta">
-          <span>五人小组前端项目</span>
-          <span>{{ categories.length }} 个分类</span>
-          <span>深浅双主题</span>
-        </div>
-
-        <div class="nums">
-          <div v-for="n in numbers" :key="n.l" class="nums__item">
-            <strong>{{ n.v }}</strong>
-            <span>{{ n.l }}</span>
-          </div>
-        </div>
-      </header>
-
-      <!-- 四层结构：纵向架构图 -->
-      <section class="blk">
-        <div class="blk__head">
-          <GitBranch :size="16" />
-          <h2>四层结构</h2>
-          <span class="blk__hint">数据从上往下流，回放不需要副作用</span>
-        </div>
-
-        <ol class="stack">
-          <li v-for="(l, i) in layers" :key="l.t" class="lay">
-            <span class="lay__n">{{ l.n }}</span>
-            <div class="lay__body">
-              <div class="lay__top">
-                <strong>{{ l.t }}</strong>
-                <span class="lay__tags">
-                  <i v-for="t in l.tags" :key="t">{{ t }}</i>
-                </span>
-              </div>
-              <p>{{ l.d }}</p>
-            </div>
-            <span v-if="i < layers.length - 1" class="lay__link" aria-hidden="true" />
+  <article class="about" :class="{ 'about--still': ui.reduceMotion }">
+    <header>
+      <div class="about__title">
+        <h1>关于图栈</h1>
+        <RouterLink class="about__home" :to="{ name: 'home' }">
+          <ArrowLeft :size="16" aria-hidden="true" />返回首页
+        </RouterLink>
+      </div>
+      <div class="about__intro">
+        <p>逐步运行算法，对照画布、代码和变量。</p>
+        <ul class="nums" aria-label="课程概览">
+          <li v-for="item in numbers" :key="item.label" class="nums__item">
+            <strong>{{ item.value }}</strong> {{ item.label }}
           </li>
-        </ol>
+        </ul>
+      </div>
+    </header>
+
+    <div class="about__columns">
+      <section>
+        <h2>上手体验</h2>
+        <RouterLink
+          v-for="(example, index) in examples"
+          :key="example.label"
+          class="example"
+          :to="example.to"
+          :aria-label="example.label"
+          :aria-describedby="'about-hint-' + index"
+        >
+          <component :is="example.icon" :size="20" aria-hidden="true" />
+          <span>
+            <strong>{{ example.label }}</strong>
+            <span :id="'about-hint-' + index" class="example__hint">{{ example.hint }}</span>
+          </span>
+          <ArrowRight :size="18" aria-hidden="true" />
+        </RouterLink>
       </section>
-
-      <!-- 技术栈 -->
-      <section class="blk">
-        <div class="blk__head">
-          <Layers :size="16" />
-          <h2>技术栈</h2>
-          <span class="blk__hint">算法运算和记录存储在浏览器中完成</span>
-        </div>
-
-        <div class="tech">
-          <div v-for="s in stack" :key="s.k" class="tech__card">
-            <span class="tech__ico"><component :is="s.icon" :size="15" /></span>
-            <strong>{{ s.k }}</strong>
-            <p>{{ s.v }}</p>
+      <section>
+        <h2>使用指南</h2>
+        <dl>
+          <div v-for="[title, text] in tips" :key="title">
+            <dt>{{ title }}</dt>
+            <dd>{{ text }}</dd>
           </div>
-        </div>
-      </section>
-
-      <!-- 学习交互 -->
-      <section class="blk">
-        <div class="blk__head">
-          <Boxes :size="16" />
-          <h2>学习交互</h2>
-          <span class="blk__hint">从目录到错题回练</span>
-        </div>
-
-        <div class="ars">
-          <div v-for="a in interactions" :key="a.n" class="ars__item">
-            <code>{{ a.n }}</code>
-            <strong>{{ a.w }}</strong>
-            <span>{{ a.d }}</span>
-          </div>
-        </div>
-      </section>
-
-      <!-- 验证 -->
-      <section class="blk">
-        <div class="blk__head">
-          <Radar :size="16" />
-          <h2>可复现的演示</h2>
-          <span class="blk__hint">从入口逐项验证</span>
-        </div>
-
-        <ol class="checks">
-          <li v-for="(c, i) in checks" :key="c.label">
-            <span class="checks__n">{{ String(i + 1).padStart(2, '0') }}</span>
-            <span class="checks__t">{{ c.text }}</span>
-            <RouterLink :to="c.to" class="checks__ok"
-              >{{ c.label }} <ArrowRight :size="13" aria-hidden="true"
-            /></RouterLink>
-          </li>
-        </ol>
+        </dl>
       </section>
     </div>
-  </div>
+
+    <details>
+      <summary>
+        <span>项目实现</span>
+        <span class="credit">前端开发实训 · 期末大作业</span>
+        <ChevronDown :size="18" aria-hidden="true" />
+      </summary>
+      <p>图栈是一个数据结构与算法可视化平台，由五人小组共同完成。</p>
+      <div class="about__columns">
+        <section v-for="(rows, title) in { 四层结构: layers, 技术栈: stack }" :key="title">
+          <h2>{{ title }}</h2>
+          <dl>
+            <div v-for="[name, text] in rows" :key="name">
+              <dt>{{ name }}</dt>
+              <dd>{{ text }}</dd>
+            </div>
+          </dl>
+        </section>
+      </div>
+    </details>
+  </article>
 </template>
 
 <style scoped>
+:global(.app:has(.about)) {
+  background: var(--directory-bg);
+}
 .about {
-  padding: 30px 20px 80px;
+  --speed: 150ms;
+  max-width: var(--directory-width);
+  margin: auto;
+  padding: 34px var(--directory-edge) 56px;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
 }
-
-.wrap {
-  max-width: 880px;
-  margin: 0 auto;
+.about--still {
+  --speed: 0s;
 }
-
-.back {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  margin-bottom: 26px;
-  font-size: 13px;
-  color: var(--text3);
+.about :is(h1, h2, p, ul, dl, dd) {
+  margin: 0;
+  padding: 0;
+}
+.about :is(a, summary) {
+  min-height: 44px;
+  touch-action: manipulation;
+  scroll-margin-block: calc(var(--header-h) + 8px) calc(76px + env(safe-area-inset-bottom));
   transition:
-    color 0.2s ease,
-    gap 0.2s ease;
+    color var(--speed),
+    background-color var(--speed);
 }
-
-.back:hover {
-  color: var(--primary);
-  gap: 8px;
-}
-
-/* ── Hero ── */
-.head__eyebrow {
-  display: inline-block;
-  padding: 4px 9px;
-  border-radius: 99px;
-  background: var(--primary-soft);
-  font-size: 11.5px;
-  letter-spacing: 0.02em;
-  color: var(--primary);
-}
-
-.head h1 {
-  margin: 12px 0 0;
-  font-size: 30px;
-  font-weight: 750;
-  letter-spacing: -0.6px;
-  line-height: 1.3;
-}
-
-.head__lead {
-  margin: 12px 0 0;
-  max-width: 620px;
-  font-size: 14px;
-  line-height: 1.85;
-  color: var(--text2);
-}
-
-.head__meta {
+.about__title,
+.about__home,
+.about__intro,
+.nums,
+summary {
   display: flex;
-  gap: 7px;
-  margin-top: 14px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
   flex-wrap: wrap;
 }
-
-.head__meta span {
-  padding: 3px 9px;
-  border-radius: 7px;
-  border: 1px solid var(--border);
-  font-size: 11.5px;
-  color: var(--text3);
+h1 {
+  font-size: 1.875rem;
+  line-height: 1.3;
+  letter-spacing: -0.03em;
 }
-
+.about__home {
+  gap: 6px;
+  color: var(--primary-deep);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.about__intro {
+  margin-top: 8px;
+  gap: 14px 32px;
+  color: var(--directory-sub);
+}
 .nums {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-  margin-top: 22px;
-  padding: 16px 8px;
-  border: 1px solid var(--border);
-  border-radius: 18px;
-  background: var(--bg1);
-}
-
-.nums__item {
-  display: grid;
-  justify-items: center;
-  gap: 2px;
-  border-left: 1px solid var(--border);
-}
-
-.nums__item:first-child {
-  border-left: 0;
-}
-
-.nums__item strong {
-  font-size: 22px;
-  font-weight: 750;
-  color: var(--primary);
+  list-style: none;
+  font-size: 0.875rem;
+  gap: 4px 20px;
   font-variant-numeric: tabular-nums;
 }
-
-.nums__item span {
-  font-size: 11.5px;
-  color: var(--text3);
-}
-
-/* ── 区块 ── */
-.blk {
-  margin-top: 34px;
-}
-
-.blk__head {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  margin-bottom: 14px;
-  color: var(--primary);
-}
-
-.blk__head h2 {
-  margin: 0;
-  font-size: 15.5px;
-  font-weight: 700;
+.nums strong {
   color: var(--text1);
-}
-
-.blk__hint {
-  margin-left: auto;
-  font-size: 11.5px;
-  color: var(--text3);
-}
-
-/* ── 四层结构 ── */
-.stack {
-  display: grid;
-  gap: 0;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.lay {
-  position: relative;
-  display: grid;
-  grid-template-columns: 34px 1fr;
-  gap: 14px;
-  padding-bottom: 14px;
-}
-
-.lay__n {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 11px;
-  background: var(--primary);
-  color: #fff;
-  font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 1rem;
   font-weight: 600;
-  z-index: 1;
 }
-
-.lay__link {
-  position: absolute;
-  left: 16px;
-  top: 34px;
-  bottom: 0;
-  width: 1px;
-  background: linear-gradient(180deg, var(--primary-line), transparent);
+.about__columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px clamp(40px, 6vw, 96px);
+  margin-block: 28px;
 }
-
-.lay__body {
-  padding: 11px 14px 13px;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: var(--bg1);
-  transition:
-    border-color 0.2s ease,
-    transform 0.2s ease;
+.about h2 {
+  border-top: 1px solid var(--directory-line);
+  padding-block: 22px 8px;
+  font-size: 1.125rem;
 }
-
-.lay:hover .lay__body {
-  border-color: var(--primary-line);
-  transform: translateX(2px);
-}
-
-.lay__top {
-  display: flex;
+.example {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
+  gap: 14px;
+  margin-inline: -12px;
+  padding: 16px 12px;
+  border-radius: 8px;
 }
-
-.lay__top strong {
-  font-size: 13.5px;
-  font-weight: 700;
-  color: var(--text1);
+.example svg:first-child {
+  color: var(--primary-deep);
 }
-
-.lay__tags {
-  display: flex;
-  gap: 5px;
-  flex-wrap: wrap;
+.example svg:last-child {
+  color: var(--directory-sub);
 }
-
-.lay__tags i {
-  padding: 2px 7px;
-  border-radius: 99px;
-  background: var(--primary-soft);
-  font-size: 10.5px;
-  font-style: normal;
-  color: var(--primary);
+.example strong,
+dt {
+  font-weight: 600;
 }
-
-.lay__body p {
-  margin: 6px 0 0;
-  font-size: 12.5px;
-  line-height: 1.7;
-  color: var(--text2);
+.example__hint,
+dd,
+details p {
+  display: block;
+  color: var(--directory-sub);
+  font-size: 0.875rem;
+  text-wrap: pretty;
 }
-
-/* ── 技术栈 ── */
-.tech {
+.about .example__hint,
+.about dd {
+  margin-top: 3px;
+}
+dl > div {
+  padding-block: 16px;
+}
+details {
+  border-top: 1px solid var(--directory-line);
+}
+.credit {
+  margin-right: auto;
+  color: var(--directory-sub);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+summary {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.tech__card {
-  display: grid;
-  gap: 4px;
-  padding: 14px;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: var(--bg1);
-}
-
-.tech__ico {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  margin-bottom: 4px;
-  border-radius: 9px;
-  background: var(--primary-soft);
-  color: var(--primary);
-}
-
-.tech__card strong {
-  font-size: 12.5px;
-  font-weight: 700;
-  color: var(--text1);
-}
-
-.tech__card p {
-  margin: 0;
-  font-size: 11.5px;
-  line-height: 1.6;
-  color: var(--text3);
-}
-
-/* ── 动效组件 ── */
-.ars {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.ars__item {
-  display: grid;
-  gap: 3px;
-  padding: 13px 14px;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: var(--bg1);
-}
-
-.ars__item code {
-  justify-self: start;
-  padding: 2px 7px;
-  border-radius: 6px;
-  background: var(--primary-soft);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  color: var(--primary);
-}
-
-.ars__item strong {
-  font-size: 12.5px;
-  font-weight: 650;
-  color: var(--text1);
-}
-
-.ars__item span {
-  font-size: 11.5px;
-  line-height: 1.6;
-  color: var(--text3);
-}
-
-/* ── 验证 ── */
-.checks {
-  display: grid;
-  margin: 0;
-  padding: 0;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 8px 12px;
+  min-height: 56px;
+  padding-block: 14px;
   list-style: none;
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  background: var(--bg1);
-  overflow: hidden;
+  cursor: pointer;
+  font-weight: 600;
 }
-
-.checks li {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  padding: 11px 14px;
-  border-top: 1px solid var(--border);
-  font-size: 12.5px;
-  color: var(--text2);
+summary::-webkit-details-marker {
+  display: none;
 }
-
-.checks li:first-child {
-  border-top: 0;
+details[open] svg {
+  transform: rotate(180deg);
 }
-
-.checks__n {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--primary);
+.about :is(a, summary):is(:focus-visible, :active) {
+  color: var(--primary-deep);
+  background: var(--directory-field);
 }
-
-.checks__t {
-  flex: 1;
+@media (hover: hover) {
+  .example:hover,
+  summary:hover {
+    color: var(--primary-deep);
+    background: var(--directory-field);
+  }
+  .about__home:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
 }
-
-.checks__ok {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 4px;
-  color: var(--primary);
-  text-decoration: underline;
-  text-underline-offset: 0.18em;
+@media (max-width: 820px) {
+  .about__columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
-
-.checks__ok:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 4px;
-}
-
 @media (max-width: 720px) {
-  .head h1 {
-    font-size: 24px;
+  .about {
+    padding-block: 16px 36px;
   }
-
+  h1 {
+    font-size: 1.5rem;
+  }
+  dl > div {
+    padding-block: 12px 4px;
+  }
+  .about__intro {
+    margin-top: 3px;
+    text-wrap: pretty;
+  }
+  .about__columns {
+    margin-block: 20px;
+  }
+  .about h2 {
+    padding-block: 16px 4px;
+    font-size: 1.0625rem;
+  }
+  .example {
+    gap: 10px;
+    padding: 12px 8px;
+    margin-inline: -8px;
+  }
+}
+@media (max-width: 430px) {
   .nums {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    row-gap: 14px;
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    width: 100%;
   }
-
-  .nums__item:nth-child(3) {
-    border-left: 0;
+}
+@media (max-width: 360px) {
+  summary {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 2px;
   }
-
-  .tech,
-  .ars {
-    grid-template-columns: 1fr;
+  .credit {
+    grid-area: 2 / 1;
   }
-
-  .blk__hint {
-    display: none;
+}
+@media (max-height: 360px) and (min-width: 540px) {
+  .about {
+    padding-block: 6px 20px;
+  }
+  .about__intro {
+    margin-top: 0;
+    row-gap: 2px;
+  }
+  .about__columns {
+    margin-block: 8px;
+  }
+  .about h2 {
+    padding-block: 4px 0;
+  }
+  .example {
+    padding-block: 6px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .about {
+    --speed: 0s;
   }
 }
 </style>

@@ -109,7 +109,7 @@ button {
   align-items: center;
   justify-content: center;
   gap: 4px;
-  min-height: 40px;
+  min-height: 44px;
   font-size: 14px;
   color: var(--primary-deep);
   cursor: pointer;
@@ -121,24 +121,29 @@ button {
   padding-inline: 8px;
   gap: 6px;
   color: var(--directory-sub);
+  border-radius: var(--radius-xs);
 }
-.try:is(:hover, :focus-visible, :active) {
-  color: var(--primary-deep);
-}
-
 .help {
-  width: 40px;
+  width: 44px;
   border-radius: 50%;
-  color: var(--text2);
+  color: var(--directory-sub);
   position: relative;
 }
-.help:hover {
+@media (hover: hover) and (pointer: fine) {
+  .help:hover,
+  .try:hover {
+    background: var(--primary-soft);
+    color: var(--primary-deep);
+  }
+}
+.help:active,
+.try:active {
   background: var(--primary-soft);
   color: var(--primary-deep);
 }
 span {
   position: absolute;
-  right: 36px;
+  right: 44px;
   white-space: nowrap;
   font-size: 12px;
   color: var(--primary-deep);
