@@ -23,7 +23,7 @@ export const useUiStore = defineStore('ui', {
     lessonReset: appStorage.getItem(LESSON_RESET_KEY),
     binaryDraft: null,
     searchOffscreen: false,
-    returnToRetries: false,
+    practiceReturn: null,
     detailedSteps: false,
     reduceMotion: false,
   }),

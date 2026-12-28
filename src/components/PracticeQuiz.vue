@@ -75,7 +75,9 @@ defineExpose({ focusFeedback, focusAnswer })
         <button type="button" @click="emit('replay')">重看答案动画</button>
         <RouterLink v-if="nextTo" :to="nextTo">{{ nextLabel }}</RouterLink>
         <button v-else-if="nextLabel" type="button" @click="emit('next')">{{ nextLabel }}</button>
-        <RouterLink :to="{ name: 'practice' }">查看作答记录</RouterLink>
+        <RouterLink :to="{ name: 'practice', state: { practiceSection: 'records' } }"
+          >查看作答记录</RouterLink
+        >
       </div>
     </template>
     <form v-else ref="form" @submit.prevent="emit('submit', selected)">

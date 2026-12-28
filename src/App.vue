@@ -64,7 +64,7 @@ onUnmounted(() => {
       </router-view>
     </main>
     <footer
-      v-if="failedNavigation || (!route.meta.chrome && route.name !== 'home')"
+      v-if="failedNavigation || (!route.meta.chrome && !['home', 'practice'].includes(route.name))"
       class="app__footer"
     >
       <div class="container app__footer-inner">

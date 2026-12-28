@@ -27,6 +27,7 @@ function toggleSidebar() {
 onMounted(() => mobileLayout.addEventListener('change', syncLayout))
 onBeforeUnmount(() => mobileLayout.removeEventListener('change', syncLayout))
 
+const directoryPage = computed(() => route.name === 'home' || route.name === 'practice')
 const isWorkbench = computed(() => route.meta.chrome === 'full')
 const homeTarget = computed(() => (isWorkbench.value ? ui.catalogLocation : { name: 'home' }))
 
@@ -42,7 +43,7 @@ const isOn = ({ routeName }) =>
 </script>
 
 <template>
-  <header class="hd" :class="{ 'hd--catalog': route.name === 'home' }">
+  <header class="hd" :class="{ 'hd--catalog': directoryPage }">
     <div class="hd__bar">
       <div class="hd__left">
         <ActionButton
@@ -68,7 +69,7 @@ const isOn = ({ routeName }) =>
           </span>
           <span class="logo__text">
             <strong>图栈</strong>
-            <em v-if="!isWorkbench && route.name !== 'home'">数据结构与算法可视化</em>
+            <em v-if="!isWorkbench && !directoryPage">数据结构与算法可视化</em>
           </span>
         </RouterLink>
       </div>
@@ -108,11 +109,7 @@ const isOn = ({ routeName }) =>
        Teleport 到 body —— header 自带 backdrop-filter，会创建新的包含块，
        留在里面 position:fixed 会相对 header 定位，跑到屏幕顶上去 -->
   <Teleport to="body">
-    <nav
-      class="hd__mobile"
-      :class="{ 'hd--catalog': route.name === 'home' }"
-      aria-label="移动端导航"
-    >
+    <nav class="hd__mobile" :class="{ 'hd--catalog': directoryPage }" aria-label="移动端导航">
       <RouterLink
         v-for="n in navs"
         :key="'m-' + n.label"
