@@ -8,6 +8,8 @@ import { createServer } from 'vite'
 
 const server = await createServer({
   configFile: false,
+  // 只扫描本脚本加载的算法模块，避免按浏览器入口解析未配置的应用别名。
+  optimizeDeps: { entries: ['src/data/algo/arrayx.js', 'src/data/algo/search.js'] },
   server: { middlewareMode: true, hmr: false },
 })
 const temp = mkdtempSync(join(tmpdir(), 'matrix-'))

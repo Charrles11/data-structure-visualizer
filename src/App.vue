@@ -58,17 +58,11 @@ onUnmounted(() => {
         @return="clearNavigationFailure(route)"
       />
       <router-view v-slot="{ Component }">
-        <transition name="fade" mode="out-in">
+        <transition name="fade" mode="out-in" :css="!ui.reduceMotion">
           <component v-if="Component" :is="Component" v-show="!failedNavigation" />
         </transition>
       </router-view>
     </main>
-    <footer v-if="failedNavigation || !route.meta.chrome" class="app__footer">
-      <div class="container app__footer-inner">
-        <span>图栈 · 数据结构与算法可视化平台</span>
-        <span class="muted">前端开发实训 · 期末大作业 · 目录与可视化工作台</span>
-      </div>
-    </footer>
   </div>
 </template>
 
@@ -80,14 +74,14 @@ onUnmounted(() => {
   gap: 12px;
   padding: 5px 12px;
   background: var(--primary-soft);
-  color: var(--text);
+  color: var(--text1);
   font-size: 0.82rem;
   flex-shrink: 0;
 }
 .storage-notice button {
   white-space: nowrap;
   color: var(--primary-deep);
-  min-height: 36px;
+  min-height: 44px;
 }
 .app {
   display: flex;
@@ -120,32 +114,16 @@ onUnmounted(() => {
   }
 }
 
+/* 短横屏仍保留导航和 44px 点按区，给编辑器中的下标与指针让出空间。 */
+@media (min-width: 540px) and (max-width: 720px) and (max-height: 360px) {
+  .app--full:has(.expression),
+  .app--fixed {
+    --header-h: 44px;
+  }
+}
+
 .app__main {
   flex: 1;
   min-height: 0;
-}
-
-.app__footer {
-  background: var(--bg2);
-  border-top: 1px solid var(--border);
-  font-size: 13px;
-  color: var(--text3);
-}
-
-.app__footer-inner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: 60px;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-@media (max-width: 720px) {
-  .app__footer-inner {
-    height: auto;
-    padding: 14px 20px;
-    font-size: 12px;
-  }
 }
 </style>

@@ -140,9 +140,9 @@ test('数据抽屉可反向、保留输入，桌面分栏与侧栏动画不改�
     await expect.poll(async () => (await canvas.boundingBox()).width).toBe(left)
     const side = page.locator('#workbench-sidebar-toggle')
     await side.click()
-    await expect(page.locator('.side')).toBeHidden()
-    await side.click()
     await expect(page.locator('.side')).toBeVisible()
+    await side.click()
+    await expect(page.locator('.side')).toBeHidden()
   }
   await expect(bar(page)).toHaveValue('5')
 })
@@ -170,6 +170,14 @@ test('桌面展开动作实际经过中间尺寸，减少动画时直接到位',
       [selector, prop],
     )
   const side = page.locator('#workbench-sidebar-toggle')
+  await side.click()
+  await expect
+    .poll(() =>
+      page
+        .locator('.side')
+        .evaluate((el) => parseFloat(globalThis.getComputedStyle(el).marginLeft)),
+    )
+    .toBe(0)
   const menu = await sample(side, '.side', 'marginLeft')
   expect(menu.some((v) => v < 0 && v > menu.at(-1))).toBeTruthy()
   const canvas = await sample(button(page, '扩大画布'), '.wb__canvas', 'width')

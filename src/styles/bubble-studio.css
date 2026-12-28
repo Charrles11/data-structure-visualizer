@@ -1,0 +1,459 @@
+/* 只为冒泡课程试用。画布、代码与步骤共用一个表面，颜色标识操作和归位。 */
+.app:has(.wb--bubble) {
+  --studio-warm: #975007;
+  --studio-highlight: #e7a042;
+  --studio-done: #096d60;
+  --studio-bar: #8e9eb9;
+  --studio-axis: #b8c0cf;
+  background: var(--bg1);
+}
+[data-theme='dark'] .wb--bubble,
+.wb--bubble .wb__canvas:is(.is-plum, .is-slate) {
+  --studio-warm: #ffc070;
+  --studio-highlight: var(--studio-warm);
+  --studio-done: #60dbc1;
+  --studio-bar: #596780;
+  --studio-axis: #505b71;
+}
+.wb--bubble,
+.wb--bubble .wb__canvas {
+  --studio-warm-soft: color-mix(in srgb, var(--studio-warm) 12%, var(--bg2));
+  --studio-done-soft: color-mix(in srgb, var(--studio-done) 14%, var(--bg2));
+  --code-bg: var(--bg2);
+  --code-text: var(--text1);
+  --code-selected-border: var(--primary);
+  --code-selected-bg: var(--primary-soft);
+  background: var(--bg1);
+}
+.app:has(.wb--bubble) .hd .help span {
+  display: none;
+}
+.app .wb--bubble .wb__pane .wb__canvas.is-auto {
+  background: var(--bg2);
+  box-shadow: none;
+  --text1: inherit;
+  --text2: inherit;
+}
+.wb--bubble .wb__canvas:is(.is-plum, .is-slate) {
+  --text1: #f2f4fa;
+  --text2: #c0c9da;
+}
+.wb--bubble .wb__stage {
+  background: var(--bg1);
+  --rail: clamp(12px, 2.25vw, 42px);
+}
+.wb--bubble .wb__title {
+  font-weight: 680;
+  letter-spacing: 0;
+}
+.wb--bubble
+  .wb__tools
+  :is(.wb__mode, .compare-trigger, .wb__pill, .wb__expand, button:not(.is-on)):not(
+    :hover,
+    [aria-expanded='true'],
+    [aria-pressed='true']
+  ) {
+  background: transparent;
+  color: var(--text2);
+  border-color: transparent;
+  box-shadow: none;
+}
+.wb--bubble .wb__tools :is(button, select):hover,
+.wb--bubble .studio-compare:hover,
+.wb--bubble .wb__example:hover,
+.wb--bubble .values button:hover {
+  background: var(--primary-soft);
+  color: var(--primary-deep);
+}
+.studio-legend,
+.studio-legend span,
+.studio-compare {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.studio-legend {
+  justify-content: space-between;
+  flex: none;
+  height: 46px;
+  padding: 0 22px;
+  font-size: 15px;
+  color: var(--text1);
+}
+.studio-legend span {
+  font-size: 14px;
+  color: var(--studio-done);
+}
+.studio-compare {
+  white-space: nowrap;
+  border-radius: 7px;
+  padding: 8px 10px;
+  color: var(--primary-deep);
+  font-size: 14px;
+  font-weight: 550;
+}
+.wb--bubble .wb__pane > .values,
+.wb--bubble .wb__listing .cp__tabs,
+.wb--bubble .bubble-compare {
+  background: var(--bg2);
+}
+.wb--bubble .values button:not([aria-pressed='true'], :hover) {
+  background: transparent;
+  color: var(--text2);
+}
+.wb--bubble .values .delta {
+  color: var(--primary-deep);
+}
+.wb--bubble .values .delta--reverse {
+  color: var(--studio-warm);
+}
+.wb--bubble .wb__desc {
+  color: var(--text1);
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+.wb--bubble .cp__tabs .cp__tip {
+  display: none;
+}
+.wb--bubble .cp__tabs .wb__example,
+.wb--bubble .cp__tabs .cp__lang {
+  background: transparent;
+  border-color: transparent;
+  min-width: auto;
+  color: var(--text2);
+  font-size: 13px;
+}
+.wb--bubble .cp__tabs .cp__lang {
+  color: var(--text1);
+  font-weight: 600;
+}
+.wb--bubble .cp__tabs .cp__lang option {
+  background: var(--bg2);
+}
+.wb--bubble .cp__body {
+  scrollbar-width: thin;
+}
+.wb--bubble .cp__body :is(.cp__code, .cp__num) {
+  font-size: 13.5px;
+  line-height: 22px;
+  font-family: 'SFMono-Regular', Menlo, Consolas, monospace;
+  font-variant-ligatures: none;
+}
+.wb--bubble .cp__num {
+  opacity: 1;
+  color: var(--text3);
+}
+.wb--bubble .cp__num.has-step {
+  box-shadow: none;
+}
+.wb--bubble .cp__num.is-on {
+  color: var(--primary-deep);
+}
+.wb--bubble .cp__code .cp__line {
+  display: block;
+  min-height: 22px;
+}
+.wb--bubble .wb__code .cp__line.is-on {
+  background: var(--primary-soft);
+}
+.wb--bubble .wb__visits {
+  flex: none;
+}
+.wb--bubble .wb__visits button:not(:hover) {
+  color: var(--text2);
+}
+.wb--bubble .pl.pl--docked {
+  background: var(--bg1);
+  border: none;
+}
+.wb--bubble .pl .replay-step span,
+.wb--bubble .pl .timeline-action span {
+  display: none;
+}
+.wb--bubble .pl .wb__filters button:not([aria-pressed='true']),
+.wb--bubble .pl .wb__jump {
+  background: transparent;
+  color: var(--text2);
+  border-color: transparent;
+}
+.wb--bubble .pl .wb__filters button:hover:enabled,
+.wb--bubble .pl .wb__jump:hover {
+  background: var(--primary-soft);
+  color: var(--primary-deep);
+}
+.wb--bubble .pl .wb__marks i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+}
+@media (min-width: 901px) {
+  .wb--bubble .wb__title {
+    font-size: clamp(20px, 1.75vw, 27px);
+  }
+  .wb--bubble .wb__bar {
+    padding-block: 12px;
+  }
+  .wb--bubble .wb__category {
+    display: none;
+  }
+  .wb--bubble .wb__back {
+    color: var(--text2);
+  }
+  .wb--bubble .wb__workspace,
+  .wb--bubble #workbench-detail {
+    margin-inline: var(--rail);
+    border: 1px solid var(--border);
+    background: var(--bg2);
+  }
+  .wb--bubble .wb__workspace {
+    border-bottom: 0;
+    border-radius: 14px 14px 0 0;
+    overflow: hidden;
+  }
+  .wb--bubble #workbench-detail {
+    border-radius: 0 0 14px 14px;
+  }
+  .wb--bubble .wb__workspace :is(.wb__pane, .wb__listing) {
+    border: 0;
+    border-radius: 0;
+  }
+  .wb--bubble .wb__workspace .wb-split {
+    background: linear-gradient(
+      90deg,
+      transparent calc(50% - 0.5px),
+      var(--border) 0 calc(50% + 0.5px),
+      transparent 0
+    );
+  }
+  .wb--bubble .wb__step {
+    grid-template-columns: 1fr auto;
+    padding: 8px 16px 8px 22px;
+    align-items: center;
+    min-height: 56px;
+  }
+  .wb--bubble .wb__desc {
+    font-size: 16px;
+  }
+  .wb--bubble .wb__pane > .values {
+    padding-inline: 20px;
+    gap: 8px;
+  }
+  .wb--bubble .pl.pl--docked {
+    padding: 7px var(--rail) 12px;
+    gap: 3px 10px;
+  }
+  .wb--bubble .pl.pl--docked .pl__btns {
+    gap: 7px;
+  }
+  .wb--bubble .pl .pl__btns .replay-step {
+    padding: 0 10px;
+  }
+}
+@media (min-width: 1200px) {
+  .wb--bubble .pl.pl--docked {
+    min-height: 76px;
+    padding-block: 12px;
+  }
+  .wb--bubble .pl.pl--docked .pl__timeline {
+    flex: 1;
+  }
+  .wb--bubble .pl.pl--docked .pl__btns {
+    width: auto;
+    gap: 2px;
+  }
+  .wb--bubble .pl.pl--docked .pl__btn {
+    padding-inline: 10px;
+  }
+  .wb--bubble .pl.pl--docked .pl__settings {
+    position: relative;
+  }
+  .wb--bubble .pl .pl__settings summary span {
+    display: none;
+  }
+  .wb--bubble .pl .pl__settings summary {
+    min-width: 42px;
+  }
+}
+@media (max-width: 900px) {
+  .wb--bubble .wb__stage {
+    background: var(--bg2);
+  }
+  .wb--bubble .wb__bar {
+    border-bottom: 1px solid var(--border);
+    padding: 5px 10px;
+  }
+  .wb--bubble .wb__title {
+    font-size: 17px;
+  }
+  .wb--bubble .wb__title-wrap {
+    align-items: center;
+  }
+  .wb--bubble .wb__seg {
+    background: var(--bg1);
+    border-radius: 9px;
+  }
+  .wb--bubble .wb__seg button {
+    border-radius: 7px;
+    min-height: 32px;
+    padding-inline: 7px;
+    font-size: 13px;
+  }
+  .wb--bubble .wb__seg button.is-on {
+    color: var(--primary-deep);
+    background: var(--primary-soft);
+    box-shadow: none;
+  }
+  .wb--bubble .wb__tools :is(.wb__mode, .compare-trigger, .wb__pill) {
+    font-size: 13px;
+    min-height: 34px;
+    padding-inline: 4px;
+  }
+  .wb--bubble .wb__pane .wb__canvas {
+    overflow: visible;
+    margin: 0 10px;
+    border-radius: 6px;
+    flex: auto;
+    min-height: clamp(148px, 26dvh, 238px);
+    height: auto;
+  }
+  .wb--bubble .wb__canvas .cvw--zoomable {
+    width: 100%;
+  }
+  .wb--bubble .wb__canvas .cv-zoom {
+    top: -33px;
+    right: 0;
+    background: transparent;
+    border: none;
+    color: var(--text2);
+  }
+  .wb--bubble .wb__canvas .pan-hint {
+    top: -28px;
+    right: 40px;
+    bottom: auto;
+    writing-mode: horizontal-tb;
+    background: var(--bg2);
+  }
+  .wb--bubble .studio-legend {
+    height: 36px;
+    font-size: 14px;
+    padding: 0 52px 0 14px;
+  }
+  .wb--bubble .studio-legend span {
+    font-size: 13px;
+  }
+  .wb--bubble .wb__pane:has(.pan-hint) .studio-legend span {
+    visibility: hidden;
+  }
+  .wb--bubble .values .studio-line {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    flex: 1;
+    text-align: left;
+    padding: 2px;
+    color: var(--primary-deep);
+  }
+  .wb--bubble .values .studio-line svg {
+    flex: none;
+  }
+  .studio-line code {
+    font:
+      12px/1.25 Menlo,
+      Consolas,
+      monospace;
+    overflow-wrap: anywhere;
+  }
+  .wb--bubble .wb__pane .values {
+    border-block: 1px solid var(--border);
+    padding-inline: 12px;
+  }
+  .wb--bubble .wb__step {
+    padding: 9px 14px;
+  }
+  .wb--bubble .wb__desc {
+    font-size: 14px;
+  }
+  .wb--bubble .wb__step .wb__jump {
+    margin-right: 5px;
+  }
+  .wb--bubble .pl.pl--docked {
+    border-top: 1px solid var(--border);
+  }
+}
+@media (max-width: 350px) {
+  .wb--bubble .wb__bar {
+    padding-inline: 6px;
+  }
+  .wb--bubble .wb__seg button {
+    padding-inline: 5px;
+  }
+  .wb--bubble .wb__tools {
+    gap: 2px;
+  }
+  .wb--bubble .wb__tools :is(.compare-trigger, .wb__pill, .wb__mode) {
+    padding-inline: 2px;
+  }
+}
+@media (max-width: 900px) and (max-height: 460px) {
+  .wb--bubble .studio-legend {
+    height: 26px;
+    padding-block: 0;
+  }
+  .app:has(.wb--compact-nav) {
+    --header-h: 44px;
+  }
+  .wb--bubble .wb__bar {
+    padding-block: 2px;
+  }
+  .wb--bubble .wb__pane .wb__canvas {
+    min-height: 132px;
+  }
+  .wb--bubble .wb__step {
+    padding-block: 3px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wb--bubble:not(.wb--still) :is(.bubble-compare, .wb__code, .wb__pane) {
+    animation: studio-appear 160ms ease-out;
+  }
+  @keyframes studio-appear {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
+}
+
+@media (max-width: 900px) and (max-height: 620px) {
+  .wb--bubble .wb__pane .wb__canvas {
+    min-height: 132px;
+  }
+  .wb--bubble .wb__step {
+    padding: 5px 10px;
+  }
+}
+@media (min-width: 560px) and (max-width: 720px) and (max-height: 460px) {
+  .app:has(.wb--compact-nav) {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  body:has(.wb--compact-nav) .hd__mobile {
+    top: 0;
+    bottom: auto;
+    left: 50%;
+    transform: translateX(-50%);
+    height: 44px;
+    width: min(38vw, 220px);
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  body:has(.wb--compact-nav) .hd__mtab {
+    min-width: 0;
+    justify-content: center;
+  }
+  body:has(.wb--compact-nav) .hd__mtab span {
+    position: absolute;
+    clip-path: inset(100%);
+  }
+}

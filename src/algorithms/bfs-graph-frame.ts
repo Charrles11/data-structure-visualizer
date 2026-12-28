@@ -30,12 +30,25 @@ export function graphNodes(input: BfsInput, options: GraphOptions = {}) {
 export function bfsGraphFrame(input: BfsInput, step: BfsStep, options: GraphOptions = {}) {
   const { snapshot, action } = step
   const nodes = graphNodes(input, options)
+  // 检查时沿当前节点回溯，跳过时展示目标第一次入队的路径。
+  const route = new Set<string>()
+  let focus = action.kind === 'check' ? action.from : 'node' in action ? action.node : null
+  while (focus != null) {
+    route.add(focus)
+    focus = snapshot.parent.get(focus) ?? null
+  }
   const edges = input.edges.map(([u, v]) => {
     const active =
       'from' in action &&
       ((action.from === u && action.node === v) || (action.from === v && action.node === u))
     const treeEdge = snapshot.parent.get(v) === u || snapshot.parent.get(u) === v
-    return { u, v, state: active ? 'hot' : treeEdge ? 'tree' : '' }
+    return {
+      u,
+      v,
+      state: active ? 'hot' : treeEdge ? 'tree' : '',
+      inTree: treeEdge,
+      onRoute: treeEdge && route.has(u) && route.has(v),
+    }
   })
 
   return {

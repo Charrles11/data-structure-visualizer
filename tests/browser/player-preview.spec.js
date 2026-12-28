@@ -831,6 +831,44 @@ for (const scenario of ['直接展开', '切帧往返', '缩短视口']) {
   })
 }
 
+// 外框高度若晚一帧更新，播放栏和变量提示会先停在旧位置，此时量到的点击位置随即失效。
+for (const [name, path] of [
+  ['工作台', '/algorithms/stack/stack-expression'],
+  ['编辑器', '/editor'],
+]) {
+  test('减少动态效果时窗口变矮，外框在首个画面就到位 · ' + name, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.setViewportSize({ width: 360, height: 640 })
+    await page.goto(path)
+    await expect(page.locator('.app__main > *').first()).toBeVisible()
+    await page.evaluate(() => {
+      const { document, MessageChannel, requestAnimationFrame } = globalThis
+      const channel = new MessageChannel()
+      globalThis.shellFrames = []
+      // 消息在绘制之后送达，读到的是用户实际看见的画面。
+      channel.port1.onmessage = () =>
+        globalThis.shellFrames.push([
+          globalThis.innerHeight,
+          Math.round(document.querySelector('.app').getBoundingClientRect().height),
+        ])
+      const loop = () => {
+        channel.port2.postMessage(0)
+        requestAnimationFrame(loop)
+      }
+      requestAnimationFrame(loop)
+    })
+    for (const height of [500, 640, 500]) {
+      await page.setViewportSize({ width: 360, height })
+      await expect
+        .poll(() => page.evaluate(() => globalThis.shellFrames.at(-1)))
+        .toEqual([height, height])
+    }
+    const late = await page.evaluate(() =>
+      globalThis.shellFrames.filter(([viewport, shell]) => viewport !== shell),
+    )
+    expect(late).toEqual([])
+  })
+}
 // 不用 locator.click() 校验可见性，避免 Playwright 自动滚动掩盖外层裁切。
 async function expectVariablePanelInView(page) {
   await expect
@@ -893,3 +931,48 @@ for (const width of [320, 360, 390, 414]) {
     await expectVariablePanelInView(page)
   })
 }
+
+test('表达式变量反复缩放回同一尺寸时，换行、提示和可点击范围一致', async ({ page, isMobile }) => {
+  test.skip(!isMobile, '窄屏变量面板')
+  await page.setViewportSize({ width: 360, height: 500 })
+  await page.goto('/algorithms/stack/stack-expression')
+  await page.locator('.pl .slider input').evaluate((el) => {
+    el.value = '13'
+    el.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  const panel = page.locator('.values')
+  const more = panel.getByRole('button', { name: '还有变量 ↓' })
+  await panel.locator('button[aria-expanded]').tap()
+  await expect.poll(() => panel.evaluate((el) => el.getAnimations().length)).toBe(0)
+  const measure = async (width) => {
+    await page.setViewportSize({ width, height: 500 })
+    await expectVariablePanelInView(page)
+    return panel.evaluate(async (el) => {
+      const { requestAnimationFrame } = globalThis
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      const box = el.getBoundingClientRect()
+      const buttons = [...el.querySelectorAll('button[aria-pressed]')]
+      return {
+        rows: buttons.map((b) => Math.round(b.getBoundingClientRect().top - box.top)),
+        height: el.scrollHeight,
+        cue: !!el.querySelector('.values__more:not(.is-hidden)'),
+        clipped: buttons.at(-1).getBoundingClientRect().bottom > box.bottom + 1,
+      }
+    })
+  }
+  const original = await measure(360)
+  const wide = await measure(414)
+  expect(wide.clipped).toBe(wide.cue)
+  for (let i = 0; i < 2; i++) {
+    await measure(320)
+    await expect(more).toBeVisible()
+    expect(await measure(360)).toEqual(original)
+    expect(await measure(414)).toEqual(wide)
+  }
+  await measure(360)
+  await expect(more).toBeVisible()
+  const box = await more.boundingBox()
+  await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
+  await expect.poll(() => panel.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+  await expect(more).toBeHidden()
+})

@@ -11,7 +11,7 @@ const stacks = computed(() =>
   frame.value.brackets
     ? [{ label: '括号栈', values: frame.value.brackets }]
     : [
-        { label: '操作数栈 OPND', values: frame.value.operands },
+        { label: '操作数栈 OPND', values: frame.value.operands, wide: true },
         { label: '运算符栈 OPTR', values: frame.value.operators },
       ],
 )
@@ -23,7 +23,7 @@ useStepTransition(
     for (const [i, key] of ['operands', 'operators'].entries()) {
       const delta = next[key]?.length - prev[key]?.length
       if (!delta) continue
-      const top = canvas.value.querySelectorAll('.stack')[i]?.querySelector('.top .chip')
+      const top = canvas.value.querySelectorAll('.stack')[i]?.querySelector('.top .stack-entry')
       move(top, 0, delta > 0 ? -26 : 12)
     }
   },
@@ -60,10 +60,15 @@ useStepTransition(
       :transform="'translate(' + (stacks.length === 1 ? 170 : 85 + 170 * k) + ' 0)'"
     >
       <text y="91">{{ stack.label }}</text>
-      <text v-if="stack.values.length > 3" x="57" y="199" class="tag">
+      <text v-if="stack.values.length > 3" :x="stack.wide ? 81 : 57" y="199" class="tag">
         +{{ stack.values.length - 3 }}
       </text>
-      <path d="M-37 101V207H37V101" stroke="currentColor" fill="none" stroke-width="2" />
+      <path
+        :d="stack.wide ? 'M-60 101V207H60V101' : 'M-37 101V207H37V101'"
+        stroke="currentColor"
+        fill="none"
+        stroke-width="2"
+      />
       <text v-if="!stack.values.length" y="187">空</text>
       <g
         v-for="(v, j) in stack.values.slice(-3)"
@@ -71,18 +76,32 @@ useStepTransition(
         :transform="'translate(0 ' + (188 - 35 * j) + ')'"
         :class="{ top: j === Math.min(3, stack.values.length) - 1 }"
       >
-        <g class="chip">
-          <rect x="-32" y="-15" width="64" height="30" rx="5" />
+        <g class="stack-entry">
+          <rect
+            :x="stack.wide ? -55 : -32"
+            y="-15"
+            :width="stack.wide ? 110 : 64"
+            height="30"
+            rx="5"
+          />
           <text
             class="entry"
             :aria-label="String(v)"
             y="6"
-            :style="String(short(v)).length > 5 ? { fontSize: '13px' } : null"
+            :textLength="String(short(v)).length > 9 ? 104 : undefined"
+            lengthAdjust="spacingAndGlyphs"
           >
             {{ short(v) }}
           </text>
         </g>
-        <text v-if="j === Math.min(3, stack.values.length) - 1" x="58" y="5" class="tag">栈顶</text>
+        <text
+          v-if="j === Math.min(3, stack.values.length) - 1"
+          :x="stack.wide ? 81 : 58"
+          y="5"
+          class="tag"
+        >
+          栈顶
+        </text>
       </g>
     </g>
   </svg>
@@ -116,5 +135,12 @@ rect {
 }
 .tag {
   font-size: 14px;
+}
+/* 双栏短横屏按实际缩放后的可读字号设置栈顶和读数。 */
+@media (min-width: 511px) and (max-width: 720px) and (max-height: 390px) {
+  .expression,
+  .tag {
+    font-size: 18px;
+  }
 }
 </style>

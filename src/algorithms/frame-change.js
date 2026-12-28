@@ -75,27 +75,28 @@ function sortedArrayChange(before, after) {
   return { moves, text }
 }
 
-function indexMarkers(markers) {
+// 运动差异和画布共用同一套身份及排位。边界值不能挤占有效指针的行。
+export function indexMarkers({ markers, arr }) {
   const map = new Map()
   const stacks = new Map()
   const seenLabels = new Map()
   for (const marker of markers ?? []) {
-    if (!marker || !Number.isInteger(marker.i)) continue
+    if (!Number.isInteger(marker?.i) || marker.i < 0 || marker.i >= arr?.length) continue
     const base = String(marker.label ?? '')
     const count = (seenLabels.get(base) ?? 0) + 1
     seenLabels.set(base, count)
     const id = count === 1 ? base : `${base}#${count}`
     const rank = stacks.get(marker.i) ?? 0
     stacks.set(marker.i, rank + 1)
-    map.set(id, { id, i: marker.i, rank })
+    map.set(id, { ...marker, id, rank })
   }
   return map
 }
 
 export function pointerChanges(before, after) {
   if (!before || !after) return null
-  const prev = indexMarkers(before.markers)
-  const next = indexMarkers(after.markers)
+  const prev = indexMarkers(before)
+  const next = indexMarkers(after)
   const moves = []
   for (const [id, item] of next) {
     const old = prev.get(id)

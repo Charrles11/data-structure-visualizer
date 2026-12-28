@@ -1,102 +1,74 @@
-/* ============================================================
-   设计令牌 · 蚂蚁阿福风
-   规范（EXTRAS 四十二 A，2026-11-23 修订）：
-     底 #F4F5FF / 纯白卡（圆角 20~24、近乎无阴影）/ 唯一主色亮紫 #5B4DF0
-     深蓝灰字 #1B1D2E / 线性图标 / 白色胶囊 tab / 渐变只做顶部光晕
-   禁：屎黄、刺眼暖橙（永久）
-   工作台画布单独一套深底令牌（算法动画必须深底才看得清彩色节点）
-   ============================================================ */
-
+/* 目录与学习页共用字色、操作色和控件，工作台用两级中性色隔开画布与工具。 */
 :root {
-  /* 主色只有一个：亮紫 */
-  --primary: #5b4df0;
-  --primary-rgb: 91, 77, 240;
-  --primary-deep: #4436d6;
-  --primary-soft: rgba(91, 77, 240, 0.08);
-  --primary-line: rgba(91, 77, 240, 0.16);
-  --primary-glow: rgba(91, 77, 240, 0.28);
+  --primary: #5547d6;
+  --on-primary: #ffffff;
+  --primary-rgb: 85, 71, 214;
+  --primary-deep: #493bbd;
+  --primary-soft: rgba(85, 71, 214, 0.08);
+  --primary-line: rgba(85, 71, 214, 0.16);
+  --primary-glow: rgba(85, 71, 214, 0.28);
 
-  /* 底与卡：页面底是淡紫灰，卡片纯白 */
-  --bg1: #f4f5ff;
+  --bg1: #f5f6f9;
   --bg2: #ffffff;
-  --bg3: #eeeefb;
+  --bg3: #edeff4;
   --card: #ffffff;
-  --card-2: #fafaff;
+  --card-2: #fafbfc;
   --layout: #ffffff;
-  --border: #e8e8f5;
-  --border-rgb: 232, 232, 245;
-  --border-soft: #f0f0fa;
+  --border: #dce0e9;
+  --border-rgb: 220, 224, 233;
+  --border-soft: #eceef3;
 
-  --text1: #1b1d2e;
-  --text2: #464a63;
-  --text3: #8b8fa8;
-  --text3-rgb: 139, 143, 168;
+  --text1: #182033;
+  --text2: #465267;
+  --text3: #596579;
+  --text3-rgb: 89, 101, 121;
 
-  --hover: #f4f5ff;
-  --error: #e5484d;
-  --error-rgb: 229, 72, 77;
-  --success: #18a058;
-  --success-rgb: 24, 160, 88;
+  --hover: #f5f6f9;
+  --error: #b63441;
+  --error-rgb: 182, 52, 65;
+  --success: #10764c;
+  --success-rgb: 16, 118, 76;
   --warning: #f0a020;
   --warning-rgb: 240, 160, 32;
   --gold: #ffd92b;
 
-  --tag1: #eeeefb;
-  --tag1-rgb: 238, 238, 251;
+  --tag1: #edeff4;
+  --tag1-rgb: 237, 239, 244;
 
-  /* 顶栏：需要自己一套令牌，否则深色下会跟页面底糊成一片 */
-  --head-bg: rgba(255, 255, 255, 0.84);
-  --head-line: #ecedf9;
-  --nav-bg: #ffffff;
-  --nav-line: #e8e8f5;
-  --nav-shadow: 0 1px 2px rgba(27, 29, 46, 0.04);
-  --tab-on-bg: #5b4df0;
-  --tab-on-fg: #ffffff;
+  --tab-on-bg: var(--primary);
+  --tab-on-fg: var(--on-primary);
   --tab-on-line: transparent;
-  --logo-a: #5b4df0;
-  --logo-b: #8b7dff;
-  --logo-dot: #5b4df0;
-  --logo-shadow: 0 3px 10px rgba(91, 77, 240, 0.22);
-  --scrollbar: #e8e8f5;
-  --scrollbar-thumb: #d5d6e8;
 
   /* 代码 token 配色（编辑器与代码面板共用） */
-  --tok-kw: #7a4ff0;
-  --tok-st: #0f7b6c;
-  --tok-nu: #c2388c;
-  --tok-cm: #9aa0b8;
-  --tok-fn: #2f6fed;
+  --tok-kw: #813887;
+  --tok-st: #086b5d;
+  --tok-nu: #86510a;
+  --tok-cm: #586579;
+  --tok-fn: #215bbd;
   --tok-bi: #3c5ba8;
-  --tok-pu: #7c8091;
+  --tok-pu: #5f6575;
 
-  /* 代码区：白底紫调，不再是图码的灰 */
-  --code-bg: #fbfbfe;
-  --code-bg2: #f2f2fb;
+  --code-bg: #fbfcfd;
+  --code-bg2: #f1f3f7;
   --code-text: #2f3247;
-  --code-selected-bg: rgba(91, 77, 240, 0.08);
-  --code-selected-border: #5b4df0;
+  --code-selected-bg: var(--primary-soft);
+  --code-selected-border: var(--primary);
 
-  /* 画布：跟主题走。浅色下是淡紫底 + 紫色节点，
-   * 深色一套在 [data-theme='dark'] 里覆盖。
-   * 之前这里写死深紫，导致切浅色后整页白壳中间嵌一块深紫板。 */
-  --am-bg: #f6f5ff;
-  --am-bg-2: #eceaff;
-  --am-grid: rgba(91, 77, 240, 0.1);
+  --am-bg: #f5f6f9;
+  --am-bg-2: #edeff4;
+  --am-grid: rgba(69, 81, 106, 0.08);
   --am-hint-bg: rgba(27, 29, 46, 0.06);
   --am-node: #5b4df0;
   --am-node-text: #ffffff;
 
-  /* 阿福风：近乎无阴影，靠留白分层 */
   --shadow-sm: 0 1px 2px rgba(27, 29, 46, 0.04);
   --shadow: 0 2px 10px rgba(27, 29, 46, 0.05);
   --shadow-lg: 0 10px 30px rgba(27, 29, 46, 0.08);
-  --header-shadow: 0 1px 0 rgba(91, 77, 240, 0.06);
 
-  /* 大圆角 */
   --radius-xs: 8px;
-  --radius-sm: 10px;
-  --radius: 16px;
-  --radius-lg: 22px;
+  --radius-sm: 8px;
+  --radius: 12px;
+  --radius-lg: 16px;
   --radius-pill: 999px;
 
   --font-sans:
@@ -111,68 +83,64 @@
 }
 
 [data-theme='dark'] {
-  --primary: #8b7dff;
-  --primary-rgb: 139, 125, 255;
-  --primary-deep: #a596ff;
-  --primary-soft: rgba(139, 125, 255, 0.12);
-  --primary-line: rgba(139, 125, 255, 0.22);
-  --primary-glow: rgba(139, 125, 255, 0.3);
+  --primary: #ada4ff;
+  --on-primary: #17152c;
+  --primary-rgb: 173, 164, 255;
+  --primary-deep: #bdb6ff;
+  --primary-soft: rgba(173, 164, 255, 0.12);
+  --primary-line: rgba(173, 164, 255, 0.22);
+  --primary-glow: rgba(173, 164, 255, 0.3);
 
-  --bg1: #14141f;
-  --bg2: #1d1e2c;
-  --bg3: #262738;
-  --card: #1d1e2c;
-  --card-2: #232432;
-  --layout: #1d1e2c;
-  --border: #2c2d3f;
-  --border-rgb: 44, 45, 63;
-  --border-soft: #24252f;
+  --bg1: #12141b;
+  --bg2: #191c25;
+  --bg3: #252936;
+  --card: #191c25;
+  --card-2: #1e222c;
+  --layout: #191c25;
+  --border: #343948;
+  --border-rgb: 52, 57, 72;
+  --border-soft: #2c303b;
 
-  --text1: #f0f0f7;
-  --text2: #c2c5d8;
-  --text3: #8b8fa8;
+  --text1: #f1f3fa;
+  --text2: #bdc5d6;
+  --text3: #a3afc5;
+  --text3-rgb: 163, 175, 197;
 
-  --hover: #262738;
-  --tag1: #262738;
-  --tag1-rgb: 38, 39, 56;
+  --error: #ff929f;
+  --error-rgb: 255, 146, 159;
+  --success: #5ad3a8;
+  --success-rgb: 90, 211, 168;
 
-  /* 顶栏比页面底亮一档才有实体感；胶囊再亮一档，靠亮度差分层不靠描边 */
-  --head-bg: rgba(23, 23, 36, 0.9);
-  --head-line: rgba(255, 255, 255, 0.055);
-  --nav-bg: #1e2030;
-  --nav-line: rgba(255, 255, 255, 0.07);
-  --nav-shadow: none;
-  --tab-on-bg: rgba(139, 125, 255, 0.16);
-  --tab-on-fg: #c0b7ff;
-  --tab-on-line: rgba(139, 125, 255, 0.32);
-  --logo-a: #4d40dd;
-  --logo-b: #7a6cf5;
-  --logo-dot: #2b2170;
-  --logo-shadow: 0 3px 10px rgba(0, 0, 0, 0.4);
-  --scrollbar: #2c2d3f;
-  --scrollbar-thumb: #3a3b52;
+  --hover: #252936;
+  --tag1: #252936;
+  --tag1-rgb: 37, 41, 54;
 
-  --tok-kw: #b6a6ff;
+  --tab-on-bg: var(--primary);
+  --tab-on-fg: var(--on-primary);
+  --tab-on-line: transparent;
+
+  --tok-kw: #dfa3ed;
   --tok-st: #6fd0a8;
-  --tok-nu: #f39ac9;
-  --tok-cm: #6b7088;
+  --tok-nu: #ffbf85;
+  --tok-cm: #a3afc5;
   --tok-fn: #82b4ff;
   --tok-bi: #9db4e8;
   --tok-pu: #9aa0b8;
 
-  --code-bg: #191a26;
-  --code-bg2: #21222f;
-  --code-text: #d6d8e8;
+  --code-bg: #161922;
+  --code-bg2: #20242e;
+  --code-text: #e1e6f2;
+  --code-selected-bg: var(--primary-soft);
+  --code-selected-border: var(--primary);
 
-  --am-bg: #1a1430;
-  --am-bg-2: #2b2260;
+  --am-bg: #14171f;
+  --am-bg-2: #20242e;
   --am-grid: rgba(255, 255, 255, 0.05);
   --am-hint-bg: rgba(255, 255, 255, 0.14);
 
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
   --shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
   --shadow-lg: 0 10px 30px rgba(0, 0, 0, 0.45);
-  --header-shadow: 0 1px 0 rgba(139, 125, 255, 0.1);
 }
 
 * {
@@ -191,9 +159,6 @@ body {
   background: var(--bg1);
   color: var(--text1);
   -webkit-font-smoothing: antialiased;
-  transition:
-    background-color 0.3s ease,
-    color 0.3s ease;
 }
 
 a {
@@ -222,7 +187,7 @@ select {
 /* 细滚动条 */
 * {
   scrollbar-width: thin;
-  scrollbar-color: var(--border) transparent;
+  scrollbar-color: rgba(var(--text3-rgb), 0.52) transparent;
 }
 
 *::-webkit-scrollbar {
@@ -231,7 +196,7 @@ select {
 }
 
 *::-webkit-scrollbar-thumb {
-  background: var(--border);
+  background: rgba(var(--text3-rgb), 0.52);
   border-radius: 4px;
 }
 
@@ -263,4 +228,20 @@ select {
 /* 深色底上主色偏暗，换个更亮的环 */
 :root[data-theme='dark'] :where(a, button, [tabindex], summary):focus-visible {
   outline-color: #a99dff;
+}
+
+/* 内容页与固定导航 */
+:root {
+  --directory-width: 1184px;
+  --directory-edge: clamp(16px, 4vw, 32px);
+  --directory-bg: #fdfdfe;
+  --directory-line: #e6e7ed;
+  --directory-sub: #5d6172;
+  --directory-field: #f3f4f7;
+}
+[data-theme='dark'] {
+  --directory-bg: #131419;
+  --directory-line: #2b2d35;
+  --directory-sub: #abb0bf;
+  --directory-field: #202128;
 }

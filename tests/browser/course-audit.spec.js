@@ -93,6 +93,12 @@ for (const { name, path, slug, inputMode } of allAlgorithms) {
       await expect(page.locator('.cp__line.is-on').first()).toContainText(/\S/)
     }
     await frame(last)
+    // 引导课使用独立的长期进度契约。普通课程按输入重建，末帧和说明都应一致。
+    if (allAlgorithms.find((a) => a.slug === slug).learningMode !== 'guided') {
+      await page.reload()
+      await frame(last)
+      await expect(caption).toHaveText(end)
+    }
     expect(errors).toEqual([])
   })
 }

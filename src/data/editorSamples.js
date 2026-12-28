@@ -13,13 +13,16 @@ export const samples = [
 let arr = [5, 3, 8, 1, 9, 2]
 
 for (let i = 0; i < arr.length - 1; i++) {
+  let flag = false
   for (let j = 0; j < arr.length - 1 - i; j++) {
     if (arr[j] > arr[j + 1]) {
       let t = arr[j]
       arr[j] = arr[j + 1]
       arr[j + 1] = t
+      flag = true
     }
   }
+  if (!flag) break
 }
 
 console.log(arr)`,

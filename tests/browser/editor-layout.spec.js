@@ -70,7 +70,7 @@ test('保持当前执行行、帧、倍速和缩放后的画布中心', async ({
   const line = await page.locator('.ed__row.is-on').textContent()
   for (const [name, share] of layouts) {
     await checkSplit(page, name, share)
-    await expect(page.locator('.pl output')).toHaveText('2 / 81')
+    await expect(page.locator('.pl output')).toHaveText('2 / 102')
     await expect(page.locator('.ed__row.is-on')).toHaveText(line)
     await expect(page.locator('.timeline-action.rate')).toHaveText('1.5×')
     await expect(button(page, '还原图形')).toHaveAttribute('aria-pressed', 'true')

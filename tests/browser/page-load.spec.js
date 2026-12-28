@@ -34,7 +34,9 @@ for (const cdn of ['normal', 'slow', 'unavailable']) {
       })
 
       await test.step('编辑器完成加载，运行和输出可用', async () => {
-        await click(nav.getByRole('link', { name: isMobile ? '自定' : '自定义代码', exact: true }))
+        await click(
+          nav.getByRole('link', { name: isMobile ? '编辑器' : '自定义代码', exact: true }),
+        )
         await expect(page).toHaveURL(/\/editor$/)
         await page.reload(pageLoad)
         await page.getByRole('textbox', { name: '代码编辑器' }).fill('console.log(2 + 3);')

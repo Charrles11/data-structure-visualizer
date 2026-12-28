@@ -33,6 +33,7 @@ const compact = computed(() => props.state?.compact === true)
 const readable = computed(
   () => props.mobile && compact.value && props.state.nodes.every((n) => n.id.length <= 2),
 )
+const shortLayout = computed(() => readable.value || (props.mobile && props.change?.bfs))
 // Prim 与 Kruskal 共用固定图。把 C 放在环内，十条边无需交叉。
 const custom = computed(() => props.state?.customGraph)
 const mst = computed(() => !custom.value && props.mobile && props.state?.layout === 'mst')
@@ -47,12 +48,12 @@ const mstPositions = {
 }
 const VB_W = computed(() => (phone.value || mst.value || compact.value ? 520 : 1000))
 const VB_H = computed(() =>
-  phone.value ? 360 : mst.value ? 300 : readable.value ? 188 : compact.value ? 310 : 520,
+  phone.value ? 360 : mst.value ? 300 : shortLayout.value ? 188 : compact.value ? 310 : 520,
 )
 const R = computed(() => (phone.value ? 25 : mst.value ? 28 : compact.value ? 23 : 22))
 const padX = computed(() => (compact.value ? 43 : 90))
-const padTop = computed(() => (readable.value ? 22 : compact.value ? 34 : 70))
-const padBottom = computed(() => (readable.value ? 22 : compact.value ? 44 : 100))
+const padTop = computed(() => (shortLayout.value ? 22 : compact.value ? 34 : 70))
+const padBottom = computed(() => (shortLayout.value ? 22 : compact.value ? 44 : 100))
 
 const nodes = computed(() => props.state?.nodes || [])
 const { selected, nodeProps, incident } = useNodeSelection(nodes, emit, props)
@@ -180,11 +181,15 @@ const path = computed(() => {
   )
   if (!e) return null
   const reverse = e.u !== visit.from
+  const dx = (e.x2 - e.x1) * (reverse ? -1 : 1)
+  const dy = (e.y2 - e.y1) * (reverse ? -1 : 1)
   return {
     x: reverse ? e.x2 : e.x1,
     y: reverse ? e.y2 : e.y1,
-    dx: (e.x2 - e.x1) * (reverse ? -1 : 1),
-    dy: (e.y2 - e.y1) * (reverse ? -1 : 1),
+    dx,
+    dy,
+    length: Math.hypot(dx, dy),
+    angle: (Math.atan2(dy, dx) * 180) / Math.PI,
   }
 })
 useTeachingMotion(props, ({ edge }, animate) => {
@@ -224,6 +229,11 @@ const labels = computed(() => {
           titleX: ((i + 0.5) * 520) / list.length,
           titleY: bar.value ? 273 : 311,
         }
+      }
+      if (props.change?.bfs) {
+        // 将距离放在环形布局外侧，避开中间的连线。
+        const left = n.cx < VB_W.value / 2 - 1
+        return { ...l, x: n.cx + (left ? -31 : 31), y: n.cy + 6, anchor: left ? 'end' : 'start' }
       }
       if (readable.value)
         return { ...l, x: n.cx + (n.cx > 400 ? -76 : 26), y: n.cy + (n.cy < 60 ? 6 : -16) }
@@ -289,7 +299,15 @@ const bar = computed(() => {
         :x2="e.x2"
         :y2="e.y2"
         class="cv__edge"
-        :class="[`is-${e.cls || 'plain'}`, { 'is-related': incident(e.u, e.v) }]"
+        :class="[
+          `is-${e.cls || 'plain'}`,
+          {
+            'is-related': incident(e.u, e.v),
+            'is-tree': change?.bfs && e.cls === 'hot' && e.inTree,
+            'is-route': change?.bfs && e.onRoute,
+            'is-extension': change?.bfs && e.cls === 'hot' && change.edge?.kind === 'discover',
+          },
+        ]"
         :marker-end="
           state?.directed === false
             ? undefined
@@ -298,8 +316,35 @@ const bar = computed(() => {
               : 'url(#gArrow)'
         "
       />
+      <g
+        v-if="path && change.bfs"
+        class="bfs-visit"
+        :data-kind="change.edge.kind"
+        :data-from="change.edge.from"
+        :data-to="change.edge.to"
+        :transform="`translate(${path.x} ${path.y}) rotate(${path.angle})`"
+        pointer-events="none"
+        aria-hidden="true"
+      >
+        <line
+          class="bfs-stroke"
+          :x2="path.length"
+          :stroke-dasharray="change.edge.kind === 'skip' ? '6 7' : path.length"
+        />
+        <path
+          v-if="change.edge.kind === 'skip'"
+          :transform="`translate(${path.length - 6} 0)`"
+          d="M0 -6 V6"
+        />
+        <path
+          v-else
+          class="bfs-tip"
+          :transform="`translate(${path.length * 0.78} 0)`"
+          d="M-7 -7 L0 0 L-7 7"
+        />
+      </g>
       <circle
-        v-if="path"
+        v-else-if="path"
         ref="trace"
         class="edge-visit"
         :cx="path.x"
@@ -333,6 +378,7 @@ const bar = computed(() => {
         :cy="n.cy"
         :r="R"
         class="cv__node node-body"
+        :data-follow="change?.bfs && n.scan ? '' : undefined"
         :class="{ 'is-on': n.on, 'is-done': n.done, 'is-scan': n.scan, 'is-queued': n.queued }"
       />
       <text
@@ -373,6 +419,7 @@ const bar = computed(() => {
         :x="l.x"
         :y="l.y"
         class="cv__label"
+        :data-distance-node="change?.bfs ? l.id : undefined"
         :textLength="
           custom && state.layout === 'adjacency' && l.text.length > 8
             ? phone
@@ -384,7 +431,8 @@ const bar = computed(() => {
         "
         lengthAdjust="spacingAndGlyphs"
         :text-anchor="
-          (phone && state.layout !== 'adjacency') || (!phone && custom) ? 'middle' : 'start'
+          l.anchor ??
+          ((phone && state.layout !== 'adjacency') || (!phone && custom) ? 'middle' : 'start')
         "
         :class="`tone-${l.tone || 'gold'}`"
       >
@@ -571,7 +619,7 @@ const bar = computed(() => {
 }
 
 .cv__barEmpty {
-  fill: var(--cv-ink-45);
+  fill: var(--cv-ink-70);
   font-size: 12px;
 }
 

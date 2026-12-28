@@ -20,10 +20,15 @@ export function bfsActionLabel(action: BfsAction): string {
   }
 }
 
+// 首次发现的前半段延伸路径，后半段把新节点送至队尾。倍速等比压缩两段。
+export const bfsArrival = 0.5
+
 export function bfsPacing(step: BfsStep) {
   const kind = step.action.kind
   if (kind === 'init' || kind === 'finish') return { motion: 0, reading: 450 }
-  if (kind === 'enqueue' || kind === 'dequeue' || kind === 'discover') {
+  if (kind === 'check') return { motion: 320, reading: 370 }
+  if (kind === 'discover') return { motion: 560, reading: step.milestone ? 650 : 430 }
+  if (kind === 'enqueue' || kind === 'dequeue') {
     return { motion: 310, reading: step.milestone ? 650 : 430 }
   }
   return { motion: 180, reading: 370 }

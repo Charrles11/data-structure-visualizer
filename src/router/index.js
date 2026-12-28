@@ -107,6 +107,10 @@ router.onError((error, to) => {
 })
 
 router.afterEach((to, from, failure) => {
+  // 返回信息只随原题的浏览器历史条目保存，刷新工作台后仍可回到原行。
+  if (!failure && to.name === 'workbench' && from.name !== 'workbench') {
+    useUiStore().practiceReturn = router.options.history.state?.practiceReturn ?? null
+  }
   if (!failure && to.name === 'workbench' && to.query.practice) {
     const saved = router.options.history.state?.catalogRetry
     if (saved && !useUiStore().catalogReturn) {
@@ -123,7 +127,9 @@ router.afterEach((to, from, failure) => {
   if (!failure && from.name === 'workbench' && to.name !== 'workbench') {
     useUiStore().closeSidebar()
     if (to.name !== 'home') useUiStore().catalogReturn = null
-    if (to.name !== 'practice') useUiStore().returnToRetries = false
+    if (to.name !== 'practice') {
+      useUiStore().practiceReturn = null
+    }
   }
   if (!failure || isNavigationFailure(failure, NavigationFailureType.duplicated)) {
     clearNavigationFailure(to)

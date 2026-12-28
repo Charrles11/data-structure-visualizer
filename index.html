@@ -3,12 +3,13 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <link rel="icon" type="image/svg+xml" href="/src/assets/tuzhan.svg" />
     <title>图栈 · 数据结构与算法可视化平台</title>
     <meta
       name="description"
       content="把每行代码执行时的数据结构以动画形式展示，指针变化、递归过程一目了然。"
     />
-    <meta name="theme-color" content="#14141f" />
+    <meta name="theme-color" content="#131419" />
     <!-- 首屏先定主题再渲染，避免浅色闪一下再跳深色 -->
     <script>
       ;(function () {
@@ -17,6 +18,7 @@
           if (t === 'light') {
             document.documentElement.setAttribute('data-theme', 'light')
             document.documentElement.style.colorScheme = 'light'
+            document.querySelector('meta[name="theme-color"]').content = '#fdfdfe'
           }
         } catch (e) {}
       })()
@@ -32,7 +34,7 @@
         position: fixed;
         inset: 0;
         z-index: 2147483647;
-        background: #14141f;
+        background: #131419;
         color: #f5f4ff;
         padding: 10vh 7vw;
         overflow: auto;

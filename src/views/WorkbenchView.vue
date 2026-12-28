@@ -1,4 +1,6 @@
 <script setup>
+import { saveLesson, loadLesson, forgetLesson } from '@/workbench/lessonSession'
+import BubbleCompare from '@/components/BubbleCompare.vue'
 import GraphInput from '@/components/GraphInput.vue'
 import TreeInput from '@/components/TreeInput.vue'
 import { parseTree, fullTree } from '@/data/algo/treeInput'
@@ -8,7 +10,11 @@ import LessonFields from '@/components/LessonFields.vue'
 import LessonIntro from '@/components/LessonIntro.vue'
 import ActionButton from '@/components/ActionButton.vue'
 import { demoMeta } from '@/data/algo'
-import { readBubblePosition } from '@/workbench/bubblePosition'
+import {
+  readBubblePosition,
+  loadBubblePosition,
+  saveBubblePosition,
+} from '@/workbench/bubblePosition'
 import { buildDijkstra } from '@/data/algo/graph2'
 import { binaryTraversal } from '@/data/algo/tree'
 import StepReason from '@/components/StepReason.vue'
@@ -37,6 +43,9 @@ import {
   onBeforeRouteUpdate,
 } from 'vue-router'
 import {
+  ArrowLeftRight,
+  Code2,
+  Check,
   Maximize2,
   Minimize2,
   ChevronDown,
@@ -95,12 +104,17 @@ const { previewIndex, displayCursor, displayFrame, previewing } = useFramePrevie
 )
 const ui = useUiStore()
 
-const canvasShare = ref(55)
+const linked = computed(() => player.algoKey === 'linked-list-insert' && !trackPractice.value)
+const defaultShare = computed(() =>
+  ['bubble-sort', 'linked-list-insert'].includes(route.params.slug) ? 62 : 55,
+)
+const canvasShare = ref(defaultShare.value)
 const isBfs = computed(() => route.params.category === 'graph' && route.params.slug === 'bfs')
 
 const algo = computed(() => findAlgorithm(route.params.category, route.params.slug))
 const supported = computed(() => hasDemo(route.params.slug))
 const language = ref('c')
+const pane = ref('canvas')
 const bubble = computed(() => player.algoKey === 'bubble-sort' && !trackPractice.value)
 const eventFilter = ref('')
 const eventKinds = ['比较', '交换', '归位']
@@ -108,6 +122,12 @@ const milestones = computed(() =>
   player.frames
     .map((frame, index) => ({ index, label: frame.milestone?.label, kind: frame.milestone?.kind }))
     .filter((item) => item.label),
+)
+// 默认时间轴只标出趟末，筛选后再显示所选事件的全部位置。
+const timelineMarks = computed(() =>
+  bubble.value && !eventFilter.value
+    ? milestones.value.filter((m) => m.kind === '归位')
+    : filteredMarks.value,
 )
 const filteredMarks = computed(() =>
   milestones.value.filter((m) => !eventFilter.value || m.kind === eventFilter.value),
@@ -174,7 +194,10 @@ function updatePaneScroll() {
   canScrollMore.value = el.scrollHeight - el.clientHeight - el.scrollTop > 12
 }
 
+let pendingDataReveal = false
 function resetPaneScroll() {
+  // 应用数据或切步后，抽屉尚未结束的入场动画不能再把画布滚走。
+  pendingDataReveal = false
   const el = canvasPane.value
   if (!el || !narrow.value || practicing.value) return
   if (el.scrollTop > 0) el.scrollTop = 0
@@ -465,6 +488,62 @@ const nextQuiz = computed(() => {
 })
 
 const displayState = computed(() => displayFrame.value?.state)
+const bubblePhase = computed(() => {
+  const frame = displayFrame.value
+  if (!frame.milestone) return displayCursor.value ? frame.state.note : '初始数组'
+  const kind = frame.milestone.kind
+  const pass = frame.state.sorted.length + (kind === '归位' ? 0 : 1)
+  return '第 ' + pass + ' 趟 · ' + (kind === '交换' ? '交换后' : kind)
+})
+// 窄屏只展示当前一句，完整内容与执行记录仍由代码面板负责。
+const bubbleStatement = computed(() => {
+  const source = displayFrame.value?.line
+  const text = player.codeLines[source]?.split('//')[0].trim()
+  return text ? { text, line: source + (listing.value?.lineOffset ?? 0) + 1 } : null
+})
+const linkedPhase = computed(() => {
+  const action = displayFrame.value?.action?.kind
+  return (
+    {
+      init: '读取初始链表',
+      startSearch: '找到前驱起点',
+      advanceSearch: '沿 next 查找前驱',
+      allocate: '新节点就位',
+      writeNext: '写入 next 引用',
+      writeHead: '更新 head',
+    }[action] ?? '链表状态'
+  )
+})
+const linkedWrites = computed(() => {
+  const item = displayFrame.value?.vars?.find((entry) => entry.k === '引用写入次数')
+  return item?.v ?? '0'
+})
+
+const bubbleReason = computed(() => {
+  const frame = displayFrame.value
+  const { arr, highlight, sorted } = frame.state
+  if (!displayCursor.value)
+    return arr.length < 2
+      ? '只有一个元素，已经有序。'
+      : '从左向右比较相邻的两个数，每一趟把最大的数移到右端。'
+  if (frame.milestone?.kind === '交换') {
+    const [j, next] = highlight
+    return `交换前 A[${j}] = ${arr[next]} > A[${next}] = ${arr[j]}，${arr[next]} 向右移动一格。`
+  }
+  if (frame.milestone?.kind === '归位') {
+    const index = arr.length - sorted.length
+    if (frame.vars.some((v) => v.k === 'flag' && v.v === 'false'))
+      return '本趟没有交换，flag 为 false，满足提前结束条件。'
+    if (index === 1) return `${arr[index]} 已归位，左侧只剩一个数，排序完成。`
+    return `${arr[index]} 已归位，本趟有交换，下一趟跳过右侧 ${sorted.length} 个数。`
+  }
+  // 提前结束时数组已经全部有序，仍要留一帧解释原因，再显示统计。
+  if (displayCursor.value === player.frames.length - 1) {
+    const count = (key) => frame.vars?.find((item) => item.k === key)?.v
+    return `排序完成，共比较 ${count('比较') ?? '—'} 次、交换 ${count('交换') ?? '—'} 次。`
+  }
+  return frame.desc
+})
 const kind = computed(() => displayState.value?.kind || 'array')
 
 const target = shallowRef(null)
@@ -610,6 +689,24 @@ const fixedExample = computed(() => {
 })
 const dataBar = ref(null)
 const listing = ref(null)
+// 以整条轨迹预留指针行，避免标签相遇时柱子、坐标轴一起跳动。
+const pointerRows = computed(() => {
+  if (trackPractice.value) return player.algoKey === 'binary-search' ? 2 : 0
+  switch (player.algoKey) {
+    case 'quick-sort':
+      return 3
+    case 'quick-sort-lomuto':
+    case 'binary-insert-sort':
+    case 'binary-search':
+      return 2
+    case 'search-sorted':
+    case 'search-unsorted':
+    case 'select-sort':
+      return 1
+    default:
+      return 0
+  }
+})
 const canvasState = computed(() => {
   const state = displayState.value
   const event = state?.callEvent
@@ -694,13 +791,14 @@ const canInspect = computed(() => !practicing.value && !target.value && !preview
 const lineHits = computed(() => {
   const hits = new Map()
   player.frames.forEach((f, i) => {
+    if (f.explanationOnly) return
     if (!hits.has(f.line)) hits.set(f.line, [])
     hits.get(f.line).push(i)
   })
   return hits
 })
 const occurrences = computed(() => lineHits.value.get(displayFrame.value?.line) ?? [])
-const occurrence = computed(() => occurrences.value.indexOf(displayCursor.value))
+const occurrence = computed(() => occurrences.value.findLastIndex((i) => i <= displayCursor.value))
 watch(
   () => player.frames,
   () => {
@@ -770,10 +868,12 @@ const palettes = [
 const palette = ref(appStorage.getItem('wb-palette-v3') || 'auto')
 const dataOpen = ref(false)
 function revealData() {
-  if (dataOpen.value) document.getElementById('demo-inputs')?.scrollIntoView({ block: 'nearest' })
+  if (pendingDataReveal && dataOpen.value)
+    document.getElementById('demo-inputs')?.scrollIntoView({ block: 'nearest' })
 }
 async function toggleData() {
   dataOpen.value = !dataOpen.value
+  pendingDataReveal = dataOpen.value
   if (!dataOpen.value) return
   player.pause()
   pane.value = 'canvas'
@@ -889,6 +989,7 @@ watch(
     lastFrames = frames
     lastCursor = cursor
     if (algo.value?.learningMode !== 'guided') {
+      persistPosition(currentPosition())
       if (cursor > 0 && algo.value && !isBfs.value) markStarted(algo.value.slug)
       return
     }
@@ -931,9 +1032,47 @@ function currentPosition() {
     share: canvasShare.value,
   }
 }
+function persistPosition(position) {
+  if (player.algoKey === 'bubble-sort') saveBubblePosition(position, ui.lessonReset)
+  else if (algo.value?.learningMode !== 'guided')
+    saveLesson(player.algoKey, position, ui.lessonReset)
+}
+// 拖动时避免逐像素写入会话存储，键盘调整和拖动结束立即保存。
+let resizingSplit = false
+function saveSplit() {
+  if (
+    !trackPractice.value &&
+    !target.value &&
+    lineOrigin.value === null &&
+    pane.value !== 'compare'
+  )
+    persistPosition(currentPosition())
+}
+function finishSplit() {
+  resizingSplit = false
+  saveSplit()
+}
+// 同一帧切换代码、画布或语言时只更新会话视图，不写入学习统计。
+watch(
+  [pane, language],
+  () => {
+    if (
+      ordinaryEntry() &&
+      !trackPractice.value &&
+      !target.value &&
+      lineOrigin.value === null &&
+      player.cursor > 0 &&
+      pane.value !== 'compare'
+    )
+      persistPosition(currentPosition())
+  },
+  { flush: 'post' },
+)
 function rememberLesson() {
   const position = currentPosition()
-  if (position) ui.lessonPositions[player.algoKey] = position
+  if (!position) return
+  ui.lessonPositions[player.algoKey] = position
+  persistPosition(position)
 }
 onBeforeRouteLeave(rememberLesson)
 onBeforeRouteUpdate((to, from) => {
@@ -944,7 +1083,13 @@ onBeforeRouteUpdate((to, from) => {
 function initializeLesson() {
   comparisonOrigin = null
   if (!ui.lessonPositions[route.params.slug]) {
-    const back = tourPosition()
+    const back =
+      tourPosition() ??
+      (ordinaryEntry() && algo.value?.learningMode !== 'guided'
+        ? route.params.slug === 'bubble-sort'
+          ? loadBubblePosition(ui.lessonReset)
+          : loadLesson(route.params.slug, ui.lessonReset)
+        : null)
     if (back) ui.lessonPositions[route.params.slug] = back
   }
   const position =
@@ -953,7 +1098,7 @@ function initializeLesson() {
       : null
   language.value = position?.language ?? 'c'
   pane.value = narrow.value && position?.pane === 'code' ? 'code' : 'canvas'
-  canvasShare.value = position?.share ?? 55
+  canvasShare.value = position?.share ?? defaultShare.value
   traversal.value = 'in'
   walkCursor.value = null
   courseSession.value = null
@@ -981,16 +1126,26 @@ function initializeLesson() {
     return
   }
   if (position && algo.value?.learningMode !== 'guided') {
-    if (slug === 'tree-binary-link') changeTraversal(position.traversal, position.values)
-    else if (slug === 'dijkstra')
-      player.loadFrames(
-        buildDijkstra(position.choices, position.values),
-        demoMeta(slug).code,
-        slug,
-        position.values,
-      )
-    else if (!player.load(slug, position.values, position.detailed)) player.load(slug, [], false)
-    player.seek(position.cursor)
+    try {
+      if (slug === 'tree-binary-link') changeTraversal(position.traversal, position.values)
+      else if (slug === 'dijkstra')
+        player.loadFrames(
+          buildDijkstra(position.choices, position.values),
+          demoMeta(slug).code,
+          slug,
+          position.values,
+        )
+      else if (!player.load(slug, position.values, position.detailed))
+        throw new RangeError('输入失效')
+      if (position.cursor >= player.total) throw new RangeError('步骤失效')
+      player.seek(position.cursor)
+    } catch {
+      forgetLesson(slug)
+      delete ui.lessonPositions[slug]
+      traversal.value = 'in'
+      pane.value = 'canvas'
+      player.load(slug, [], false)
+    }
     return
   }
   player.load(slug, [], false)
@@ -1055,6 +1210,7 @@ function onKey(e) {
     )
   )
     return
+  if (bubble.value && target?.closest('.comparison-scroll')) return
   const spaceOwned = target?.closest('button, a, [role="button"]')
 
   if (
@@ -1090,12 +1246,20 @@ function onKey(e) {
  */
 const narrow = ref(false)
 const inputLabel = computed(() => (narrow.value ? '数据' : '自定义数据'))
-const pane = ref('canvas')
+const comparingFrames = computed(() => bubble.value && pane.value === 'compare')
+function showComparison() {
+  player.pause()
+  zoomed.value = false
+  dataOpen.value = false
+  pane.value = 'compare'
+}
 const mq = typeof window !== 'undefined' ? window.matchMedia('(max-width: 900px)') : null
 const syncNarrow = () => {
   narrow.value = !!mq?.matches
-  if (narrow.value) zoomed.value = false
-  else pane.value = 'canvas'
+  if (narrow.value) {
+    resizingSplit = false
+    zoomed.value = false
+  } else if (!comparingFrames.value) pane.value = 'canvas'
 }
 syncNarrow()
 watch(
@@ -1137,7 +1301,9 @@ watch(
   },
 )
 const visibleCanvas = computed(() => !isBfs.value && (!narrow.value || pane.value === 'canvas'))
-const visibleCode = computed(() => !zoomed.value && (!narrow.value || pane.value === 'code'))
+const visibleCode = computed(
+  () => !zoomed.value && !comparingFrames.value && (!narrow.value || pane.value === 'code'),
+)
 const change = computed(() => {
   const before = player.frames[displayCursor.value - 1]?.state
   return (
@@ -1168,7 +1334,19 @@ const showReplay = computed(
 )
 // Only a deliberate step back retraces a move. Seeking and previews stay static.
 const reverseRequest = shallowRef(null)
+const steppingBack = ref(false)
+const codeStepSpeed = computed(() => {
+  if (reducedMotion.value || previewing.value || contextIndex.value !== null) return 0
+  const request = player.motionRequest
+  return steppingBack.value || (request && !request.replay) ? player.speed : 0
+})
 player.$onAction(({ name }) => {
+  // 只有明确的上一步才能撤销一次写入。相邻的拖动定位与恢复也是跳转。
+  if (name === 'stepBack') steppingBack.value = !player.atStart
+  else if (
+    ['stepForward', 'seek', 'load', 'loadFrames', 'play', 'replayFrame', 'release'].includes(name)
+  )
+    steppingBack.value = false
   // 正式播放、单步或跳转接管当前位置。代码反查会在 seek 返回时恢复原点。
   if (
     !target.value &&
@@ -1202,23 +1380,38 @@ watch(
     const skipMotion = now < motionEndsAt || now - lastRequestAt < 180
     motion.value = null
     motionEndsAt = 0
-    if (previewing.value || !request || request === previous) return
+    if (previewing.value || !request || request === previous) {
+      lastRequestAt = -Infinity
+      return
+    }
     // 同一轮渲染可能合并多次点击，跨帧时直接呈现最终快照。
     if (!request.replay && Math.abs(cursor - previousCursor) !== 1) return
     lastRequestAt = now
     const transition = request.reverse ?? change.value
     if (!visible || reduced || !transition || (skipMotion && !request.replay)) return
-    const duration =
-      (player.canvasState?.rotation
-        ? 610
-        : transition.moves
-          ? 560
-          : motionLessons.has(player.algoKey)
-            ? 480
-            : 340) / Math.max(1, player.speed)
+    // 仅移动指针时，节流窗口与标签同步。交换、区间收缩仍按各自的节奏播放。
+    const pointerDuration = Math.max(140, 200 / Math.max(1, player.speed))
+    const pointerOnly =
+      player.canvasState?.kind === 'array' &&
+      transition.pointers?.length &&
+      !transition.range &&
+      !transition.stackQueue &&
+      !transition.moves
+    const duration = pointerOnly
+      ? pointerDuration
+      : (player.canvasState?.rotation
+          ? 610
+          : transition.moves
+            ? bubble.value
+              ? 700
+              : 560
+            : motionLessons.has(player.algoKey)
+              ? 480
+              : 340) / Math.max(1, player.speed)
     motionEndsAt = now + duration
     motion.value = {
       duration,
+      pointerDuration,
       reverse: !!request.reverse,
       moves: transition.moves,
       stagedId:
@@ -1242,8 +1435,10 @@ watch(
     narrow,
     practicing,
   ],
-  ([cursor], [prevCursor]) => {
-    if (cursor !== prevCursor) resetPaneScroll()
+  ([cursor, frames, key], [prevCursor, prevFrames]) => {
+    // Lomuto 在首帧重新创建时游标仍为 0。撤销数据抽屉的滚动，露出柱顶的原下标。
+    const createdLomuto = key === 'quick-sort-lomuto' && dataOpen.value && frames !== prevFrames
+    if (cursor !== prevCursor || createdLomuto) resetPaneScroll()
     schedulePaneScroll()
   },
   { flush: 'post' },
@@ -1290,6 +1485,9 @@ onBeforeUnmount(() => {
   <div
     class="wb"
     :class="{
+      'wb--bubble': bubble && !isBfs,
+      'wb--compact-nav': (bubble || pointerRows > 0) && !isBfs,
+      'wb--linked': linked && !isBfs,
       'wb--still': reducedMotion,
       'wb--bfs': isBfs,
       'wb--practice': practicing,
@@ -1382,6 +1580,16 @@ onBeforeUnmount(() => {
             >
               代码
             </button>
+            <button
+              v-if="bubble"
+              type="button"
+              aria-label="前后对照"
+              :aria-pressed="comparingFrames"
+              :class="{ 'is-on': comparingFrames }"
+              @click="showComparison"
+            >
+              对照
+            </button>
           </div>
 
           <button
@@ -1459,6 +1667,8 @@ onBeforeUnmount(() => {
             :class="{
               'wb__pane--network': canvasMeta?.canvas === 'network' && dataOpen && !courseSession,
               'wb__pane--guided': algo?.learningMode === 'guided' && !practicing && !target,
+              'wb__pane--pointers':
+                (pointerRows > 0 || canvasState?.expression) && !practicing && !target,
             }"
             @scroll.passive="updatePaneScroll"
           >
@@ -1486,6 +1696,20 @@ onBeforeUnmount(() => {
               <span v-else>{{ rules[traversal] }}</span>
               <strong v-if="walkCursor !== null" role="status">{{ walkFeedback }}</strong>
             </div>
+            <div v-if="bubble && displayState" class="studio-legend">
+              <strong
+                >{{ bubblePhase
+                }}<small v-if="displayState.arr.some((v) => v < 0)"> · 柱高按绝对值</small></strong
+              >
+              <span v-if="displayState.sorted.length"
+                ><Check :size="15" aria-hidden="true" />已归位
+                {{ displayState.sorted.length }} 项</span
+              >
+            </div>
+            <div v-if="linked && displayState" class="linked-legend">
+              <strong>{{ linkedPhase }}</strong>
+              <span>引用写入 {{ linkedWrites }} 次</span>
+            </div>
             <div
               class="wb__canvas"
               :class="[
@@ -1493,6 +1717,8 @@ onBeforeUnmount(() => {
                 {
                   'is-reduced': reducedMotion,
                   'wb__canvas--sort': kind === 'array',
+                  'wb__canvas--pointers': pointerRows > 0,
+                  'wb__canvas--three-rows': pointerRows === 3,
                   'wb__canvas--heap': player.algoKey === 'heap-sort',
                   'wb__canvas--detail':
                     displayState?.layout === 'mst' || displayState?.avl || displayState?.traversal,
@@ -1507,6 +1733,8 @@ onBeforeUnmount(() => {
                   {{ canvasState.note }}
                 </div>
                 <VisualCanvas
+                  :studio="bubble || linked"
+                  :pointer-rows="pointerRows"
                   :previewing="previewing"
                   zoomable
                   :key="player.algoKey"
@@ -1541,8 +1769,21 @@ onBeforeUnmount(() => {
               :cursor="displayCursor"
               v-if="supported && (!practicing || !choosing)"
               :narrow="narrow"
-              :reduced="reducedMotion || previewing"
-            />
+              :reduced="reducedMotion || previewing || !visibleCanvas"
+              :stepping-back="steppingBack"
+              :previewing="previewing || contextIndex !== null"
+            >
+              <template v-if="(bubble || linked) && narrow && bubbleStatement" #preview>
+                <button
+                  class="studio-line"
+                  type="button"
+                  @click="showCode"
+                  :aria-label="'查看代码第 ' + bubbleStatement.line + ' 行 ' + bubbleStatement.text"
+                >
+                  <Code2 :size="15" aria-hidden="true" /><code>{{ bubbleStatement.text }}</code>
+                </button>
+              </template>
+            </FrameVariables>
             <div v-if="choosing && !presetPractice" class="wb__prompt" role="status">
               <template v-if="kind === 'linked'">
                 选择 next 指向的节点，虚线显示你的预测。
@@ -1561,7 +1802,7 @@ onBeforeUnmount(() => {
                 tabindex="-1"
                 :aria-live="player.playing || previewing ? 'off' : 'polite'"
               >
-                <span v-if="!narrow" class="wb__action-label">当前操作</span>
+                <span v-if="!narrow && !bubble && !linked" class="wb__action-label">当前操作</span>
                 <p class="wb__desc">
                   <strong v-if="contextIndex !== null" class="wb__event"
                     >{{
@@ -1587,8 +1828,10 @@ onBeforeUnmount(() => {
                       </option>
                     </select>
                   </label>
-                  <span v-else class="wb__desc-idx">{{ displayCursor + 1 }}</span>
-                  <strong v-if="!narrow && !practicing && displayFrame.milestone" class="wb__event"
+                  <span v-else-if="!bubble" class="wb__desc-idx">{{ displayCursor + 1 }}</span>
+                  <strong
+                    v-if="!bubble && !narrow && !practicing && displayFrame.milestone"
+                    class="wb__event"
                     >{{ displayFrame.milestone.label }} ·
                   </strong>
                   <StepReason
@@ -1605,7 +1848,7 @@ onBeforeUnmount(() => {
                     :frame="displayFrame"
                     :committed-frame="player.frame"
                   />
-                  <template v-else>{{ displayFrame.desc }}</template>
+                  <template v-else>{{ bubble ? bubbleReason : displayFrame.desc }}</template>
                   <template v-if="displayState?.tied">
                     <button
                       v-for="v in displayState.tied.filter((v) => v !== displayState.current)"
@@ -1618,7 +1861,17 @@ onBeforeUnmount(() => {
                     </button>
                   </template>
                 </p>
-                <p v-if="change?.text" class="wb__diff">
+                <button
+                  v-if="bubble && !narrow"
+                  type="button"
+                  class="studio-compare"
+                  @click="comparingFrames && !zoomed ? showCode() : showComparison()"
+                >
+                  <Code2 v-if="comparingFrames && !zoomed" :size="16" aria-hidden="true" />
+                  <ArrowLeftRight v-else :size="16" aria-hidden="true" />
+                  {{ comparingFrames && !zoomed ? '返回代码' : '前后对照' }}
+                </button>
+                <p v-if="!bubble && change?.text" class="wb__diff">
                   <span v-if="!previewing && player.motionRequest?.replay">重看本步 · </span
                   >{{ change.text
                   }}<span v-if="change.links?.some((link) => link.from != null)">
@@ -1702,13 +1955,22 @@ onBeforeUnmount(() => {
             </template>
           </div>
 
-          <WorkbenchSplit v-if="!narrow" :inert="zoomed" v-model="canvasShare" />
+          <WorkbenchSplit
+            v-if="!narrow"
+            :reset-value="defaultShare"
+            :inert="zoomed"
+            v-model="canvasShare"
+            @drag-start="resizingSplit = true"
+            @change="!resizingSplit && saveSplit()"
+            @drag-end="finishSplit"
+          />
           <div
-            v-show="!narrow || visibleCode"
+            v-show="!narrow || visibleCode || comparingFrames"
             :inert="zoomed"
             class="wb__listing"
             data-workbench-region="code"
           >
+            <BubbleCompare v-if="comparingFrames" :frames="player.frames" :cursor="displayCursor" />
             <CodePanel
               v-model:language="language"
               ref="listing"
@@ -1716,9 +1978,10 @@ onBeforeUnmount(() => {
               :frames="player.frames"
               @visit="visitLine"
               @inspect="player.pause()"
-              v-show="!narrow || visibleCode"
+              v-show="!comparingFrames && (!narrow || visibleCode)"
               class="wb__code"
               :visible="visibleCode"
+              :step-speed="codeStepSpeed"
               :lesson="String(route.params.slug)"
               :lines="player.codeLines"
               :current-line="supported ? (displayFrame?.line ?? -1) : -1"
@@ -1728,19 +1991,23 @@ onBeforeUnmount(() => {
               </button>
             </CodePanel>
             <nav
-              v-if="!narrow && !practicing && occurrences.length && !target"
+              v-if="!comparingFrames && !narrow && !practicing && occurrences.length && !target"
               class="wb__visits"
-              aria-label="当前行执行记录"
+              :aria-label="bubble ? '当前行执行记录' : '当前行关联帧'"
             >
               <button
                 type="button"
                 :disabled="previewing || occurrence <= 0"
                 @click="locate(occurrences[occurrence - 1])"
               >
-                <ChevronLeft :size="15" />上次执行
+                <ChevronLeft :size="15" /> {{ bubble ? '上次执行' : '上一关联帧' }}
               </button>
-              <span aria-live="off" title="当前行第几次执行"
-                >本行 {{ occurrence + 1 }} / {{ occurrences.length }}</span
+              <span aria-live="off" :title="bubble ? '当前行第几次执行' : '当前行对应的教学帧'"
+                ><template v-if="bubble"
+                  >本行第 {{ occurrence + 1 }} 次，共 {{ occurrences.length }} 次</template
+                ><template v-else
+                  >关联帧 {{ occurrence + 1 }} / {{ occurrences.length }}</template
+                ></span
               >
               <button
                 v-if="lineEnd && occurrences.length > 1"
@@ -1755,12 +2022,15 @@ onBeforeUnmount(() => {
                 :disabled="previewing || occurrence >= occurrences.length - 1"
                 @click="locate(occurrences[occurrence + 1])"
               >
-                下次执行<ChevronRight :size="15" />
+                {{ bubble ? '下次执行' : '下一关联帧' }}<ChevronRight :size="15" />
               </button>
             </nav>
           </div>
         </div>
-        <div id="workbench-detail"></div>
+        <div
+          id="workbench-detail"
+          :class="{ 'wb__detail--sort': pointerRows > 0 && canvasState?.elementIds }"
+        ></div>
         <PracticeQuiz
           v-model:selected="choice"
           :outcome="outcome"
@@ -1809,7 +2079,7 @@ onBeforeUnmount(() => {
         <template #marks v-if="!narrow && !practicing && milestones.length">
           <span class="wb__marks" aria-hidden="true">
             <i
-              v-for="m in filteredMarks"
+              v-for="m in timelineMarks"
               :key="m.index"
               :class="{ past: m.index <= displayCursor }"
               :style="{ left: (100 * m.index) / Math.max(1, player.total - 1) + '%' }"
@@ -1825,7 +2095,9 @@ onBeforeUnmount(() => {
           >
             <Undo2 :size="15" />返回第 {{ lineOrigin + 1 }} 帧
           </button>
-          <span v-if="lineEnd && !target" role="status" class="wb__end">已到本行最后一次执行</span>
+          <span v-if="lineEnd && !target" role="status" class="wb__end">{{
+            bubble ? '已到本行最后一次执行' : '已到本行最后一个关联帧'
+          }}</span>
           <div
             v-if="bubble && milestones.length"
             class="wb__filters"
@@ -2147,9 +2419,12 @@ onBeforeUnmount(() => {
     linear-gradient(var(--quiet-grid) 1px, transparent 1px),
     linear-gradient(90deg, var(--quiet-grid) 1px, transparent 1px);
   background-size: 32px 32px;
-  transition: background-color 0.3s ease;
 }
 
+.wb__canvas.is-auto {
+  background: var(--bg2);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
 .wb__canvas.is-plum {
   background-color: #241a45;
 }
@@ -2577,24 +2852,30 @@ onBeforeUnmount(() => {
   }
 }
 @media (min-width: 511px) and (max-width: 900px) and (max-height: 500px) {
-  .wb__pane--guided {
+  :is(.wb__pane--guided, .wb__pane--pointers) {
     display: grid;
     grid-template-columns: minmax(0, 0.97fr) minmax(0, 1.03fr);
     align-content: start;
     grid-template-rows: auto auto;
   }
-  .wb__pane--guided > * {
+  .wb__pane--pointers {
+    grid-template-columns: minmax(0, 59fr) minmax(0, 41fr);
+  }
+  :is(.wb__pane--guided, .wb__pane--pointers) > * {
     grid-column: 1 / -1;
     min-width: 0;
   }
-  .wb__pane--guided .wb__canvas {
+  :is(.wb__pane--guided, .wb__pane--pointers) .wb__canvas {
     grid-column: 1;
     grid-row: 1 / 3;
     height: clamp(92px, calc(100dvh - 217px), 210px);
     min-height: 0;
     margin-right: 0;
   }
-  .wb__pane--guided > :deep(.values) {
+  .wb__pane--pointers .wb__canvas {
+    height: clamp(166px, calc(100dvh - 146px), 280px);
+  }
+  :is(.wb__pane--guided, .wb__pane--pointers) > :deep(.values) {
     grid-column: 2;
     grid-row: 2;
   }
@@ -2609,16 +2890,46 @@ onBeforeUnmount(() => {
     grid-column: 2;
     grid-row: 2;
   }
-  .wb__pane--guided .wb__step {
+  :is(.wb__pane--guided, .wb__pane--pointers) .wb__step {
     grid-column: 2;
     grid-row: 1;
     padding-block: 2px;
   }
-  .wb__pane--guided .wb__desc {
+  :is(.wb__pane--guided, .wb__pane--pointers) .wb__desc {
     line-height: 1.35;
   }
-  .wb__pane--guided .wb__diff {
+  :is(.wb__pane--guided, .wb__pane--pointers) .wb__diff {
     padding-block: 2px;
+  }
+}
+/* 横屏的底部导航和播放栏高度随宽度变化，按剩余空间排版。 */
+@media (min-width: 511px) and (max-width: 900px) and (max-height: 500px) {
+  .wb__pane--pointers:has(.expression) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto minmax(40px, 1fr);
+  }
+  .wb__pane--pointers:has(.expression) .wb__canvas {
+    height: auto;
+    min-height: 0;
+    margin-block: 0;
+  }
+  .wb__pane--pointers:has(.expression) > :deep(.values) {
+    min-height: 0;
+    align-self: start;
+    max-height: 100%;
+  }
+}
+/* 横屏需要同时容纳柱顶数值、下标和指针。折半查找还保留独立的区间说明。 */
+@media (max-width: 900px) {
+  .wb__pane .wb__canvas--pointers {
+    min-height: 150px;
+  }
+  .wb--preset .wb__pane .wb__canvas--pointers {
+    min-height: 136px;
+    height: 136px;
+  }
+  .wb__pane .wb__canvas--three-rows {
+    min-height: clamp(166px, calc(100dvh - 400px), 186px);
   }
 }
 .wb__search-note {
@@ -2843,6 +3154,13 @@ onBeforeUnmount(() => {
     overflow: auto;
     scrollbar-width: thin;
   }
+  /* 排序的交换说明只在写入帧出现。固定两行正文和一行变化所需空间，避免挤动画布。 */
+  #workbench-detail.wb__detail--sort {
+    height: 90px;
+  }
+  .wb__detail--sort .wb__step {
+    padding-block: 7px;
+  }
   .wb__step {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
@@ -2902,3 +3220,6 @@ onBeforeUnmount(() => {
   }
 }
 </style>
+<style src="../styles/bubble-studio.css"></style>
+
+<style src="../styles/linked-studio.css"></style>

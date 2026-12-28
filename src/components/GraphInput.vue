@@ -366,7 +366,7 @@ const lines = computed(() =>
 }
 .net [aria-pressed='true'] {
   background: var(--primary);
-  color: white;
+  color: var(--on-primary);
 }
 .sketch {
   width: 250px;

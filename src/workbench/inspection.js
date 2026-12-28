@@ -8,8 +8,8 @@ export function nextMatch(frames, cursor, predicate) {
   return -1
 }
 
-export function variableChanges(frames, index) {
-  const previous = new Map((frames[index - 1]?.vars ?? []).map((v) => [v.k, v.v]))
+export function variableChanges(frames, index, from = index - 1) {
+  const previous = new Map((frames[from]?.vars ?? []).map((v) => [v.k, v.v]))
   return (frames[index]?.vars ?? []).map(({ k, v }) => ({
     k,
     v,

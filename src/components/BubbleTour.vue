@@ -418,7 +418,7 @@ button:disabled {
 }
 button.primary {
   background: var(--primary);
-  color: white;
+  color: var(--on-primary);
 }
 :root[data-theme='dark'] button.primary {
   background: var(--primary-deep);

@@ -76,6 +76,10 @@ for (const [group, slugs] of Object.entries(groups)) {
       await page.setViewportSize({ width: 640, height: 360 })
       await expect(slider).toHaveValue(last)
       await checkFrames(page)
+      if (slug === 'stack-expression' || slug === 'stack-bracket') {
+        await page.setViewportSize({ width: 568, height: 320 })
+        await checkFrames(page)
+      }
       if (slug === 'hash-open') {
         expect(
           await page.locator('.cvw').evaluate((el) => el.scrollHeight - el.clientHeight),
@@ -95,5 +99,34 @@ for (const course of ['tree/tree-bst', 'search/red-black-tree', 'search/b-tree']
     await page.getByRole('button', { name: '暂停', exact: true }).click()
     await checkFrames(page)
     await expect(page.locator('.cvw svg.cv')).toContainText('-2147483648')
+    const last = await page.locator('.pl input[type=range]').inputValue()
+    await page.reload()
+    await expect(page.locator('.pl input[type=range]')).toHaveValue(last)
+    await expect(page.locator('.cvw svg.cv')).toContainText('-2147483648')
   })
 }
+
+test('横屏长整数和小数栈值不压缩字号，结果不溢出操作数栈', async ({ page }) => {
+  await page.setViewportSize({ width: 568, height: 320 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/algorithms/stack/stack-expression')
+  for (const expr of ['9*9*9*9*9*9', '1/3+2/3+1/9']) {
+    await openData(page)
+    await page.getByLabel('表达式', { exact: true }).fill(expr)
+    const button = (name) => page.getByRole('button', { name, exact: true })
+    await button('创建').click()
+    await button('暂停').click()
+    const toggle = button('自定义数据')
+    if ((await toggle.getAttribute('aria-expanded')) === 'true') await toggle.click()
+    await checkFrames(page)
+    const entry = page.locator('.stack').first().locator('.top .entry')
+    await expect(entry).toContainText(expr.startsWith('9') ? '531441' : '≈1.11')
+    expect(
+      await entry.evaluate((el) => {
+        const rect = el.previousElementSibling.getBoundingClientRect()
+        const value = el.getBoundingClientRect()
+        return value.left >= rect.left && value.right <= rect.right
+      }),
+    ).toBe(true)
+  }
+})

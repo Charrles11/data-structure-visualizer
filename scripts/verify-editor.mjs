@@ -22,6 +22,27 @@ function test(name, verify) {
   }
 }
 
+test('冒泡 JS 与课堂按相同条件提前结束，比较、趟数和最终数组一致', () => {
+  const sample = samples.find((s) => s.id === 'bubble').code
+  for (const [arr, comparisons, rounds] of [
+    [[49, 38, 65, 97, 76, 13, 27, 49], 27, 6],
+    [[1, 2, 3, 4, 5, 6, 7, 8], 7, 1],
+    [[4, 4, 4, 4, 4, 4, 4, 4], 7, 1],
+    [[8, 7, 6, 5, 4, 3, 2, 1], 28, 7],
+  ]) {
+    const code = sample
+      .replace(/let arr = .*/, 'let arr = ' + JSON.stringify(arr))
+      .replace('if (arr[j]', 'checks++\n    if (arr[j]')
+      .replace('let flag = false', 'passes++\n  let flag = false')
+    const result = runCode('let checks=0, passes=0\n' + code + '\nconsole.log(checks, passes)')
+    assert.ok(!result.error, result.error)
+    assert.deepEqual(result.output, [
+      JSON.stringify([...arr].sort((a, b) => a - b)),
+      comparisons + ' ' + rounds,
+    ])
+  }
+})
+
 test('数组、调用、动态键、稀疏数组遵循 JavaScript 求值语义', () => {
   for (const [code, expected] of [
     ['const a=[3,1,2];const b=[...a];a[0]=8;console.log(b.length,b[0])', '3 3'],

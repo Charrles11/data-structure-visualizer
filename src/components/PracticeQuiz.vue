@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onMounted, ref, useId } from 'vue'
+import { nextTick, onMounted, ref, useId, watch } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
 
 defineProps<{
@@ -24,6 +24,13 @@ const headingId = useId()
 const heading = ref<HTMLHeadingElement>()
 const feedback = ref<HTMLHeadingElement>()
 const form = ref<HTMLFormElement>()
+
+// 触屏选项可见时，提交按钮仍可能在固定播放栏下方。保留单选框焦点。
+watch(selected, async (value) => {
+  if (!value) return
+  await nextTick()
+  form.value?.querySelector('button[type=submit]')?.scrollIntoView({ block: 'nearest' })
+})
 
 // Route transitions can delay mounting the quiz until the previous view leaves.
 onMounted(() => {
@@ -75,7 +82,9 @@ defineExpose({ focusFeedback, focusAnswer })
         <button type="button" @click="emit('replay')">重看答案动画</button>
         <RouterLink v-if="nextTo" :to="nextTo">{{ nextLabel }}</RouterLink>
         <button v-else-if="nextLabel" type="button" @click="emit('next')">{{ nextLabel }}</button>
-        <RouterLink :to="{ name: 'practice' }">查看作答记录</RouterLink>
+        <RouterLink :to="{ name: 'practice', state: { practiceSection: 'records' } }"
+          >查看作答记录</RouterLink
+        >
       </div>
     </template>
     <form v-else ref="form" @submit.prevent="emit('submit', selected)">

@@ -27,7 +27,7 @@ test('编辑器分隔条拖动跟手、无错位、越界夹紧、按键不误�
   await page.setViewportSize({ width: 1366, height: 768 })
   await page.goto('/editor')
   await button(page, '运行代码').click()
-  await expect(page.locator('.pl output')).toHaveText('1 / 81')
+  await expect(page.locator('.pl output')).toHaveText('1 / 102')
 
   const split = splitOf(page)
   await expect(split).toBeVisible()
@@ -73,7 +73,7 @@ test('编辑器分隔条拖动跟手、无错位、越界夹紧、按键不误�
   expect(
     await input.evaluate((el) => [el.selectionStart, el.selectionEnd, el.selectionDirection]),
   ).toEqual([6, 15, 'backward'])
-  await expect(page.locator('.pl output')).toHaveText('1 / 81')
+  await expect(page.locator('.pl output')).toHaveText('1 / 102')
   await input.press('ControlOrMeta+z')
   await expect(input).toHaveValue(original)
 
@@ -93,17 +93,17 @@ test('编辑器分隔条拖动跟手、无错位、越界夹紧、按键不误�
   await split.focus()
   await split.press('ArrowRight')
   await expect(split).toHaveAttribute('aria-valuenow', '44')
-  await expect(page.locator('.pl output')).toHaveText('1 / 81')
+  await expect(page.locator('.pl output')).toHaveText('1 / 102')
   await split.press('ArrowLeft')
   await expect(split).toHaveAttribute('aria-valuenow', '42')
-  await expect(page.locator('.pl output')).toHaveText('1 / 81')
+  await expect(page.locator('.pl output')).toHaveText('1 / 102')
   await split.press('Home')
   await expect(split).toHaveAttribute('aria-valuenow', '28')
   await split.press('End')
   await expect(split).toHaveAttribute('aria-valuenow', '72')
   await split.press('Enter')
   await expect(split).toHaveAttribute('aria-valuenow', '42')
-  await expect(page.locator('.pl output')).toHaveText('1 / 81')
+  await expect(page.locator('.pl output')).toHaveText('1 / 102')
 })
 
 test('预设过渡、快速连点、过渡中拖动打断与减少动画均按预期收敛', async ({ page, isMobile }) => {
