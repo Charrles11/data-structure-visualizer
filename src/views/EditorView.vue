@@ -142,15 +142,12 @@ const { codeShare, draggingSplit, saveSplit, cancelSplit, endSplit } = useEditor
 const canvas = ref(null)
 const mainEl = ref(null)
 const animatingLayout = ref(false)
-let layoutTimer = null
+let layoutRevision = 0
 let layoutRaf = 0
 let pendingRestore = null
 
 function clearLayoutSync() {
-  if (layoutTimer !== null) {
-    clearTimeout(layoutTimer)
-    layoutTimer = null
-  }
+  layoutRevision++
   if (layoutRaf) {
     cancelAnimationFrame(layoutRaf)
     layoutRaf = 0
@@ -183,34 +180,36 @@ function pumpLayoutRestore() {
   layoutRaf = requestAnimationFrame(pumpLayoutRestore)
 }
 
-function onMainTransitionEnd(event) {
-  if (
-    event.target === mainEl.value &&
-    event.propertyName === 'grid-template-columns' &&
-    animatingLayout.value
-  ) {
-    finishLayoutSync()
-  }
-}
-
 async function setLayout(share) {
   saveSplit(share)
   if (codeShare.value === share) return
   pendingRestore ??= canvas.value?.captureView()
   clearLayoutSync()
+  const revision = layoutRevision
   if (reducedMotion.value || narrow.value || draggingSplit.value) {
     animatingLayout.value = false
     codeShare.value = share
     await nextTick()
-    finishLayoutSync()
+    if (revision === layoutRevision) finishLayoutSync()
     return
   }
   animatingLayout.value = true
   codeShare.value = share
   await nextTick()
-  if (!animatingLayout.value) return
-  layoutRaf = requestAnimationFrame(pumpLayoutRestore)
-  layoutTimer = setTimeout(finishLayoutSync, 260)
+  if (revision !== layoutRevision || !animatingLayout.value) return
+  // 只跟踪当前分栏动画。旧 transitionend 可能在下一次点击之后才送达。
+  const transition = mainEl.value
+    ?.getAnimations()
+    .find((animation) => animation.transitionProperty === 'grid-template-columns')
+  if (transition) {
+    layoutRaf = requestAnimationFrame(pumpLayoutRestore)
+    try {
+      await transition.finished
+    } catch (error) {
+      if (error.name !== 'AbortError') throw error
+    }
+  }
+  if (revision === layoutRevision) finishLayoutSync()
 }
 
 function onSplitDragStart() {
@@ -847,7 +846,6 @@ function showEditor() {
         'ed__main--diagnostic': diagnostic,
         'ed__main--animating': animatingLayout && !reducedMotion && !draggingSplit,
       }"
-      @transitionend="onMainTransitionEnd"
     >
       <section
         v-if="diagnostic"
