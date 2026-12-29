@@ -4,22 +4,37 @@ import { openData } from './open-data.js'
 for (const failure of ['404', '断网'])
   test('入口脚本' + failure + '可保留原地址和记录手动重试', async ({ page }) => {
     const path = '/algorithms/graph/bfs?step=7'
-    await page.route(
-      /\/assets\/index-[^/]+\.js$/,
-      (r) =>
-        failure === '断网' ? r.abort('internetdisconnected') : r.fulfill({ status: 404, body: '' }),
-      {
-        times: 1,
-      },
-    )
+    // 保持故障直到手动恢复。避免浏览器内部重发或自动重试抢在断言之前成功。
+    const entry = /\/assets\/index-[^/]+\.js$/
+    let unavailable = true
+    let failures = 0
+    let navigations = 0
+    await page.route(entry, (r) => {
+      if (!unavailable) return r.continue()
+      failures++
+      return failure === '断网'
+        ? r.abort('internetdisconnected')
+        : r.fulfill({ status: 404, body: '' })
+    })
+    await page.route('**/algorithms/graph/bfs*', (r) => {
+      if (r.request().isNavigationRequest()) navigations++
+      else if (unavailable) return r.abort('internetdisconnected')
+      return r.continue()
+    })
     await page.goto(path)
+    expect(failures).toBeGreaterThan(0)
     const panel = page.locator('#boot-fallback')
     await expect(panel).toBeVisible()
     await expect(panel.getByRole('link')).toHaveAttribute('href', '/')
     await page.evaluate(() => globalThis.localStorage.setItem('release-check', 'changed'))
+    await expect(panel).toContainText('暂时无法连接', { timeout: 8000 })
+    expect(navigations).toBe(1)
+    unavailable = false
     await panel.getByRole('button').click()
     await expect(page.locator('#step-cursor')).toHaveValue('7')
     await expect(panel).toHaveCount(0)
+    await expect(page).toHaveURL(path)
+    expect(navigations).toBe(2)
     expect(await page.evaluate(() => globalThis.localStorage.getItem('release-check'))).toBe(
       'changed',
     )
