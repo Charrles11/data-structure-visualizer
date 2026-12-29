@@ -89,16 +89,14 @@ npm run preview -- --host 127.0.0.1
 
 ## 运行验收
 
+安装 Node.js 24、支持 C++17 的 g++ 和项目依赖后，在仓库根目录运行以下命令。
+
 ```sh
-npm run lint
-npm run format:check
-npm run verify:docs
-npm run build
-npm run verify:bundle
-npm run verify
 npx playwright install chromium
-npm run verify:browser
+npm run verify:candidate
 ```
+
+这条命令检查规范、文档、构建产物和算法，启动本地 Cloudflare Worker 验证五个页面，再运行桌面与触摸模拟全量测试。任一阶段失败就停止，不推送或部署。分项命令见[发布与回归验收](docs/发布与回归验收.md)。
 
 构建后可用 `npm run verify:teaching` 单独复测播放器、60 门课程与教学关键帧。详见[播放器行为与教学验收](docs/播放器行为与教学验收.md)。
 

@@ -88,6 +88,29 @@
     </section>
     <noscript>请启用 JavaScript 后重新加载图栈。</noscript>
     <script>
+      // 入口脚本缺失时也要可用。仅检查将要打开的同源文档，避免离线重试丢失恢复界面。
+      window.tuzhanDocumentReady = async function (url, controller) {
+        const timeout = setTimeout(() => controller.abort(), 5000)
+        try {
+          const response = await fetch(url, {
+            cache: 'no-store',
+            redirect: 'error',
+            headers: { Accept: 'text/html' },
+            signal: controller.signal,
+          })
+          if (
+            !response.ok ||
+            !/^text\/html(?:;|$)/i.test(response.headers.get('content-type') || '')
+          )
+            return false
+          const html = await response.text()
+          return html.includes('id="app"') && html.includes('type="module"')
+        } catch {
+          return false
+        } finally {
+          clearTimeout(timeout)
+        }
+      }
       // 模块加载失败会被当前文档记住。只在首次进入时重建文档，站内切页不自动刷新。
       ;(function () {
         const panel = document.getElementById('boot-fallback')
@@ -97,8 +120,10 @@
         const key = 'tuzhan.boot.retry.v1'
         let timer
         let stopped = false
+        let pending
         function stopRetry() {
           stopped = true
+          pending?.abort()
           clearTimeout(timer)
         }
         function show() {
@@ -130,26 +155,34 @@
               '页面资源暂时不可用，将自动重试（' + (count + 1) + '/2）。也可以立即重新加载。'
           timer = setTimeout(
             async () => {
-              try {
-                const res = await fetch(location.href, {
-                  cache: 'no-store',
-                  redirect: 'error',
-                  headers: { Accept: 'text/html' },
-                  signal: AbortSignal.timeout(5000),
-                })
-                if (res.ok && (await res.text()).includes('id="app"') && !stopped) {
-                  location.reload()
-                  return
-                }
-              } catch {}
+              pending = new AbortController()
+              const ready = await window.tuzhanDocumentReady(location.href, pending)
+              if (stopped) return
+              if (ready) {
+                location.reload()
+                return
+              }
               if (message) message.textContent = '暂时无法连接，请检查网络后重新加载。'
             },
             count ? 6000 : 2000,
           )
         }
-        retry.addEventListener('click', () => {
+        retry.addEventListener('click', async () => {
           stopRetry()
-          location.reload()
+          clearTimeout(timeout)
+          retry.disabled = true
+          retry.textContent = '正在检查…'
+          pending = new AbortController()
+          const ready = await window.tuzhanDocumentReady(location.href, pending)
+          if (!panel.isConnected) return
+          if (ready) {
+            location.reload()
+            return
+          }
+          panel.querySelector('p').textContent = '暂时无法连接，网络恢复后请重试。'
+          retry.disabled = false
+          retry.textContent = '重新加载'
+          retry.focus()
         })
         const onAssetFailure = () => recover()
         window.addEventListener('tuzhan:asset-error', onAssetFailure)
@@ -159,6 +192,7 @@
             clearTimeout(timeout)
             window.removeEventListener('tuzhan:asset-error', onAssetFailure)
             if (window.__bootAssetFailed) return recover()
+            pending?.abort()
             status.remove()
             panel.remove()
             if (!event.detail.ok && event.detail.preloadFailed) {

@@ -1,6 +1,6 @@
 <script setup>
 import { browserStorage, storageLimited } from './lib/appStorage.js'
-import { onMounted, onUnmounted, ref } from 'vue'
+import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { clearNavigationFailure, failedNavigation } from './router'
 import NotFoundView from '@/views/NotFoundView.vue'
@@ -12,11 +12,29 @@ const route = useRoute()
 const router = useRouter()
 const ui = useUiStore()
 
-function retryNavigation() {
-  if (!failedNavigation.value) return
+const retryState = ref('idle')
+let check
+function cancelCheck() {
+  check?.abort()
+  check = undefined
+  retryState.value = 'idle'
+}
+watch(failedNavigation, cancelCheck, { flush: 'sync' })
+onUnmounted(cancelCheck)
+async function retryNavigation() {
+  if (!failedNavigation.value || retryState.value === 'checking') return
   const href = router.resolve(failedNavigation.value).href
   const target = new URL(href, window.location.origin)
   if (target.origin !== window.location.origin) return
+  retryState.value = 'checking'
+  const current = new AbortController()
+  check = current
+  const ready = await window.tuzhanDocumentReady(target.href, current)
+  if (current !== check) return
+  if (!ready) {
+    retryState.value = 'unavailable'
+    return
+  }
   if (target.href === window.location.href) window.location.reload()
   else window.location.assign(target.href)
 }
@@ -54,6 +72,7 @@ onUnmounted(() => {
         v-if="failedNavigation"
         reason="load-error"
         :can-return="route.matched.length > 0"
+        :retry-state="retryState"
         @retry="retryNavigation"
         @return="clearNavigationFailure(route)"
       />

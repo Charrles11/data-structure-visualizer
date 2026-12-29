@@ -138,3 +138,58 @@ for (const jsMissing of [false, true]) {
     },
   )
 }
+
+test('旧标签切页失败后，断网、非应用页面与网络恢复均可安全重试', async ({ page }) => {
+  await page.goto('/editor')
+  const code = page.getByRole('textbox', { name: '代码编辑器' })
+  await code.fill('let keep = 817')
+  const chunk = /\/AboutView-[^/]+\.js$/
+  await page.route(chunk, missing)
+  await page.locator('a[href="/about"]:visible').first().click()
+  const retry = page.getByRole('button', { name: '重新加载页面' })
+  let count = 0
+  await page.route('**/about', (r) => {
+    count++
+    if (count === 1) return r.abort()
+    return r.fulfill({ status: 200, contentType: 'text/html', body: '<html>offline</html>' })
+  })
+  for (let i = 1; i <= 2; i++) {
+    await retry.click()
+    await expect(page.locator('[data-route-error]')).toContainText('暂时无法连接')
+    await expect(retry).toBeEnabled()
+    expect(count).toBe(i)
+    await expect(page).toHaveURL('/editor')
+  }
+  await page.getByRole('button', { name: '返回之前页面' }).click()
+  await expect(code).toHaveValue('let keep = 817')
+  await page.locator('a[href="/about"]:visible').first().click()
+  await expect(retry).toBeVisible()
+  await page.unroute('**/about')
+  await page.unroute(chunk)
+  await retry.click()
+  await expect(
+    page.getByRole('main').getByRole('link', { name: '打开 BFS', exact: true }),
+  ).toBeVisible()
+})
+test('入口手动重试超时后仍保留可用按钮和原始链接', async ({ page }) => {
+  await page.route(entry, missing, { times: 1 })
+  await page.goto(path)
+  const retry = page.locator('#boot-fallback button')
+  // 只挂起第一次探测，等待应用自己的超时信号，不让测试框架取消请求。
+  await page.evaluate(() => {
+    const original = globalThis.fetch
+    globalThis.fetch = (_, { signal }) => {
+      globalThis.fetch = original
+      return new Promise((_, reject) =>
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true }),
+      )
+    }
+  })
+  await retry.click()
+  await expect(retry).toBeDisabled()
+  await expect(retry).toBeEnabled({ timeout: 8500 })
+  await expect(page.locator('#boot-fallback')).toContainText('暂时无法连接')
+  await expect(page).toHaveURL(path)
+  await retry.click()
+  await expect(page.locator('#step-cursor')).toHaveValue('7')
+})
