@@ -78,6 +78,86 @@ export async function inspect(base, commit, request = fetch) {
   console.log(commit, paths.length, 'assets OK')
   return release.index
 }
+export async function smokePage(page, index) {
+  const errors = []
+  const pending = new Set()
+  let lastActivity = 0
+  let documents = 0
+  page.setDefaultTimeout(12000)
+  page.on('request', (req) => {
+    pending.add(req)
+    lastActivity = Date.now()
+    if (req.isNavigationRequest()) documents++
+  })
+  page.on('pageerror', (err) => errors.push(err.message))
+  function finished(req) {
+    pending.delete(req)
+    lastActivity = Date.now()
+  }
+  page.on('requestfinished', finished)
+  page.on('requestfailed', (req) => {
+    finished(req)
+    errors.push(req.url() + ' ' + req.failure()?.errorText)
+  })
+  page.on('response', (res) => {
+    if (res.status() >= 400 || res.headers()['x-tuzhan-recovered'])
+      errors.push(
+        [res.url(), res.status(), res.headers()['cf-ray'], res.headers()['x-tuzhan-version']].join(
+          ' ',
+        ),
+      )
+  })
+  // 页面断言通过时，Vue 刚插入的图片可能仍在下载。每次操作后重新计时，
+  // 等到响应体读完再导航，末页关闭前也执行相同检查。真正的中断仍须报错。
+  async function settle() {
+    const deadline = Date.now() + 12000
+    lastActivity = Date.now()
+    while (pending.size || Date.now() - lastActivity < 300) {
+      if (Date.now() >= deadline) {
+        throw Error('resource timeout: ' + [...pending].map((r) => r.url()).join(', '))
+      }
+      await sleep(50)
+    }
+    if (errors.length) throw Error('browser resource or page error')
+  }
+  const open = async (path) => {
+    if (documents) await settle()
+    const response = await page.goto(path)
+    if (index) assert.equal(digest(await response.body()), index, path + ' browser HTML')
+  }
+  try {
+    await open('/')
+    await page.locator('[data-lesson="linked-list-insert"]').first().waitFor()
+    await open(deep)
+    await page.waitForFunction(
+      () => globalThis.document.querySelector('#step-cursor')?.value === '7',
+    )
+    await page.getByRole('button', { name: '下一步', exact: true }).click()
+    await page.waitForFunction(
+      () => globalThis.document.querySelector('#step-cursor')?.value === '8',
+    )
+    await open('/editor')
+    await page
+      .getByRole('textbox', { name: '代码编辑器' })
+      .fill('let arr = [1, 2]\narr[0] = 3\nconsole.log(arr)')
+    await page.getByRole('button', { name: '运行代码', exact: true }).click()
+    await page.getByRole('slider').press('End')
+    await page.locator('.ed__log-line').filter({ hasText: '[3,2]' }).waitFor()
+    await open('/practice')
+    await page.locator('[data-task="diamond"]').click()
+    await page.getByRole('radio', { name: 'B', exact: true }).check()
+    await page.getByRole('button', { name: '提交答案', exact: true }).click()
+    await page.getByRole('heading', { name: '答对了', exact: true }).waitFor()
+    await open('/about')
+    await page.getByRole('main').getByRole('link', { name: '打开 BFS', exact: true }).waitFor()
+    await settle()
+    assert.equal(documents, 5, 'unexpected reload')
+  } catch (error) {
+    if (!errors.length) throw error
+    throw new Error([...errors, error.message].join(' '), { cause: error })
+  }
+}
+
 export async function smoke(base, index) {
   const browser = await chromium.launch({
     channel: process.env.PLAYWRIGHT_BROWSER_CHANNEL || undefined,
@@ -90,63 +170,13 @@ export async function smoke(base, index) {
         hasTouch: mobile,
         viewport: mobile ? { width: 360, height: 640 } : { width: 1366, height: 768 },
       })
-      const errors = []
-      let documents = 0
-      page.setDefaultTimeout(12000)
-      page.on('request', (req) => {
-        if (req.isNavigationRequest()) documents++
-      })
-      page.on('pageerror', (err) => errors.push(err.message))
-      page.on('requestfailed', (r) => errors.push(r.url() + ' ' + r.failure()?.errorText))
-      page.on('response', (res) => {
-        if (res.status() >= 400 || res.headers()['x-tuzhan-recovered'])
-          errors.push(
-            [
-              res.url(),
-              res.status(),
-              res.headers()['cf-ray'],
-              res.headers()['x-tuzhan-version'],
-            ].join(' '),
-          )
-      })
       try {
-        const open = async (path) => {
-          const response = await page.goto(path)
-          if (index) assert.equal(digest(await response.body()), index, path + ' browser HTML')
-        }
-        await open('/')
-        await page.locator('[data-lesson="linked-list-insert"]').first().waitFor()
-        await open(deep)
-        await page.waitForFunction(
-          () => globalThis.document.querySelector('#step-cursor')?.value === '7',
-        )
-        await page.getByRole('button', { name: '下一步', exact: true }).click()
-        await page.waitForFunction(
-          () => globalThis.document.querySelector('#step-cursor')?.value === '8',
-        )
-        await open('/editor')
-        await page
-          .getByRole('textbox', { name: '代码编辑器' })
-          .fill('let arr = [1, 2]\narr[0] = 3\nconsole.log(arr)')
-        await page.getByRole('button', { name: '运行代码', exact: true }).click()
-        await page.getByRole('slider').press('End')
-        await page.locator('.ed__log-line').filter({ hasText: '[3,2]' }).waitFor()
-        await open('/practice')
-        await page.locator('[data-task="diamond"]').click()
-        await page.getByRole('radio', { name: 'B', exact: true }).check()
-        await page.getByRole('button', { name: '提交答案', exact: true }).click()
-        await page.getByRole('heading', { name: '答对了', exact: true }).waitFor()
-        await open('/about')
-        await page.getByRole('main').getByRole('link', { name: '打开 BFS', exact: true }).waitFor()
-        assert.equal(documents, 5, 'unexpected reload')
-        assert.deepEqual(errors, [])
+        await smokePage(page, index)
       } catch (error) {
-        throw new Error(
-          [mobile ? 'mobile' : 'desktop', page.url(), ...errors, error.message].join(' '),
-          { cause: error },
-        )
+        throw new Error([mobile ? 'mobile' : 'desktop', page.url(), error.message].join(' '), {
+          cause: error,
+        })
       } finally {
-        if (errors.length) console.error(errors)
         await page.close()
       }
     }
