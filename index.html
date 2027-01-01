@@ -23,8 +23,46 @@
         } catch (e) {}
       })()
     </script>
+    <script>
+      // Vite 把入口移到 head，必须在它之前监听，包含缓存命中的快速失败。
+      ;(function () {
+        function bootError(event) {
+          const el = event.target
+          if (
+            (el instanceof HTMLScriptElement && el.type === 'module') ||
+            (el instanceof HTMLLinkElement && el.hasAttribute('data-boot-css'))
+          ) {
+            window.__bootAssetFailed = true
+            window.dispatchEvent(new Event('tuzhan:asset-error'))
+          }
+        }
+        window.addEventListener('error', bootError, true)
+        window.addEventListener(
+          'tuzhan:mounted',
+          () => window.removeEventListener('error', bootError, true),
+          { once: true },
+        )
+      })()
+    </script>
   </head>
   <body>
+    <div
+      id="boot-status"
+      role="status"
+      style="
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        font: 16px system-ui;
+        color: CanvasText;
+        background: Canvas;
+        z-index: 2147483646;
+        pointer-events: none;
+      "
+    >
+      正在打开图栈…
+    </div>
     <div id="app"></div>
     <section
       id="boot-fallback"
@@ -50,29 +88,133 @@
     </section>
     <noscript>请启用 JavaScript 后重新加载图栈。</noscript>
     <script>
-      // 独立于 Vue 和外部样式。慢请求成功后仍可正常进入，无自动重试。
+      // 入口脚本缺失时也要可用。仅检查将要打开的同源文档，避免离线重试丢失恢复界面。
+      window.tuzhanDocumentReady = async function (url, controller) {
+        const timeout = setTimeout(() => controller.abort(), 5000)
+        try {
+          const response = await fetch(url, {
+            cache: 'no-store',
+            redirect: 'error',
+            headers: { Accept: 'text/html' },
+            signal: controller.signal,
+          })
+          if (
+            !response.ok ||
+            !/^text\/html(?:;|$)/i.test(response.headers.get('content-type') || '')
+          )
+            return false
+          const html = await response.text()
+          return html.includes('id="app"') && html.includes('type="module"')
+        } catch {
+          return false
+        } finally {
+          clearTimeout(timeout)
+        }
+      }
+      // 模块加载失败会被当前文档记住。只在首次进入时重建文档，站内切页不自动刷新。
       ;(function () {
         const panel = document.getElementById('boot-fallback')
+        const status = document.getElementById('boot-status')
         const retry = panel.querySelector('button')
-        const show = () => {
+
+        const key = 'tuzhan.boot.retry.v1'
+        let timer
+        let stopped = false
+        let pending
+        function stopRetry() {
+          stopped = true
+          pending?.abort()
+          clearTimeout(timer)
+        }
+        function show() {
+          status.remove()
           panel.hidden = false
           retry.focus()
         }
-        const failed = (event) => {
-          if (event.target instanceof HTMLScriptElement && event.target.type === 'module') show()
-        }
-        retry.addEventListener('click', () => location.reload())
         const timeout = setTimeout(show, 12000)
-        window.addEventListener('error', failed, true)
+        function recover(route = false) {
+          if (stopped || timer) return
+          clearTimeout(timeout)
+          if (!route) show()
+          if (!navigator.onLine) return
+          let count = 0
+          try {
+            const saved = JSON.parse(sessionStorage.getItem(key))
+            if (saved?.url === location.href) count = saved.count
+            if (![0, 1].includes(count)) return
+            sessionStorage.setItem(key, JSON.stringify({ url: location.href, count: count + 1 }))
+          } catch {
+            return
+          }
+          const message = route
+            ? document.querySelector('[data-route-error] p')
+            : panel.querySelector('p')
+
+          if (message)
+            message.textContent =
+              '页面资源暂时不可用，将自动重试（' + (count + 1) + '/2）。也可以立即重新加载。'
+          timer = setTimeout(
+            async () => {
+              pending = new AbortController()
+              const ready = await window.tuzhanDocumentReady(location.href, pending)
+              if (stopped) return
+              if (ready) {
+                location.reload()
+                return
+              }
+              if (message) message.textContent = '暂时无法连接，请检查网络后重新加载。'
+            },
+            count ? 6000 : 2000,
+          )
+        }
+        retry.addEventListener('click', async () => {
+          stopRetry()
+          clearTimeout(timeout)
+          retry.disabled = true
+          retry.textContent = '正在检查…'
+          pending = new AbortController()
+          const ready = await window.tuzhanDocumentReady(location.href, pending)
+          if (!panel.isConnected) return
+          if (ready) {
+            location.reload()
+            return
+          }
+          panel.querySelector('p').textContent = '暂时无法连接，网络恢复后请重试。'
+          retry.disabled = false
+          retry.textContent = '重新加载'
+          retry.focus()
+        })
+        const onAssetFailure = () => recover()
+        window.addEventListener('tuzhan:asset-error', onAssetFailure)
         window.addEventListener(
           'tuzhan:mounted',
-          () => {
+          (event) => {
             clearTimeout(timeout)
-            window.removeEventListener('error', failed, true)
+            window.removeEventListener('tuzhan:asset-error', onAssetFailure)
+            if (window.__bootAssetFailed) return recover()
+            pending?.abort()
+            status.remove()
             panel.remove()
+            if (!event.detail.ok && event.detail.preloadFailed) {
+              window.addEventListener(
+                'click',
+                (e) => {
+                  if (e.target.closest?.('a,button')) stopRetry()
+                },
+                { capture: true },
+              )
+              window.addEventListener('popstate', stopRetry, { once: true })
+              recover(true)
+            }
+            if (event.detail.ok) {
+              try {
+                sessionStorage.removeItem(key)
+              } catch {}
+            }
           },
           { once: true },
         )
+        if (window.__bootAssetFailed) recover()
       })()
     </script>
     <script type="module" src="/src/main.js"></script>

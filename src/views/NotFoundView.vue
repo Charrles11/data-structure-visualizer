@@ -7,6 +7,7 @@ import { bfsWorkbench } from '@/router/locations'
 const props = defineProps({
   reason: { type: String, default: 'missing-page' },
   canReturn: Boolean,
+  retryState: { type: String, default: 'idle' },
 })
 const emit = defineEmits(['retry', 'return'])
 const route = useRoute()
@@ -29,12 +30,26 @@ watch(() => [route.fullPath, props.reason], focusHeading, { flush: 'post' })
 </script>
 
 <template>
-  <section class="missing" :aria-labelledby="headingId">
+  <section
+    :data-route-error="reason === 'load-error' ? '' : null"
+    class="missing"
+    :aria-labelledby="headingId"
+  >
     <h1 :id="headingId" ref="heading" tabindex="-1">{{ content[0] }}</h1>
-    <p>{{ content[1] }}</p>
+    <p aria-live="polite">
+      {{ retryState === 'unavailable' ? '暂时无法连接，网络恢复后请重试。' : content[1] }}
+    </p>
     <div class="missing__actions">
-      <button v-if="reason === 'load-error'" type="button" class="primary" @click="emit('retry')">
-        <RotateCw :size="16" aria-hidden="true" />重新加载页面
+      <button
+        v-if="reason === 'load-error'"
+        type="button"
+        class="primary"
+        :aria-disabled="retryState === 'checking'"
+        @click="emit('retry')"
+      >
+        <RotateCw :size="16" aria-hidden="true" />{{
+          retryState === 'checking' ? '正在检查…' : '重新加载页面'
+        }}
       </button>
       <RouterLink :to="{ name: 'home' }" :class="reason === 'load-error' ? 'secondary' : 'primary'">
         <ArrowLeft :size="16" aria-hidden="true" />返回首页

@@ -49,7 +49,8 @@ jobs:
         include:
           - { project: desktop, shard: '1/2' }
           - { project: desktop, shard: '2/2' }
-          - { project: mobile, shard: '1/1' }
+          - { project: mobile, shard: '1/2' }
+          - { project: mobile, shard: '2/2' }
     steps:
       - uses: actions/checkout@v7
         with:
@@ -63,4 +64,34 @@ jobs:
         run: npm ci
       - run: npm run build
       - run: npx playwright install --with-deps chromium
+      - name: Exercise production probes against local Workers
+        if: matrix.project == 'desktop' && matrix.shard == '1/2'
+        run: npm run verify:release -- --browser
       - run: npm run verify:browser -- --project=${{ matrix.project }} --workers=2 --shard=${{ matrix.shard }}
+
+  production:
+    name: Cloudflare production acceptance
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    concurrency:
+      group: production-acceptance
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Build independent inventory for the pushed commit
+        run: npm run build
+      - name: Wait for the exact deployment and require two clean rounds
+        run: npm run verify:production -- "$GITHUB_SHA"
+      - name: Report incomplete acceptance
+        if: failure()
+        run: |
+          echo "验收未完成或失败。请检查首个失败步骤及运行日志，确认上一稳定版本后按 docs/发布与回归验收.md 处理。未自动回滚。" >> "$GITHUB_STEP_SUMMARY"

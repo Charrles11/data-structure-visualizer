@@ -405,3 +405,35 @@ test('减少动画时三档切换在同一次更新内到位，不留极短过�
     expect(ratio, name).toBeCloseTo(share, 2)
   }
 })
+
+test('快速切档后忽略旧结束事件，暂停时等待当前分栏动画恢复', async ({ page, isMobile }) => {
+  test.skip(isMobile, '桌面分栏')
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/editor')
+  const main = page.locator('.ed__main')
+  await page.addStyleTag({ content: '.ed__main--animating{transition-duration:900ms!important}' })
+  await button(page, '画布优先').click()
+  await button(page, '代码优先').click()
+  await main.evaluate((el) => {
+    const animation = el
+      .getAnimations()
+      .find((a) => a.transitionProperty === 'grid-template-columns')
+    if (!animation) throw Error('未启动分栏动画')
+    animation.pause()
+    animation.currentTime = 55
+    el.dispatchEvent(
+      new globalThis.TransitionEvent('transitionend', { propertyName: 'grid-template-columns' }),
+    )
+  })
+  await page.waitForTimeout(320)
+  await expect(main).toHaveClass(/ed__main--animating/, { timeout: 500 })
+  await main.evaluate((el) =>
+    el
+      .getAnimations()
+      .find((a) => a.transitionProperty === 'grid-template-columns')
+      .play(),
+  )
+  await expect(main).not.toHaveClass(/ed__main--animating/)
+  expect(await paneRatio(page)).toBeCloseTo(0.7, 2)
+})
